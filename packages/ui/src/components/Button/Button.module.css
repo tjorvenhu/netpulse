@@ -1,0 +1,192 @@
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-space-2);
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--np-radius-sm);
+  font-family: var(--np-font-sans);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--np-dur-fast) var(--np-ease),
+    border-color var(--np-dur-fast) var(--np-ease),
+    color var(--np-dur-fast) var(--np-ease);
+}
+
+.button[data-focus-visible],
+.button:focus-visible {
+  box-shadow: var(--np-focus-ring);
+  border-radius: var(--np-radius-sm);
+}
+
+.button[data-disabled] {
+  cursor: default;
+  color: var(--np-text-disabled);
+  background: transparent;
+  border-color: var(--np-line);
+}
+
+.sm {
+  height: var(--np-control-height-sm);
+  padding: 0 var(--np-space-2);
+  font-size: var(--np-text-xs);
+  gap: 6px;
+}
+
+.lg {
+  height: var(--np-control-height-lg);
+  padding: 0 var(--np-space-4);
+  font-size: var(--np-text-md);
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.icon :global(svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+}
+
+.sm .icon :global(svg) {
+  width: 13px;
+  height: 13px;
+}
+
+/* Variants. */
+
+.primary {
+  background: var(--np-accent);
+  color: var(--np-text-inverse);
+}
+
+.primary:hover,
+.primary[data-hovered] {
+  background: var(--np-accent-strong);
+  color: var(--np-text-inverse);
+}
+
+.primary[data-pressed] {
+  background: var(--np-accent);
+}
+
+.secondary {
+  background: var(--np-surface-2);
+  border-color: var(--np-line-strong);
+  color: var(--np-text);
+}
+
+.secondary:hover,
+.secondary[data-hovered] {
+  background: var(--np-surface-3);
+  color: var(--np-text);
+}
+
+.secondary[data-pressed] {
+  background: var(--np-surface-2);
+}
+
+.outline {
+  background: transparent;
+  border-color: var(--np-accent-line);
+  color: var(--np-accent);
+}
+
+.outline:hover,
+.outline[data-hovered] {
+  background: var(--np-accent-bg);
+  border-color: var(--np-accent);
+  color: var(--np-accent-strong);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--np-text-2);
+}
+
+.ghost:hover,
+.ghost[data-hovered] {
+  background: var(--np-surface-2);
+  color: var(--np-text);
+}
+
+.ghost[data-pressed] {
+  background: var(--np-surface-3);
+}
+
+.ghost[data-disabled] {
+  border-color: transparent;
+}
+
+.danger {
+  background: var(--np-crit-bg);
+  border-color: var(--np-crit);
+  color: var(--np-crit);
+}
+
+.danger:hover,
+.danger[data-hovered] {
+  background: var(--np-crit);
+  color: var(--np-text-inverse);
+}
+
+/* Loading: the label stays in place (no width jump), a short line pulses under it. */
+
+.button[data-loading] {
+  cursor: progress;
+}
+
+.button[data-loading] .label,
+.button[data-loading] .icon {
+  opacity: 0.55;
+}
+
+.pulse {
+  position: absolute;
+  left: var(--np-space-3);
+  right: var(--np-space-3);
+  bottom: 4px;
+  height: 2px;
+  border-radius: var(--np-radius-full);
+  background: currentColor;
+  transform-origin: left center;
+  animation: np-button-pulse var(--np-dur-pulse) var(--np-ease) infinite;
+}
+
+@keyframes np-button-pulse {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 0.9;
+  }
+  60% {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    transform: none;
+    opacity: 0.6;
+  }
+}

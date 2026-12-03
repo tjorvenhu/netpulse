@@ -86,9 +86,9 @@
 
   /* Typography. IBM Plex: engineered, with real tabular figures and a
      matching mono for technical values. Self-hosted, see packages/ui. */
-  --np-font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --np-font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --np-font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --np-font-display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --np-font-display: "IBM Plex Sans Variable", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
 
   --np-text-2xs: 0.6875rem;  /* 11 */
   --np-text-xs: 0.75rem;     /* 12 */
@@ -152,6 +152,18 @@
   --np-row-height-dense: 30px;
   --np-control-height: 32px;
   --np-control-height-lg: 38px;
+  --np-control-height-sm: 26px;
+  --np-page-gutter: 1.5rem;       /* horizontal page padding, 1rem below 640 px */
+  --np-section-tick: 20px;        /* the brighter start of a section rule */
+
+  /* "No data" and "insufficient data": a neutral hatch, never a color of a state.
+     A pattern, not a decoration. Used by StatusMark, Stat, Heatmap and chart gaps. */
+  --np-hatch-line: #33465a;
+  --np-hatch: repeating-linear-gradient(
+    135deg,
+    var(--np-hatch-line) 0 1px,
+    transparent 1px 5px
+  );
 
   /* Z-index. */
   --np-z-base: 0;

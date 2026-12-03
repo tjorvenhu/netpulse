@@ -1,0 +1,79 @@
+/* EmptyState and ErrorState: left aligned, quiet, the size of a paragraph. No illustration. */
+
+.state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-space-3);
+  padding: var(--np-space-8) var(--np-space-6);
+  max-width: 60ch;
+}
+
+.compact {
+  padding: var(--np-space-4) 0;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text);
+  line-height: var(--np-leading-snug);
+}
+
+.description {
+  margin-top: var(--np-space-1);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+  line-height: var(--np-leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.code {
+  margin-top: var(--np-space-2);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.action {
+  flex: none;
+  align-self: center;
+}
+
+.emptyMark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-full);
+  background: var(--np-hatch);
+}
+
+.errorMark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  color: var(--np-crit);
+}
+
+@media (max-width: 640px) {
+  .state {
+    flex-wrap: wrap;
+    padding: var(--np-space-6) var(--np-space-4);
+  }
+
+  .compact {
+    padding: var(--np-space-3) 0;
+  }
+
+  .action {
+    flex-basis: 100%;
+    padding-left: calc(14px + var(--np-space-3));
+  }
+}

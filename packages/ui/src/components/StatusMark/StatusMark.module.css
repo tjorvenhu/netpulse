@@ -1,0 +1,41 @@
+.mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.08em;
+  overflow: visible;
+}
+
+.sm {
+  width: 8px;
+  height: 8px;
+}
+
+.md {
+  width: 10px;
+  height: 10px;
+}
+
+.lg {
+  width: 14px;
+  height: 14px;
+}
+
+.ok {
+  color: var(--np-ok);
+}
+
+.warn {
+  color: var(--np-warn);
+}
+
+.crit {
+  color: var(--np-crit);
+}
+
+.info {
+  color: var(--np-info);
+}
+
+.unknown {
+  color: var(--np-unknown);
+}

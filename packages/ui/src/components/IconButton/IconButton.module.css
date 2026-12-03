@@ -1,0 +1,71 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--np-control-height);
+  height: var(--np-control-height);
+  border: 1px solid transparent;
+  border-radius: var(--np-radius-sm);
+  color: var(--np-text-2);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--np-dur-fast) var(--np-ease),
+    color var(--np-dur-fast) var(--np-ease);
+}
+
+.button :global(svg) {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+
+.sm {
+  width: var(--np-control-height-sm);
+  height: var(--np-control-height-sm);
+}
+
+.sm :global(svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.lg {
+  width: var(--np-control-height-lg);
+  height: var(--np-control-height-lg);
+}
+
+.lg :global(svg) {
+  width: 18px;
+  height: 18px;
+}
+
+.secondary {
+  background: var(--np-surface-2);
+  border-color: var(--np-line-strong);
+}
+
+.button[data-hovered] {
+  background: var(--np-surface-2);
+  color: var(--np-text);
+}
+
+.secondary[data-hovered] {
+  background: var(--np-surface-3);
+}
+
+.button[data-pressed],
+.button[data-active] {
+  background: var(--np-surface-3);
+  color: var(--np-text);
+}
+
+.button[data-focus-visible] {
+  box-shadow: var(--np-focus-ring);
+}
+
+.button[data-disabled] {
+  color: var(--np-text-disabled);
+  cursor: default;
+}

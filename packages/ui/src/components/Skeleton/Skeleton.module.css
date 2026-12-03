@@ -1,0 +1,32 @@
+.skeleton {
+  display: block;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-xs);
+  animation: np-skeleton calc(var(--np-dur-pulse) * 1.25) var(--np-ease) infinite alternate;
+}
+
+.text {
+  width: 100%;
+  height: 0.7em;
+  margin: 0.4em 0;
+}
+
+.block {
+  width: 100%;
+  height: var(--np-space-8);
+}
+
+@keyframes np-skeleton {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
