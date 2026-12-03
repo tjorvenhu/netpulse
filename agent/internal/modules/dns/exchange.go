@@ -159,6 +159,10 @@ func (x *exchanger) udp(ctx context.Context, q *mdns.Msg) (*mdns.Msg, int, *runE
 		n, err := conn.Read(buf)
 		if err != nil {
 			rerr := netFail("udp receive", err)
+			if modutil.IsRefused(err) {
+				// ICMP port unreachable; Windows reports it as a reset.
+				rerr.class = protocol.ErrConnRefused
+			}
 			if rerr.class == protocol.ErrDNSTimeout && discarded > 0 {
 				return nil, 0, failf(protocol.ErrDNSOther, "%d malformed or mismatched responses discarded, none valid", discarded)
 			}
