@@ -1,0 +1,104 @@
+# HTTP API contract
+
+Three API surfaces are served by the same `netpulse-server` binary.
+
+| Surface | Prefix | Audience | Auth |
+|---|---|---|---|
+| Agent API | `/agent/v1` | measurement agents | Ed25519 request signatures (`protocol/`) |
+| Public API | `/api/v1` | website, third parties | none, optional API key, session cookie for `/me` |
+| Admin API | `/api/admin/v1` | operations center | session cookie with role and MFA |
+
+JSON shapes: `packages/api-client/src/types.ts` (public and admin), `protocol/` (agent).
+The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/openapi.json`.
+
+## Conventions
+
+- Success: `200` with `Envelope<T>` (`{data, meta, page?}`). Create returns `201`. Delete returns `204`.
+- Error: `application/problem+json` with `Problem`. Codes: `validation` 400, `unauthenticated` 401,
+  `mfa_required` 401, `forbidden` 403, `not_found` 404, `conflict` 409, `too_large` 413,
+  `rate_limited` 429 (with `Retry-After`), `unavailable` 503.
+- Lists: `?limit=` (default 50, max 200) and `?cursor=`. Sort with `?sort=field` or `?sort=-field`.
+  Filters are plain query parameters, repeated or comma separated for several values.
+- Time ranges: `?range=24h` (`1h, 6h, 24h, 7d, 30d, 90d`) or `?from=&to=` in RFC 3339. The server
+  picks the resolution and reports it. Public queries are capped: at most 500 points per series,
+  at most 20 series, 10 s query timeout, 1 GB memory per query.
+- Caching: public GET responses carry `Cache-Control: public, max-age=N` (N between 5 and 300)
+  and an `ETag`.
+- Rate limits: per IP for anonymous callers, per key for API keys. Headers `RateLimit-Limit`,
+  `RateLimit-Remaining`, `RateLimit-Reset`.
+- Sessions: cookie `np_session` (HttpOnly, Secure, SameSite=Lax). Every mutating request must carry
+  `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL.
+- API keys: `Authorization: Bearer np_<prefix>_<secret>`.
+- Public responses never contain node IP addresses, hostnames, exact coordinates of community
+  nodes, owner data or internal node names. Public node data is aggregated (`ProbeCell`).
+
+## Public API (`/api/v1`)
+
+| Method and path | Returns | Notes |
+|---|---|---|
+| GET `/meta` | `SiteMeta` | brand, URLs, install data, attributions |
+| GET `/status` | `{platform, observed}` of `Overview` | cheap, cached 5 s |
+| GET `/overview` | `Overview` | |
+| GET `/globe?layers=` | `GlobeData` | layers: `nodes,anchors,incidents,links,facilities,countries,bgp` |
+| GET `/stream` | SSE of `StreamEvent` | |
+| GET `/timeseries/{metric}` | `TimeseriesResponse` | metric: `availability, latency, loss, measurements, nodes, dns_latency`. Filters: `target, category, country, asn, ip_version, type` |
+| GET `/incidents` | `IncidentSummary[]` | filters: `status, severity, category, country, asn, from, to` |
+| GET `/incidents/{id}` | `IncidentDetail` | id or public_id |
+| GET `/incidents.rss` | RSS | |
+| GET `/countries` | `CountrySummary[]` | |
+| GET `/countries/{code}` | `CountryDetail` | |
+| GET `/networks` | `NetworkSummary[]` | `?q=` search |
+| GET `/networks/{asn}` | `NetworkDetail` | |
+| GET `/dns` | `TargetStats[]` | resolvers, roots, TLD servers |
+| GET `/dns/{slug}` | `TargetDetail` | |
+| GET `/cloud` | `{provider, regions: TargetStats[]}[]` | |
+| GET `/services` | `TargetStats[]` | |
+| GET `/targets/{slug}` | `TargetDetail` | any public target |
+| GET `/ixps`, `/ixps/{slug}` | registry entity with observations | |
+| GET `/coverage` | `CoverageReport` | |
+| GET `/probes` | `ProbeCell[]` | aggregated |
+| GET `/anchors` | `GlobePoint[]` | |
+| GET `/routing/events` | `RoutingEventSummary[]` | |
+| GET `/routing/stats` | `TimeseriesResponse` | announcements and withdrawals per minute |
+| GET `/measurements` | aggregated rows | Explore backend: `group_by`, `metric`, filters, CSV with `Accept: text/csv` |
+| GET `/latency-matrix` | matrix of regions | |
+| GET `/replay?at=` | `GlobeData` plus `Overview.stats` as of a past time | |
+| POST `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/mfa/verify`, `/auth/password/forgot`, `/auth/password/reset` | `SessionInfo` where applicable | rate limited |
+| GET `/me` | `SessionInfo` | |
+| GET `/me/nodes`, GET/PATCH/DELETE `/me/nodes/{id}`, POST `/me/nodes/claim` | contributor view of own nodes | claim with one-time code |
+| GET/POST/DELETE `/me/api-keys` | | |
+| GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
+| GET `/me/export`, DELETE `/me` | data export and account deletion | |
+| POST `/reports` | opt-out and abuse reports | rate limited |
+| GET `/install.sh`, `/install/manifest.json` | install script generated from configuration | also served on the agent host |
+
+## Admin API (`/api/admin/v1`)
+
+All routes need a session with scope `admin`. Administrators and super administrators need a
+verified second factor. Every mutation writes an audit log entry.
+
+| Area | Routes |
+|---|---|
+| Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/mfa/setup`, `/auth/mfa/enable` |
+| Overview | GET `/overview` (`AdminOverview`), GET `/system/health` (`SystemHealth`), GET `/stream` (SSE), GET `/search?q=` |
+| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/export.csv` |
+| Enrollment | GET/POST/DELETE `/enrollment-tokens` |
+| Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
+| Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |
+| Measurements | GET `/measurements` (live results, filters), CRUD `/plans`, POST `/plans/simulate` (`PlanSimulation`), POST `/plans/{id}/activate`, `/plans/{id}/pause`, GET `/scheduler` (`SchedulerStatus`), POST `/scheduler/run`, POST `/scheduler/emergency-stop`, `/scheduler/resume`, GET `/assignments` (filters `node, target, plan`), GET/POST `/jobs`, POST `/jobs/{id}/cancel`, CRUD `/campaigns` |
+| Targets | CRUD `/targets`, GET `/targets/pending`, POST `/targets/{id}/review` (`{action, note}`), POST `/targets/{id}/validate`, POST `/targets/merge`, GET `/targets/{id}/history`, `/targets/{id}/nodes`, CRUD `/providers`, GET `/entities`, CRUD `/blocklist`, GET `/discovery/sources`, POST `/discovery/sources/{id}/sync`, GET `/discovery/runs` |
+| Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
+| Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
+| Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters) |
+| Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` |
+
+## Roles
+
+| Role | Can |
+|---|---|
+| anonymous | read the public API |
+| contributor | manage own nodes, keys, notifications |
+| analyst | read everything in the admin API, no mutations |
+| operator | analyst plus node actions, target review, plans, incidents, campaigns |
+| administrator | operator plus users (below administrator), settings, releases, enrollment tokens. MFA required |
+| super_administrator | everything including roles, emergency stop reset, key rotation. MFA required |

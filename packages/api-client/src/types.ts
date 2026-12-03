@@ -1,0 +1,753 @@
+/**
+ * NetPulse HTTP API contract (public API and admin API).
+ *
+ * This file is the source of truth for JSON shapes. The Go backend conforms to
+ * it, the frontends import it. Rules:
+ *  - JSON keys are snake_case. Timestamps are RFC 3339 UTC strings.
+ *  - Every success body is an Envelope<T>. Every error body is a Problem
+ *    (application/problem+json, RFC 9457).
+ *  - null means "not known / not measured". It never means zero. A missing
+ *    measurement must never be rendered as a successful one.
+ *  - Additive changes only within v1.
+ *
+ * Endpoint list: docs/api/contract.md
+ */
+
+// ---------------------------------------------------------------------------
+// Envelope
+// ---------------------------------------------------------------------------
+
+export interface Envelope<T> {
+  data: T;
+  meta: Meta;
+  page?: Page;
+}
+
+export interface Meta {
+  generated_at: string;
+  /** How fresh the underlying data is. */
+  freshness?: Freshness;
+  /** How much of the world the data represents. Shown next to every aggregate. */
+  coverage?: CoverageSummary;
+  /** External data used for this response, for attribution. */
+  sources?: SourceRef[];
+  /** True only when the server runs with NETPULSE_DEMO_MODE. The UI must label all data. */
+  demo?: boolean;
+}
+
+export interface Freshness {
+  /** Timestamp of the newest measurement included, null if there is none. */
+  newest_data_at: string | null;
+  /** Seconds between newest_data_at and generated_at. */
+  lag_sec: number | null;
+  state: "live" | "delayed" | "stale" | "no_data";
+}
+
+export interface CoverageSummary {
+  nodes_reporting: number;
+  asns: number;
+  countries: number;
+  /** enough | limited | insufficient. Aggregates with "insufficient" must be shown as such. */
+  level: "enough" | "limited" | "insufficient";
+}
+
+export interface SourceRef {
+  id: string;
+  name: string;
+  license: string;
+  url: string;
+}
+
+export interface Page {
+  next_cursor: string | null;
+  /** Total matching rows when cheap to compute, otherwise null. */
+  total: number | null;
+  limit: number;
+}
+
+export interface Problem {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  /** Stable machine code, e.g. "not_found", "validation", "rate_limited", "unauthenticated", "forbidden", "mfa_required". */
+  code: string;
+  errors?: { field: string; message: string }[];
+  retry_after_sec?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Shared vocabulary
+// ---------------------------------------------------------------------------
+
+export type MeasurementType = "ping" | "dns" | "http" | "tcp" | "tls" | "traceroute" | "ntp" | "quic" | "throughput";
+export type NetworkType = "DC" | "RES" | "MOB" | "ENT" | "EDU" | "UNK";
+export type NodeStatus =
+  | "pending" | "online" | "degraded" | "offline" | "maintenance"
+  | "updating" | "quarantined" | "revoked" | "retired";
+export type NodeHealth = "ok" | "measurements_failing" | "overloaded" | "stale_config" | "suspicious" | "unknown";
+export type TrustLevel = "pending" | "trusted" | "reduced" | "quarantined" | "revoked";
+export type Ownership = "platform" | "community" | "enterprise";
+
+/** Observed state of anything we measure. "unknown" and "insufficient_data" are first-class. */
+export type ObservedState = "operational" | "degraded" | "outage" | "unknown" | "insufficient_data";
+
+export type IncidentStatus = "suspected" | "investigating" | "confirmed" | "monitoring" | "resolved" | "false_positive";
+export type Severity = "informational" | "minor" | "moderate" | "major" | "critical";
+export type IncidentCategory =
+  | "global_internet_outage" | "regional_internet_outage" | "isp_outage" | "cloud_region_outage"
+  | "datacenter_connectivity" | "dns_resolver_outage" | "authoritative_dns_issue" | "cdn_degradation"
+  | "routing_anomaly" | "ipv6_connectivity" | "ipv4_connectivity" | "tls_infrastructure" | "service_outage"
+  | "elevated_latency" | "packet_loss" | "potential_bgp_hijack" | "measurement_infrastructure";
+
+export type TargetCategory =
+  | "dns_resolver" | "dns_root" | "dns_tld" | "dns_authoritative" | "cloud" | "cdn" | "ixp" | "isp"
+  | "service" | "anchor" | "ntp" | "reference" | "test";
+export type TargetStatus = "pending_review" | "approved" | "rejected" | "disabled" | "opted_out";
+export type SchedulerBucket = "regional" | "global_reference" | "supra_regional" | "diagnostic" | "node_to_node";
+
+/** One point of a time series. v is null where there is no data. */
+export interface Point {
+  t: string;
+  v: number | null;
+}
+
+export interface Series {
+  key: string;
+  label: string;
+  unit: "ms" | "percent" | "count" | "per_sec" | "bytes" | "ratio";
+  points: Point[];
+}
+
+export type Resolution = "1m" | "5m" | "1h" | "1d";
+export type Range = "1h" | "6h" | "24h" | "7d" | "30d" | "90d";
+
+// ---------------------------------------------------------------------------
+// Public: site metadata (GET /api/v1/meta)
+// ---------------------------------------------------------------------------
+
+export interface SiteMeta {
+  brand: { name: string; tagline: string; };
+  urls: { public: string; admin: string; api: string; agent: string; repository: string; docs: string };
+  agent: {
+    latest_version: string | null;
+    image: string;                 // e.g. ghcr.io/org/netpulse-agent
+    install_script_url: string;
+    channels: string[];
+  };
+  features: {
+    public_registration: boolean;
+    accounts: boolean;
+    demo_mode: boolean;
+  };
+  /** Attributions that must be shown in the footer. */
+  attributions: SourceRef[];
+}
+
+// ---------------------------------------------------------------------------
+// Public: overview (GET /api/v1/overview)
+// ---------------------------------------------------------------------------
+
+export interface Overview {
+  /**
+   * State of the platform itself. When this is not "operational" the UI shows
+   * a platform notice instead of drawing conclusions about the Internet.
+   */
+  platform: { state: ObservedState; message: string | null };
+  /** State of the observed Internet, derived from open incidents and coverage. Not a score. */
+  observed: {
+    state: ObservedState;
+    /** Plain statement of what the state is based on. */
+    basis: string;
+    active_incidents: number;
+    highest_severity: Severity | null;
+  };
+  stats: {
+    nodes_online: number;
+    nodes_total: number;
+    countries_covered: number;
+    networks_observed: number;      // distinct ASNs with at least one online node
+    targets_monitored: number;
+    measurements_per_sec: number | null;   // mean over the last 5 minutes
+    measurements_today: number | null;     // since 00:00 UTC
+    /** Share of successful measurements over the last hour, 0..1. null without data. */
+    observed_availability: number | null;
+    ipv6_node_share: number | null;        // share of online nodes with working IPv6
+    /** 24 h change of the above where meaningful, as a ratio (0.023 = +2.3 %). */
+    change_24h: { nodes_online: number | null; measurements_per_sec: number | null };
+  };
+  incidents: IncidentSummary[];      // open incidents, most severe first, max 10
+  routing_events: RoutingEventSummary[]; // most recent notable events, max 10
+}
+
+/** GET /api/v1/timeseries/availability?range=24h and friends. */
+export interface TimeseriesResponse {
+  range: Range;
+  resolution: Resolution;
+  series: Series[];
+  /** Incidents overlapping the range, for chart annotations. */
+  annotations: { incident_id: string; public_id: string; title: string; severity: Severity; from: string; to: string | null }[];
+}
+
+// ---------------------------------------------------------------------------
+// Public: globe (GET /api/v1/globe?layers=nodes,incidents,...)
+// ---------------------------------------------------------------------------
+
+/**
+ * Nodes are never exposed individually. Community nodes are aggregated into
+ * grid cells of at least 1 degree, and a cell is only published with its real
+ * position if that does not single out a node (see docs/privacy.md). Platform
+ * anchors in public data centers are shown at city precision.
+ */
+export interface GlobeData {
+  cells: ProbeCell[];
+  anchors: GlobePoint[];
+  incidents: GlobeIncident[];
+  /** Measured relationships only (node cell to target location). Never invented. */
+  links: GlobeLink[];
+  facilities: GlobePoint[];        // data centers, IXPs (registry entities)
+  countries: CountryState[];
+  bgp: GlobeBgpEvent[];
+}
+
+export interface ProbeCell {
+  id: string;                      // stable cell id
+  lat: number;                     // cell center
+  lon: number;
+  country: string | null;
+  nodes: number;
+  online: number;
+  ipv6: number;
+  network_types: Partial<Record<NetworkType, number>>;
+  /** Seconds since the newest result from this cell, null if none. Used for the "data arrived" pulse. */
+  last_result_age_sec: number | null;
+  median_latency_ms: number | null;
+  loss_pct: number | null;
+}
+
+export interface GlobePoint {
+  id: string;
+  kind: "anchor" | "datacenter" | "ixp" | "cloud_region" | "dns_site" | "target";
+  name: string;
+  lat: number;
+  lon: number;
+  country: string | null;
+  state: ObservedState;
+  href: string | null;             // path of the detail page
+}
+
+export interface GlobeIncident {
+  id: string;
+  public_id: string;
+  title: string;
+  severity: Severity;
+  status: IncidentStatus;
+  countries: string[];
+  /** Representative position for a marker. */
+  lat: number | null;
+  lon: number | null;
+  radius_km: number | null;
+}
+
+export interface GlobeLink {
+  from: { lat: number; lon: number; label: string };
+  to: { lat: number; lon: number; label: string };
+  /** measurement: real probe-to-target relation. as_path_estimate: geographically simplified, must be labeled as estimate. */
+  kind: "measurement" | "as_path_estimate";
+  median_latency_ms: number | null;
+  loss_pct: number | null;
+  state: ObservedState;
+  samples: number;
+}
+
+export interface CountryState {
+  code: string;                    // ISO 3166-1 alpha-2
+  state: ObservedState;
+  nodes_online: number;
+  asns: number;
+  median_latency_ms: number | null;
+  loss_pct: number | null;
+  ipv6_node_share: number | null;
+  incidents: number;
+}
+
+export interface GlobeBgpEvent {
+  at: string;
+  kind: string;
+  prefix: string;
+  origin_asn: number;
+  lat: number | null;              // estimated from the origin AS registration country
+  lon: number | null;
+  estimated: true;
+}
+
+// ---------------------------------------------------------------------------
+// Public: incidents
+// ---------------------------------------------------------------------------
+
+export interface IncidentSummary {
+  id: string;
+  public_id: string;               // NP-2026-000123
+  title: string;
+  category: IncidentCategory;
+  status: IncidentStatus;
+  severity: Severity;
+  impact: "degraded" | "outage" | "unknown";
+  confidence: number;              // 0..1
+  started_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  affected_countries: string[];
+  affected_asns: number[];
+  affected_providers: string[];
+  nodes_affected: number;
+  nodes_observing: number;
+  asns_affected: number;
+}
+
+export interface IncidentDetail extends IncidentSummary {
+  summary: string;
+  detected_at: string;
+  confirmed_at: string | null;
+  analysis: {
+    /** What was measured. */
+    observations: string[];
+    /** What might explain it. Always labeled as hypothesis in the UI. */
+    hypotheses: string[];
+    /** Only set when confirmed by an operator or an official source. */
+    confirmed_cause: string | null;
+    /** Why the engine opened the incident, rule by rule. */
+    explanation: string[];
+  };
+  timeline: IncidentEvent[];
+  evidence: IncidentEvidence[];
+  entities: { type: "country" | "region" | "asn" | "provider" | "target" | "entity" | "prefix"; id: string; label: string; role: "affected" | "suspected_origin" | "related" }[];
+  charts: Series[];
+  external_status: { provider: string; title: string; status: string; url: string; updated_at: string }[];
+}
+
+export interface IncidentEvent {
+  id: string;
+  at: string;
+  kind: string;
+  from_value: string;
+  to_value: string;
+  message: string;
+}
+
+export interface IncidentEvidence {
+  id: string;
+  at: string;
+  kind: string;
+  classification: "observation" | "hypothesis" | "confirmed";
+  summary: string;
+  data: Record<string, unknown>;
+}
+
+export interface RoutingEventSummary {
+  at: string;
+  kind: "origin_change" | "mass_withdrawal" | "leak_suspected" | "rpki_invalid" | "visibility_loss" | "new_prefix" | "instability" | "path_change";
+  prefix: string | null;
+  origin_asn: number | null;
+  origin_name: string | null;
+  previous_origin_asn: number | null;
+  summary: string;
+  severity: Severity;
+  /** Routing anomalies are suspicions until confirmed. */
+  suspected: boolean;
+  rpki: "valid" | "invalid" | "not_found" | "unknown";
+  country: string | null;
+  peers_seen: number;
+}
+
+// ---------------------------------------------------------------------------
+// Public: DNS, countries, networks, cloud, targets
+// ---------------------------------------------------------------------------
+
+export interface TargetStats {
+  target_id: string;
+  slug: string;
+  name: string;
+  category: TargetCategory;
+  provider: string | null;
+  host_display: string;            // e.g. "1.1.1.1"
+  state: ObservedState;
+  median_latency_ms: number | null;
+  p95_latency_ms: number | null;
+  success_rate: number | null;     // 0..1
+  success_rate_change_24h: number | null; // percentage points
+  loss_pct: number | null;
+  nodes_reporting: number;
+  asns_reporting: number;
+  measurements: number;
+  protocols: MeasurementType[];
+  ip_versions: (4 | 6)[];
+}
+
+export interface TargetDetail extends TargetStats {
+  description: string;
+  operator: string | null;
+  asn: number | null;
+  anycast: boolean;
+  country: string | null;
+  source: SourceRef | null;
+  approval_basis: string;
+  by_region: { continent: string; country: string | null; median_latency_ms: number | null; success_rate: number | null; nodes: number }[];
+  by_ip_version: { ip_version: 4 | 6; median_latency_ms: number | null; success_rate: number | null; nodes: number }[];
+  by_protocol: { key: string; median_latency_ms: number | null; success_rate: number | null; measurements: number }[];
+  errors: { error_class: string; count: number }[];
+  incidents: IncidentSummary[];
+}
+
+export interface CountrySummary extends CountryState {
+  name: string;
+  continent: string;
+  networks: number;
+  coverage_level: "enough" | "limited" | "insufficient";
+}
+
+export interface CountryDetail extends CountrySummary {
+  regions: { code: string; name: string; nodes_online: number }[];
+  providers: { asn: number; name: string; nodes_online: number; network_type: NetworkType; median_latency_ms: number | null; loss_pct: number | null }[];
+  dns: TargetStats[];
+  incidents_open: IncidentSummary[];
+  incidents_recent: IncidentSummary[];
+}
+
+export interface NetworkSummary {
+  asn: number;
+  name: string;
+  org_name: string;
+  country: string | null;
+  network_type: NetworkType;
+  nodes_online: number;
+  state: ObservedState;
+  median_latency_ms: number | null;
+  loss_pct: number | null;
+  prefixes_v4: number | null;
+  prefixes_v6: number | null;
+}
+
+export interface NetworkDetail extends NetworkSummary {
+  website: string;
+  rir: string;
+  peeringdb_url: string | null;
+  by_ip_version: { ip_version: 4 | 6; median_latency_ms: number | null; success_rate: number | null; nodes: number }[];
+  routing_events: RoutingEventSummary[];
+  incidents: IncidentSummary[];
+  related_entities: { kind: string; name: string; href: string | null }[];
+}
+
+export interface CoverageReport {
+  /** 0..100. Formula and limits: docs/coverage-score.md. */
+  score: number;
+  components: { key: string; label: string; value: number; weight: number; explanation: string }[];
+  totals: { nodes_online: number; countries: number; asns: number; ipv6_nodes: number; residential_nodes: number; mobile_nodes: number };
+  gaps: {
+    countries_without_nodes: string[];
+    underrepresented_countries: { code: string; nodes: number; wanted: number }[];
+    overrepresented_asns: { asn: number; name: string; share: number }[];
+    missing_network_types: { country: string; network_type: NetworkType }[];
+    targets_under_observed: { target_id: string; name: string; nodes: number; wanted: number }[];
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Accounts (public site and admin)
+// ---------------------------------------------------------------------------
+
+export type Role = "contributor" | "analyst" | "operator" | "administrator" | "super_administrator";
+
+export interface SessionInfo {
+  user: { id: string; email: string; display_name: string; role: Role; locale: string; mfa_enabled: boolean };
+  /** False until the second factor was presented in this session. */
+  mfa_verified: boolean;
+  permissions: string[];           // e.g. "nodes.read", "nodes.write", "targets.review"
+  expires_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin: nodes
+// ---------------------------------------------------------------------------
+
+export interface AdminNode {
+  id: string;
+  name: string;
+  display_name: string;
+  public_id: string;
+  status: NodeStatus;
+  status_reason: string;
+  health: NodeHealth;
+  ownership: Ownership;
+  owner: { id: string; label: string } | null;
+  role: "probe" | "anchor";
+  trust_level: TrustLevel;
+  trust_score: number;
+  tags: string[];
+  country: string | null;
+  continent: string | null;
+  region_code: string;
+  region_name: string;
+  city: string;
+  latitude: number | null;
+  longitude: number | null;
+  geo_confidence: number;
+  geo_source: string;
+  network_type: NetworkType;
+  asn: number | null;
+  as_name: string;
+  isp: string;
+  ipv4: string | null;
+  ipv6: string | null;
+  has_ipv4: boolean;
+  has_ipv6: boolean;
+  agent_version: string;
+  agent_os: string;
+  agent_os_family: string;
+  agent_arch: string;
+  agent_runtime: string;
+  agent_channel: string;
+  profile: string;
+  paused: boolean;
+  plan_in_sync: boolean;
+  registered_at: string;
+  last_heartbeat_at: string | null;
+  last_result_at: string | null;
+  online_since: string | null;
+  /** Derived from the last heartbeat and the last hour of results. */
+  live: {
+    uptime_sec: number | null;
+    measurements_per_min: number | null;
+    error_rate: number | null;       // 0..1 over the last hour
+    cpu_percent: number | null;
+    memory_rss_mb: number | null;
+    traffic_bytes_day: number | null;
+    queue_results: number | null;
+    clock_offset_ms: number | null;
+    assignments: number;
+  };
+}
+
+export interface AdminNodeDetail extends AdminNode {
+  capabilities: Record<string, unknown>;   // protocol.Capabilities
+  local_limits: Record<string, unknown>;   // protocol.LocalLimits
+  effective_limits: Record<string, unknown>;
+  missing_capabilities: Record<string, string>;
+  prefix_v4: string | null;
+  prefix_v6: string | null;
+  timezone: string;
+  geo_accuracy_km: number | null;
+  location_override: boolean;
+  plan_version: string;
+  plan_version_reported: string;
+  plan_generated_at: string | null;
+  identities: { id: string; fingerprint: string; created_at: string; last_used_at: string | null; revoked_at: string | null }[];
+  name_history: { name: string; valid_from: string; valid_to: string | null; reason: string }[];
+  groups: { id: string; name: string; source: "static" | "rule" }[];
+  /** Which policy set which effective setting, for "why does this node have this configuration". */
+  policy_trace: { setting: string; value: unknown; policy_id: string | null; policy_name: string; priority: number }[];
+  trust: { score: number; level: TrustLevel; computed_at: string | null; components: Record<string, number> };
+  update: { installed: string; available: string | null; channel: string; auto_update: boolean };
+}
+
+export interface NodeEvent {
+  id: string;
+  at: string;
+  kind: string;
+  severity: "info" | "warning" | "critical";
+  message: string;
+  details: Record<string, unknown>;
+  actor: string | null;
+}
+
+export interface NodeAssignment {
+  id: string;
+  target: { id: string; name: string; host: string; category: TargetCategory };
+  plan: { id: string; name: string };
+  measurement_type: MeasurementType;
+  ip_version: 0 | 4 | 6;
+  interval_sec: number;
+  bucket: SchedulerBucket;
+  priority: number;
+  distance_km: number | null;
+  score: number;
+  reasons: { code: string; text: string; weight: number }[];
+  last_result: { at: string; success: boolean; latency_ms: number | null; error_class: string } | null;
+  success_rate_1h: number | null;
+}
+
+export interface MeasurementRow {
+  result_id: string;
+  started_at: string;
+  received_at: string;
+  node: { id: string; name: string };
+  target: { id: string; name: string };
+  type: MeasurementType;
+  ip_version: number;
+  success: boolean;
+  error_class: string;
+  latency_ms: number | null;
+  loss_pct: number | null;
+  detail: Record<string, unknown>;
+}
+
+export type NodeAction =
+  | { action: "rename"; display_name: string }
+  | { action: "set_tags"; tags: string[] }
+  | { action: "pause"; reason: string }
+  | { action: "resume" }
+  | { action: "maintenance"; enabled: boolean }
+  | { action: "quarantine"; reason: string }
+  | { action: "release_quarantine" }
+  | { action: "approve" }
+  | { action: "revoke"; reason: string }
+  | { action: "retire" }
+  | { action: "refresh_plan" }
+  | { action: "set_location"; country: string; city: string; latitude: number; longitude: number }
+  | { action: "set_role"; role: "probe" | "anchor" }
+  | { action: "diagnostic"; measurement_type: MeasurementType; target_id: string };
+
+// ---------------------------------------------------------------------------
+// Admin: overview and system health
+// ---------------------------------------------------------------------------
+
+export interface AdminOverview {
+  nodes: Record<NodeStatus, number> & { total: number; platform: number; community: number; anchors: number };
+  agent_versions: { version: string; nodes: number }[];
+  measurements: { per_sec: number | null; today: number | null; failed_share_1h: number | null };
+  scheduler: { last_run_at: string | null; last_run_status: string; assignments_active: number; jobs_queued: number; backlog: number };
+  pipeline: { queue_depth: number | null; ingest_lag_sec: number | null; rejected_1h: number; duplicates_1h: number };
+  storage: { postgres_bytes: number | null; clickhouse_bytes: number | null; clickhouse_rows: number | null; compression_ratio: number | null };
+  incidents: { open: number; by_severity: Partial<Record<Severity, number>> };
+  feeds: { id: string; name: string; health: string; last_success_at: string | null }[];
+  traffic: { estimated_bytes_day: number | null };
+  coverage: { score: number | null; countries: number; asns: number };
+  /** Ordered by priority. The first question an operator has: is it the Internet or is it us? */
+  alerts: { level: "info" | "warning" | "critical"; scope: "platform" | "internet"; title: string; detail: string; href: string | null }[];
+}
+
+export interface SystemHealth {
+  state: ObservedState;
+  components: {
+    id: string;                    // api, scheduler, ingest, intelligence, routing, discovery, postgres, clickhouse, nats
+    name: string;
+    state: ObservedState;
+    detail: string;
+    metrics: Record<string, number | string | null>;
+    checked_at: string;
+  }[];
+  version: string;
+  commit: string;
+  started_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin: targets and registry
+// ---------------------------------------------------------------------------
+
+export interface AdminTarget {
+  id: string;
+  slug: string;
+  name: string;
+  category: TargetCategory;
+  host: string;
+  ip_version: 0 | 4 | 6;
+  provider: { id: string; name: string } | null;
+  entity: { id: string; name: string; kind: string } | null;
+  asn: number | null;
+  country: string | null;
+  city: string;
+  latitude: number | null;
+  longitude: number | null;
+  scope: "global" | "continental" | "regional" | "local";
+  anycast: boolean;
+  is_anchor: boolean;
+  protocols: MeasurementType[];
+  ports: number[];
+  measurement_config: Record<string, { params?: Record<string, unknown>; interval_sec?: number }>;
+  priority: number;
+  max_requests_per_min: number;
+  max_nodes: number;
+  min_nodes: number;
+  status: TargetStatus;
+  approval_basis: string;
+  approval_note: string;
+  source: { id: string; name: string; url: string; license: string } | null;
+  source_url: string;
+  enabled: boolean;
+  last_validated_at: string | null;
+  validation_status: "ok" | "failing" | "unknown";
+  validation_detail: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  live: { nodes_assigned: number; requests_per_min: number; success_rate_1h: number | null; median_latency_ms: number | null };
+}
+
+export interface MeasurementPlan {
+  id: string;
+  name: string;
+  description: string;
+  status: "draft" | "active" | "paused" | "archived";
+  measurement_type: MeasurementType;
+  params: Record<string, unknown>;
+  interval_sec: number;
+  timeout_ms: number;
+  priority: number;
+  bucket: SchedulerBucket;
+  target_selector: { categories?: TargetCategory[]; target_ids?: string[]; tags?: string[]; countries?: string[] };
+  node_selector: { group_ids?: string[]; countries?: string[]; network_types?: NetworkType[]; min_trust?: TrustLevel; require_ipv6?: boolean };
+  nodes_per_target: number;
+  min_distinct_asns: number;
+  max_distance_km: number | null;
+  ip_versions: (4 | 6)[];
+  built_in: boolean;
+  created_at: string;
+  updated_at: string;
+  live: { targets: number; nodes: number; assignments: number; requests_per_min: number };
+}
+
+/** POST /api/admin/v1/plans/simulate: what a plan would cause before it is activated. */
+export interface PlanSimulation {
+  targets: number;
+  nodes: number;
+  assignments: number;
+  requests_per_min: number;
+  estimated_bytes_day: number;
+  per_target_max_requests_per_min: number;
+  targets_over_budget: { target_id: string; name: string; requested_per_min: number; budget_per_min: number }[];
+  nodes_over_budget: { node_id: string; name: string; reason: string }[];
+  sample: NodeAssignment[];
+  warnings: string[];
+}
+
+export interface SchedulerStatus {
+  enabled: boolean;
+  emergency_stop: boolean;
+  bucket_shares: Record<SchedulerBucket, number>;
+  last_runs: {
+    id: string; started_at: string; finished_at: string | null; trigger: string; status: string;
+    nodes_considered: number; targets_considered: number; assignments_total: number;
+    assignments_added: number; assignments_removed: number; rate_limited: number;
+  }[];
+  assignments_by_bucket: Record<SchedulerBucket, number>;
+  assignments_by_type: Partial<Record<MeasurementType, number>>;
+  node_load: { node_id: string; name: string; assignments: number; requests_per_min: number; budget_used: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// Live stream (GET /api/v1/stream, text/event-stream)
+// ---------------------------------------------------------------------------
+
+export type StreamEvent =
+  | { event: "stats"; data: Overview["stats"] }
+  | { event: "cell_activity"; data: { cell_id: string; results: number }[] }
+  | { event: "incident"; data: IncidentSummary }
+  | { event: "routing"; data: RoutingEventSummary }
+  | { event: "heartbeat"; data: { at: string } };
+
+/** Admin stream (GET /api/admin/v1/stream) adds node and pipeline events. */
+export type AdminStreamEvent =
+  | StreamEvent
+  | { event: "node"; data: Pick<AdminNode, "id" | "name" | "status" | "health" | "last_heartbeat_at"> }
+  | { event: "measurement"; data: MeasurementRow };

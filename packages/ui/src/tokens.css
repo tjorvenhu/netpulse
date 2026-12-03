@@ -1,0 +1,177 @@
+/*
+ * NetPulse design tokens. The only place where raw color values live.
+ * Concept and usage rules: docs/design/concept.md
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: a cold, slightly blue near-black. Depth comes from small
+     luminance steps and hairlines, not from shadows or blur. */
+  --np-bg: #080d13;
+  --np-bg-raised: #0c121a;
+  --np-surface: #101822;
+  --np-surface-2: #151f2b;
+  --np-surface-3: #1b2735;
+  --np-overlay: rgb(8 13 19 / 0.82);
+
+  --np-line: #1c2836;
+  --np-line-strong: #2a3a4c;
+  --np-line-faint: #131c27;
+
+  --np-text: #e9eef4;
+  --np-text-2: #a3b2c2;
+  --np-text-3: #6f8094;
+  --np-text-disabled: #4a596b;
+  --np-text-inverse: #071018;
+
+  /* Functional accent: signal green with a teal lean. Used for "live",
+     "operational" and primary actions. Never as decoration. */
+  --np-accent: #3fd9a4;
+  --np-accent-strong: #62e6b8;
+  --np-accent-dim: #1f8f6c;
+  --np-accent-bg: rgb(63 217 164 / 0.1);
+  --np-accent-line: rgb(63 217 164 / 0.32);
+
+  /* Status. Each status also has a shape in the UI (see StatusMark). */
+  --np-ok: #3fd9a4;
+  --np-ok-bg: rgb(63 217 164 / 0.1);
+  --np-warn: #e8b65c;
+  --np-warn-bg: rgb(232 182 92 / 0.12);
+  --np-crit: #ea6f74;
+  --np-crit-bg: rgb(234 111 116 / 0.12);
+  --np-info: #6aaef0;
+  --np-info-bg: rgb(106 174 240 / 0.12);
+  --np-unknown: #7a8796;
+  --np-unknown-bg: rgb(122 135 150 / 0.12);
+
+  /* Severity scale for incidents. */
+  --np-sev-informational: #6aaef0;
+  --np-sev-minor: #d9c56a;
+  --np-sev-moderate: #e8a85c;
+  --np-sev-major: #ea8262;
+  --np-sev-critical: #ea6f74;
+
+  /* Charts: categorical series, distinguishable for common color vision
+     deficiencies on the dark surface. Series 1 is the accent. */
+  --np-chart-1: #3fd9a4;
+  --np-chart-2: #6aaef0;
+  --np-chart-3: #e8b65c;
+  --np-chart-4: #c58cf0;
+  --np-chart-5: #f08fb0;
+  --np-chart-6: #7fd4e8;
+  --np-chart-7: #b8c46a;
+  --np-chart-8: #f0a078;
+  --np-chart-grid: #18222e;
+  --np-chart-axis: #6f8094;
+  --np-chart-band: rgb(63 217 164 / 0.14);
+  --np-chart-nodata: #1b2735;
+
+  /* Sequential ramp (latency, density), dark to bright. */
+  --np-seq-1: #12303a;
+  --np-seq-2: #17505a;
+  --np-seq-3: #1f7474;
+  --np-seq-4: #2f9c88;
+  --np-seq-5: #57c59a;
+  --np-seq-6: #9be6b4;
+
+  /* Globe. */
+  --np-globe-space: #05090e;
+  --np-globe-atmosphere: #5fb8e6;
+  --np-globe-border: rgb(190 214 235 / 0.28);
+  --np-globe-graticule: rgb(190 214 235 / 0.06);
+  --np-globe-node: #54e6b0;
+  --np-globe-link: #7fe0c4;
+  --np-globe-incident: #f0a45c;
+  --np-globe-critical: #f07a70;
+
+  /* Typography. IBM Plex: engineered, with real tabular figures and a
+     matching mono for technical values. Self-hosted, see packages/ui. */
+  --np-font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --np-font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --np-font-display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+
+  --np-text-2xs: 0.6875rem;  /* 11 */
+  --np-text-xs: 0.75rem;     /* 12 */
+  --np-text-sm: 0.8125rem;   /* 13 */
+  --np-text-md: 0.875rem;    /* 14, body */
+  --np-text-lg: 1rem;        /* 16 */
+  --np-text-xl: 1.25rem;     /* 20 */
+  --np-text-2xl: 1.625rem;   /* 26 */
+  --np-text-3xl: 2.25rem;    /* 36 */
+  --np-text-4xl: 3rem;       /* 48 */
+
+  --np-leading-tight: 1.15;
+  --np-leading-snug: 1.35;
+  --np-leading-normal: 1.5;
+  --np-weight-regular: 400;
+  --np-weight-medium: 500;
+  --np-weight-semibold: 600;
+  --np-tracking-label: 0.06em;   /* small uppercase labels */
+  --np-tracking-tight: -0.015em; /* large headings */
+
+  /* Spacing: 4 px base. */
+  --np-space-0: 0;
+  --np-space-1: 0.25rem;
+  --np-space-2: 0.5rem;
+  --np-space-3: 0.75rem;
+  --np-space-4: 1rem;
+  --np-space-5: 1.25rem;
+  --np-space-6: 1.5rem;
+  --np-space-8: 2rem;
+  --np-space-10: 2.5rem;
+  --np-space-12: 3rem;
+  --np-space-16: 4rem;
+  --np-space-20: 5rem;
+
+  /* Radii: small. This is an instrument, not a toy. */
+  --np-radius-xs: 2px;
+  --np-radius-sm: 4px;
+  --np-radius-md: 6px;
+  --np-radius-lg: 10px;
+  --np-radius-full: 999px;
+
+  /* Elevation: only for things that float (menus, dialogs, tooltips). */
+  --np-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5), 0 0 0 1px var(--np-line-strong);
+  --np-shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.6), 0 0 0 1px var(--np-line-strong);
+  --np-focus-ring: 0 0 0 2px var(--np-bg), 0 0 0 4px var(--np-accent);
+
+  /* Motion. */
+  --np-ease: cubic-bezier(0.2, 0, 0, 1);
+  --np-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --np-dur-fast: 120ms;
+  --np-dur: 200ms;
+  --np-dur-slow: 420ms;
+  --np-dur-pulse: 1600ms;
+
+  /* Layout. */
+  --np-nav-height: 52px;
+  --np-sidebar-width: 232px;
+  --np-sidebar-collapsed: 56px;
+  --np-content-max: 1680px;
+  --np-row-height: 36px;
+  --np-row-height-dense: 30px;
+  --np-control-height: 32px;
+  --np-control-height-lg: 38px;
+
+  /* Z-index. */
+  --np-z-base: 0;
+  --np-z-sticky: 100;
+  --np-z-nav: 200;
+  --np-z-dropdown: 300;
+  --np-z-overlay: 400;
+  --np-z-dialog: 500;
+  --np-z-toast: 600;
+  --np-z-tooltip: 700;
+}
+
+/* Breakpoints (for reference; CSS custom properties cannot be used in media
+   queries): sm 640, md 900, lg 1200, xl 1536, 2xl 1920. */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --np-dur-fast: 0ms;
+    --np-dur: 0ms;
+    --np-dur-slow: 0ms;
+    --np-dur-pulse: 0ms;
+  }
+}
