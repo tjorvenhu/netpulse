@@ -2,15 +2,9 @@ package dns
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/binary"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -25,71 +19,15 @@ import (
 	quicgo "github.com/quic-go/quic-go"
 
 	"github.com/tjorvenhu/netpulse/agent/internal/measure"
+	"github.com/tjorvenhu/netpulse/agent/internal/modules/quic/modutil/testpki"
 	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 )
 
 const testServerName = "dns.test.example"
 
-// testPKI is a throwaway root with server certificates for the local
-// servers.
-type testPKI struct {
-	pool    *x509.CertPool
-	valid   tls.Certificate // 127.0.0.1, ::1, dns.test.example
-	expired tls.Certificate
-}
+type testPKI = testpki.PKI
 
-func newTestPKI(t *testing.T) *testPKI {
-	t.Helper()
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	caTmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "NetPulse test root"},
-		NotBefore:             time.Now().Add(-48 * time.Hour),
-		NotAfter:              time.Now().Add(24 * time.Hour),
-		IsCA:                  true,
-		KeyUsage:              x509.KeyUsageCertSign,
-		BasicConstraintsValid: true,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	caCert, err := x509.ParseCertificate(caDER)
-	if err != nil {
-		t.Fatal(err)
-	}
-	leaf := func(serial int64, notBefore, notAfter time.Time) tls.Certificate {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tmpl := &x509.Certificate{
-			SerialNumber: big.NewInt(serial),
-			Subject:      pkix.Name{CommonName: testServerName},
-			NotBefore:    notBefore,
-			NotAfter:     notAfter,
-			KeyUsage:     x509.KeyUsageDigitalSignature,
-			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-			DNSNames:     []string{testServerName},
-			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
-		}
-		der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, &key.PublicKey, caKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(caCert)
-	return &testPKI{
-		pool:    pool,
-		valid:   leaf(2, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)),
-		expired: leaf(3, time.Now().Add(-48*time.Hour), time.Now().Add(-24*time.Hour)),
-	}
-}
+func newTestPKI(t *testing.T) *testPKI { return testpki.New(t, testServerName) }
 
 // zone is the fake DNS data all local servers answer from.
 type zone struct {
@@ -272,7 +210,7 @@ func startServers(t *testing.T) *dnsServers {
 
 	// DNS over TLS.
 	tlsLn, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{
-		Certificates: []tls.Certificate{s.pki.valid}, NextProtos: []string{"dot"},
+		Certificates: []tls.Certificate{s.pki.Valid}, NextProtos: []string{"dot"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -281,9 +219,9 @@ func startServers(t *testing.T) *dnsServers {
 	startMiekg(t, &mdns.Server{Listener: tlsLn, Handler: handler})
 
 	// DNS over HTTPS.
-	s.doh = startDoH(t, s.zone, s.pki.valid)
+	s.doh = startDoH(t, s.zone, s.pki.Valid)
 	// DNS over QUIC.
-	s.doq = startDoQ(t, s.zone, s.pki.valid)
+	s.doq = startDoQ(t, s.zone, s.pki.Valid)
 	return s
 }
 

@@ -67,7 +67,7 @@ var allTransports = []string{transportUDP, transportTCP, transportDoT, transport
 
 func TestQueryAllTransports(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 	for _, transport := range allTransports {
 		t.Run(transport, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestQueryAllTransports(t *testing.T) {
 
 func TestRCodes(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 	cases := []struct {
 		name      string
@@ -159,7 +159,7 @@ func ptr[T any](v T) *T { return &v }
 
 func TestTimeout(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 	for _, transport := range allTransports {
 		t.Run(transport, func(t *testing.T) {
@@ -182,7 +182,7 @@ func TestTimeout(t *testing.T) {
 
 func TestCancelledContext(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(150*time.Millisecond, cancel)
 	start := time.Now()
@@ -196,7 +196,7 @@ func TestCancelledContext(t *testing.T) {
 
 func TestTruncationAndTCPFallback(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 
 	res := run(t, m, env, localTarget(s.udp), protocol.DNSParams{QName: "big.example.org", QType: "TXT"}, 5*time.Second)
@@ -273,7 +273,7 @@ func TestForgedResponseIgnored(t *testing.T) {
 
 func TestNSID(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 	for _, transport := range allTransports {
 		t.Run(transport, func(t *testing.T) {
@@ -441,7 +441,7 @@ func TestRandomPrefix(t *testing.T) {
 func TestEncryptedTransportVerification(t *testing.T) {
 	s := startServers(t)
 	env := loopbackEnv()
-	trusted := &Module{rootCAs: s.pki.pool}
+	trusted := &Module{rootCAs: s.pki.Pool}
 	for _, transport := range []string{transportDoT, transportDoH, transportDoQ} {
 		t.Run(transport, func(t *testing.T) {
 			target := localTarget(s.port(transport))
@@ -473,8 +473,8 @@ func TestEncryptedTransportVerification(t *testing.T) {
 func TestExpiredCertificate(t *testing.T) {
 	pki := newTestPKI(t)
 	z := &zone{}
-	port := startDoH(t, z, pki.expired)
-	res := run(t, &Module{rootCAs: pki.pool}, loopbackEnv(), localTarget(port), protocol.DNSParams{Transport: "doh", QName: "ok.example.org"}, 5*time.Second)
+	port := startDoH(t, z, pki.Expired)
+	res := run(t, &Module{rootCAs: pki.Pool}, loopbackEnv(), localTarget(port), protocol.DNSParams{Transport: "doh", QName: "ok.example.org"}, 5*time.Second)
 	if res.ErrorClass != protocol.ErrTLSCertExpired {
 		t.Fatalf("class %q (%s), want tls_cert_expired", res.ErrorClass, res.ErrorDetail)
 	}
@@ -485,7 +485,7 @@ func TestExpiredCertificate(t *testing.T) {
 
 func TestDoH(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	env := loopbackEnv()
 	target := localTarget(s.doh)
 
@@ -544,7 +544,7 @@ func TestConnectionRefused(t *testing.T) {
 
 func TestBlockedDestinations(t *testing.T) {
 	s := startServers(t)
-	m := &Module{rootCAs: s.pki.pool}
+	m := &Module{rootCAs: s.pki.Pool}
 	cases := []struct {
 		name   string
 		env    *measure.Env
