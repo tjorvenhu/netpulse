@@ -11,9 +11,9 @@ import (
 // database. The TTLs of the schema compare row times with the clock of the
 // ClickHouse server, not with the injected clock of a test. Without this,
 // ClickHouse 26.8 discards rows older than the TTL (3 days for
-// agg_perspective_1m, 7 days for measurements) already at insert, so three
-// weeks of history never arrive. Call it right after creating the database
-// and before the first Write.
+// agg_perspective_1m, 7 days for measurements) already at insert: a write
+// dated a year back left both tables empty. Call it right after creating the
+// database and before the first Write.
 func FreezeTTL(ctx context.Context, conn driver.Conn) error {
 	rows, err := conn.Query(ctx, `SELECT name FROM system.tables
 		WHERE database = currentDatabase() AND engine LIKE '%MergeTree'`)
