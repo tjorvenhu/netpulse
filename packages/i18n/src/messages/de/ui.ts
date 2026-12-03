@@ -1,0 +1,80 @@
+import type { Shape } from '../../translator';
+import type { ui as en } from '../en/ui';
+
+export const ui: Shape<typeof en> = {
+  noData: 'keine Daten',
+  notAvailable: 'nicht verfügbar',
+  demo: {
+    tag: 'Demo',
+    tagHint: 'Synthetische Demodaten. Keine Messung.',
+    bannerTitle: 'Demo-Modus',
+    bannerText:
+      'Jede Zahl auf dieser Seite ist synthetisch. Nichts davon wurde im Internet gemessen.',
+  },
+  coverage: {
+    nodes: '{count, plural, one {# Node} other {# Nodes}}',
+    networks: '{count, plural, one {# Netz} other {# Netze}}',
+    countries: '{count, plural, one {# Land} other {# Länder}}',
+    label: 'Grundlage:',
+  },
+  freshness: {
+    age: 'Datenalter {age}',
+    newest: 'Neueste Messung: {time}',
+    none: 'Keine Messung empfangen',
+  },
+  stat: {
+    change24h: '24 h',
+    changeLabel: 'Veränderung in 24 Stunden: {value}',
+  },
+  time: {
+    now: 'jetzt',
+  },
+  copy: {
+    label: 'In die Zwischenablage kopieren',
+    done: 'Kopiert',
+    failed: 'Kopieren fehlgeschlagen',
+  },
+  empty: {
+    title: 'Keine Einträge',
+    filtered: 'Kein Eintrag passt zu den Filtern.',
+    clearFilters: 'Filter löschen',
+  },
+  error: {
+    title: 'Das wurde nicht geladen',
+    generic: 'Die Anfrage ist fehlgeschlagen.',
+    network: 'Die API hat nicht geantwortet. Verbindung prüfen und erneut versuchen.',
+    unavailable: 'Dieser Teil der Plattform ist gerade nicht verfügbar.',
+    not_found: 'Diesen Eintrag gibt es nicht.',
+    forbidden: 'Ihr Konto hat darauf keinen Zugriff.',
+    unauthenticated: 'Ihre Sitzung ist beendet. Bitte erneut anmelden.',
+    mfa_required: 'Dafür ist ein zweiter Faktor nötig.',
+    rate_limited: 'Zu viele Anfragen. Kurz warten und erneut versuchen.',
+    validation: 'Die Anfrage war ungültig.',
+    conflict: 'Der Eintrag wurde inzwischen geändert. Neu laden und erneut versuchen.',
+    code: 'Code {code}, Status {status}',
+  },
+  loading: {
+    label: 'Lädt',
+  },
+  logo: {
+    home: '{brand}, Startseite',
+  },
+  nav: {
+    main: 'Hauptnavigation',
+    menu: 'Menü',
+    openMenu: 'Menü öffnen',
+    closeMenu: 'Menü schließen',
+    collapseSidebar: 'Seitenleiste einklappen',
+    expandSidebar: 'Seitenleiste ausklappen',
+    skipToContent: 'Zum Inhalt springen',
+  },
+  locale: {
+    label: 'Sprache',
+  },
+  asn: {
+    label: 'Autonomes System {asn}',
+  },
+  code: {
+    label: 'Code',
+  },
+};

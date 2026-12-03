@@ -1,0 +1,13 @@
+node_modules
+.next
+dist
+coverage
+pnpm-lock.yaml
+playwright-report
+test-results
+docs
+backend
+agent
+protocol
+packages/globe
+**/next-env.d.ts

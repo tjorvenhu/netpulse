@@ -1,0 +1,43 @@
+import type { Shape } from '../../translator';
+import type { table as en } from '../en/table';
+
+export const table: Shape<typeof en> = {
+  columns: 'Spalten',
+  columnsHint: 'Sichtbare Spalten wählen',
+  resetColumns: 'Spalten zurücksetzen',
+  density: 'Dichte',
+  dense: 'Dicht',
+  comfortable: 'Normal',
+  sortAscending: 'Aufsteigend sortiert',
+  sortDescending: 'Absteigend sortiert',
+  sortNone: 'Nicht sortiert',
+  sortBy: 'Nach {column} sortieren',
+  resizeColumn: 'Breite der Spalte {column} ändern',
+  selectAll: 'Alle Zeilen auswählen',
+  selectRow: 'Zeile auswählen',
+  selected: '{count, plural, one {# Zeile ausgewählt} other {# Zeilen ausgewählt}}',
+  clearSelection: 'Auswahl aufheben',
+  rows: '{count, plural, one {# Zeile} other {# Zeilen}}',
+  rowsOfTotal: '{shown} von {total} Zeilen',
+  loadingMore: 'Weitere Zeilen werden geladen',
+  loadMore: 'Mehr laden',
+  empty: 'Keine Zeilen',
+  pagination: {
+    label: 'Seitennavigation',
+    page: 'Seite {page}',
+    pageOf: 'Seite {page} von {total}',
+    previous: 'Vorherige Seite',
+    next: 'Nächste Seite',
+    first: 'Erste Seite',
+    last: 'Letzte Seite',
+    perPage: 'Zeilen pro Seite',
+  },
+  filter: {
+    add: 'Filter hinzufügen',
+    remove: 'Filter {label} entfernen',
+    clear: 'Alle löschen',
+    active: 'Aktive Filter',
+    is: 'ist',
+    search: 'Suchen',
+  },
+};
