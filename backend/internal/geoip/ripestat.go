@@ -318,8 +318,8 @@ func splitHolder(holder string) (handle, name string) {
 	if holder == "" {
 		return "", ""
 	}
-	first, rest, found := strings.Cut(holder, " ")
-	if !found || !handlePattern.MatchString(first) {
+	first, rest, _ := strings.Cut(holder, " ")
+	if !handlePattern.MatchString(first) {
 		return "", holder
 	}
 	rest = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), "- "))
