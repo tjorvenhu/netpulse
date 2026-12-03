@@ -1,0 +1,324 @@
+// Package agentapi implements the controller side of the agent wire contract
+// (module protocol): enrollment, signed heartbeat, plan delivery and result
+// upload under /agent/v1.
+package agentapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"math"
+	"net/http"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/protocol"
+)
+
+// Error codes of protocol.ErrorResponse.
+const (
+	CodeBadSignature = "bad_signature"
+	CodeClockSkew    = "clock_skew"
+	CodeReplay       = "replay"
+	CodeRevoked      = "revoked"
+	CodeRateLimited  = "rate_limited"
+	CodeTooLarge     = "too_large"
+	CodeUnsupported  = "unsupported_protocol"
+	CodeInvalid      = "invalid"
+	CodeUnknownNode  = "unknown_node"
+	CodeUnavailable  = "unavailable"
+	// CodeNoRelease is returned by the release endpoint until the release
+	// system exists. Agents treat any 404 there as "nothing to update".
+	CodeNoRelease = "no_release"
+)
+
+// Reasons of protocol.RejectedResult.
+const (
+	RejectUnknownTask = "unknown_task"
+	RejectExpired     = "expired"
+	RejectSchema      = "schema"
+	RejectTimestamp   = "timestamp"
+	RejectNotAssigned = "not_assigned"
+)
+
+// ResultBus is what the result endpoint needs from the bus.
+type ResultBus interface {
+	PublishResults(ctx context.Context, nodeID string, msgs []bus.ResultMessage) (duplicate []bool, err error)
+	ResultsBacklog(ctx context.Context) (uint64, error)
+	Connected() bool
+}
+
+// Limits bounds the unauthenticated enrollment endpoint.
+type Limits struct {
+	EnrollRequestsPerIPMinute int // default 10
+	NewPerIPHour              int // default 5
+	NewPerPrefixHour          int // default 20, per /24 or /48
+	NewGlobalHour             int // default 500
+}
+
+// Config is the static configuration of the agent API.
+type Config struct {
+	// Audience is the host of NETPULSE_AGENT_URL as agents sign it.
+	Audience string
+	// PublicURL is NETPULSE_PUBLIC_URL without trailing slash, for claim URLs.
+	PublicURL        string
+	TrustedProxies   platform.TrustedProxies
+	PublicEnrollment bool // default of the setting enrollment.public_enabled
+	Limits           Limits
+	// RenameDebounce: see nodes.Tracker. Negative selects the default (6 h).
+	RenameDebounce time.Duration
+	// BackpressurePending is the result backlog above which agents are asked
+	// to slow down. Default 200000.
+	BackpressurePending int
+	// ResultHeadroom multiplies the result rate a node's assignments justify.
+	// Default 3.
+	ResultHeadroom float64
+}
+
+// Deps are the dependencies of the agent API.
+type Deps struct {
+	Pool       *pgxpool.Pool
+	ClickHouse driver.Conn   // optional: node_metrics are dropped without it
+	Results    ResultBus     // result stream
+	Events     bus.Publisher // node events, optional
+	Settings   *platform.Settings
+	Sealer     *platform.Sealer
+	GeoIP      geoip.Resolver         // optional: without it every address is unknown
+	Location   nodes.LocationCodeFunc // optional: LOC component of names, default "UNK"
+	Clock      platform.Clock
+	Logger     *slog.Logger
+	Metrics    prometheus.Registerer // optional
+	Health     *health.Registry      // optional
+	Config     Config
+}
+
+// API serves /agent/v1.
+type API struct {
+	d       Deps
+	cfg     Config
+	clock   platform.Clock
+	logger  *slog.Logger
+	keys    *KeyRing
+	tracker *nodes.Tracker
+
+	nonces       *nonceCache
+	enrollIP     *keyedLimiter
+	enrollWindow *windowCounter
+	resultRate   *keyedLimiter
+	assignments  *assignmentCache
+	metricsOut   *metricsWriter
+
+	backlog       atomic.Uint64
+	backlogFailed atomic.Bool
+
+	m apiMetrics
+}
+
+type apiMetrics struct {
+	rejected    *prometheus.CounterVec
+	results     *prometheus.CounterVec
+	resultsRej  *prometheus.CounterVec
+	enrollments *prometheus.CounterVec
+	heartbeats  prometheus.Counter
+	plans       prometheus.Counter
+	backlog     prometheus.Gauge
+}
+
+// New creates the API and makes sure a controller signing key exists.
+func New(ctx context.Context, d Deps) (*API, error) {
+	if d.Pool == nil || d.Results == nil || d.Settings == nil || d.Sealer == nil {
+		return nil, errors.New("agentapi: Pool, Results, Settings and Sealer are required")
+	}
+	if d.Config.Audience == "" {
+		return nil, errors.New("agentapi: Config.Audience is required")
+	}
+	if d.Clock == nil {
+		d.Clock = platform.SystemClock()
+	}
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+	cfg := d.Config
+	if cfg.Limits.EnrollRequestsPerIPMinute <= 0 {
+		cfg.Limits.EnrollRequestsPerIPMinute = 10
+	}
+	if cfg.Limits.NewPerIPHour <= 0 {
+		cfg.Limits.NewPerIPHour = 5
+	}
+	if cfg.Limits.NewPerPrefixHour <= 0 {
+		cfg.Limits.NewPerPrefixHour = 20
+	}
+	if cfg.Limits.NewGlobalHour <= 0 {
+		cfg.Limits.NewGlobalHour = 500
+	}
+	if cfg.BackpressurePending <= 0 {
+		cfg.BackpressurePending = 200_000
+	}
+	if cfg.ResultHeadroom <= 0 {
+		cfg.ResultHeadroom = 3
+	}
+	keys, err := LoadOrCreateKeys(ctx, d.Pool, d.Sealer, d.Clock)
+	if err != nil {
+		return nil, err
+	}
+	a := &API{
+		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys,
+		tracker:      &nodes.Tracker{LocationCode: d.Location, RenameDebounce: cfg.RenameDebounce},
+		nonces:       newNonceCache(2*protocol.MaxClockSkew+10*time.Second, 4096, 2_000_000),
+		enrollIP:     newKeyedLimiter(),
+		enrollWindow: newWindowCounter(time.Hour),
+		resultRate:   newKeyedLimiter(),
+		assignments:  newAssignmentCache(d.Pool, 30*time.Second),
+		metricsOut:   newMetricsWriter(d.ClickHouse, d.Logger),
+	}
+	a.m = apiMetrics{
+		rejected: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "netpulse_agent_requests_rejected_total", Help: "Agent API requests answered with an error, by code.",
+		}, []string{"code"}),
+		results: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "netpulse_results_received_total", Help: "Results received by the API, by outcome (accepted, duplicate, rejected).",
+		}, []string{"outcome"}),
+		resultsRej: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "netpulse_results_rejected_total", Help: "Results rejected by the API, by reason.",
+		}, []string{"reason"}),
+		enrollments: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "netpulse_enrollments_total", Help: "Enrollment requests by outcome.",
+		}, []string{"outcome"}),
+		heartbeats: prometheus.NewCounter(prometheus.CounterOpts{Name: "netpulse_heartbeats_total", Help: "Accepted heartbeats."}),
+		plans:      prometheus.NewCounter(prometheus.CounterOpts{Name: "netpulse_plans_served_total", Help: "Plans built and signed."}),
+		backlog:    prometheus.NewGauge(prometheus.GaugeOpts{Name: "netpulse_results_backlog", Help: "Results waiting in the stream for the ingest worker."}),
+	}
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(a.m.rejected, a.m.results, a.m.resultsRej, a.m.enrollments, a.m.heartbeats, a.m.plans, a.m.backlog)
+	}
+	if d.Health != nil {
+		d.Health.Register("agent_api", a.healthCheck)
+	}
+	return a, nil
+}
+
+// Mount registers the agent routes. It has the signature of platform.Mount.
+func (a *API) Mount(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+protocol.PathEnroll, a.handleEnroll)
+	mux.HandleFunc("POST "+protocol.PathHeartbeat, a.signed(a.handleHeartbeat))
+	mux.HandleFunc("GET "+protocol.PathPlan, a.signed(a.handlePlan))
+	mux.HandleFunc("POST "+protocol.PathResults, a.signed(a.handleResults))
+	mux.HandleFunc("GET "+protocol.PathControllerKey, a.signed(a.handleControllerKeys))
+	mux.HandleFunc("POST "+protocol.PathDeregister, a.signed(a.handleDeregister))
+	mux.HandleFunc("GET "+protocol.PathRelease, a.signed(a.handleRelease))
+}
+
+// Run does the background work of the API until ctx ends: flushing node
+// metrics, watching the result backlog, expiring caches, reloading keys.
+func (a *API) Run(ctx context.Context) error {
+	go a.metricsOut.run(ctx)
+	fast := time.NewTicker(2 * time.Second)
+	slow := time.NewTicker(time.Minute)
+	defer fast.Stop()
+	defer slow.Stop()
+	a.pollBacklog(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-fast.C:
+			a.pollBacklog(ctx)
+		case <-slow.C:
+			now := a.clock.Now()
+			a.nonces.prune(now)
+			a.enrollIP.prune(now, 10*time.Minute)
+			a.resultRate.prune(now, 30*time.Minute)
+			a.enrollWindow.prune(now)
+			a.assignments.prune(now)
+			if err := a.keys.Reload(ctx); err != nil {
+				a.logger.Warn("controller keys not reloaded", "error", err)
+			}
+		}
+	}
+}
+
+func (a *API) pollBacklog(ctx context.Context) {
+	c, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	n, err := a.d.Results.ResultsBacklog(c)
+	if err != nil {
+		a.backlogFailed.Store(true)
+		return
+	}
+	a.backlogFailed.Store(false)
+	a.backlog.Store(n)
+	a.m.backlog.Set(float64(n))
+}
+
+// backoffMs returns the pause agents are asked to take before the next
+// upload: nothing while the backlog is below the threshold, then growing with
+// the backlog from 5 s up to 2 min.
+func (a *API) backoffMs() int {
+	backlog := a.backlog.Load()
+	threshold := uint64(a.cfg.BackpressurePending)
+	if backlog <= threshold {
+		return 0
+	}
+	ms := 5000 * float64(backlog) / float64(threshold)
+	return int(math.Min(ms, 120_000))
+}
+
+func (a *API) healthCheck(context.Context) health.Status {
+	s := health.Status{State: health.StateOK, Metrics: map[string]float64{"results_backlog": float64(a.backlog.Load())}}
+	switch {
+	case !a.d.Results.Connected():
+		s.State, s.Detail = health.StateFailing, "result stream unreachable, uploads are refused"
+	case a.backlogFailed.Load():
+		s.State, s.Detail = health.StateDegraded, "result backlog unknown"
+	case a.backoffMs() > 0:
+		s.State, s.Detail = health.StateDegraded, "result backlog above threshold, agents are slowed down"
+	}
+	return s
+}
+
+func (a *API) heartbeatIntervalSec() int {
+	return clampInt(a.d.Settings.Int(platform.SettingHeartbeatIntervalSec, 30), 5, 600)
+}
+
+func (a *API) resultFlushSec() int {
+	return clampInt(a.d.Settings.Int(platform.SettingResultFlushSec, 20), 1, 600)
+}
+
+func clampInt(v, lo, hi int) int {
+	return max(lo, min(v, hi))
+}
+
+func (a *API) writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// writeError sends a protocol.ErrorResponse. Every error carries the server
+// time so an agent with a wrong clock can correct itself.
+func (a *API) writeError(w http.ResponseWriter, status int, code, message string, retryAfterSec int) {
+	a.m.rejected.WithLabelValues(code).Inc()
+	if retryAfterSec > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
+	}
+	a.writeJSON(w, status, protocol.ErrorResponse{
+		Code: code, Message: message, ServerTime: a.clock.Now(), RetryAfter: retryAfterSec,
+	})
+}
+
+func (a *API) internalError(w http.ResponseWriter, r *http.Request, what string, err error) {
+	a.logger.ErrorContext(r.Context(), what, "error", err)
+	a.writeError(w, http.StatusServiceUnavailable, CodeUnavailable, "temporary controller problem, try again", 15)
+}
