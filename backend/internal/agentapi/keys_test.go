@@ -3,11 +3,16 @@ package agentapi_test
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/agentapi/agenttest"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 // TestControllerKeyPersistence: the key that signs plans is created once and
@@ -60,5 +65,71 @@ func TestControllerKeyPersistence(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM controller_keys`); n != 1 {
 		t.Fatalf("controller keys after the failed start = %d, want 1", n)
+	}
+}
+
+// TestSignedKeyList: the key list an agent fetches is signed for that node,
+// and during a rotation it is signed by the old and the new key, so an agent
+// that pinned either one accepts it.
+func TestSignedKeyList(t *testing.T) {
+	e := newEnv(t, envOpts{})
+	ctx := context.Background()
+	agent := e.onlineAgent(ipFrankfurt)
+
+	pinned := func(c *agenttest.Client) []protocol.ControllerKey {
+		var out []protocol.ControllerKey
+		for id, pub := range c.ControllerKeys {
+			out = append(out, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub)})
+		}
+		return out
+	}
+	resp, err := agent.FetchControllerKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Signed == nil {
+		t.Fatal("the key list is not signed")
+	}
+	list, err := protocol.VerifyKeyList(*resp.Signed, pinned(agent), agent.NodeID, e.clock.Now())
+	if err != nil {
+		t.Fatalf("verify with the enrollment key: %v", err)
+	}
+	if len(list.ControllerKeys) != 1 || list.NodeID != agent.NodeID {
+		t.Fatalf("key list = %+v", list)
+	}
+	if _, err := protocol.VerifyKeyList(*resp.Signed, pinned(agent), "another-node", e.clock.Now()); err == nil {
+		t.Fatal("a list for one node verified for another")
+	}
+
+	sealer, err := platform.NewSealer(bytes.Repeat([]byte{7}, platform.SecretKeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newKey := protocol.ControllerKey{KeyID: "ck-" + protocol.KeyFingerprint(pub), PublicKey: protocol.EncodePublicKey(pub)}
+	e.exec(`INSERT INTO controller_keys (key_id, public_key, private_key_enc, active, created_at) VALUES ($1, $2, $3, true, $4)`,
+		newKey.KeyID, []byte(pub), sealer.Seal(priv.Seed()), e.clock.Now().Add(time.Minute))
+	ring, err := agentapi.LoadOrCreateKeys(ctx, e.pool, sealer, e.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := ring.SignKeyList(agent.NodeID, e.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(signed.Signatures) != 2 {
+		t.Fatalf("signatures = %d, want 2 during the rotation", len(signed.Signatures))
+	}
+	for name, trusted := range map[string][]protocol.ControllerKey{"old key": pinned(agent), "new key": {newKey}} {
+		list, err := protocol.VerifyKeyList(*signed, trusted, agent.NodeID, e.clock.Now())
+		if err != nil {
+			t.Fatalf("verify with the %s: %v", name, err)
+		}
+		if len(list.ControllerKeys) != 2 {
+			t.Fatalf("verify with the %s: %d keys, want 2", name, len(list.ControllerKeys))
+		}
 	}
 }

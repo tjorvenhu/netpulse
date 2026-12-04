@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -28,6 +29,7 @@ type KeyRing struct {
 
 	mu      sync.RWMutex
 	signer  signingKey
+	signers []signingKey // every valid key that could be opened, newest first
 	publics []protocol.ControllerKey
 }
 
@@ -82,6 +84,7 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 	defer rows.Close()
 	now := k.clock.Now()
 	var signer signingKey
+	var signers []signingKey
 	var publics []protocol.ControllerKey
 	var openErr error
 	for rows.Next() {
@@ -95,9 +98,6 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 			continue
 		}
 		publics = append(publics, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub), NotAfter: notAfter})
-		if signer.priv != nil {
-			continue
-		}
 		seed, err := k.sealer.Open(enc)
 		if err != nil || len(seed) != ed25519.SeedSize {
 			openErr = fmt.Errorf("agentapi: controller key %s cannot be opened with NETPULSE_SECRET_KEY", id)
@@ -108,7 +108,10 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 			openErr = fmt.Errorf("agentapi: controller key %s does not match its public key", id)
 			continue
 		}
-		signer = signingKey{id: id, priv: priv}
+		signers = append(signers, signingKey{id: id, priv: priv})
+		if signer.priv == nil {
+			signer = signers[0]
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("agentapi: load controller keys: %w", err)
@@ -120,7 +123,7 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 		return errors.New("agentapi: no usable controller key")
 	}
 	k.mu.Lock()
-	k.signer, k.publics = signer, publics
+	k.signer, k.signers, k.publics = signer, signers, publics
 	k.mu.Unlock()
 	return nil
 }
@@ -142,4 +145,22 @@ func (k *KeyRing) SignPlan(planJSON []byte) protocol.SignedPlan {
 		Signature: protocol.Sign(s.priv, protocol.PlanSigningMessage(planJSON)),
 		Plan:      planJSON,
 	}
+}
+
+// SignKeyList signs the announced keys for one node with every valid key, so
+// an agent that pinned any of them accepts the list during a rotation.
+func (k *KeyRing) SignKeyList(nodeID string, now time.Time) (*protocol.SignedKeyList, error) {
+	k.mu.RLock()
+	signers, publics := k.signers, k.publics
+	k.mu.RUnlock()
+	raw, err := json.Marshal(protocol.KeyList{NodeID: nodeID, IssuedAt: now.UTC(), ControllerKeys: publics})
+	if err != nil {
+		return nil, fmt.Errorf("agentapi: key list: %w", err)
+	}
+	msg := protocol.KeyListSigningMessage(raw)
+	out := &protocol.SignedKeyList{KeyList: raw}
+	for _, s := range signers {
+		out.Signatures = append(out.Signatures, protocol.KeySignature{KeyID: s.id, Signature: protocol.Sign(s.priv, msg)})
+	}
+	return out, nil
 }

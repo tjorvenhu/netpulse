@@ -665,20 +665,22 @@ func (e *Engine) enroll(ctx context.Context) error {
 // refreshKeys fetches the controller's plan signing keys and pins those that
 // are new, in addition to the pinned ones. It reports whether a key was added.
 //
-// The answer is not signed by a pinned key (the controller does not sign it),
-// so it is trusted as much as the enrollment answer: it came over TLS in reply
-// to a signed request. Pinned keys are never removed or replaced, so a forged
-// answer cannot take a key away, and keys pinned from the operator's
-// configuration are never extended from the network.
+// A key is pinned only from a list signed for this node by a key that is
+// already pinned, so whoever answers in the controller's name cannot add a
+// key without a pinned private key. Pinned keys are never removed or
+// replaced, and keys pinned from the operator's configuration are never
+// extended from the network.
 func (e *Engine) refreshKeys(ctx context.Context) bool {
 	e.keysFetchedAt = e.o.Now()
 	e.mu.Lock()
 	fromConfig := e.st.KeysFromConfig
+	trusted := append([]protocol.ControllerKey(nil), e.st.ControllerKeys...)
+	nodeID := e.st.NodeID
 	e.mu.Unlock()
-	if fromConfig {
+	if fromConfig || len(trusted) == 0 {
 		return false
 	}
-	offered, err := e.cl.FetchControllerKeys(ctx)
+	resp, err := e.cl.FetchControllerKeys(ctx)
 	if err != nil {
 		switch client.CodeOf(err) {
 		case client.CodeRevoked:
@@ -689,8 +691,17 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 		e.log.Warn("controller keys not fetched", "error", err.Error())
 		return false
 	}
+	if resp.Signed == nil {
+		e.log.Warn("the controller key list is not signed: no key pinned")
+		return false
+	}
+	list, err := protocol.VerifyKeyList(*resp.Signed, trusted, nodeID, e.clock.Now())
+	if err != nil {
+		e.log.Warn("the controller key list is not signed by a pinned key: no key pinned", "error", err.Error())
+		return false
+	}
 	e.mu.Lock()
-	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(offered), e.clock.Now())
+	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(list.ControllerKeys), e.clock.Now())
 	if len(m.added) > 0 {
 		e.st.ControllerKeys, e.dirty = merged, true
 	}
