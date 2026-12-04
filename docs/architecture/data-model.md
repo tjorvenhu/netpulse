@@ -391,7 +391,7 @@ Every artifact in `manifest` carries its own manifest signed with the release ke
 the controller key and is not stored on the server (see `../security/security-concept.md`). The
 server distributes manifests it cannot forge. `manifest_signature` is no longer used.
 
-`agent_rollout_nodes` (migration `0011_agent_updates.sql`) has a row per node that fetched the
+`agent_rollout_nodes` (migration `0013_agent_updates.sql`) has a row per node that fetched the
 release of a rollout. Its state follows the agent's update reports: `fetched`, `staged`,
 `updated`, `failed`. The counts go to `agent_rollouts.stats`. `group_scoped` keeps a rollout for
 a deleted group from becoming a rollout to all nodes (`group_id` is set to NULL on delete).
