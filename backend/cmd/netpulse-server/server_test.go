@@ -68,10 +68,14 @@ func startServer(t *testing.T, extra map[string]string) *testServer {
 		"NETPULSE_SECRET_KEY":            base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)),
 		"NETPULSE_PUBLIC_ENROLLMENT":     "true",
 		"NETPULSE_INGEST_FLUSH_INTERVAL": "100ms",
-		"NETPULSE_GEOIP_DIR":             t.TempDir(),
-		"NETPULSE_GEOIP_AUTO_DOWNLOAD":   "false",
-		"NETPULSE_RIPESTAT_MODE":         "off",
-		"NETPULSE_PEERINGDB_SYNC":        "false",
+		// No test may reach the Internet: every outbound feed is off.
+		"NETPULSE_DATA_DIR":            t.TempDir(),
+		"NETPULSE_GEOIP_AUTO_DOWNLOAD": "false",
+		"NETPULSE_RIPESTAT_MODE":       "off",
+		"NETPULSE_DISCOVERY_SYNC":      "false",
+		"NETPULSE_RIS_URL":             "off",
+		"NETPULSE_RPKI_URL":            "off",
+		"NETPULSE_RIPESTAT_URL":        "off",
 	}
 	for k, v := range extra {
 		env[k] = v

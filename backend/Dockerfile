@@ -26,10 +26,11 @@ RUN mkdir -p /out/data/geoip
 # certificates and time zone data, running as an unprivileged user.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/netpulse-server /netpulse-server
-# The only place the server writes to: downloaded location databases. A volume
-# mounted here inherits the owner, so the unprivileged user can write to it.
+# The only place the server writes to: location databases and cached
+# downloads of external sources. A volume mounted here inherits the owner, so
+# the unprivileged user can write to it.
 COPY --from=build --chown=nonroot:nonroot /out/data /data
-ENV NETPULSE_GEOIP_DIR=/data/geoip
+ENV NETPULSE_DATA_DIR=/data
 VOLUME /data
 USER nonroot:nonroot
 EXPOSE 8080

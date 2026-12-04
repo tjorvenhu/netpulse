@@ -17,10 +17,13 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
+	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/migrate"
+	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 	"github.com/tjorvenhu/netpulse/backend/migrations"
 )
 
@@ -40,6 +43,12 @@ type app struct {
 	sealer   *platform.Sealer
 	metrics  *prometheus.Registry
 	health   *health.Registry
+
+	// Set by modules for the roles this process runs, nil otherwise. The
+	// admin API reads status from them and starts manual runs.
+	discovery *discovery.Runner
+	routing   *routing.Service
+	notify    *notify.Engine
 }
 
 // module is one part of the server: an HTTP surface, background work, or both.

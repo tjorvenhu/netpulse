@@ -3,16 +3,20 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
+	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/ingest"
 	"github.com/tjorvenhu/netpulse/backend/internal/naming"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 )
 
 // modules builds the parts of the server this process runs, by role. It is
@@ -50,10 +54,59 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		geo.Run(ctx)
 		return nil
 	}})
-	if a.cfg.Has(config.RoleDiscovery) && a.cfg.PeeringDBSync {
-		mods = append(mods, module{name: "peeringdb-sync", run: func(ctx context.Context) error {
-			return syncNetworkTypes(ctx, a, geo)
-		}})
+
+	// The PeeringDB connector of discovery is the one importer of network
+	// types; geoip reads what it wrote to autonomous_systems.
+	if a.cfg.Has(config.RoleDiscovery) {
+		runner, err := discovery.NewRunner(
+			discovery.Deps{Pool: a.pool, Logger: a.logger.With("module", "discovery"), Clock: a.clock},
+			discovery.Options{
+				BrandName: a.cfg.BrandName, SiteURL: a.cfg.PublicURL.String(),
+				CacheDir: filepath.Join(a.cfg.DataDir, "discovery"), Getenv: a.cfg.Getenv,
+			},
+			discovery.DefaultConnectors()...)
+		if err != nil {
+			return nil, err
+		}
+		a.discovery = runner
+		run := runner.Run
+		if !a.cfg.DiscoverySync {
+			run = runner.EnsureSources
+		}
+		mods = append(mods, module{name: "discovery", run: run})
+	}
+
+	if a.cfg.Has(config.RoleRouting) {
+		opt, err := routing.OptionsFromEnv(a.cfg.Getenv, a.cfg.BrandName, a.cfg.PublicURL.String())
+		if err != nil {
+			return nil, err
+		}
+		svc, err := routing.New(routing.Deps{
+			Postgres: a.pool, ClickHouse: a.ch, Log: a.logger.With("module", "routing"),
+			Clock: a.clock, Options: opt, Publisher: a.bus,
+		})
+		if err != nil {
+			return nil, err
+		}
+		a.routing = svc
+		mods = append(mods, module{name: "routing", run: svc.Run})
+	}
+
+	if a.cfg.Has(config.RoleNotify) {
+		engine, err := notify.New(
+			notify.Deps{Pool: a.pool, Logger: a.logger.With("module", "notify"), Clock: a.clock, Sealer: a.sealer, Events: busEvents{a.bus}},
+			notify.Options{
+				BrandName: a.cfg.BrandName, SiteURL: strings.TrimRight(a.cfg.PublicURL.String(), "/"),
+				SMTP: notify.SMTPOptions{
+					Addr: a.cfg.SMTP.Addr, From: a.cfg.SMTP.From, FromName: a.cfg.SMTP.FromName,
+					Username: a.cfg.SMTP.Username, Password: a.cfg.SMTP.Password, ImplicitTLS: a.cfg.SMTP.ImplicitTLS,
+				},
+			})
+		if err != nil {
+			return nil, err
+		}
+		a.notify = engine
+		mods = append(mods, module{name: "notify", run: engine.Run})
 	}
 	var (
 		resolver     geoip.Resolver         = geo
@@ -142,26 +195,29 @@ func geoHealth(geo *geoip.Service) health.Check {
 	}
 }
 
-// syncNetworkTypes keeps autonomous_systems in step with PeeringDB. The sync
-// itself refuses to run more often than once a day, so the hourly attempt
-// only decides how soon after a missed day it catches up.
-func syncNetworkTypes(ctx context.Context, a *app, geo *geoip.Service) error {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for {
-		res, err := geo.SyncNetworks(ctx)
-		switch {
-		case ctx.Err() != nil:
+// busEvents turns bus traffic into wake-up signals for the notification
+// engine, which reads the facts themselves from the database.
+type busEvents struct{ bus *bus.Bus }
+
+func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Event, error) {
+	out := make(chan notify.Event, 16)
+	signal := func(eventType string) bus.Handler {
+		return func(context.Context, bus.Message) error {
+			select {
+			case out <- notify.Event{Type: eventType}:
+			default:
+			}
 			return nil
-		case err != nil:
-			a.logger.Warn("peeringdb sync failed", "error", err)
-		case !res.Skipped:
-			a.logger.Info("peeringdb sync done", "seen", res.Seen, "created", res.Created, "updated", res.Updated, "removed", res.Removed)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
 		}
 	}
+	for subject, eventType := range map[string]string{
+		bus.SubjectIncidentEvents + ".>": notify.EventIncidentUpdated,
+		bus.SubjectNodeEvents + ".>":     notify.EventNodeOffline,
+		bus.SubjectRouting:               notify.EventRoutingAnomaly,
+	} {
+		if _, err := b.bus.Subscribe(ctx, subject, signal(eventType)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

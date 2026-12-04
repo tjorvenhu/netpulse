@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,9 +69,29 @@ type Config struct {
 	// GeoIP holds the NETPULSE_GEOIP_*, NETPULSE_MAXMIND_*, NETPULSE_IPINFO_*,
 	// NETPULSE_RIPESTAT_* and NETPULSE_PEERINGDB_API_KEY settings.
 	GeoIP geoip.Config
-	// PeeringDBSync switches the daily sync of network types off, for
-	// installations without outbound access.
-	PeeringDBSync bool
+	// DataDir is the one directory the server writes files to (location
+	// databases, cached downloads of external sources).
+	DataDir string
+	// DiscoverySync switches the scheduled imports from external sources
+	// off, for installations without outbound access. A sync started by an
+	// administrator still runs.
+	DiscoverySync bool
+	SMTP          SMTP
+
+	// Getenv is the source Load read from. Packages with many options of
+	// their own (routing) parse them from it.
+	Getenv func(string) string
+}
+
+// SMTP is the outgoing mail server for notifications. Without Addr, email
+// channels report that no mail server is configured.
+type SMTP struct {
+	Addr        string
+	From        string
+	FromName    string
+	Username    string
+	Password    string
+	ImplicitTLS bool
 }
 
 // EnrollmentLimits bounds what the unauthenticated enrollment endpoint accepts.
@@ -148,10 +169,20 @@ func Load(getenv func(string) string) (*Config, error) {
 		DBMaxConns:    int32(l.integer("NETPULSE_DB_MAX_CONNS", 20, 2, 1000)),
 
 		PublicEnrollment: l.boolean("NETPULSE_PUBLIC_ENROLLMENT", false),
-		PeeringDBSync:    l.boolean("NETPULSE_PEERINGDB_SYNC", true),
-		DemoMode:         l.boolean("NETPULSE_DEMO_MODE", false),
-		MetricsToken:     l.str("NETPULSE_METRICS_TOKEN", ""),
-		OTLPEndpoint:     strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
+		DataDir:          l.str("NETPULSE_DATA_DIR", "data"),
+		DiscoverySync:    l.boolean("NETPULSE_DISCOVERY_SYNC", true),
+		SMTP: SMTP{
+			Addr:        l.str("NETPULSE_SMTP_ADDR", ""),
+			From:        l.str("NETPULSE_SMTP_FROM", ""),
+			FromName:    l.str("NETPULSE_SMTP_FROM_NAME", ""),
+			Username:    l.str("NETPULSE_SMTP_USERNAME", ""),
+			Password:    getenv("NETPULSE_SMTP_PASSWORD"),
+			ImplicitTLS: l.boolean("NETPULSE_SMTP_IMPLICIT_TLS", false),
+		},
+		Getenv:       getenv,
+		DemoMode:     l.boolean("NETPULSE_DEMO_MODE", false),
+		MetricsToken: l.str("NETPULSE_METRICS_TOKEN", ""),
+		OTLPEndpoint: strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
 
 		Enrollment: EnrollmentLimits{
 			RequestsPerIPMinute: l.integer("NETPULSE_ENROLL_REQUESTS_PER_IP_MINUTE", 10, 1, 1_000_000),
@@ -218,7 +249,21 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.TrustedProxies = proxies
 
-	if c.GeoIP, err = geoip.ConfigFromEnv(getenv); err != nil {
+	if c.SMTP.Addr != "" {
+		if _, _, err := net.SplitHostPort(c.SMTP.Addr); err != nil {
+			l.fail("NETPULSE_SMTP_ADDR", "must be host:port, got %q", c.SMTP.Addr)
+		}
+		if c.SMTP.From == "" {
+			l.fail("NETPULSE_SMTP_FROM", "is required when NETPULSE_SMTP_ADDR is set")
+		}
+	}
+
+	if c.GeoIP, err = geoip.ConfigFromEnv(func(k string) string {
+		if k == "NETPULSE_GEOIP_DIR" && strings.TrimSpace(getenv(k)) == "" {
+			return filepath.Join(c.DataDir, "geoip")
+		}
+		return getenv(k)
+	}); err != nil {
 		l.problems = append(l.problems, strings.TrimPrefix(err.Error(), "geoip: "))
 	}
 
