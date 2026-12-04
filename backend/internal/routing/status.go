@@ -48,6 +48,8 @@ type Status struct {
 	RPKI      RPKIInfo
 	State     StateStatus
 	Watchlist WatchlistStatus
+	// RouteViews describes the reader of RouteViews archive files.
+	RouteViews RouteViewsStatus
 }
 
 // EventCounts counts events by tier. An event of a watched prefix counts as
@@ -60,6 +62,9 @@ type EventCounts struct {
 	Unmatched       uint64
 	SkippedPrefixes uint64 // prefixes that could not be parsed
 	PeerStates      uint64
+	// Archived events were read from RouteViews files. They are counted
+	// here and not in Watched or Global.
+	Archived uint64
 }
 
 // DropCounts counts what was lost to backpressure, by place. Dropped events
@@ -198,7 +203,7 @@ func (s *Service) Status() Status {
 
 	st.Events = EventCounts{
 		Watched: s.c.eventsWatched.Load(), Global: s.c.eventsGlobal.Load(), Unmatched: s.c.eventsUnmatched.Load(),
-		SkippedPrefixes: s.c.skippedPrefixes.Load(), PeerStates: s.c.peerStates.Load(),
+		SkippedPrefixes: s.c.skippedPrefixes.Load(), PeerStates: s.c.peerStates.Load(), Archived: s.c.eventsArchived.Load(),
 	}
 	st.Drops = DropCounts{
 		GlobalOverBudget: s.c.globalOverBudget.Load(),
@@ -249,6 +254,10 @@ func (s *Service) Status() Status {
 	}
 	st.Watchlist = *s.keeperView.Load()
 	st.RPKI = s.rpkiStatus(now)
+	st.RouteViews = RouteViewsStatus{State: "disabled"}
+	if s.rv != nil {
+		st.RouteViews = s.rv.status(now)
+	}
 	return st
 }
 
@@ -361,6 +370,31 @@ func (s *Service) rpkiHealth(st *Status) sourceHealth {
 	return h
 }
 
+func (s *Service) routeViewsHealth(st *Status) sourceHealth {
+	rv := st.RouteViews
+	h := sourceHealth{
+		id: SourceRouteViews, name: "RouteViews (University of Oregon)", kind: "archive", url: redactURL(s.opt.RouteViewsURL),
+		license:       "CC BY 4.0",
+		licenseURL:    "https://www.routeviews.org/routeviews/licenses/",
+		attribution:   "This product utilizes data provided by RouteViews (www.routeviews.org). Use of this data is subject to the CC BY 4.0 license.",
+		commercialUse: "allowed", enabled: s.rv != nil, intervalSec: int(s.opt.RouteViewsInterval.Seconds()),
+		lastSync: rv.LastPollAt, lastSuccess: rv.LastFileAt, lastError: rv.LastError,
+	}
+	switch rv.State {
+	case "disabled":
+		h.health, h.url = "disabled", ""
+	case "waiting":
+		h.health = "unknown"
+	case "ok":
+		h.health, h.lastError = "ok", ""
+	case "degraded":
+		h.health = "degraded"
+	default:
+		h.health = "failing"
+	}
+	return h
+}
+
 func (s *Service) healthLoop(ctx context.Context) {
 	t := time.NewTicker(s.opt.HealthInterval)
 	defer t.Stop()
@@ -368,7 +402,7 @@ func (s *Service) healthLoop(ctx context.Context) {
 	for {
 		st := s.Status()
 		var err error
-		for _, h := range []sourceHealth{s.risHealth(&st), s.rpkiHealth(&st)} {
+		for _, h := range []sourceHealth{s.risHealth(&st), s.rpkiHealth(&st), s.routeViewsHealth(&st)} {
 			if e := s.writeHealth(ctx, h); e != nil {
 				err = e
 			}

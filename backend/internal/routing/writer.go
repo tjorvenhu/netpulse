@@ -371,7 +371,7 @@ func (w *chWriter) insertEvents(ctx context.Context, rows []Event, watched int) 
 			asSet = 1
 		}
 		if err := batch.Append(
-			e.At, SourceRISLive, e.Collector, e.PeerASN, e.PeerIP.String(), e.Type.String(),
+			e.At, e.source(), e.Collector, e.PeerASN, e.PeerIP.String(), e.Type.String(),
 			e.Prefix.String(), uint8(e.Prefix.Bits()), e.IPVersion(), e.OriginASN,
 			path, uint8(min(e.PathLen, 255)), communities, e.NextHop, rpki, isWatched, asSet,
 		); err != nil {

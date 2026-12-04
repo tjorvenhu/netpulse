@@ -13,6 +13,7 @@ type route struct {
 	originIsSet  bool
 	present      bool // announced and not withdrawn since
 	seeded       bool // from a RIB snapshot, not yet confirmed by the stream
+	archived     bool // last set by an archive file (RouteViews), see visibility
 	path         []uint32
 	lastAnnounce time.Time
 	lastWithdraw time.Time
@@ -130,6 +131,7 @@ func (t *stateTable) apply(now time.Time, e *Event) applied {
 	}
 	r.peerASN = e.PeerASN
 	r.seeded = false
+	r.archived = e.archived()
 	switch e.Type {
 	case Announcement:
 		res.changed = !r.present || r.origin != e.OriginASN || !equalPath(r.path, e.Path)
@@ -248,12 +250,23 @@ func (t *stateTable) retain(ws *watchSet) {
 
 // visibility returns how many known peers carry the prefix and on how many
 // collectors the known peers sit.
+//
+// Routes from archive files are left out. Such a file arrives up to half an
+// hour after the fact, so its peers would still carry a prefix that the
+// stream already saw withdrawn and delay every loss and recovery.
 func (ps *prefixState) visibility() (carrying, known, collectors int) {
 	seen := map[string]struct{}{}
-	for k := range ps.routes {
+	for k, r := range ps.routes {
+		if r.archived {
+			continue
+		}
 		seen[k.collector] = struct{}{}
+		known++
+		if r.present {
+			carrying++
+		}
 	}
-	return ps.carrying, len(ps.routes), len(seen)
+	return carrying, known, len(seen)
 }
 
 // originCount is the support for one origin of a prefix.

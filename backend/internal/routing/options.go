@@ -67,6 +67,18 @@ type Options struct {
 	// RIPEstat (covering prefix of an address, state seed).
 	RIPEstatURL string `cfg:"ripestat_url"`
 
+	// RouteViews archive: UPDATES files (MRT, bzip2) of the listed
+	// collectors. No collector, no request: the reader is off by default.
+	RouteViewsURL             string        `cfg:"routeviews_url"`
+	RouteViewsCollectors      []string      `cfg:"routeviews_collectors"`
+	RouteViewsInterval        time.Duration `cfg:"routeviews_interval"`
+	RouteViewsSettle          time.Duration `cfg:"routeviews_settle"`
+	RouteViewsScope           string        `cfg:"routeviews_scope"`
+	RouteViewsMaxFileBytes    int64         `cfg:"routeviews_max_file_bytes"`
+	RouteViewsMaxMRTBytes     int64         `cfg:"routeviews_max_mrt_bytes"`
+	RouteViewsMaxFilesPerPoll int           `cfg:"routeviews_max_files_per_poll"`
+	RouteViewsTimeout         time.Duration `cfg:"routeviews_timeout"`
+
 	// RPKI validated ROA payloads.
 	RPKIURL       string        `cfg:"rpki_url"`
 	RPKIRefresh   time.Duration `cfg:"rpki_refresh"`
@@ -189,6 +201,15 @@ func DefaultOptions() Options {
 
 		RIPEstatURL: DefaultRIPEstatURL,
 
+		RouteViewsURL:             DefaultRouteViewsURL,
+		RouteViewsInterval:        5 * time.Minute,
+		RouteViewsSettle:          3 * time.Minute,
+		RouteViewsScope:           RouteViewsScopeWatched,
+		RouteViewsMaxFileBytes:    64 << 20,
+		RouteViewsMaxMRTBytes:     1 << 30,
+		RouteViewsMaxFilesPerPoll: 4,
+		RouteViewsTimeout:         5 * time.Minute,
+
 		RPKIURL:       DefaultRPKIURL,
 		RPKIRefresh:   time.Hour,
 		RPKIMaxAge:    24 * time.Hour,
@@ -299,6 +320,22 @@ func (o *Options) normalize() {
 	sort.Strings(cols)
 	o.RISCollectors = cols
 
+	rvCols := o.RouteViewsCollectors[:0:0]
+	rvSeen := map[string]bool{}
+	for _, c := range o.RouteViewsCollectors {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if isOff(c) || rvSeen[c] || !validRouteViewsCollector(c) {
+			continue
+		}
+		rvSeen[c] = true
+		rvCols = append(rvCols, c)
+	}
+	sort.Strings(rvCols)
+	o.RouteViewsCollectors = rvCols
+	if o.RouteViewsScope != RouteViewsScopeAll {
+		o.RouteViewsScope = RouteViewsScopeWatched
+	}
+
 	pos := func(v *int, def int) {
 		if *v <= 0 {
 			*v = def
@@ -360,6 +397,21 @@ func (o *Options) normalize() {
 		o.RPKIMaxShrink = d.RPKIMaxShrink
 	}
 	posD(&o.HealthInterval, d.HealthInterval)
+	posD(&o.RouteViewsInterval, d.RouteViewsInterval)
+	if o.RouteViewsInterval < time.Minute {
+		o.RouteViewsInterval = time.Minute
+	}
+	if o.RouteViewsSettle < 0 {
+		o.RouteViewsSettle = 0
+	}
+	if o.RouteViewsMaxFileBytes <= 0 {
+		o.RouteViewsMaxFileBytes = d.RouteViewsMaxFileBytes
+	}
+	if o.RouteViewsMaxMRTBytes <= 0 {
+		o.RouteViewsMaxMRTBytes = d.RouteViewsMaxMRTBytes
+	}
+	pos(&o.RouteViewsMaxFilesPerPoll, d.RouteViewsMaxFilesPerPoll)
+	posD(&o.RouteViewsTimeout, d.RouteViewsTimeout)
 	o.Detect.normalize()
 }
 
@@ -404,6 +456,26 @@ func (o Options) Validate() error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return fmt.Errorf("routing: NETPULSE_RIPESTAT_URL must be an http(s):// URL, got %q", o.RIPEstatURL)
 		}
+	}
+	if !isOff(o.RouteViewsURL) {
+		u, err := url.Parse(o.RouteViewsURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" {
+			return fmt.Errorf("routing: NETPULSE_ROUTEVIEWS_URL must be an http(s):// URL without query, got %q", o.RouteViewsURL)
+		}
+	}
+	for _, c := range o.RouteViewsCollectors {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if isOff(c) {
+			continue
+		}
+		if !validRouteViewsCollector(c) {
+			return fmt.Errorf("routing: NETPULSE_ROUTEVIEWS_COLLECTORS: %q is not a collector directory name like route-views2 or route-views.linx (rrc names belong to RIS)", c)
+		}
+	}
+	switch o.RouteViewsScope {
+	case "", RouteViewsScopeWatched, RouteViewsScopeAll:
+	default:
+		return fmt.Errorf("routing: NETPULSE_ROUTEVIEWS_SCOPE must be %q or %q, got %q", RouteViewsScopeWatched, RouteViewsScopeAll, o.RouteViewsScope)
 	}
 	if _, err := parseSiblings(o.Detect.Siblings); err != nil {
 		return err
