@@ -5,6 +5,9 @@
 **/.next
 **/dist
 **/coverage
+# The pattern above is meant for test coverage reports of the web apps. It
+# also matches this Go package, without which the server does not build.
+!backend/internal/coverage
 **/*.log
 **/.env
 **/.env.*
