@@ -302,7 +302,7 @@ func TestExplainNegativeCases(t *testing.T) {
 			text   string
 		}{
 			{"offline", func(n *Node) { n.Status, n.InactiveSince = "offline", testNow.Add(-2*time.Hour) }, VerdictNodeNotEligible, "Node has been offline for longer than the grace period"},
-			{"quarantined", func(n *Node) { n.TrustLevel = "quarantined" }, VerdictNodeNotEligible, "Node trust level is quarantined."},
+			{"revoked", func(n *Node) { n.TrustLevel = "revoked" }, VerdictNodeNotEligible, "Node trust level is revoked."},
 			{"paused", func(n *Node) { n.Paused = true }, VerdictNodeNotEligible, "Node is paused"},
 			{"no dns module", func(n *Node) { n.Capabilities.Types = []protocol.MeasurementType{protocol.TypePing} }, VerdictUnsupportedType, "Node does not offer the dns module."},
 			{"no udp", func(n *Node) { n.Capabilities.UDP = false }, VerdictUnsupportedType, "Node cannot run dns: UDP is not available."},

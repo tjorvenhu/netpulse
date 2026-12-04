@@ -212,7 +212,7 @@ func SimulatePlan(in Input, draft MeasurementPlan) PlanSimulation {
 	// Nodes that may run the plan and refused work for lack of budget.
 	eligible := 0
 	for _, nIdx := range p.active {
-		if !pi.planOK[nIdx] {
+		if !pi.planOK[nIdx] && !pi.refOK[nIdx] {
 			continue
 		}
 		eligible++

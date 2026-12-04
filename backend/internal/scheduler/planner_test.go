@@ -385,22 +385,19 @@ func TestCapabilityAndPermissionFiltering(t *testing.T) {
 				in.Plans = append(in.Plans, throughputPlan)
 			},
 			wantSome: []protocol.MeasurementType{protocol.TypeThroughput}},
-		{name: "plan min_trust keeps a pending node out",
+		{name: "plan min_trust keeps a reduced node out, reference work does not",
 			mutate: func(n *Node, in *Input) {
-				n.TrustLevel = "pending"
+				n.TrustLevel = "reduced"
+				planByName(t, in.Plans, "Cloud regions, HTTPS").NodeSelector.MinTrust = "trusted"
 				planByName(t, in.Plans, "Reference ping").NodeSelector.MinTrust = "trusted"
 			},
-			wantSome: []protocol.MeasurementType{protocol.TypeDNS},
-			check: func(t *testing.T, out Output) {
-				if has(out, protocol.TypePing, resolver.ID) {
-					t.Error("a pending node got a plan that asks for trusted nodes")
-				}
-			}},
+			wantSome: []protocol.MeasurementType{protocol.TypeDNS, protocol.TypePing},
+			wantNone: []protocol.MeasurementType{protocol.TypeHTTP}},
 		{name: "offline node gets nothing", mutate: func(n *Node, _ *Input) { n.Status = "offline" }, check: expectEmpty},
-		{name: "quarantined node gets nothing", mutate: func(n *Node, _ *Input) { n.TrustLevel = "quarantined" }, check: expectEmpty},
 		{name: "revoked node gets nothing", mutate: func(n *Node, _ *Input) { n.Status = "revoked" }, check: expectEmpty},
+		{name: "revoked trust gets nothing", mutate: func(n *Node, _ *Input) { n.TrustLevel = "revoked" }, check: expectEmpty},
 		{name: "retired node gets nothing", mutate: func(n *Node, _ *Input) { n.Status = "retired" }, check: expectEmpty},
-		{name: "pending node gets nothing", mutate: func(n *Node, _ *Input) { n.Status = "pending" }, check: expectEmpty},
+		{name: "pending node without a heartbeat gets nothing", mutate: func(n *Node, _ *Input) { n.Status = "pending" }, check: expectEmpty},
 		{name: "paused node gets nothing new", mutate: func(n *Node, _ *Input) { n.Paused = true }, check: expectEmpty},
 		{name: "maintenance node gets nothing new", mutate: func(n *Node, _ *Input) { n.Status = "maintenance" }, check: expectEmpty},
 		{name: "suspicious node gets nothing new", mutate: func(n *Node, _ *Input) { n.Health = "suspicious" }, check: expectEmpty},
