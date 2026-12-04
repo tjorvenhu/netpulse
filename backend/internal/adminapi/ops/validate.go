@@ -16,7 +16,7 @@ import (
 // Closed vocabularies of the schema (CHECK constraints of 0001_init.sql).
 var (
 	targetCategories = []string{"dns_resolver", "dns_root", "dns_tld", "dns_authoritative", "cloud", "cdn", "ixp", "isp",
-		"service", "anchor", "ntp", "reference", "test"}
+		"service", "anchor", "ntp", "reference", "test", "throughput"}
 	targetScopes   = []string{"global", "continental", "regional", "local"}
 	targetStatuses = []string{"pending_review", "approved", "rejected", "disabled", "opted_out"}
 	approvalBases  = []string{"", "public_service", "operator_documented", "own_infrastructure", "explicit_permission", "community_submitted"}
@@ -417,6 +417,7 @@ func paramProblems(typ string, raw []byte, partial bool) []string {
 			bad("max_bytes must be between 0 and %d", protocol.ThroughputMaxBytes)
 		}
 		within("streams", p.Streams, 0, protocol.ThroughputMaxStreams)
+		oneOf("http_version", p.HTTPVersion, []string{"", "1.1", "2"})
 	default:
 		return []string{"cannot be checked: unknown measurement type"}
 	}

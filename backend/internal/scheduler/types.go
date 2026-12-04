@@ -49,6 +49,9 @@ type Settings struct {
 	// only run against anchors and on nodes whose operator allows them.
 	// scheduler.allow_throughput
 	AllowThroughput bool `json:"allow_throughput"`
+	// ThroughputPerNode is the most throughput assignments one node gets
+	// over all plans. scheduler.throughput_per_node
+	ThroughputPerNode int `json:"throughput_per_node"`
 	// TargetDiagnosticReserve is the share of every target's request budget
 	// that recurring plans leave free for diagnostics.
 	// scheduler.target_diagnostic_reserve
@@ -80,6 +83,7 @@ func DefaultSettings() Settings {
 		},
 		OfflineGraceSec:         1800,
 		AllowThroughput:         false,
+		ThroughputPerNode:       1,
 		TargetDiagnosticReserve: 0.10,
 		MaxStretchFactor:        4,
 	}
@@ -132,6 +136,9 @@ func (s Settings) normalized() Settings {
 	}
 	if s.MaxStretchFactor < 1 {
 		s.MaxStretchFactor = d.MaxStretchFactor
+	}
+	if s.ThroughputPerNode < 0 {
+		s.ThroughputPerNode = d.ThroughputPerNode
 	}
 	return s
 }

@@ -250,6 +250,9 @@ func ValidateWith(t protocol.MeasurementType, raw json.RawMessage, o Options) er
 		if p.Streams < 0 || p.Streams > protocol.ThroughputMaxStreams {
 			return paramErr("throughput streams %d outside 0..%d", p.Streams, protocol.ThroughputMaxStreams)
 		}
+		if p.HTTPVersion != "" && p.HTTPVersion != "1.1" && p.HTTPVersion != "2" {
+			return paramErr("throughput http_version %q must be 1.1 or 2", p.HTTPVersion)
+		}
 	default:
 		return paramErr("unknown measurement type %q", t)
 	}
@@ -258,11 +261,19 @@ func ValidateWith(t protocol.MeasurementType, raw json.RawMessage, o Options) er
 
 // MinIntervalSec is the shortest interval the protocol allows for a type.
 func MinIntervalSec(t protocol.MeasurementType) int {
-	if t == protocol.TypeTraceroute {
+	switch t {
+	case protocol.TypeTraceroute:
 		return protocol.MinTracerouteInterval
+	case protocol.TypeThroughput:
+		return ThroughputMinIntervalSec
 	}
 	return protocol.MinTaskIntervalSec
 }
+
+// ThroughputMinIntervalSec is the shortest interval of a throughput task,
+// four runs a day: the tests move volume over contributors' connections
+// (docs/architecture/throughput.md).
+const ThroughputMinIntervalSec = 21600
 
 // Merge overlays the target-specific params on the plan params, key by
 // key. The target wins: it carries what only the target knows (TLS server
@@ -375,8 +386,12 @@ func PortFor(t protocol.MeasurementType, params json.RawMessage, configured int,
 			}
 		}
 	case protocol.TypeThroughput:
-		if port == 0 && len(targetPorts) > 0 {
-			port = targetPorts[0]
+		// The agent opens no other port for throughput (netguard.AnchorPorts).
+		if port == 0 {
+			port = protocol.ThroughputPort
+		}
+		if port != protocol.ThroughputPort {
+			return 0, fmt.Errorf("%w: throughput runs on port %d only", ErrPortUnavailable, protocol.ThroughputPort)
 		}
 	default:
 		return 0, paramErr("unknown measurement type %q", t)

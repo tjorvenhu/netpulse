@@ -251,6 +251,9 @@ func (p *planner) explainPair(pi *planInfo, pr *pairInfo, ni *nodeInfo, ti *targ
 	if v := operatorAllowsType(ni.n, pi.p.MeasurementType, pi.p.Bucket); !v.ok() {
 		return v
 	}
+	if v := throughputBudgetAllows(ni.n, pi.p.MeasurementType, pr.params); !v.ok() {
+		return v
+	}
 	if v := matchesNodeSelector(ni.n, &pi.p.NodeSelector); !v.ok() {
 		return v
 	}

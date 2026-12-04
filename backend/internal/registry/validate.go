@@ -205,9 +205,12 @@ func CheckTarget(in *TargetInput) []FieldError {
 	}
 	errs = append(errs, CheckHost(in.Host, in.IPVersion)...)
 
-	// Anchors are NetPulse nodes that offer an endpoint. Only they may use
-	// ports outside the allow list and be the target of throughput tests.
-	if in.IsAnchor != (in.Category == "anchor") {
+	// Anchors are NetPulse nodes that offer an endpoint, or throughput
+	// endpoints the platform runs. Only they may use ports outside the allow
+	// list and be the target of throughput tests.
+	if in.Category == CategoryThroughput {
+		errs = append(errs, checkThroughputTarget(in)...)
+	} else if in.IsAnchor != (in.Category == "anchor") {
 		bad("is_anchor", "anchor_mismatch", "is_anchor and the category anchor go together")
 	}
 	if in.AnchorNodeID != "" && !in.IsAnchor {
@@ -250,8 +253,8 @@ func CheckTarget(in *TargetInput) []FieldError {
 			bad("protocols", "unknown", "protocol %q unknown", proto)
 			continue
 		}
-		if typ == protocol.TypeThroughput && !in.IsAnchor {
-			bad("protocols", "throughput_needs_anchor", "throughput is only allowed against anchors")
+		if typ == protocol.TypeThroughput && in.Category != CategoryThroughput {
+			bad("protocols", "throughput_needs_category", "throughput is only measured against targets of category throughput")
 		}
 		for _, port := range protocol.AllowedPorts[typ] {
 			allowed[port] = true

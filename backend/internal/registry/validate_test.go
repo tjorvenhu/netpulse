@@ -58,9 +58,28 @@ func TestCheckTarget(t *testing.T) {
 		{"port not allowed for the protocols", func(in *TargetInput) { in.Ports = []int{53, 22} }, []string{"ports:port_not_allowed"}},
 		{"port out of range", func(in *TargetInput) { in.Ports = []int{70000} }, []string{"ports:out_of_range"}},
 		{"anchor may use any port", func(in *TargetInput) {
-			in.Category, in.IsAnchor, in.Ports, in.Protocols, in.MeasurementConfig = "anchor", true, []int{5201}, []string{"tcp", "throughput"}, nil
+			in.Category, in.IsAnchor, in.Ports, in.Protocols, in.MeasurementConfig = "anchor", true, []int{5201}, []string{"tcp"}, nil
 		}, nil},
-		{"throughput without anchor", func(in *TargetInput) { in.Protocols = []string{"dns", "throughput"} }, []string{"protocols:throughput_needs_anchor"}},
+		{"throughput on another category", func(in *TargetInput) { in.Protocols = []string{"dns", "throughput"} }, []string{"protocols:throughput_needs_category"}},
+		{"throughput on an anchor of category anchor", func(in *TargetInput) {
+			in.Category, in.IsAnchor, in.Ports, in.Protocols, in.MeasurementConfig = "anchor", true, []int{443}, []string{"throughput"}, nil
+		}, []string{"protocols:throughput_needs_category"}},
+		{"throughput endpoint", func(in *TargetInput) {
+			in.Category, in.IsAnchor, in.Host, in.IPVersion = "throughput", true, "speed-fra.netpulse.net", 0
+			in.Ports, in.Protocols, in.MeasurementConfig = []int{443}, []string{"throughput", "ping", "tls"}, nil
+		}, nil},
+		{"throughput endpoint not an anchor", func(in *TargetInput) {
+			in.Category, in.Host, in.IPVersion = "throughput", "speed-fra.netpulse.net", 0
+			in.Ports, in.Protocols, in.MeasurementConfig = []int{443}, []string{"throughput"}, nil
+		}, []string{"is_anchor:throughput_needs_anchor"}},
+		{"throughput endpoint by address", func(in *TargetInput) {
+			in.Category, in.IsAnchor = "throughput", true
+			in.Ports, in.Protocols, in.MeasurementConfig = []int{443}, []string{"throughput"}, nil
+		}, []string{"host:throughput_needs_hostname"}},
+		{"throughput endpoint without port 443", func(in *TargetInput) {
+			in.Category, in.IsAnchor, in.Host, in.IPVersion = "throughput", true, "speed-fra.netpulse.net", 0
+			in.Ports, in.Protocols, in.MeasurementConfig = []int{8443}, []string{"ping"}, nil
+		}, []string{"ports:throughput_needs_port", "protocols:throughput_needs_protocol"}},
 		{"anchor flag without category", func(in *TargetInput) { in.IsAnchor = true }, []string{"is_anchor:anchor_mismatch"}},
 		{"unknown protocol", func(in *TargetInput) { in.Protocols = []string{"dns", "gopher"} }, []string{"protocols:unknown"}},
 		{"no protocols", func(in *TargetInput) { in.Protocols, in.MeasurementConfig = nil, nil }, []string{"protocols:required"}},
@@ -134,6 +153,20 @@ func TestNormalizeTarget(t *testing.T) {
 	}
 	if _, ok := in.MeasurementConfig["ping"]; ok {
 		t.Error("an empty type config should be dropped")
+	}
+}
+
+func TestThroughputApproval(t *testing.T) {
+	in := validInput()
+	in.Category, in.IsAnchor, in.Host, in.IPVersion = "throughput", true, "speed-fra.netpulse.net", 0
+	in.Ports, in.Protocols, in.MeasurementConfig = []int{443}, []string{"throughput"}, nil
+	in.ApprovalNote = "runs on the platform host in Frankfurt"
+	for basis, want := range map[string]bool{"own_infrastructure": true, "public_service": false, "explicit_permission": false} {
+		in.ApprovalBasis = basis
+		got := codes(checkApprovable(&in))
+		if ok := len(got) == 0; ok != want || (!want && !slices.Contains(got, "approval_basis:throughput_needs_own_infrastructure")) {
+			t.Errorf("basis %s: %v", basis, got)
+		}
 	}
 }
 
