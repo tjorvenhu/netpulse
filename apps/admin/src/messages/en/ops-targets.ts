@@ -462,8 +462,16 @@ export const opsTargets = {
     },
     apiKind: {
       statuspage_io: 'Atlassian Statuspage',
+      incident_io: 'incident.io',
       instatus: 'Instatus',
-      custom: 'Own format',
+      betterstack: 'Better Stack',
+      status_io: 'status.io (API URL)',
+      google_cloud: 'Google Cloud incidents.json',
+      aws_health_rss: 'AWS Health RSS',
+      azure_rss: 'Azure status RSS',
+      rss: 'RSS feed',
+      atom: 'Atom feed',
+      custom: 'Own format (not read)',
     },
     filters: {
       kind: 'Kind',

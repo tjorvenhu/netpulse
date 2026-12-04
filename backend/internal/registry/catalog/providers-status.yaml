@@ -120,10 +120,10 @@ providers:
     name: GitLab
     kind: content
     website: https://about.gitlab.com
-    # Status.io page: RSS feed.
+    # Status.io page, read through the public status.io API (page id from the RSS feed).
     status_page_url: https://status.gitlab.com
-    status_api_url: https://status.gitlab.com/pages/5b36dc6502d06804c08349f7/rss
-    status_api_kind: custom
+    status_api_url: https://api.status.io/1.0/status/5b36dc6502d06804c08349f7
+    status_api_kind: status_io
     country: US
 
   - slug: netlify
@@ -166,11 +166,11 @@ providers:
     name: DNS Made Easy
     kind: dns
     website: https://dnsmadeeasy.com
-    # Linked from dnsmadeeasy.com. Status.io page: RSS feed. A DigiCert
-    # company, country is DigiCert's.
+    # Linked from dnsmadeeasy.com. Status.io page, read through the public
+    # status.io API. A DigiCert company, country is DigiCert's.
     status_page_url: https://www.dnsstatus.com
-    status_api_url: https://www.dnsstatus.com/pages/5f0f1641e8578204c4e2eec7/rss
-    status_api_kind: custom
+    status_api_url: https://api.status.io/1.0/status/5f0f1641e8578204c4e2eec7
+    status_api_kind: status_io
     country: US
 
   - slug: ultradns
@@ -178,10 +178,10 @@ providers:
     kind: dns
     # www.ultradns.com redirects here.
     website: https://www.digicert.com/dns
-    # Status.io page: RSS feed.
+    # Status.io page, read through the public status.io API.
     status_page_url: https://status.ultradns.com
-    status_api_url: https://status.ultradns.com/pages/5f80d63ea1c48e04c1dfa100/rss
-    status_api_kind: custom
+    status_api_url: https://api.status.io/1.0/status/5f80d63ea1c48e04c1dfa100
+    status_api_kind: status_io
     country: US
 
   # Internet exchanges

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/registry/catalog"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 )
 
@@ -284,5 +285,20 @@ sp|ocom6bohjq7l|monitoring|false||`
 	srv.mu.Unlock()
 	if after != before {
 		t.Errorf("%d requests through the guard", after-before)
+	}
+}
+
+// The catalog accepts exactly the kinds this package reads (plus "" and custom).
+func TestStatusAPIKindsMatchCatalog(t *testing.T) {
+	if strings.Join(catalog.StatusAPIKinds, ",") != strings.Join(StatusAPIKinds, ",") {
+		t.Errorf("catalog %v, discovery %v", catalog.StatusAPIKinds, StatusAPIKinds)
+	}
+	for _, k := range StatusAPIKinds {
+		if _, ok := statusFormats[k]; !ok && k != "" && k != KindCustom && k != KindStatuspage {
+			t.Errorf("%s has no parser", k)
+		}
+	}
+	if len(statusFormats)+3 != len(StatusAPIKinds) {
+		t.Errorf("%d formats, %d kinds", len(statusFormats), len(StatusAPIKinds))
 	}
 }

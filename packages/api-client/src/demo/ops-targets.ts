@@ -88,7 +88,20 @@ const PROVIDER_KINDS = [
   'research',
   'other',
 ];
-const STATUS_API_KINDS = ['', 'statuspage_io', 'instatus', 'custom'];
+const STATUS_API_KINDS = [
+  '',
+  'statuspage_io',
+  'incident_io',
+  'instatus',
+  'betterstack',
+  'status_io',
+  'google_cloud',
+  'aws_health_rss',
+  'azure_rss',
+  'rss',
+  'atom',
+  'custom',
+];
 const BLOCK_KINDS = ['cidr', 'hostname', 'domain_suffix', 'asn'];
 const BLOCK_ORIGINS = ['admin', 'opt_out', 'abuse_report'];
 const MAX_ASN = 4_294_967_295;
@@ -1432,7 +1445,7 @@ const SOURCE_SEEDS: SourceSeed[] = [
   },
   {
     id: 'status_pages',
-    name: 'Provider status pages (Atlassian Statuspage public API)',
+    name: 'Provider status pages (official status APIs and feeds)',
     kind: 'status',
     url: 'https://support.atlassian.com/statuspage/docs/what-are-the-different-apis-under-statuspage/',
     license: 'No license statement. Incident content belongs to each page owner',
@@ -1454,7 +1467,8 @@ const SOURCE_SEEDS: SourceSeed[] = [
     license:
       'No published terms. API responses state: Copyright Georgia Tech Research Corporation, All Rights Reserved',
     license_url: 'https://ioda.inetintel.cc.gatech.edu/',
-    attribution: '',
+    attribution:
+      'Outage signals from IODA, Georgia Tech Internet Intelligence Lab (https://ioda.inetintel.cc.gatech.edu/)',
     commercial_use: 'unknown',
     interval: HOUR,
     enabled: false,

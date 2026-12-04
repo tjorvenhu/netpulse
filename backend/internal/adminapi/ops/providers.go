@@ -77,7 +77,8 @@ type Entity struct {
 	Targets int `json:"targets"`
 }
 
-var statusAPIKinds = []string{"", "statuspage_io", "instatus", "custom"}
+// statusAPIKinds are the formats of internal/discovery (discovery.StatusAPIKinds).
+var statusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "betterstack", "status_io", "google_cloud", "aws_health_rss", "azure_rss", "rss", "atom", "custom"}
 
 func (a *API) mountProviders(rt *httpx.Router) {
 	route(rt, "GET", "/providers", auth.PermTargetsRead, a.listProviders, httpx.Doc{Summary: "List providers", Tag: tagRegistry,
