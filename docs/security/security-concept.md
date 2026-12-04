@@ -5,8 +5,8 @@ wrong. This document lists what the design does, how to operate it, and what to 
 emergency.
 
 Words used here: "contract" means it is fixed in `protocol/`, the schemas or the API contract.
-"Proposed" means this document's design for something the contracts leave open. The implementers
-confirm or change proposed items. "Planned" names a phase of `../roadmap.md`.
+"Code" means the value or rule is in the server or agent code, which is authoritative.
+"Planned" names a phase of `../roadmap.md` and means it is not in the code.
 
 ## Principles
 
@@ -52,15 +52,15 @@ set in the agent configuration before enrollment.
 
 | Topic | Design | Status |
 |---|---|---|
-| Password storage | argon2id. Default of the auth package under construction: 19 MiB memory, 2 iterations, 1 lane, 16 byte salt, 32 byte tag, which is the OWASP minimum. Proposed for servers with memory to spare: 64 MiB, 3 iterations, 4 lanes (the second recommended option of RFC 9106). Password length 10 to 128 characters, no composition rules | contract names argon2id, parameters from code |
-| Second factor | TOTP (secret sealed in `users.totp_secret_enc`), passkeys (`webauthn_credentials`), recovery codes stored as hashes | contract |
+| Password storage | argon2id. Parameters of `auth.DefaultArgon2` (`backend/internal/auth/password.go`): 19 MiB memory, 2 iterations, 1 lane, 16 byte salt, 32 byte tag, which is the OWASP minimum. There is no setting to raise them. Stronger parameters for servers with memory to spare (64 MiB, 3 iterations, 4 lanes, the second recommended option of RFC 9106) would need a code change. A stored hash with weaker parameters than the current ones is rehashed at the next login. Password length 10 to 128 characters, no composition rules | contract names argon2id, parameters from code |
+| Second factor | TOTP (secret sealed in `users.totp_secret_enc`) and 10 recovery codes, stored as keyed hashes (HMAC-SHA-256). Endpoints: `POST /auth/mfa/setup`, `/auth/mfa/enable`, `/auth/mfa/verify`. A user cannot switch TOTP off or create new recovery codes: there is no endpoint for either. An administrator removes the second factor of another account with `POST /api/admin/v1/users/{id}/reset-mfa`. Passkeys are not implemented, the table `webauthn_credentials` is unused | code (`backend/internal/auth/mfa.go`) |
 | Who must use one | `administrator` and `super_administrator`, enforced on every admin route. Offered to everyone | contract |
 | Sessions | random token in the cookie `np_session` (`HttpOnly`, `Secure`, `SameSite=Lax`). Only its SHA-256 is stored. Scopes `web` and `admin` are separate logins. `mfa_verified` is per session | contract |
-| Session lifetime | `web`: 14 days idle, 30 days absolute. `admin`: 1 hour idle, 12 hours absolute | defaults of the auth package under construction |
+| Session lifetime | `web`: 14 days idle, 30 days absolute. `admin`: 1 hour idle, 12 hours absolute | code (`auth.Options`), no setting |
 | Lockout | 8 failed logins in a row lock the account for 15 minutes (`failed_logins`, `locked_until`). The answer for a wrong password and an unknown address is the same | columns in contract, numbers from code |
 | CSRF | every mutating request needs the header `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL | contract |
-| Email tokens | verification and reset tokens are random, single use, stored as hashes, with expiry. A password reset does not remove a second factor | columns in contract, rule proposed |
-| Bootstrap | when the users table is empty and a bootstrap address is configured, the server creates the first super administrator with a random one-time password that is written to the log once. The account must set a new password and a second factor before the admin API opens. See `../operations/deployment.md` | auth package under construction |
+| Email tokens | verification and reset tokens are random, single use, stored as SHA-256 in `user_tokens`. Verification links expire after 48 hours, reset links after 1 hour. A new token retires the open ones of the same purpose. A password reset ends all sessions and does not remove a second factor | code (`backend/internal/auth/users.go`) |
+| Bootstrap | when the users table is empty and `NETPULSE_BOOTSTRAP_EMAIL` is set, the server creates the first super administrator with a random one-time password that is written to the log once. The account must set a new password and a second factor before the admin API opens. See `../operations/deployment.md` | code (`backend/internal/auth/bootstrap.go`) |
 
 ### API keys
 
@@ -72,27 +72,27 @@ revocation time. A key never grants more than the role of its owner.
 ### Roles and permissions
 
 Roles are fixed (`users.role`). A session carries the permissions derived from its role
-(`SessionInfo.permissions`). The permission names `nodes.read`, `nodes.write`, `targets.review`,
-`community.read`, `community.write` and `settings.write` appear in the contracts. The rest of
-the list is proposed.
+(`SessionInfo.permissions`). The matrix is `permissionMinRole` in `backend/internal/auth/rbac.go`:
+each permission has a lowest role, and every higher role inherits it.
 
 | Permission | contributor | analyst | operator | administrator | super administrator |
 |---|---|---|---|---|---|
-| Own nodes, keys, channels, profile (`/me`) | yes | yes | yes | yes | yes |
-| `nodes.read`, `targets.read`, `incidents.read`, `plans.read`, `audit.read`, `community.read`, `system.read` | no | yes | yes | yes | yes |
-| `nodes.write` (node actions, groups, policies) | no | no | yes | yes | yes |
+| `me.read`, `me.write` (own nodes, keys, channels, profile) | yes | yes | yes | yes | yes |
+| `nodes.read`, `targets.read`, `plans.read`, `measurements.read`, `incidents.read`, `routing.read`, `coverage.read`, `system.read`, `community.read`, `users.read`, `audit.read`, `settings.read`, `releases.read`, `notifications.read`, `apikeys.read`, `enrollment.read` | no | yes | yes | yes | yes |
+| `views.write` (saved views) | no | yes | yes | yes | yes |
+| `nodes.write` (node actions), `groups.write` | no | no | yes | yes | yes |
 | `targets.review`, `targets.write`, `blocklist.write` | no | no | yes | yes | yes |
-| `plans.write`, `campaigns.write`, `jobs.write` | no | no | yes | yes | yes |
-| `incidents.write` | no | no | yes | yes | yes |
+| `plans.write`, `campaigns.write`, `jobs.write`, `scheduler.run` | no | no | yes | yes | yes |
+| `incidents.write`, `routing.write`, `discovery.sync`, `reports.write` | no | no | yes | yes | yes |
 | `community.write` (moderation, awards, recompute) | no | no | yes | yes | yes |
-| `scheduler.stop` (trigger the emergency stop) | no | no | yes | yes | yes |
+| `scheduler.emergency_stop` (trigger the emergency stop) | no | no | yes | yes | yes |
 | `users.write` (users below the own role) | no | no | no | yes | yes |
-| `settings.write`, `retention.write` | no | no | no | yes | yes |
-| `releases.write`, `rollouts.write` | no | no | no | yes | yes |
-| `enrollment.write` (enrollment tokens) | no | no | no | yes | yes |
+| `settings.write`, `policies.write`, `storage.write` (retention) | no | no | no | yes | yes |
+| `releases.write` (releases and rollouts) | no | no | no | yes | yes |
+| `enrollment.write` (enrollment tokens), `apikeys.write`, `notifications.write` | no | no | no | yes | yes |
 | `roles.write` (change any role) | no | no | no | no | yes |
-| `scheduler.resume` (lift the emergency stop) | no | no | no | no | yes |
-| `keys.rotate` (controller keys) | no | no | no | no | yes |
+| `scheduler.emergency_reset` (lift the emergency stop) | no | no | no | no | yes |
+| `keys.rotate` (defined, no route uses it: controller keys are rotated with the command `netpulse-server controller-key`) | no | no | no | no | yes |
 | Second factor required | no | no | no | yes | yes |
 
 Rules:
@@ -202,7 +202,8 @@ possible in the schema and planned for phase 4.
 
 #### `NETPULSE_SECRET_KEY`
 
-Tooling is planned for phase 4. The procedure it will automate:
+Tooling is planned for phase 4. `netpulse-server` has no command for it yet. The procedure it
+would automate:
 
 1. Generate a new key.
 2. Stop all server processes.
@@ -255,9 +256,11 @@ Then:
 
 ## Agent hardening
 
-The installer and the container image are built by the agent workstream. The settings below are
-the baseline they should meet. They were checked against the systemd and Docker documentation.
-They have not been tested with the agent binary, which did not exist when this was written.
+The settings below are the baseline for any way of running the agent. They were checked against
+the systemd and Docker documentation. The unit that ships with the agent
+(`agent/packaging/netpulse-agent.service`) and the Compose file (`agent/packaging/docker-compose.yml`)
+follow it, with the differences named after each example. The unit was tested in a Linux
+container, not yet on a host under systemd (`../../agent/README.md`).
 
 ### What the agent needs from the host
 
@@ -343,7 +346,7 @@ Why these and not others:
 | `ProtectSystem=strict` | the whole file system is read only for the agent, except its state directory |
 | `RestrictAddressFamilies=` | `AF_INET` and `AF_INET6` carry everything, including raw ICMP. `AF_NETLINK` is needed because the Go runtime lists network interfaces over netlink. `AF_UNIX` is kept as the systemd manual advises. `AF_PACKET` is not needed and stays blocked |
 | `SystemCallFilter=@system-service` | the allow list systemd recommends as a starting point for services |
-| `MemoryMax=`, `CPUQuota=`, `TasksMax=` | hard ceilings from outside the process, above the agent's own limits. The values shown fit the balanced profile and are placeholders until the agent's footprint is measured |
+| `MemoryMax=`, `CPUQuota=`, `TasksMax=` | hard ceilings from outside the process, above the agent's own limits. The values shown fit the balanced profile. The measured footprint with 100 tasks is about 15 MB resident memory and under 2 % of one core on Linux (`../../agent/README.md`, section "Footprint"), so they leave wide room |
 
 Do not add `PrivateUsers=yes`. A raw socket needs `CAP_NET_RAW` in the user namespace that owns
 the network namespace. In a private user namespace the capability does not count for the host's
@@ -358,9 +361,15 @@ If the operator leaves out the capability lines, the agent runs without raw sock
 that.
 
 The unit that ships with the agent (`agent/packaging/netpulse-agent.service`, also written by the
-install script) uses a fixed user `netpulse` instead of `DynamicUser=yes` and adds two lines for
-updates: `SuccessExitStatus=3` and `RestartForceExitStatus=3`. Exit status 3 means a new release
-was staged and the agent wants to be started again (next section).
+install script, which embeds a copy in `backend/internal/installer`) differs from the example:
+
+- a fixed user `netpulse` instead of `DynamicUser=yes`, and `ExecStart=/usr/local/bin/netpulse-agent run`
+- `SuccessExitStatus=3` and `RestartForceExitStatus=3` for updates. Exit status 3 means a new
+  release was staged and the agent wants to be started again (next section)
+- `RestartPreventExitStatus=2`: a configuration error is not restarted
+- `RestrictAddressFamilies=AF_INET AF_INET6` only. The agent does not list network interfaces
+- no `SystemCallFilter=` line
+- `MemoryHigh=192M` and `LimitNOFILE=8192` in addition to the limits above
 
 ### Agent updates
 
@@ -433,6 +442,12 @@ Without `NET_RAW`, ping can still work in a container: since version 20.10 Docke
 socket sysctl inside containers so that unprivileged ICMP sockets are allowed (not when user
 namespaces are enabled).
 
+The Compose file that ships with the agent (`agent/packaging/docker-compose.yml`) differs from
+the example: it runs as user `65532:65532`, grants no capability by default (`cap_add: NET_RAW`
+is commented out) and sets `net.ipv4.ping_group_range` itself, so ping uses unprivileged ICMP
+sockets. Its comment notes that with Docker Engine 29.9 the capability can need the
+`no-new-privileges` line removed to take effect.
+
 ## Network policy of the agent
 
 Code: `agent/internal/netguard`. The blocked address classes are listed in `threat-model.md`.
@@ -479,8 +494,9 @@ is uploaded like every other result.
 | quic | 443, 853 |
 
 Source: `protocol.AllowedPorts`. Anchors, which are endpoints the platform operates itself, may
-use other ports. The anchor mark comes from the plan. `threat-model.md` (B3-2) explains why that
-is a gap against a hostile controller and what is proposed.
+in addition use the ports of `netguard.AnchorPorts`, a list fixed in the agent. It is empty while
+no throughput module exists, so the anchor mark from the plan opens no port. `threat-model.md`
+(B3-2) explains what the anchor mark still decides.
 
 ### Who can change the policy
 
@@ -519,27 +535,31 @@ again where it is displayed.
 
 ## Rate limits
 
-Values marked "config" are defaults of the controller core at the time of writing and can be
-set with `NETPULSE_*` variables. Values marked "code" are defaults in packages under
-construction, and the code is authoritative. Values marked "schema" are column defaults. The
-rest is proposed.
+Values marked "config" are defaults that can be set with `NETPULSE_*` variables. Values marked
+"code" are fixed in the server, and the code is authoritative. Values marked "schema" are column
+defaults.
 
 | What | Limit | Key | Source |
 |---|---|---|---|
-| Enrollment requests | 10 per minute | source address | config |
-| New nodes by public enrollment | 5 per hour | source address | config |
-| New nodes by public enrollment | 20 per hour | /24 or /48 | config |
-| New nodes by public enrollment | 500 per hour | whole platform | config |
+| Enrollment requests | 10 per minute | source address | config (`NETPULSE_ENROLL_REQUESTS_PER_IP_MINUTE`) |
+| New nodes by public enrollment | 5 per hour | source address | config (`NETPULSE_ENROLL_NEW_PER_IP_HOUR`) |
+| New nodes by public enrollment | 20 per hour | /24 or /48 | config (`NETPULSE_ENROLL_NEW_PER_PREFIX_HOUR`) |
+| New nodes by public enrollment | 500 per hour | whole platform | config (`NETPULSE_ENROLL_NEW_GLOBAL_HOUR`) |
 | Agent requests | token bucket sized to the heartbeat and upload intervals | node | code |
 | Results per upload | 2,000, and 4 MiB | request | contract |
 | Public API, anonymous | 120 requests per minute | source address | code |
+| Explore (`GET /measurements`), anonymous | 20 requests per minute on top of the general limit | source address | code |
 | Public API with key | 120 requests per minute | key | schema |
 | Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
-| Server-sent event streams | 5 at the same time | source address | proposed |
+| Server-sent event streams | 6 at the same time | source address | code (`sse.Options.MaxPerIP`) |
 | Login | 10 per minute per address, lockout after 8 failures in a row per account | address, account | code |
-| Registration and password reset | 5 per hour | address | proposed |
-| Node claim | 10 attempts per hour | account | proposed |
-| Reports (`POST /reports`) | 5 per hour | address | proposed |
+| Second factor codes | 6 per 5 minutes | account | code |
+| Password change | 5 per 10 minutes | account | code |
+| Registration, password reset mail | 5 per minute each | address | code |
+| Email verification, password reset with token | 10 per minute each | address | code |
+| Node claim | 5 attempts per minute | account | code (`community.Options.ClaimsPerMinute`) |
+| Reports (`POST /reports`) | 5 per hour | address | code |
+| Account export (`GET /me/export`) | 6 per hour | account | code |
 | Handle changes | one per 30 days | account | community settings |
 | Notifications | 900 seconds between two deliveries of one rule | rule | schema |
 | Requests to one target | 60 per minute across all nodes, at most 50 nodes | target | schema |
@@ -560,7 +580,7 @@ from the proxy and shares one bucket, or clients can fake the header.
 | Fields | time, actor type (`user`, `api_key`, `system`, `node`), actor ID and label, action as `entity.verb` (for example `node.quarantine`, `target.approve`), entity type and ID, source address, details |
 | Details | old and new value of what changed, and the reason the actor gave. Never secrets, tokens, passwords or full keys. Key material appears as a fingerprint |
 | Who reads it | `analyst` and above, at `GET /api/admin/v1/audit-logs` |
-| Retention | 400 days proposed, never less than 90 (`../architecture/data-retention.md`) |
+| Retention | 400 days by default, settable between 90 and 3,650 days (`retention.audit_log_days`, `PATCH /api/admin/v1/storage/retention`). The cleanup job of the `scheduler` role deletes older rows (`backend/internal/cleanup`, `../architecture/data-retention.md`) |
 | Limits | the log is a table. Whoever has database access can change it. Forwarding the server log to an external store is the operator's decision |
 
 Node lifecycle events that no person caused (status changes, renames, address changes) go to
@@ -770,4 +790,5 @@ vulnerability.
 
 Each installation should serve `/.well-known/security.txt` on its public host. RFC 9116
 requires the fields `Contact` and `Expires`. The contact is a setting of the installation, not
-a constant of the project. Serving the file from `apps/web` is planned for phase 4.
+a constant of the project. `apps/web` does not serve it yet. Until it does, the reverse proxy can serve a static file.
+Serving it from `apps/web` is planned for phase 4.

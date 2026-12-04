@@ -7,20 +7,21 @@ long it takes, and which rules the measurements follow in the first place.
 It is written for two readers: the operator of a measured network, and the person who runs a
 NetPulse installation and has to answer that operator.
 
-"Proposed" marks parts of the process that the contracts leave open. The implementers confirm
-them.
+"Recommended" marks steps of the process that operators follow by hand and that the software
+does not enforce.
 
 ## If your network is being measured
 
 ### How you recognize the traffic
 
 - HTTP requests carry a User-Agent of the form
-  `NetPulse-Agent/<version> (+https://<site>/about/measurements)`. The link leads to a page that
-  explains the project and names the contact for opt-out. The site is a setting of the
-  installation, so the exact string differs per installation. The agent builds the link from
+  `NetPulse-Agent/<version> (+https://<site>/about/measurements)`. The link is meant to lead to
+  a page that explains the project and names the contact for opt-out. The site is a setting of
+  the installation, so the exact string differs per installation. The agent builds the link from
   the address of its controller and the path `/about/measurements`, unless its operator set
-  another link (`NETPULSE_INFO_URL`). Installations with a separate host for agents must make
-  that path lead to the page (`../operations/deployment.md`).
+  another link (`NETPULSE_INFO_URL`). The website in this repository (`apps/web`) has no page at
+  that path yet. Until it has, the operator of an installation has to serve one there, or
+  redirect the path to a page with the contact (`../operations/deployment.md`).
 - The requests come from many different networks, because the agents run on contributors'
   machines. There is no fixed list of source addresses, and the platform does not publish the
   addresses of its nodes.
@@ -35,9 +36,10 @@ does not match the list above, it is not a NetPulse measurement.
 
 Use either way:
 
-1. The form on the measurement information page of the installation. It sends
-   `POST /api/v1/reports` with the kind `opt_out`.
-2. The contact address named on that page.
+1. `POST /api/v1/reports` on the public API of the installation, with the kind `opt_out`
+   (JSON fields `kind`, `contact`, `subject`, `message`). The website in this repository has
+   no form for it yet.
+2. The contact address the installation publishes.
 
 Say what should not be measured. Any of these is accepted:
 
@@ -71,8 +73,9 @@ little, so it stops first and asks afterwards.
 `POST /api/v1/reports` writes a row in `abuse_reports` with kind (`opt_out`, `abuse`,
 `data_removal`, `other`), contact, subject and message. The route is rate limited per source
 address. Operators see open reports in the operations center under Community, Reports
-(`GET /api/admin/v1/reports`). A new report raises a notification to the platform channel
-(proposed).
+(`GET /api/admin/v1/reports`). A new report raises no notification: the notification engine
+has no event type for it (`backend/internal/notify/event.go`), so operators have to look at the
+list.
 
 ### 2. An operator adds a blocklist entry
 
@@ -166,15 +169,16 @@ controller.
 | Data | Kept | Why |
 |---|---|---|
 | The blocklist entry | as long as the opt-out is in force | without it the opt-out would stop working. It contains the prefix or name, the reason and the requester's contact |
-| The report | 2 years after it was resolved (proposed, `../architecture/data-retention.md`) | to recognize a repeated complaint and to answer questions about what was done |
-| The requester's contact in the entry | can be cleared when the report is deleted. The entry itself stays | the contact is personal data, the prefix is not |
+| The report | 2 years (730 days) after it was resolved or rejected. The cleanup job deletes it (`backend/internal/cleanup`) | to recognize a repeated complaint and to answer questions about what was done |
+| The requester's contact in the entry | can be cleared with `PATCH /api/admin/v1/blocklist/{id}` (`requested_by`). The entry itself stays | the contact is personal data, the prefix is not |
 | Earlier measurement results for the target | they expire with the normal retention: raw results after 7 days, aggregates later | results are measurements of a public service, taken while it was a listed target |
 | Incidents that mention the target | kept | the public record of what happened |
-| The audit entry of the operator's action | 400 days (proposed) | accountability |
+| The audit entry of the operator's action | 400 days by default, settable from 90 days (`retention.audit_log_days`) | accountability |
 
 Deleting earlier results before they expire is possible on request (report kind
 `data_removal`). An operator then removes the rows for the target ID from ClickHouse and
-confirms. This is a manual step. A tool for it is planned for phase 4.
+confirms. This is a manual step: the server has no route or command for it. A tool for it is
+planned for phase 4.
 
 Blocklist entries are not published. A public list of networks that asked not to be measured
 would itself be a disclosure.
@@ -187,7 +191,7 @@ would itself be a disclosure.
 2. Add the blocklist entry with origin `opt_out`. Do this before any further question.
 3. Check the scope. If the request names something large or central (a public resolver, a root
    server, a large content network) and the sender is not obviously its operator, save the
-   entry with an expiry of 30 days (proposed) and verify. Evidence that is enough: the mail
+   entry with an expiry of 30 days (recommended) and verify. Evidence that is enough: the mail
    comes from the organization's domain, the contact matches the abuse or technical contact in
    the registry data of the prefix, or the request was sent from an address inside the prefix.
 4. If verification fails, let the entry expire and note that in the report. If it succeeds,
@@ -253,10 +257,13 @@ The rules the platform holds itself to. Each one is enforced in code, and the pl
 | **Stop when asked.** Opt-out as described above, without a required reason | `target_blocklist`, plan blocklist |
 | **Say what you measure.** The target list with origin and basis is documented | `../targets.md`, `../data-sources.md` |
 
-Two of these rules have a known weakness against a controller that is itself hostile: the port
-list and the two "own infrastructure only" rules depend on a mark the controller sets. The
-threat model describes this and the proposed fix (`threat-model.md`, B3-2).
+The two "own infrastructure only" rules have a known weakness against a controller that is
+itself hostile: they depend on the anchor mark, which the controller sets. The port list does
+not: the anchor mark opens no port beyond `protocol.AllowedPorts` and the agent's own list
+`netguard.AnchorPorts`, which is empty. The threat model describes this (`threat-model.md`,
+B3-2).
 
 The rate limit per target is enforced by the scheduler when it assigns nodes. The agent
 enforces its own total rate and traffic limits, not a limit per destination. A cap per
-destination inside the agent is proposed in the threat model.
+destination inside the agent does not exist. The threat model names it as needed
+(`threat-model.md`, B3-1).
