@@ -77,7 +77,23 @@ export interface AdminCallHelpers {
   del: (path: string, options?: RequestOptions) => Promise<Envelope<void>>;
 }
 
-export interface AdminIncidentListParams extends ListParams {
+/** Sort fields of GET /incidents. severity and status sort by rank, not alphabetically. */
+export type AdminIncidentSortField =
+  | 'started_at'
+  | 'detected_at'
+  | 'updated_at'
+  | 'resolved_at'
+  | 'severity'
+  | 'status'
+  | 'category'
+  | 'title'
+  | 'public_id'
+  | 'confidence'
+  | 'nodes_affected'
+  | 'nodes_observing'
+  | 'asns_affected';
+
+export interface AdminIncidentListParams extends SortableListParams<AdminIncidentSortField> {
   status?: Many<IncidentStatus>;
   severity?: Many<Severity>;
   category?: Many<IncidentCategory>;
@@ -92,7 +108,21 @@ export interface AdminIncidentListParams extends ListParams {
   q?: Text;
 }
 
-export interface AnomalyListParams extends ListParams {
+/** Sort fields of GET /anomalies. severity and status sort by rank. */
+export type AnomalySortField =
+  | 'detected_at'
+  | 'window_start'
+  | 'closed_at'
+  | 'severity'
+  | 'status'
+  | 'kind'
+  | 'scope_type'
+  | 'deviation'
+  | 'nodes_affected'
+  | 'nodes_observing'
+  | 'asns_affected';
+
+export interface AnomalyListParams extends SortableListParams<AnomalySortField> {
   status?: Many<string>;
   kind?: Many<string>;
   severity?: Many<string>;
@@ -108,7 +138,10 @@ export interface AnomalyListParams extends ListParams {
   to?: Text;
 }
 
-export interface ExternalStatusListParams extends ListParams {
+/** Sort fields of GET /external-status. */
+export type ExternalStatusSortField = 'updated_at' | 'started_at' | 'resolved_at' | 'provider' | 'title' | 'status' | 'impact';
+
+export interface ExternalStatusListParams extends SortableListParams<ExternalStatusSortField> {
   provider?: Text;
   status?: Many<string>;
   resolved?: boolean | undefined;
@@ -128,20 +161,37 @@ export interface AdminRoutingEventListParams extends ListParams {
   to?: Text;
 }
 
-export interface WatchlistListParams extends ListParams {
+/** Sort fields of GET /routing/watchlist. prefix sorts in address order. */
+export type WatchlistSortField = 'prefix' | 'label' | 'origin' | 'created_at' | 'updated_at';
+
+export interface WatchlistListParams extends SortableListParams<WatchlistSortField> {
   q?: Text;
   origin?: Text;
   prefix?: Text;
   asn?: number | undefined;
 }
 
-export interface ReleaseListParams extends ListParams {
+/** Sort fields of GET /releases. */
+export type ReleaseSortField = 'released_at' | 'created_at' | 'channel' | 'status' | 'min_protocol' | 'nodes';
+
+export interface ReleaseListParams extends SortableListParams<ReleaseSortField> {
   channel?: Many<string>;
   status?: Many<string>;
   q?: Text;
 }
 
-export interface RolloutListParams extends ListParams {
+/** Sort fields of GET /rollouts. release sorts by the release date of the version. */
+export type RolloutSortField =
+  | 'created_at'
+  | 'started_at'
+  | 'finished_at'
+  | 'status'
+  | 'percent'
+  | 'max_failure_pct'
+  | 'release'
+  | 'group';
+
+export interface RolloutListParams extends SortableListParams<RolloutSortField> {
   status?: Many<string>;
   release?: Text;
   group?: Text;
@@ -156,24 +206,44 @@ export interface LogListParams extends ListParams {
   to?: Text;
 }
 
-export interface ReportListParams extends ListParams {
+/** Sort fields of GET /reports. */
+export type ReportSortField = 'created_at' | 'updated_at' | 'status' | 'kind' | 'subject' | 'contact';
+
+export interface ReportListParams extends SortableListParams<ReportSortField> {
   status?: Many<string>;
   kind?: Many<string>;
   q?: Text;
 }
 
-export interface UserListParams extends ListParams {
+/** Sort fields of GET /users. */
+export type UserSortField = 'email' | 'display_name' | 'role' | 'status' | 'last_login_at' | 'created_at' | 'updated_at';
+
+export interface UserListParams extends SortableListParams<UserSortField> {
   q?: Text;
   role?: Many<string>;
   status?: Many<string>;
 }
 
-export interface ApiKeyListParams extends ListParams {
+/** Sort fields of GET /api-keys. */
+export type ApiKeySortField =
+  | 'name'
+  | 'prefix'
+  | 'owner_email'
+  | 'rate_limit_per_min'
+  | 'last_used_at'
+  | 'expires_at'
+  | 'revoked_at'
+  | 'created_at';
+
+export interface ApiKeyListParams extends SortableListParams<ApiKeySortField> {
   user?: Text;
   revoked?: boolean | undefined;
 }
 
-export interface AuditListParams extends ListParams {
+/** Sort fields of GET /audit-logs. */
+export type AuditSortField = 'at' | 'actor_type' | 'actor_label' | 'action' | 'entity_type' | 'entity_id';
+
+export interface AuditListParams extends SortableListParams<AuditSortField> {
   actor?: Text;
   actor_type?: Many<string>;
   action?: Many<string>;
@@ -185,7 +255,10 @@ export interface AuditListParams extends ListParams {
   q?: Text;
 }
 
-export interface DeliveryListParams extends ListParams {
+/** Sort fields of GET /notifications/deliveries. */
+export type DeliverySortField = 'created_at' | 'sent_at' | 'status' | 'event_type' | 'subject' | 'attempts';
+
+export interface DeliveryListParams extends SortableListParams<DeliverySortField> {
   channel?: Text;
   status?: Many<string>;
 }
@@ -199,8 +272,21 @@ export interface ContributorListParams extends SortableListParams {
   flag?: ContributorFlag | 'any' | undefined;
 }
 
+/** Sort fields of the admin needs list. Without sort: open first, then by priority. */
+export type AdminNeedSortField =
+  | 'priority'
+  | 'level'
+  | 'country'
+  | 'scope_type'
+  | 'scope_key'
+  | 'nodes_current'
+  | 'nodes_wanted'
+  | 'status'
+  | 'opened_at'
+  | 'closed_at';
+
 /** The admin list of needs filters by status only. */
-export interface AdminNeedListParams extends ListParams {
+export interface AdminNeedListParams extends SortableListParams<AdminNeedSortField> {
   status?: 'open' | 'closed' | undefined;
 }
 
