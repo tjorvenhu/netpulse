@@ -79,6 +79,8 @@ func New(d Deps) *API {
 func (a *API) Mount(rt *httpx.Router) {
 	me := rt.With(auth.RequireUser())
 	a.mountKeys(me)
+	a.mountChannels(me)
+	a.mountRules(me)
 }
 
 func (a *API) meta() contract.Meta {
