@@ -1,6 +1,7 @@
 package community
 
 import (
+	"math"
 	"sort"
 	"testing"
 	"time"
@@ -136,7 +137,12 @@ func TestRecomputeAtModerateScale(t *testing.T) {
 	if n := one[int](w, `SELECT count(*) FROM node_contributions c JOIN nodes n ON n.id = c.node_id WHERE NOT c.counted AND c.not_counted_reason = ''`); n != 0 {
 		t.Errorf("%d nodes do not count without a reason", n)
 	}
-	// The stored score of every operator equals the pure function on the stored facts.
+	// The stored score of every operator equals the pure function on the
+	// stored facts. The run computes from exact uptime ratios, the stored
+	// facts hold them as float32. That can move a component across a rounding
+	// boundary, and it can swap two perspectives that are worth almost the
+	// same, which shifts points between components but not their sum. So the
+	// sum is compared, with room for the rounding of five components.
 	loaded, err := w.svc.loadNodes(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -148,27 +154,52 @@ func TestRecomputeAtModerateScale(t *testing.T) {
 		byOwner[n.OwnerID] = append(byOwner[n.OwnerID], n.NodeFacts)
 	}
 	pop := BuildPopulation(facts, w.now())
-	rows, err := w.pool.Query(t.Context(), `SELECT user_id::text, score::float8 FROM contributor_scores`)
+	rows, err := w.pool.Query(t.Context(), `SELECT user_id::text, score::float8, components FROM contributor_scores`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	checked := 0
+	checked, exact := 0, 0
 	for rows.Next() {
 		var id string
 		var stored float64
-		if err := rows.Scan(&id, &stored); err != nil {
+		var raw []byte
+		if err := rows.Scan(&id, &stored, &raw); err != nil {
 			t.Fatal(err)
 		}
-		want := ScoreOperator(byOwner[id], pop, w.now(), ScoreParams{MinNodeAgeDays: 7}).Score
-		if d := stored - want; d > 0.06 || d < -0.06 {
-			t.Errorf("operator %s: stored %v, computed %v", id, stored, want)
+		got := parseComponents(raw)
+		want := ScoreOperator(byOwner[id], pop, w.now(), ScoreParams{MinNodeAgeDays: 7})
+		if len(got) != len(want.Components) {
+			t.Fatalf("operator %s: %d stored components", id, len(got))
+		}
+		var sum float64
+		same := true
+		for k, c := range want.Components {
+			sum += got[k].Points
+			if got[k].Key != c.Key || got[k].MaxPoints != c.MaxPoints || got[k].Points < 0 || got[k].Points > c.MaxPoints {
+				t.Errorf("operator %s: stored component %+v", id, got[k])
+			}
+			same = same && math.Abs(got[k].Points-c.Points) < 1e-6
+		}
+		if same {
+			exact++
+		}
+		if math.Abs(stored-sum) > 0.06 {
+			t.Errorf("operator %s: stored score %v, stored components add up to %v", id, stored, sum)
+		}
+		if math.Abs(stored-want.Score) > 0.3 {
+			t.Errorf("operator %s: stored score %v, computed %v", id, stored, want.Score)
 		}
 		checked++
 	}
 	if checked != 400 {
 		t.Errorf("%d scores checked", checked)
 	}
+	// Nearly all operators must match in every component.
+	if exact < checked*95/100 {
+		t.Errorf("only %d of %d operators match in every component", exact, checked)
+	}
+	t.Logf("%d scores checked, %d equal in every component", checked, exact)
 	// A second run is quiet.
 	awards, events := one[int](w, `SELECT count(*) FROM contributor_achievements`), one[int](w, `SELECT count(*) FROM community_events`)
 	w.recompute()
