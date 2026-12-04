@@ -35,6 +35,7 @@ type testServer struct {
 	base string
 	cfg  *config.Config
 	logs *lockedBuffer
+	env  map[string]string
 	stop func() error
 }
 
@@ -92,7 +93,7 @@ func startServer(t *testing.T, extra map[string]string) *testServer {
 	go func() {
 		done <- run(ctx, cfg, platform.NewLogger(logs, cfg.LogLevel), func(a net.Addr) { listening <- a })
 	}()
-	s := &testServer{cfg: cfg, logs: logs}
+	s := &testServer{cfg: cfg, logs: logs, env: env}
 	stopped := false
 	s.stop = func() error {
 		if stopped {

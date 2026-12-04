@@ -8,6 +8,13 @@ import type { Envelope, Problem } from './types';
 export * from './types';
 export * from './types-additions';
 export type * from './types-community';
+/**
+ * The shapes the server sends today, generated from its Go types (types-admin.ts,
+ * types-public.ts). Namespaces, because SavedView, SearchResult, LatencyMatrix and LoginRequest
+ * exist above as well, and the first three differ from the server's shape.
+ */
+export type * as AdminWire from './types-admin';
+export type * as PublicWire from './types-public';
 export * from './client';
 export * from './errors';
 export * from './transport';

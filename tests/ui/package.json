@@ -1,0 +1,16 @@
+{
+  "name": "@netpulse/ui-smoke",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser smoke tests of both apps in demo mode.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "smoke": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
+    "typescript": "~6.0.3"
+  }
+}

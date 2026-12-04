@@ -3,11 +3,14 @@
 Community nodes are run by people the platform does not know. This document defines how much the
 platform relies on the data of each node, how that is computed, and what follows from it.
 
-Status: proposed. The schema has the columns (`nodes.trust_level`, `nodes.trust_score`, the table
-`node_trust_scores`, `measurements.node_trust`, `measurements.quality`). The formula, weights and
-thresholds below are this document's proposal and are written to be implemented as they stand.
-Every number is a default of a setting under `trust.*` in `system_settings`. The trust engine runs
-in the `intelligence` role.
+Status: implemented, with the deviations listed in "Implementation and deviations" at the end.
+The engine is `backend/internal/trust`. It runs in the `intelligence` role every
+`trust.interval_sec`, single-flight across processes (advisory lock `NP_TRS`, loop `trust` in
+`intelligence_loop_state`). The schema has the columns (`nodes.trust_level`, `nodes.trust_score`,
+the table `node_trust_scores`, `measurements.node_trust`, `measurements.quality`); migration
+`0010_trust.sql` adds the state the rules carry between runs. Every threshold below is a default
+of a setting under `trust.*` in `system_settings` ("Settings"). The shapes of the component
+formulas (the 0.50 and 0.45 of `uptime` and so on) are part of the formulas and fixed in code.
 
 ## What a trust score is and is not
 
@@ -251,16 +254,62 @@ Thresholds in one place:
 | `trust.validation_hours` | 72 |
 | `trust.validation_min_windows` | 200 |
 | `trust.promote_agreement` | 0.95 |
-| `trust.demote_agreement` | 0.90 |
-| `trust.quarantine_agreement` | 0.70 |
+| `trust.demote_agreement` | 0.9 |
+| `trust.quarantine_agreement` | 0.7 |
 | `trust.promote_clock_ms` | 500 |
 | `trust.demote_clock_ms` | 2000 |
 | `trust.impossible_results_24h` | 10 |
 | `trust.unassigned_share` | 0.05 |
-| `trust.max_auto_quarantine_share` | 0.10 |
+| `trust.max_auto_quarantine_share` | 0.1 |
+| `trust.max_auto_quarantine_nodes` | 3 |
+| `trust.recovery_hours` | 24 |
 
 The gap between 55 and 70 is hysteresis. A node whose score moves around 60 does not change
-level every run.
+level every run. "Two consecutive runs" is counted in `node_trust_state.below_demote_runs` and
+`below_quarantine_runs`, "24 hours without interruption" in `node_trust_state.standard_since`.
+`trust.unassigned_share` is registered but not evaluated (see the deviations).
+
+### Settings
+
+The other settings of the engine. A stored value that cannot be decoded keeps the default and
+is logged. Weights that do not add up to 100 are scaled so that they do.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `trust.interval_sec` | 900 | cadence of the engine |
+| `trust.weight_uptime` | 15 | weight of `uptime` |
+| `trust.weight_reference_agreement` | 30 | weight of `reference_agreement` |
+| `trust.weight_clock` | 10 | weight of `clock` |
+| `trust.weight_error_rate` | 15 | weight of `error_rate` |
+| `trust.weight_network_stability` | 10 | weight of `network_stability` |
+| `trust.weight_version` | 5 | weight of `version` |
+| `trust.weight_distribution` | 10 | weight of `distribution` |
+| `trust.weight_perspective` | 5 | weight of `perspective` |
+| `trust.agreement_days` | 7 | days of reference comparisons that make up the agreement |
+| `trust.reference_window_sec` | 300 | length of one comparison window |
+| `trust.min_peers` | 5 | trusted peers a usable window needs |
+| `trust.min_peer_asns` | 3 | distinct ASNs among them |
+| `trust.expect_success_share` | 0.9 | peer success share from which success is expected |
+| `trust.expect_failure_share` | 0.1 | peer success share up to which failure is expected |
+| `trust.agreement_min_windows` | 50 | usable windows the component `reference_agreement` needs |
+| `trust.decision_min_windows` | 100 | usable windows the demotion and quarantine rules on agreement need |
+| `trust.floor_factor` | 0.7 | share of the physical latency floor below which a result is impossible |
+| `trust.floor_min_distance_km` | 500 | distance from which the latency floor is checked |
+| `trust.shared_prefix_min_nodes` | 4 | nodes in one /24 or /48 that fire I1 |
+| `trust.burst_min_nodes` | 5 | enrollments in one ASN within 24 hours that I2 always tolerates |
+| `trust.burst_share` | 0.2 | share of the nodes already in the ASN that I2 tolerates |
+| `trust.sync_window_sec` | 600 | window of synchronized enrollments (I3) |
+| `trust.sync_asn_min_nodes` | 5 | enrollments of one ASN within the window that fire I3 |
+| `trust.sync_any_min_nodes` | 10 | enrollments with one fingerprint within the window that fire I3 |
+| `trust.sybil_memory_days` | 7 | days an enrollment indicator keeps firing |
+| `trust.sybil_soft` | 1.5 | group score of the soft flag |
+| `trust.sybil_hard` | 3 | group score of the hard flag |
+| `trust.history_days` | 90 | days hourly rows of `node_trust_scores` are kept |
+| `trust.level_change_days` | 400 | days level changes in `node_trust_scores` are kept |
+
+The minimum data of the components (24 hours of age, 10 heartbeats with an offset, 100 results,
+50 results per target for the repetition and variance signals, 5 heartbeats with an offset in
+the last hour for the clock rule) are constants of the formulas, not settings.
 
 `trust.validation_hours` must stay below the raw data retention (`retention.raw_days`, default 7
 days), because validation reads raw rows.
@@ -384,8 +433,10 @@ knows nothing about contributor accounts or rankings.
 | What | Where |
 |---|---|
 | Current level and score | `nodes.trust_level`, `nodes.trust_score` |
-| History | `node_trust_scores`: one row per node and hour, and one row for every level change. `components` holds the values of the known components by key, each 0 to 1 |
-| Level changes | `node_events` with kind `status_change` or `security`, with the rule that fired in `details` |
+| History | `node_trust_scores`: one row per node and hour, and one row for every level change. `components` holds the values of the known components by key, each 0 to 1. A level change has `previous_level` and `rule` set (migration `0010_trust.sql`); hourly rows leave both empty |
+| State between runs | `node_trust_state`: consecutive runs below a threshold, `standard_since`, time of the last hourly row, Sybil flag, and in `inputs` the raw figures of the last run (agreement, usable windows, clock medians, impossible results, the weakest component, the Sybil group) |
+| Level changes | `node_events` with kind `status_change` (details `from`, `to`, `rule`, `reason`, `score`, `components`) or `security` (Sybil flag set or cleared), published on `np.events.node.status`. An automatic quarantine also sets `nodes.status = 'quarantined'`, so its event carries the status in `from` and `to` and the levels in `trust_from` and `trust_to`; the notification engine reports it as `node.quarantined` |
+| Engine decisions | `audit_logs` with `actor_type = 'system'`, action `node.trust_level` per level change, `platform.trust_mass_quarantine_stop` when the mass demotion stop holds back quarantines |
 | Operator decisions | `audit_logs` (`node.approve`, `node.quarantine`, `node.release_quarantine`, `node.revoke`) |
 | Per result | `measurements.node_trust`, `measurements.quality` |
 | Operations center | `AdminNodeDetail.trust`, `GET /api/admin/v1/trust` (score distribution, suspicious clusters), node actions `approve`, `quarantine`, `release_quarantine`, `revoke` |
@@ -457,3 +508,95 @@ indicators, and it does not show the thresholds of the `distribution` component.
   unvalidated data.
 - The numbers in this document were chosen by reasoning, not from data. They must be revisited
   once the network has run for a few weeks and the distribution of real scores is known.
+
+## Implementation and deviations
+
+The engine in `backend/internal/trust` follows this document. Where the data or the rest of the
+platform does not give what a rule needs, it does the nearest honest thing. These are the
+differences.
+
+### Operator decisions
+
+- **Approve and release lead to `reduced`, not to `trusted` or `pending`.** The node actions of
+  the admin API (`adminapi/node_actions.go`) set `trust_level = 'reduced'` on `approve` (from
+  `pending`) and on `release_quarantine`. The engine then promotes the node with the rule from
+  `reduced` to `trusted`: `trust.recovery_hours` within standard without interruption. That is
+  stricter than "approve makes the node trusted" and takes the place of "the 72 hour clock
+  restarts at the release".
+- **Bootstrapping.** While fewer than `trust.min_peers` online trusted nodes in
+  `trust.min_peer_asns` ASNs exist, no window is usable and agreement is unknown for every node.
+  Then an unknown agreement does not block the way from `reduced` to `trusted`; otherwise the
+  first approved nodes could never become trusted. As soon as the network can vouch, a reduced
+  node needs at least `trust.agreement_min_windows` usable windows with agreement of at least
+  `trust.promote_agreement`. From `pending` to `trusted` always needs the full validation.
+- **Evidence before a decision does not count.** After an `approve` or `release_quarantine`
+  (read from `audit_logs`), the node's own reference windows and impossible results count from
+  the time of the decision on, and the counters of consecutive runs below a threshold restart.
+  Without this, a released node would be quarantined again in the next run by the data that
+  led to the quarantine.
+- **A decision made during a run wins.** The engine locks the node row before it writes and
+  changes the level only if level and status are still what it read.
+- **An automatic quarantine sets the status too** (`nodectl.SetStatus`), like the operator's
+  action. The agent gets a stopped plan, the operator's `release_quarantine` applies, and the
+  notification engine sends `node.quarantined`.
+
+### Data the platform does not have
+
+- **Rejected uploads** (`distribution`) and **uploads for tasks never assigned** (quarantine rule,
+  `trust.unassigned_share`): the agent API counts rejections only in Prometheus, not per node.
+  Both signals are left out. The setting is registered so that a stored value is not reported
+  as unknown.
+- **I5 (correlated behaviour)** is not evaluated. Agent start times are not recorded, and the
+  pairwise comparison of offline minutes is not built. I1 to I4 are evaluated.
+- **The capability fingerprint** has no `os_version`: the agent reports it, but `nodes` does not
+  store it. A node that reported no capabilities and no agent version has no fingerprint, so
+  that such nodes do not all look alike.
+- **Pause time in `uptime`.** `u` is the share of five minute slots with at least one heartbeat,
+  not heartbeats divided by expected heartbeats, so that a changed heartbeat interval does not
+  distort it. Slots whose heartbeat reported `maintenance` are taken out. Time in which an
+  operator paused the node is not taken out: there is no history of it.
+
+### Details this document left open
+
+- **Peers** are rows written with `node_trust = 'trusted'`, the level of the node when the row
+  was processed, not the current level.
+- **Reference windows** leave out results with the error classes that say nothing about the
+  network (the same five as `error_rate`).
+- **The latency floor of a window** is checked with the node's fastest successful result in the
+  window. The pairs of node and target whose fastest result over the agreement period is below
+  the floor are found first; only those are counted in detail.
+- **`error_rate`** compares per target and measurement type. Targets that no trusted peer measured
+  in the 24 hours are left out of both shares.
+- **`distribution`**: "repeated values" and "no variance" each cost 0.5 once, however many
+  targets show them.
+- **`perspective`** counts nodes with status `online` or `degraded` as online.
+- **`version`**: a build that is not in `agent_releases` (a development build) is rated 1 when
+  its version number is at least the second newest release of its channel.
+- **Sybil groups.** Indicator groups that share a node are joined into one group, and the
+  weights of the distinct indicators that fired in it are added. Enrollment indicators (I2, I3)
+  look at every 24 hour and 10 minute window that ends within `trust.sybil_memory_days`. That
+  gives the 7 days after which a flag clears, without storing flags. A hard-flagged platform
+  node is treated like a soft-flagged one. A security event is written when a node gets a flag
+  or loses it.
+- **A platform incident** (open `measurement_infrastructure`) skips the whole run: no score, no
+  history, no level change.
+- **The mass demotion stop** holds when the automatic quarantines of the run plus those of the
+  last hour (from `node_trust_scores`) exceed the larger of `trust.max_auto_quarantine_nodes`
+  and `trust.max_auto_quarantine_share` of the trusted nodes. None of them is quarantined. A
+  trusted node among them becomes `reduced` with the quarantine rule as reason, so that it no
+  longer confirms incidents; a pending or reduced node keeps its level and is not promoted. The
+  platform alert is an audit row `platform.trust_mass_quarantine_stop` (at most one per hour per
+  process), an error in the log and the health component `trust` in state degraded. The
+  notification engine has no bus path for `platform.problem` yet, so no message is sent.
+
+### Open
+
+- Quarantined nodes get a stopped plan (`agentapi/plan.go`) and no tasks from the scheduler, not
+  "reference tasks only". Recovery from quarantine is therefore not measurable, which matters
+  little while only a person releases a node.
+- Nodes with status `pending` get no assignments from the scheduler, so a node that is `pending`
+  as level and as status cannot collect the 200 windows of validation. In practice the way to
+  `trusted` is an operator's `approve` followed by the rule for reduced nodes.
+- `GET /api/admin/v1/trust` does not yet show the engine's Sybil groups, and the contributor
+  dashboard does not yet show the sentence for the weakest component. Both can read
+  `node_trust_state.inputs`.

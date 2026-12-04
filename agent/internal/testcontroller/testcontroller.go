@@ -91,7 +91,21 @@ type Controller struct {
 	requests      map[string]int // per path, including refused ones
 	refused       map[string]int // per error code
 	enrollKeys    []protocol.ControllerKey
+	keyListMode   KeyListMode
 }
+
+// KeyListMode controls how GET /agent/v1/controller-keys signs its list.
+type KeyListMode int
+
+const (
+	// KeyListSigned signs the list with the controller's own key (default).
+	KeyListSigned KeyListMode = iota
+	// KeyListUnsigned omits the signed list, like a controller before the
+	// key list was signed or a party that cannot sign.
+	KeyListUnsigned
+	// KeyListForeign signs the list with a key nobody pinned.
+	KeyListForeign
+)
 
 // New starts a controller on a random local port.
 func New() *Controller {
@@ -172,6 +186,13 @@ func (c *Controller) SetBackoff(ms int) {
 func (c *Controller) SetReject(f func(protocol.Result) string) {
 	c.mu.Lock()
 	c.reject = f
+	c.mu.Unlock()
+}
+
+// SetKeyListMode sets how the key list is signed.
+func (c *Controller) SetKeyListMode(m KeyListMode) {
+	c.mu.Lock()
+	c.keyListMode = m
 	c.mu.Unlock()
 }
 
@@ -584,11 +605,25 @@ func (c *Controller) announcedKeys() []protocol.ControllerKey {
 	return []protocol.ControllerKey{{KeyID: c.KeyID, PublicKey: protocol.EncodePublicKey(c.pub)}}
 }
 
-func (c *Controller) handleControllerKeys(w http.ResponseWriter, _ *http.Request, _ *Node, _ []byte) {
+func (c *Controller) handleControllerKeys(w http.ResponseWriter, _ *http.Request, n *Node, _ []byte) {
 	c.mu.Lock()
-	keys, now := c.announcedKeys(), c.now()
+	keys, now, mode := c.announcedKeys(), c.now(), c.keyListMode
 	c.mu.Unlock()
-	writeJSON(w, map[string]any{"controller_keys": keys, "server_time": now})
+	resp := protocol.ControllerKeysResponse{ControllerKeys: keys, ServerTime: now}
+	if mode != KeyListUnsigned {
+		raw, err := json.Marshal(protocol.KeyList{NodeID: n.ID, IssuedAt: now, ControllerKeys: keys})
+		if err != nil {
+			panic(err)
+		}
+		keyID, priv := c.KeyID, c.priv
+		if mode == KeyListForeign {
+			_, priv, _ = ed25519.GenerateKey(rand.Reader)
+		}
+		resp.Signed = &protocol.SignedKeyList{KeyList: raw, Signatures: []protocol.KeySignature{
+			{KeyID: keyID, Signature: protocol.Sign(priv, protocol.KeyListSigningMessage(raw))},
+		}}
+	}
+	writeJSON(w, resp)
 }
 
 func (c *Controller) handlePlan(w http.ResponseWriter, r *http.Request, n *Node, _ []byte) {

@@ -479,7 +479,10 @@ least 3 peers, with at least 6 windows of history. Windows that overlap a warm-u
 judged nor remembered, and an unstable window does not enter the baseline.
 
 **Restart.** A new process reads the open anomalies of its kinds and adopts them, so that they
-are closed by the normal rules instead of staying open forever.
+are closed by the normal rules instead of staying open forever. The intelligence engine writes
+anomalies of the same kinds for monitored networks (`intelligence.md`, routing events). Those
+carry `details.family` and are left to that engine; rows of this package have no family. Each
+side reads and closes only its own rows.
 
 ## 7. Service API and configuration
 

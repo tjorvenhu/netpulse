@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
 
 import '@netpulse/ui/styles.css';
 import './admin.css';
@@ -37,10 +38,14 @@ export const viewport: Viewport = {
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const config = getConfig();
-  const { locale } = await getI18n();
+  const [{ locale }, requestHeaders] = await Promise.all([getI18n(), headers()]);
 
   return (
     <html lang={locale}>
+      <head>
+        {/* React Aria reads the nonce from here for the <style> element it inserts. */}
+        <meta property="csp-nonce" nonce={requestHeaders.get('x-nonce') ?? undefined} />
+      </head>
       <body>
         <Providers locale={locale}>
           {config.demo ? <DemoBanner /> : null}
