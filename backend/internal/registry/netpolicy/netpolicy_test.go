@@ -46,10 +46,11 @@ func TestCheckAddrVectors(t *testing.T) {
 }
 
 var (
-	reRule     = regexp.MustCompile(`"([0-9a-fA-F:./]+/\d+)":\s*(Reason\w+)`)
+	reRule     = regexp.MustCompile(`newRule\("([0-9a-fA-F:./]+/\d+)",\s*(Reason\w+)\)`)
 	reMetadata = regexp.MustCompile(`netip\.MustParseAddr\("([^"]+)"\):\s*\{\}`)
 	reConst    = regexp.MustCompile(`(Reason\w+)\s+Reason = "([^"]+)"`)
 	reSpecial  = regexp.MustCompile(`(\w+)\s*=\s*netip\.MustParsePrefix\("([^"]+)"\)`)
+	reNet      = regexp.MustCompile(`netip\.MustParsePrefix\("([^"]+)"\),`)
 )
 
 // TestRulesMatchAgentSource reads the agent's policy source and compares its
@@ -79,7 +80,7 @@ func TestRulesMatchAgentSource(t *testing.T) {
 	}
 	agentRules := func(name string) []string {
 		var out []string
-		for _, m := range reRule.FindAllStringSubmatch(section("var "+name+" = mustRules(", "})"), -1) {
+		for _, m := range reRule.FindAllStringSubmatch(section("var "+name+" = []rule{", "\n}"), -1) {
 			reason, ok := consts[m[2]]
 			if !ok {
 				t.Fatalf("agent source uses unknown reason %s", m[2])
@@ -99,7 +100,7 @@ func TestRulesMatchAgentSource(t *testing.T) {
 	}
 	for name, rules := range map[string][]rule{"v4Rules": v4Rules, "v6Rules": v6Rules} {
 		a, m := agentRules(name), mine(rules)
-		if len(a) < 5 {
+		if len(a) < 3 {
 			t.Fatalf("%s: only %d rules parsed from the agent source", name, len(a))
 		}
 		if strings.Join(a, "\n") != strings.Join(m, "\n") {
@@ -118,6 +119,19 @@ func TestRulesMatchAgentSource(t *testing.T) {
 	sort.Strings(myMeta)
 	if len(agentMeta) == 0 || strings.Join(agentMeta, ",") != strings.Join(myMeta, ",") {
 		t.Errorf("metadata addresses differ: agent %v, controller %v", agentMeta, myMeta)
+	}
+
+	var agentNets, myNets []string
+	for _, m := range reNet.FindAllStringSubmatch(section("var metadataNets = ", "\n}"), -1) {
+		agentNets = append(agentNets, netip.MustParsePrefix(m[1]).String())
+	}
+	for _, p := range metadataNets {
+		myNets = append(myNets, p.String())
+	}
+	sort.Strings(agentNets)
+	sort.Strings(myNets)
+	if len(agentNets) == 0 || strings.Join(agentNets, ",") != strings.Join(myNets, ",") {
+		t.Errorf("metadata networks differ: agent %v, controller %v", agentNets, myNets)
 	}
 
 	special := map[string]netip.Prefix{

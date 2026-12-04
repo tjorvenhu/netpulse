@@ -59,10 +59,11 @@ The controller's address rules are a copy of the agent's (`agent/internal/netgua
 backend must not import the agent module. Two tests keep them equal:
 
 - `TestRulesMatchAgentSource` reads the agent's `policy.go` and compares every prefix, the cloud
-  metadata addresses and the reason names with the copy.
-- `TestCheckAddrVectors` runs 61 addresses with their expected verdicts
-  (`registry/netpolicy/testdata/vectors.json`). The table was checked once against the agent's real
-  `netguard.CheckAddr` with a test injected through `go test -overlay`.
+  metadata addresses and networks and the reason names with the copy.
+- `TestCheckAddrVectors` runs 77 addresses with their expected verdicts
+  (`registry/netpolicy/testdata/vectors.json`). The table was checked against the agent's real
+  `netguard.CheckAddr` with a temporary test in the agent module, last after the netguard hardening
+  (metadata networks of AWS, GCP and Tencent).
 
 The agent stays the authority: it checks at connect time, after DNS resolution and on every
 redirect. The controller's copy only keeps bad targets from being planned.

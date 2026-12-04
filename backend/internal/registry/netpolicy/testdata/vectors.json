@@ -59,5 +59,21 @@
   {"addr": "2001:db8::1", "reason": "documentation"},
   {"addr": "3fff::1", "reason": "documentation"},
   {"addr": "4000::1", "reason": "reserved"},
-  {"addr": "100::1", "reason": "reserved"}
+  {"addr": "100::1", "reason": "reserved"},
+  {"addr": "169.254.169.254", "reason": "cloud_metadata"},
+  {"addr": "169.254.169.253", "reason": "cloud_metadata"},
+  {"addr": "169.254.169.123", "reason": "cloud_metadata"},
+  {"addr": "169.254.170.2", "reason": "cloud_metadata"},
+  {"addr": "169.254.170.23", "reason": "cloud_metadata"},
+  {"addr": "169.254.0.23", "reason": "cloud_metadata"},
+  {"addr": "169.254.1.1", "reason": "link_local"},
+  {"addr": "fd20:ce::254", "reason": "cloud_metadata"},
+  {"addr": "fd00:ec2::23", "reason": "cloud_metadata"},
+  {"addr": "fd00:ec3::1", "reason": "unique_local"},
+  {"addr": "::ffff:169.254.169.254", "reason": "cloud_metadata"},
+  {"addr": "255.255.255.255", "reason": "broadcast"},
+  {"addr": "2001:20::1", "reason": "reserved"},
+  {"addr": "2002:c000:0201::1", "reason": "documentation"},
+  {"addr": "2002:0808:0808::1", "reason": "embedded_ipv4_blocked"},
+  {"addr": "2001:0:4136:e378::1", "reason": "embedded_ipv4_blocked"}
 ]

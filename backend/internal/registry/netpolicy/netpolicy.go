@@ -45,43 +45,64 @@ type rule struct {
 	reason Reason
 }
 
-func r(cidr string, reason Reason) rule { return rule{netip.MustParsePrefix(cidr), reason} }
+func newRule(cidr string, reason Reason) rule { return rule{netip.MustParsePrefix(cidr), reason} }
 
-// Blocked IPv4 space (IANA IPv4 Special-Purpose Address Registry).
+// Blocked IPv4 space (IANA IPv4 Special-Purpose Address Registry). The
+// ranges do not overlap.
 var v4Rules = []rule{
-	r("0.0.0.0/8", ReasonUnspec),
-	r("10.0.0.0/8", ReasonPrivate),
-	r("100.64.0.0/10", ReasonCGNAT),
-	r("127.0.0.0/8", ReasonLoopback),
-	r("169.254.0.0/16", ReasonLinkLocal),
-	r("172.16.0.0/12", ReasonPrivate),
-	r("192.0.0.0/24", ReasonReserved),
-	r("192.0.2.0/24", ReasonDoc),
-	r("192.88.99.0/24", ReasonReserved),
-	r("192.168.0.0/16", ReasonPrivate),
-	r("198.18.0.0/15", ReasonBenchmark),
-	r("198.51.100.0/24", ReasonDoc),
-	r("203.0.113.0/24", ReasonDoc),
-	r("224.0.0.0/4", ReasonMulticast),
-	r("240.0.0.0/4", ReasonReserved),
+	newRule("0.0.0.0/8", ReasonUnspec),
+	newRule("10.0.0.0/8", ReasonPrivate),
+	newRule("100.64.0.0/10", ReasonCGNAT),
+	newRule("127.0.0.0/8", ReasonLoopback),
+	newRule("169.254.0.0/16", ReasonLinkLocal),
+	newRule("172.16.0.0/12", ReasonPrivate),
+	newRule("192.0.0.0/24", ReasonReserved),
+	newRule("192.0.2.0/24", ReasonDoc),
+	newRule("192.88.99.0/24", ReasonReserved),
+	newRule("192.168.0.0/16", ReasonPrivate),
+	newRule("198.18.0.0/15", ReasonBenchmark),
+	newRule("198.51.100.0/24", ReasonDoc),
+	newRule("203.0.113.0/24", ReasonDoc),
+	newRule("224.0.0.0/4", ReasonMulticast),
+	newRule("240.0.0.0/4", ReasonReserved),
 }
 
 // Blocked IPv6 space inside 2000::/3. Everything outside 2000::/3 is refused
-// before these rules are looked at.
+// before these rules are looked at; 6to4 and Teredo are handled separately.
 var v6Rules = []rule{
-	r("2001::/23", ReasonReserved),
-	r("2001:db8::/32", ReasonDoc),
-	r("2002::/16", ReasonEmbedded),
-	r("3fff::/20", ReasonDoc),
-	r("2001:20::/28", ReasonReserved),
+	newRule("2001::/23", ReasonReserved),
+	newRule("2001:db8::/32", ReasonDoc),
+	newRule("3fff::/20", ReasonDoc),
 }
 
-// Cloud metadata endpoints that the ranges above do not name as such.
+// Cloud metadata and platform endpoints, by address and by network.
 var metadataAddrs = map[netip.Addr]struct{}{
+	netip.MustParseAddr("169.254.169.254"): {},
+	netip.MustParseAddr("169.254.170.2"):   {},
+	netip.MustParseAddr("169.254.0.23"):    {},
 	netip.MustParseAddr("fd00:ec2::254"):   {},
+	netip.MustParseAddr("fd20:ce::254"):    {},
 	netip.MustParseAddr("168.63.129.16"):   {},
 	netip.MustParseAddr("100.100.100.200"): {},
 	netip.MustParseAddr("192.0.0.192"):     {},
+}
+
+var metadataNets = []netip.Prefix{
+	netip.MustParsePrefix("169.254.169.0/24"),
+	netip.MustParsePrefix("169.254.170.0/24"),
+	netip.MustParsePrefix("fd00:ec2::/64"),
+}
+
+func isMetadata(addr netip.Addr) bool {
+	if _, ok := metadataAddrs[addr]; ok {
+		return true
+	}
+	for _, p := range metadataNets {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -90,8 +111,7 @@ var (
 	sixToFour      = netip.MustParsePrefix("2002::/16")
 	teredo         = netip.MustParsePrefix("2001::/32")
 	globalUnicast6 = netip.MustParsePrefix("2000::/3")
-	metadataV4     = netip.MustParseAddr("169.254.169.254")
-	broadcastV4    = netip.MustParseAddr("255.255.255.255")
+	broadcast4     = netip.MustParseAddr("255.255.255.255")
 )
 
 // CheckAddr reports whether addr may be a measurement destination. The logic
@@ -106,18 +126,15 @@ func CheckAddr(addr netip.Addr) Reason {
 	if addr.Is4In6() {
 		return CheckAddr(addr.Unmap())
 	}
-	if _, ok := metadataAddrs[addr]; ok {
+	if isMetadata(addr) {
 		return ReasonMetadata
 	}
 	if addr.Is4() {
+		if addr == broadcast4 {
+			return ReasonBroadcast
+		}
 		for _, rl := range v4Rules {
 			if rl.prefix.Contains(addr) {
-				if addr == metadataV4 {
-					return ReasonMetadata
-				}
-				if addr == broadcastV4 {
-					return ReasonBroadcast
-				}
 				return rl.reason
 			}
 		}
