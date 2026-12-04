@@ -134,7 +134,9 @@ A failed publish is logged and does not fail the pass.
 
 Role `intelligence` (`backend/cmd/netpulse-server/modules.go`) builds this engine and the incident
 engine with the shared pool, ClickHouse connection, clock and bus (`Events`), and runs both. Each
-loop is a health component (`intelligence`, `incidents`) and exports
+loop is a health component (`intelligence`, `incidents`). The check judges the row in
+`intelligence_loop_state`, so a process that never gets the lock reports the passes of the one
+that does (`../operations/monitoring.md`). Each loop exports
 `netpulse_intelligence_loop_runs_total`, `_errors_total`, `_skipped_locked_total`,
 `_last_duration_seconds` and `_items` with label `loop`. `Platform` is not wired: platform
 health is derived from the data, which also covers the mass offline state the node monitor writes

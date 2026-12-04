@@ -537,8 +537,26 @@ differences.
 - **A decision made during a run wins.** The engine locks the node row before it writes and
   changes the level only if level and status are still what it read.
 - **An automatic quarantine sets the status too** (`nodectl.SetStatus`), like the operator's
-  action. The agent gets a stopped plan, the operator's `release_quarantine` applies, and the
-  notification engine sends `node.quarantined`.
+  action. The agent gets a plan with reference tasks only (see "Scheduling of pending and
+  quarantined nodes" below), the operator's `release_quarantine` applies, and the notification
+  engine sends `node.quarantined`.
+
+### Scheduling of pending and quarantined nodes
+
+- **Reference work** is an assignment of a plan with bucket `global_reference` or one on a target
+  with category `reference` or `anchor` (`scheduler.trustAllows`). Every level except `revoked`
+  gets it, whatever the plan's `min_trust` says.
+- **`pending`** gets reference work and the plans whose `node_selector.min_trust` is `pending`. A
+  plan without `min_trust` admits `trusted` and `reduced` nodes only, no longer pending ones.
+- **`quarantined`** gets reference work only from the scheduler. The plan the agent fetches
+  (`agentapi/plan.go`) holds the same reference tasks and no one-off jobs, which would not be
+  believed. Status `quarantined` alone has the same effect as the level.
+- **Still stopped:** the global emergency stop, a paused node, status `revoked` or `retired` and
+  level `revoked`.
+- **Liveness.** The node monitor does not move a node out of status `pending` or `quarantined`, so
+  the scheduler judges such nodes by `last_heartbeat_at`. Without a heartbeat a node gets nothing.
+  After 5 minutes of silence it keeps its assignments for the offline grace period, then loses
+  them. The 5 minutes are a fixed value in the scheduler (`silentAfter`), not a setting.
 
 ### Data the platform does not have
 
@@ -591,12 +609,6 @@ differences.
 
 ### Open
 
-- Quarantined nodes get a stopped plan (`agentapi/plan.go`) and no tasks from the scheduler, not
-  "reference tasks only". Recovery from quarantine is therefore not measurable, which matters
-  little while only a person releases a node.
-- Nodes with status `pending` get no assignments from the scheduler, so a node that is `pending`
-  as level and as status cannot collect the 200 windows of validation. In practice the way to
-  `trusted` is an operator's `approve` followed by the rule for reduced nodes.
 - `GET /api/admin/v1/trust` does not yet show the engine's Sybil groups, and the contributor
   dashboard does not yet show the sentence for the weakest component. Both can read
   `node_trust_state.inputs`.

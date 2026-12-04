@@ -191,7 +191,7 @@ SELECT n.id::text, n.name, n.status, n.health, n.paused, n.status_changed_at, n.
        CASE WHEN n.ipv4 IS NOT NULL THEN network(set_masklen(n.ipv4, 24))::text
             WHEN n.ipv6 IS NOT NULL THEN network(set_masklen(n.ipv6, 48))::text
             ELSE '' END,
-       n.has_ipv4, n.has_ipv6, n.capabilities, n.local_limits, n.profile, n.last_metrics, n.online_since
+       n.has_ipv4, n.has_ipv6, n.capabilities, n.local_limits, n.profile, n.last_metrics, n.online_since, n.last_heartbeat_at
 FROM nodes n
 WHERE n.status NOT IN ('retired', 'revoked')`
 
@@ -248,15 +248,18 @@ func loadNodes(ctx context.Context, q querier, set Settings, now time.Time) ([]N
 		var lat, lon *float64
 		var trust float32
 		var caps, limits, metrics []byte
-		var onlineSince *time.Time
+		var onlineSince, lastHeartbeat *time.Time
 		if err := rows.Scan(&n.ID, &n.Name, &n.Status, &n.Health, &n.Paused, &statusChanged, &n.TrustLevel, &trust, &n.Role,
 			&n.Country, &n.Continent, &lat, &lon, &n.ASN, &n.NetworkType, &n.Subnet,
-			&n.HasIPv4, &n.HasIPv6, &caps, &limits, &n.Profile, &metrics, &onlineSince); err != nil {
+			&n.HasIPv4, &n.HasIPv6, &caps, &limits, &n.Profile, &metrics, &onlineSince, &lastHeartbeat); err != nil {
 			return nil, fmt.Errorf("scheduler: load nodes: %w", err)
 		}
 		n.TrustScore = float64(trust)
 		if lat != nil && lon != nil {
 			n.Lat, n.Lon, n.HasLocation = *lat, *lon, true
+		}
+		if lastHeartbeat != nil {
+			n.LastHeartbeat = *lastHeartbeat
 		}
 		_ = json.Unmarshal(caps, &n.Capabilities)
 		_ = json.Unmarshal(limits, &n.LocalLimits)

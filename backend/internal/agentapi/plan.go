@@ -105,14 +105,20 @@ func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*
 			Tasks: []protocol.Task{}, Limits: limits, Blocklist: block.wire,
 		}
 		stopped := emergency || paused ||
-			status == string(protocol.NodeQuarantined) || status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) ||
-			trust == "quarantined" || trust == "revoked"
+			status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) || trust == "revoked"
 		if stopped {
 			plan.Paused = true
 			return nil
 		}
-		if plan.Tasks, err = loadTasks(ctx, tx, nodeID, block); err != nil {
+		// A quarantined node measures reference targets only, so that its
+		// recovery stays measurable (docs/trust.md). No one-off jobs: their
+		// results would not be believed.
+		quarantined := status == string(protocol.NodeQuarantined) || trust == "quarantined"
+		if plan.Tasks, err = loadTasks(ctx, tx, nodeID, block, quarantined); err != nil {
 			return err
+		}
+		if quarantined {
+			return nil
 		}
 		if plan.Jobs, err = leaseJobs(ctx, tx, nodeID, block, now); err != nil {
 			return err
@@ -172,7 +178,10 @@ func rawParams(b []byte) json.RawMessage {
 	return json.RawMessage(trimmed)
 }
 
-func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklist) ([]protocol.Task, error) {
+// loadTasks reads the active assignments of a node. referenceOnly keeps the
+// reference work: bucket global_reference, or a target of category
+// reference or anchor (the same rule as the scheduler's trustAllows).
+func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklist, referenceOnly bool) ([]protocol.Task, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT a.id, a.measurement_type, a.ip_version, a.params, a.port, a.interval_sec, a.timeout_ms, a.priority, a.bucket,
 		       COALESCE(p.config_version, 0),
@@ -181,8 +190,9 @@ func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 		JOIN targets t ON t.id = a.target_id
 		LEFT JOIN measurement_plans p ON p.id = a.plan_id
 		WHERE a.node_id = $1 AND a.active AND t.status = 'approved' AND t.enabled
+		  AND (NOT $3 OR a.bucket = 'global_reference' OR t.category IN ('reference', 'anchor'))
 		ORDER BY a.priority DESC, a.id
-		LIMIT $2`, nodeID, protocol.MaxPlanTasks)
+		LIMIT $2`, nodeID, protocol.MaxPlanTasks, referenceOnly)
 	if err != nil {
 		return nil, fmt.Errorf("load assignments: %w", err)
 	}

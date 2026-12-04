@@ -3042,6 +3042,44 @@ components:
         - count
         - error_class
       type: object
+    ExplainedAssignment:
+      properties:
+        bucket:
+          type: string
+        distance_km:
+          type:
+            - integer
+            - "null"
+        interval_sec:
+          type: integer
+        ip_version:
+          type: integer
+        measurement_type:
+          type: string
+        plan:
+          $ref: '#/components/schemas/IDName'
+        port:
+          type: integer
+        priority:
+          type: integer
+        reasons:
+          items:
+            $ref: '#/components/schemas/AssignmentReason'
+          type: array
+        score:
+          type: number
+      required:
+        - bucket
+        - distance_km
+        - interval_sec
+        - ip_version
+        - measurement_type
+        - plan
+        - port
+        - priority
+        - reasons
+        - score
+      type: object
     ExploreResult:
       properties:
         group_by:
@@ -5082,6 +5120,32 @@ components:
         - message
         - severity
       type: object
+    NodeExplanation:
+      properties:
+        assigned:
+          type: boolean
+        assignments:
+          items:
+            $ref: '#/components/schemas/ExplainedAssignment'
+          type: array
+        node_id:
+          type: string
+        summary:
+          type: string
+        target_id:
+          type: string
+        verdicts:
+          items:
+            $ref: '#/components/schemas/PlanVerdict'
+          type: array
+      required:
+        - assigned
+        - assignments
+        - node_id
+        - summary
+        - target_id
+        - verdicts
+      type: object
     NodeGroup:
       properties:
         created_at:
@@ -5258,6 +5322,60 @@ components:
         - node_id
         - requests_per_min
       type: object
+    NodeLocationObservation:
+      properties:
+        accuracy_km:
+          type:
+            - integer
+            - "null"
+        city:
+          type: string
+        confidence:
+          type: number
+        continent:
+          type:
+            - string
+            - "null"
+        country:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        latitude:
+          type:
+            - number
+            - "null"
+        longitude:
+          type:
+            - number
+            - "null"
+        observed_at:
+          format: date-time
+          type: string
+        region_code:
+          type: string
+        region_name:
+          type: string
+        source:
+          type: string
+        timezone:
+          type: string
+      required:
+        - accuracy_km
+        - city
+        - confidence
+        - continent
+        - country
+        - id
+        - latitude
+        - longitude
+        - observed_at
+        - region_code
+        - region_name
+        - source
+        - timezone
+      type: object
     NodeNameEntry:
       properties:
         name:
@@ -5277,6 +5395,45 @@ components:
         - reason
         - valid_from
         - valid_to
+      type: object
+    NodeNetworkObservation:
+      properties:
+        as_name:
+          type: string
+        asn:
+          type:
+            - integer
+            - "null"
+        id:
+          type: string
+        ip:
+          type: string
+        ip_version:
+          type: integer
+        isp:
+          type: string
+        network_type:
+          type: string
+        observed_at:
+          format: date-time
+          type: string
+        prefix:
+          type:
+            - string
+            - "null"
+        source:
+          type: string
+      required:
+        - as_name
+        - asn
+        - id
+        - ip
+        - ip_version
+        - isp
+        - network_type
+        - observed_at
+        - prefix
+        - source
       type: object
     NodeOverBudget:
       properties:
@@ -5806,6 +5963,24 @@ components:
         - targets
         - targets_over_budget
         - warnings
+      type: object
+    PlanVerdict:
+      properties:
+        assigned:
+          type: boolean
+        code:
+          type: string
+        plan:
+          anyOf:
+            - $ref: '#/components/schemas/IDName'
+            - type: "null"
+        text:
+          type: string
+      required:
+        - assigned
+        - code
+        - plan
+        - text
       type: object
     Point:
       properties:
@@ -6513,6 +6688,10 @@ components:
       type: object
     RetentionPatch:
       properties:
+        retention.agg_1d_days:
+          type:
+            - integer
+            - "null"
         retention.agg_1h_days:
           type:
             - integer
@@ -6525,15 +6704,41 @@ components:
           type:
             - integer
             - "null"
+        retention.agg_node_1h_days:
+          type:
+            - integer
+            - "null"
+        retention.audit_log_days:
+          type:
+            - integer
+            - "null"
+        retention.node_metrics_days:
+          type:
+            - integer
+            - "null"
         retention.raw_days:
           type:
             - integer
             - "null"
+        retention.routing_raw_days:
+          type:
+            - integer
+            - "null"
+        retention.traceroute_days:
+          type:
+            - integer
+            - "null"
       required:
+        - retention.agg_1d_days
         - retention.agg_1h_days
         - retention.agg_1m_days
         - retention.agg_5m_days
+        - retention.agg_node_1h_days
+        - retention.audit_log_days
+        - retention.node_metrics_days
         - retention.raw_days
+        - retention.routing_raw_days
+        - retention.traceroute_days
       type: object
     RetentionResult:
       properties:
@@ -11818,6 +12023,132 @@ paths:
         - Nodes
       x-auth: permission
       x-permission: nodes.read
+  /api/admin/v1/nodes/{id}/explain:
+    get:
+      operationId: get_api_admin_v1_nodes_by_id_explain
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: target
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NodeExplanation'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The component this route depends on is not connected (unavailable)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: 'Why a node measures a target, or why not: the scheduler plans the current state for the pair without writing anything'
+      tags:
+        - Nodes
+      x-auth: permission
+      x-needs: Explainer
+      x-permission: nodes.read
+  /api/admin/v1/nodes/{id}/locations:
+    get:
+      operationId: get_api_admin_v1_nodes_by_id_locations
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/NodeLocationObservation'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Location history of a node, newest first
+      tags:
+        - Nodes
+      x-auth: permission
+      x-permission: nodes.read
   /api/admin/v1/nodes/{id}/measurements:
     get:
       operationId: get_api_admin_v1_nodes_by_id_measurements
@@ -11973,6 +12304,69 @@ paths:
       security:
         - session: []
       summary: Heartbeat metrics of a node as time series
+      tags:
+        - Nodes
+      x-auth: permission
+      x-permission: nodes.read
+  /api/admin/v1/nodes/{id}/networks:
+    get:
+      operationId: get_api_admin_v1_nodes_by_id_networks
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/NodeNetworkObservation'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Address history of a node, newest first
       tags:
         - Nodes
       x-auth: permission

@@ -371,6 +371,23 @@ export interface CommunitySettings {
   handle_change_interval_days: number;
 }
 
+/**
+ * One finished recomputation (GET /community/runs, GET /community/runs/{id}).
+ * POST /community/recompute returns its id. A run writes its row when it
+ * ends, so a run in progress is not listed.
+ */
+export interface CommunityRun {
+  id: string;
+  started_at: string;
+  finished_at: string;
+  trigger: "interval" | "manual";
+  status: "success" | "failed";
+  duration_ms: number;
+  /** Counts of the run: contributors, nodes, nodes_counted, needs_open, needs_closed, awards_granted, members_added, events. Empty after an early failure. */
+  stats: Record<string, number>;
+  error: string;
+}
+
 export type AdminAchievementAction =
   | { action: "award"; key: string; grade: number; note: string }
   | { action: "revoke"; key: string; grade: number; reason: string };

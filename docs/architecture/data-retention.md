@@ -3,9 +3,9 @@
 What is kept, for how long, how to change it, and how much disk it needs.
 
 Two kinds of values appear below. Values marked "schema" are set in
-`backend/migrations/clickhouse/0001_init.sql` and are in effect on a fresh installation. Values
-marked "proposed" are defaults this document proposes for data that has no automatic expiry yet.
-They need a cleanup job (planned, phase 4) and the confirmation of the implementers.
+`backend/migrations/clickhouse/0001_init.sql` and are in effect on a fresh installation. ClickHouse
+expires them by TTL. Values marked "cleanup job" are PostgreSQL rows that the cleanup job
+(`backend/internal/cleanup`) deletes.
 
 ## Principles
 
@@ -19,7 +19,7 @@ They need a cleanup job (planned, phase 4) and the confirmation of the implement
 
 ## ClickHouse
 
-| Table | Content | Default | Source | Setting key (proposed, except the first) |
+| Table | Content | Default | Source | Setting key |
 |---|---|---|---|---|
 | `measurements` | raw results | 7 days | schema | `retention.raw_days` |
 | `traceroutes` | paths with hops | 30 days | schema | `retention.traceroute_days` |
@@ -36,42 +36,48 @@ They need a cleanup job (planned, phase 4) and the confirmation of the implement
 | `coverage_snapshots` | state of the measurement network | 5 years (1825 days) | schema | none, fixed |
 | `incident_snapshots` | incident state over time | unlimited | schema | none |
 
-The file comment in the migration names `retention.raw_days` "and friends". The other keys in the
-table are the proposed names of the friends. The retention manager owns the final list.
+These are the final keys. `PATCH /api/admin/v1/storage/retention` accepts all of them (see the
+limits below). Tables with "none" in the last column keep the TTL of the schema.
 
 ## PostgreSQL
 
-PostgreSQL has no TTL. The rows below are removed by a periodic cleanup job (planned, phase 4).
-Until that job exists, nothing in PostgreSQL expires by itself.
+PostgreSQL has no TTL. The rows below are removed by the cleanup job (`backend/internal/cleanup`).
+It runs in the `scheduler` role once an hour, in one process at a time behind an advisory lock
+(`intelligence_loop_state`, loop `cleanup`). Each rule deletes in batches of 5,000 rows and at most
+200 batches per run, the rest follows an hour later. Each run logs the rows per table and counts
+them in `netpulse_cleanup_rows_total{table}`. `netpulse_cleanup_last_duration_seconds` holds the
+duration of the last run. Migration `0011_cleanup.sql` adds the indexes the rules need.
+
+Only `retention.audit_log_days` can be changed. The other values are constants in the package.
 
 | Table | Default | Status | Reason |
 |---|---|---|---|
 | `incidents`, `incident_events`, `incident_evidence`, `incident_entities` | unlimited | by design | the public record of what happened |
 | `anomalies` linked to an incident | unlimited | by design | evidence |
-| `anomalies` without an incident | 400 days | proposed | useful for tuning thresholds over one year of seasons, no use after that |
-| `audit_logs` | 400 days | proposed | see below |
-| `node_events` | 400 days | proposed | same horizon as the audit log, they are read together |
-| `node_networks` (address history) | 90 days | proposed | personal data. Needed for Sybil analysis and abuse handling, not longer |
-| `node_locations` | 400 days, the newest row of each node is always kept | proposed | relocation history explains renames |
+| `anomalies` without an incident | 400 days after detection, if not open and not evidence of an incident | cleanup job | useful for tuning thresholds over one year of seasons, no use after that |
+| `audit_logs` | 400 days, `retention.audit_log_days` | cleanup job | see below |
+| `node_events` | 400 days | cleanup job | same horizon as the audit log, they are read together |
+| `node_networks` (address history) | 90 days | cleanup job | personal data. Needed for Sybil analysis and abuse handling, not longer |
+| `node_locations` | 400 days, the newest row of each node is always kept | cleanup job | relocation history explains renames |
 | `node_name_history` | as long as the node row exists | by design | old names must stay resolvable in incidents and logs |
-| `node_trust_scores` | 90 days, level changes 400 days | implemented: the trust engine deletes in every run (`trust.history_days`, `trust.level_change_days`) | the current value is in `nodes`. History is for the operator's chart |
+| `node_trust_scores` | 90 days, level changes 400 days | trust engine: deletes in every run (`trust.history_days`, `trust.level_change_days`), not the cleanup job | the current value is in `nodes`. History is for the operator's chart |
 | `node_trust_state` | as long as the node row exists | by design | one row per node, overwritten in every run of the trust engine |
-| `node_claims` | 30 days after expiry or use | proposed | only a hash, but no purpose after that |
-| `sessions` | 30 days after expiry or revocation | proposed | holds address and user agent |
-| `user_tokens` | 7 days after expiry or use | proposed | |
-| `scheduler_runs`, `source_sync_runs` | 90 days | proposed | diagnostics |
-| `measurement_jobs` | 90 days after completion | proposed | results live in ClickHouse |
-| `notification_deliveries` | 90 days | proposed | payload can contain recipient details |
+| `node_claims` | 30 days after expiry or use | cleanup job | only a hash, but no purpose after that |
+| `sessions` | 30 days after expiry or revocation | cleanup job | holds address and user agent |
+| `user_tokens` | 7 days after expiry or use | cleanup job | |
+| `scheduler_runs`, `source_sync_runs`, `community_runs` | 90 days after the start, finished runs only | cleanup job | diagnostics |
+| `measurement_jobs` | 90 days after completion (or after `not_after` for expired jobs) | cleanup job | results live in ClickHouse |
+| `notification_deliveries` | 90 days, pending deliveries stay | cleanup job | payload can contain recipient details |
 | `external_status_events` | unlimited | by design | public information, evidence for incidents |
-| `abuse_reports` | 2 years after resolution | proposed | holds the contact of the reporter. Long enough to recognize a repeated complaint |
+| `abuse_reports` | 2 years after resolution (`resolved` or `rejected`, counted from `updated_at`) | cleanup job | holds the contact of the reporter. Long enough to recognize a repeated complaint |
 | `target_blocklist` | until removed or `expires_at` | by design | an opt-out must keep working. `requested_by` can be cleared when the report expires |
 | `contributor_stats_daily`, `contributor_scores`, `node_contributions` | as long as the account or node exists | by design (`ON DELETE CASCADE`) | |
 | `community_events` | unlimited, `user_id` is set to NULL when the account is deleted | by design | network milestones |
-| `nodes` of retired or revoked nodes | row kept, personal fields cleared 30 days after retirement | proposed | see "Personal data" |
+| `nodes` of retired or revoked nodes | row kept, personal fields cleared 30 days after retirement | cleanup job | see "Personal data" |
 
 ### Audit log: why 400 days
 
-The audit log answers "who changed this, and when". The proposed default is 400 days.
+The audit log answers "who changed this, and when". The default is 400 days.
 
 - Reviews and investigations often start late. A wrong target approval or a quiet change of a
   retention setting may be noticed months afterwards. One year covers a full cycle of everything
@@ -84,7 +90,9 @@ The audit log answers "who changed this, and when". The proposed default is 400 
   on it expire together.
 
 An operator who needs a longer period (for example for a contractual obligation) sets
-`retention.audit_log_days`. Entries about security actions (key rotation, emergency stop, role
+`retention.audit_log_days` (90 to 3650 days) through `PATCH /api/admin/v1/storage/retention`. The
+change is written to `system_settings` and the audit log. No table is altered: the cleanup job
+reads the value at its next run. A stored value outside the bounds is clamped to them. Entries about security actions (key rotation, emergency stop, role
 changes) can be exported before they expire with `GET /api/admin/v1/audit-logs`.
 
 ## NATS
@@ -126,14 +134,18 @@ Shortening a retention deletes data. That cannot be undone. Lengthening a retent
 bring back what already expired. The user interface must ask for confirmation and state the
 number of days of data that will be removed.
 
-### Limits the server enforces (proposed)
+### Limits the server enforces
 
 | Rule | Reason |
 |---|---|
-| `retention.raw_days` between 3 and 90 | validation of new nodes needs 72 hours of raw data (`../trust.md`). More than 90 days of raw data is an archive, not a buffer |
-| raw is at most 1 minute, which is at most 5 minutes, which is at most 1 hour | a finer rollup must not outlive the coarser one, otherwise long ranges have holes |
-| `retention.agg_1m_days` at least 2, `retention.agg_5m_days` at least 8, `retention.agg_1h_days` at least 91 | the public API offers ranges up to 90 days. Each range needs a resolution that still exists |
-| `retention.audit_log_days` at least 90 | an attacker with an administrator session must not be able to erase fresh traces by setting it to 1 |
+| `retention.raw_days` 1 to 90, `retention.agg_1m_days` 1 to 365, `retention.agg_5m_days` 1 to 1095, `retention.agg_1h_days` 30 to 3650, `retention.agg_1d_days` 0 to 36500, 0 means unlimited | more than 90 days of raw data is an archive, not a buffer |
+| raw is at most 1 minute, which is at most 5 minutes, which is at most 1 hour, which is at most 1 day (unless 1 day is unlimited) | a finer rollup must not outlive the coarser one, otherwise long ranges have holes |
+| `retention.traceroute_days` 1 to 365, `retention.node_metrics_days` 1 to 365, `retention.agg_node_1h_days` 30 to 3650, `retention.routing_raw_days` 1 to 90 | outside the chain, each stands alone |
+| `retention.audit_log_days` 90 to 3650 | an attacker with an administrator session must not be able to erase fresh traces by setting it to 1 |
+
+Deviation from the first proposal: the lower bounds of raw (3 days) and of the rollups (2, 8 and
+91 days) are not enforced. The server accepts 1 day. An operator who shortens raw data below 72
+hours also shortens the validation of new nodes (`trust.validation_hours`, `../trust.md`).
 
 ### By hand
 
@@ -270,11 +282,11 @@ where the platform stores a node address or something close to one, and what hap
 
 | Place | Content | Lives | Deleted when |
 |---|---|---|---|
-| `nodes.ipv4`, `nodes.ipv6` | last seen public source address | while the node is active | overwritten on every change. Cleared when the node is deleted by its owner, and 30 days after retirement or revocation (proposed) |
+| `nodes.ipv4`, `nodes.ipv6` | last seen public source address | while the node is active | overwritten on every change. Cleared when the node is deleted by its owner or deregisters itself, and by the cleanup job 30 days after retirement or revocation |
 | `nodes.prefix_v4`, `nodes.prefix_v6` | announced prefix of that address | same | same |
 | `nodes.latitude`, `nodes.longitude`, `nodes.city` | GeoIP estimate or operator correction | same | same. Country, ASN and network type stay: they are needed to read old measurements |
-| `node_networks.ip`, `.prefix` | address history | 90 days (proposed) | rows removed with the node (`ON DELETE CASCADE`) or by the cleanup job |
-| `node_locations` | location history | 400 days (proposed) | same |
+| `node_networks.ip`, `.prefix` | address history | 90 days | rows removed with the node (`ON DELETE CASCADE`) or by the cleanup job |
+| `node_locations` | location history | 400 days | same |
 | `sessions.ip`, `audit_logs.ip` | address of a signed-in user | 30 days after expiry, 400 days | cleanup job |
 | request logs | client address | log system of the deployment | log rotation |
 | ClickHouse | no node address in any table. `node_id` is a pseudonym | per table TTL | on request, see below |

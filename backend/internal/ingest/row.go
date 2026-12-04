@@ -259,7 +259,10 @@ func (r *row) fill(res *protocol.Result, asnLookup func(netip.Addr) uint32) {
 // buildTrace flattens a traceroute into the nested columns: one entry per
 // TTL with the first responder and the mean RTT. The AS path is derived only
 // when an ASN lookup is available, otherwise hop ASNs stay 0 and the path is
-// empty.
+// empty. Hops without a known AS (private addresses of the home network,
+// addresses no database knows) keep ASN 0 in the hop list but are left out of
+// the path, so that they cannot make two traceroutes of the same route look
+// different.
 func buildTrace(t *protocol.TracerouteResult, asnLookup func(netip.Addr) uint32) *traceRow {
 	tr := &traceRow{
 		method: t.Method, reached: flag(t.Reached), hopCount: clampUint[uint8](int64(t.HopCount)), pathHash: t.PathHash,
@@ -295,7 +298,7 @@ func buildTrace(t *protocol.TracerouteResult, asnLookup func(netip.Addr) uint32)
 		tr.rtt = append(tr.rtt, rtt)
 		tr.replies = append(tr.replies, clampUint[uint8](int64(h.Replies)))
 		tr.country = append(tr.country, "")
-		if asnLookup != nil && addr != "" && (len(tr.asPath) == 0 || tr.asPath[len(tr.asPath)-1] != asn) {
+		if asn != 0 && (len(tr.asPath) == 0 || tr.asPath[len(tr.asPath)-1] != asn) {
 			tr.asPath = append(tr.asPath, asn)
 		}
 	}

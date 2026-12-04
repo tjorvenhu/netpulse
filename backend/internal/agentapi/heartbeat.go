@@ -58,15 +58,15 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 		out = nodes.Outbox{}
 		var (
 			status, name, capsHash, planVersion, pendingKey string
-			health                                          string
+			health, agentVersion                            string
 			staleSince, lastHeartbeat, onlineSince          *time.Time
 			pendingRaw                                      []byte
 		)
 		err := tx.QueryRow(ctx, `
 			SELECT status, name, health, capabilities_hash, plan_version, plan_stale_since, last_heartbeat_at,
-			       online_since, pending_commands, pending_name_key
+			       online_since, pending_commands, pending_name_key, agent_version
 			FROM nodes WHERE id = $1 FOR UPDATE`, n.ID).Scan(
-			&status, &name, &health, &capsHash, &planVersion, &staleSince, &lastHeartbeat, &onlineSince, &pendingRaw, &pendingKey)
+			&status, &name, &health, &capsHash, &planVersion, &staleSince, &lastHeartbeat, &onlineSince, &pendingRaw, &pendingKey, &agentVersion)
 		if err != nil {
 			return fmt.Errorf("load node: %w", err)
 		}
@@ -177,6 +177,9 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 			}
 			capsHash = req.CapabilitiesHash
 		}
+		if v := clip(req.Agent.Version, 64); agentVersion != "" && v != agentVersion {
+			out.Add(bus.NodeSubject(bus.NodeEventVersion), map[string]any{"node_id": n.ID, "name": name, "from": agentVersion, "to": v, "at": now})
+		}
 		if req.LocalLimits != nil {
 			limits, err := json.Marshal(req.LocalLimits)
 			if err != nil {
@@ -238,7 +241,9 @@ func (a *API) handleRelease(w http.ResponseWriter, _ *http.Request, _ *authNode,
 }
 
 // handleDeregister retires the node at its own request. The identity is
-// revoked, so the key can never be used again, and the node keeps its history.
+// revoked, so the key can never be used again, its assignments end, the
+// personal fields of the row are cleared, and the node keeps its history
+// until the retention of each table ends.
 func (a *API) handleDeregister(w http.ResponseWriter, r *http.Request, n *authNode, _ []byte) {
 	now := a.clock.Now()
 	var out nodes.Outbox
@@ -260,6 +265,15 @@ func (a *API) handleDeregister(w http.ResponseWriter, r *http.Request, n *authNo
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), "DELETE FROM node_claims WHERE node_id = $1 AND claimed_at IS NULL", n.ID); err != nil {
+			return err
+		}
+		// The node leaves for good: nothing more is planned for it, and the
+		// fields that point to its operator go now. The history rows expire
+		// with the cleanup job (docs/architecture/data-retention.md).
+		if _, err := nodes.StopWork(r.Context(), tx, now, n.ID); err != nil {
+			return err
+		}
+		if _, err := nodes.ClearPersonal(r.Context(), tx, now, n.ID); err != nil {
 			return err
 		}
 		if err := nodes.RecordStatusChange(r.Context(), tx, &out, n.ID, n.Name,

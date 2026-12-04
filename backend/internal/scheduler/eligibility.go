@@ -54,19 +54,36 @@ const (
 	availGone                       // loses everything
 )
 
-var trustRank = map[string]int{"pending": 1, "reduced": 2, "trusted": 3}
+var trustRank = map[string]int{"quarantined": 0, "pending": 1, "reduced": 2, "trusted": 3}
+
+// silentAfter is how long a pending or quarantined node may go without a
+// heartbeat before it counts as offline. The node monitor switches only
+// online nodes to offline; these two statuses stay, so the scheduler reads
+// the last heartbeat itself. Three heartbeat intervals and some slack.
+const silentAfter = 5 * time.Minute
 
 // nodeAvailability classifies a node. Offline and maintenance nodes keep
 // their assignments for the grace period so that a short outage does not
-// reshuffle the plan; after that their targets go to other nodes.
+// reshuffle the plan; after that their targets go to other nodes. Pending
+// and quarantined nodes take part, with what trustAllows lets them measure.
 func nodeAvailability(n *Node, now time.Time, grace time.Duration) (availability, verdict) {
-	switch n.TrustLevel {
-	case "quarantined", "revoked":
-		return availGone, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node trust level is %s.", n.TrustLevel)}
+	if n.TrustLevel == "revoked" {
+		return availGone, verdict{VerdictNodeNotEligible, "Node trust level is revoked."}
 	}
 	withinGrace := n.InactiveSince.IsZero() || now.Sub(n.InactiveSince) <= grace
 	switch protocol.NodeStatus(n.Status) {
 	case protocol.NodeOnline, protocol.NodeDegraded:
+	case protocol.NodePending, protocol.NodeQuarantined:
+		if n.LastHeartbeat.IsZero() {
+			return availGone, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node is %s and has not sent a heartbeat yet.", n.Status)}
+		}
+		if silent := now.Sub(n.LastHeartbeat); silent > silentAfter {
+			if silent <= silentAfter+grace {
+				return availKeep, verdict{VerdictNodeNotEligible,
+					fmt.Sprintf("Node is %s and silent: it keeps its assignments during the grace period and gets no new ones.", n.Status)}
+			}
+			return availGone, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node is %s and has been silent for longer than the grace period of %s.", n.Status, grace)}
+		}
 	case protocol.NodeUpdating:
 		return availKeep, verdict{VerdictNodeNotEligible, "Node is updating: it keeps its assignments and gets no new ones."}
 	case protocol.NodeOffline, protocol.NodeMaintenance:
@@ -74,7 +91,7 @@ func nodeAvailability(n *Node, now time.Time, grace time.Duration) (availability
 			return availKeep, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node is %s: it keeps its assignments during the grace period and gets no new ones.", n.Status)}
 		}
 		return availGone, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node has been %s for longer than the grace period of %s.", n.Status, grace)}
-	default: // pending, quarantined, revoked, retired, anything unknown
+	default: // revoked, retired, anything unknown
 		return availGone, verdict{VerdictNodeNotEligible, fmt.Sprintf("Node status is %s.", n.Status)}
 	}
 	if n.Paused {
@@ -196,15 +213,41 @@ func operatorAllowsCategory(n *Node, category string) verdict {
 	return verdict{}
 }
 
-// matchesNodeSelector applies a plan's node selector.
+// referenceTarget reports a target of category reference or anchor. With the
+// plans of bucket global_reference they make up the reference work that
+// every node except a revoked one gets (docs/trust.md, "Reference
+// measurements").
+func referenceTarget(t *Target) bool { return t.Category == "reference" || t.Category == "anchor" }
+
+// trustAllows applies the node's trust level to a plan and a target.
+// Reference work is open to every level except revoked. Beyond it, a
+// quarantined node gets nothing, a pending node only plans whose min_trust
+// names pending, and a trusted or reduced node every plan whose min_trust it
+// reaches (docs/trust.md, "Levels").
+func trustAllows(n *Node, pl *MeasurementPlan, reference bool) verdict {
+	if (reference || pl.Bucket == BucketGlobalReference) && n.TrustLevel != "revoked" {
+		return verdict{}
+	}
+	min := pl.NodeSelector.MinTrust
+	switch n.TrustLevel {
+	case "quarantined":
+		return verdict{VerdictTrustTooLow, "A quarantined node measures reference targets only."}
+	case "pending":
+		if min != "pending" {
+			return verdict{VerdictTrustTooLow, "A pending node measures reference targets and plans with min_trust pending only."}
+		}
+		return verdict{}
+	case "trusted", "reduced":
+		if min == "" || trustRank[n.TrustLevel] >= trustRank[min] {
+			return verdict{}
+		}
+	}
+	return verdict{VerdictTrustTooLow, fmt.Sprintf("The plan needs trust level %s, the node has %s.", min, n.TrustLevel)}
+}
+
+// matchesNodeSelector applies a plan's node selector, except min_trust,
+// which trustAllows applies.
 func matchesNodeSelector(n *Node, sel *NodeSelector) verdict {
-	min := sel.MinTrust
-	if min == "" {
-		min = "pending"
-	}
-	if trustRank[n.TrustLevel] < trustRank[min] {
-		return verdict{VerdictTrustTooLow, fmt.Sprintf("The plan needs trust level %s, the node has %s.", min, n.TrustLevel)}
-	}
 	if len(sel.Countries) > 0 && !slices.Contains(sel.Countries, n.Country) {
 		return verdict{VerdictNodeSelector, "The plan is limited to other countries than the node's."}
 	}

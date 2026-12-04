@@ -91,7 +91,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, TrustedProxies: proxies,
 			SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
 		},
-		Health: healthSource{a.health},
+		Health: healthSource{a.board.Components},
 		OnPlanChange: func(reason string) {
 			if err := a.bus.PublishAsync(subjectSchedulerTrigger, map[string]string{"reason": reason}); err != nil {
 				logger.Warn("scheduler trigger not sent, the change applies at the next interval run", "error", err)
@@ -117,6 +117,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		RequirePermission: auth.RequireHandler,
 		Events:            a.bus,
 	})
+	a.health.Register("community", comm.Health)
 	// community registers full paths on a mux of its own. It is mounted
 	// behind the same middleware as the public and the admin API, so its
 	// handlers see the session of the right scope.
@@ -185,8 +186,10 @@ func smtpMailer(addr, from, fromName, user, password string, implicitTLS bool) (
 }
 
 // healthSource gives GET /api/admin/v1/system/health the checks every role
-// registered in the health registry.
-type healthSource struct{ reg *health.Registry }
+// registered in the health registries of all processes (healthboard).
+type healthSource struct {
+	components func(context.Context) ([]health.Status, error)
+}
 
 var healthStates = map[health.State]string{
 	health.StateOK: contract.StateOperational, health.StateDegraded: contract.StateDegraded,
@@ -194,7 +197,7 @@ var healthStates = map[health.State]string{
 }
 
 func (h healthSource) Components(ctx context.Context) ([]contract.HealthComponent, error) {
-	snap := h.reg.Snapshot(ctx)
+	snap, err := h.components(ctx)
 	out := make([]contract.HealthComponent, 0, len(snap))
 	for _, s := range snap {
 		state, ok := healthStates[s.State]
@@ -208,7 +211,7 @@ func (h healthSource) Components(ctx context.Context) ([]contract.HealthComponen
 		out = append(out, contract.HealthComponent{ID: s.Name, Name: componentName(s.Name), State: state, Detail: s.Detail,
 			Metrics: metrics, CheckedAt: contract.T(s.CheckedAt)})
 	}
-	return out, nil
+	return out, err
 }
 
 func componentName(id string) string {

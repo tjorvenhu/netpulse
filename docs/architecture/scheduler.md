@@ -33,15 +33,25 @@ code that `Explain` reports.
 
 | Rule | Verdict code |
 |---|---|
-| The node is online or degraded, not paused, and its health is not suspicious or overloaded | `node_not_eligible` |
+| The node is online or degraded, or pending or quarantined with a heartbeat in the last 5 minutes. It is not paused, its health is not suspicious or overloaded, and its trust level is not `revoked` | `node_not_eligible` |
 | The node offers the measurement type with the params (ICMP, traceroute method, DoT, DoH, QUIC) | `unsupported_type` |
 | The operator allows the type and the bucket (local limits on the host, node policy) | `operator_disallows` |
 | The operator does not exclude the target's category | `operator_disallows` |
 | The node matches the plan's node selector: groups, countries, network types, IPv6 | `node_selector` |
-| The node's trust level reaches the plan's `min_trust` | `trust_too_low` |
+| The trust level allows the work (below) | `trust_too_low` |
 | The node has the address family the target needs | `no_address_family` |
 | The target is not the node's own anchor endpoint | `self_measurement` |
 | With a distance limit on the plan: the node is inside it | `too_far` |
+
+Trust levels (`../trust.md`, "Levels"). Reference work is a plan with bucket `global_reference`,
+or a target with category `reference` or `anchor` in any plan. Every level except `revoked` gets
+reference work, whatever the plan's `min_trust` says. Beyond it, `trusted` and `reduced` nodes
+get every plan whose `min_trust` they reach (none set: every plan), a `pending` node only plans
+whose `min_trust` is `pending`, and a `quarantined` node nothing. Pending and quarantined nodes
+take no part in diagnostic campaigns, which ask for at least `reduced`. The node monitor does not
+switch these two statuses to offline, so the scheduler reads `last_heartbeat_at` itself: silent
+for more than 5 minutes, the node keeps its assignments for `scheduler.offline_grace_sec`, then
+loses them.
 
 Throughput measurements need three things at once: the setting `scheduler.allow_throughput`, the
 operator's permission on the host, and an anchor as target. The built-in plans contain none.
@@ -224,8 +234,18 @@ In the server (`cmd/netpulse-server/modules.go`, role `scheduler`):
 
 - The registry calls `Trigger` after every change to targets, plans and the blocklist
   (`registry.Deps.OnPlanChange`).
-- The node events `status`, `network_change`, `location_change`, `capabilities_change` and
-  `retired` on the bus trigger `node_change`.
+- The node events `status`, `registered`, `network_change`, `location_change`,
+  `capabilities_change`, `version_change` and `retired` on the bus trigger `node_change`.
+  `version_change` is published by the agent API when a heartbeat reports another agent version
+  than before; it has no `node_events` row.
+- Every run starts with `Deps.Prepare`, which the server sets to rewrite the members of every
+  dynamic node group (`rules.RematerializeAll`, one transaction per group). It runs while the run
+  holds the advisory lock, so one controller does it at a time, and the run plans with the groups
+  as they are now. A node event therefore moves a node into or out of a dynamic group within
+  seconds; changes without an event (trust level) follow at the next interval run. A group whose
+  rules no longer compile is skipped and named in the warnings of the run, the other groups and
+  the run go on. Admin actions on a node (tags, role, location, trust level) still rewrite that
+  node's memberships at once, in their own transaction.
 - The built-in catalog is loaded before the first run. A catalog that fails to load is logged and
   the scheduler plans with what the database holds.
 - `registry.Service.Run` revalidates all targets every six hours with the system resolver and
@@ -269,7 +289,9 @@ Every assignment stores why it was made: an ordered list of reasons with code, s
 target. It plans the current state with a trace on that pair and returns one verdict per plan, with
 the codes of the tables above and `target_budget_exhausted`, `node_budget_exhausted`,
 `same_network_already_observing`, `better_perspectives`, `plan_does_not_select_target`,
-`plan_not_active`, `target_not_measurable`, `emergency_stop`.
+`plan_not_active`, `target_not_measurable`, `emergency_stop`. The admin API serves it as
+`GET /api/admin/v1/nodes/{id}/explain?target=` (permission `nodes.read`, like the assignments of
+a node). It answers 404 for a node or target that does not exist.
 
 ## Diagnostic campaigns
 
@@ -301,7 +323,7 @@ campaign per measurement type with one-off jobs.
 - `Status`, `Simulate`, `Explain`, `RunOnce` and `RequestDiagnostics` are described above.
 
 The server connects them in `cmd/netpulse-server/planner_seams.go`: the admin API's `Simulator`,
-`SchedulerRunner`, `CoverageScorer` and `TargetValidator`, and the incident engine's `Diagnostics`
+`SchedulerRunner`, `CoverageScorer`, `TargetValidator` and `Explainer`, and the incident engine's `Diagnostics`
 (one scheduler request per target, affected targets first, comparison targets after, until
 `MaxJobs` is used up). A process without the scheduler role builds the services for these calls
 without starting the loop.

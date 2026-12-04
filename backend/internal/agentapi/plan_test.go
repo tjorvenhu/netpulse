@@ -70,9 +70,8 @@ func TestPlanPausedNode(t *testing.T) {
 
 	const restore = `UPDATE nodes SET paused = false, status = 'online', trust_level = 'trusted' WHERE id = $1`
 	for name, sql := range map[string]string{
-		"paused":            `UPDATE nodes SET paused = true WHERE id = $1`,
-		"quarantined":       `UPDATE nodes SET status = 'quarantined' WHERE id = $1`,
-		"trust quarantined": `UPDATE nodes SET trust_level = 'quarantined' WHERE id = $1`,
+		"paused":        `UPDATE nodes SET paused = true WHERE id = $1`,
+		"trust revoked": `UPDATE nodes SET trust_level = 'revoked' WHERE id = $1`,
 	} {
 		e.exec(sql, agent.NodeID)
 		if plan := mustPlan(t, agent); !plan.Paused || len(plan.Tasks) != 0 {

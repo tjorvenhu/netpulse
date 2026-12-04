@@ -13,6 +13,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/cleanup"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
@@ -26,6 +27,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/healthboard"
 	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
@@ -48,7 +50,7 @@ import (
 //
 // Seams those packages replace or use:
 //
-//	ingest.Deps.ASNLookup   maps traceroute hops to origin ASNs
+//	ingest.Deps.ASNLookup   maps traceroute hops to origin ASNs (geoip.ASNCache)
 //	app.bus                 bus.Publisher and bus.Subscriber for events
 //	app.settings            cached system_settings reader
 //	app.sealer              encryption of *_enc columns
@@ -56,6 +58,15 @@ import (
 //	app.metrics             Prometheus registry
 func (a *app) modules(ctx context.Context) ([]module, error) {
 	var mods []module
+
+	// Every process reports its checks to component_health, so the
+	// operations center of any process shows all roles.
+	host, _ := os.Hostname()
+	a.board = healthboard.New(healthboard.Deps{
+		Pool: a.pool, Registry: a.health, Logger: a.logger.With("module", "healthboard"), Now: a.clock.Now,
+		Instance: fmt.Sprintf("%s:%d", host, os.Getpid()),
+	}, healthboard.Config{})
+	mods = append(mods, module{name: "healthboard", run: a.board.Run})
 
 	geo, err := geoip.New(a.cfg.GeoIP, geoip.Deps{Pool: a.pool, Logger: a.logger, Now: a.clock.Now})
 	if err != nil {
@@ -83,7 +94,9 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		}
 		a.discovery = runner
 		run := runner.Run
-		if !a.cfg.DiscoverySync {
+		if a.cfg.DiscoverySync {
+			a.health.Register("discovery", runner.Health)
+		} else {
 			run = runner.EnsureSources
 		}
 		mods = append(mods, module{name: "discovery", run: run})
@@ -102,6 +115,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			return nil, err
 		}
 		a.routing = svc
+		a.health.Register("routing", svc.Health)
 		mods = append(mods, module{name: "routing", run: svc.Run})
 	}
 
@@ -125,6 +139,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			return nil, err
 		}
 		a.notify = engine
+		a.health.Register("notify", engine.Health)
 		mods = append(mods, module{name: "notify", run: engine.Run})
 	}
 
@@ -153,9 +168,9 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			Now: a.clock.Now, Events: a.bus, Instance: instance,
 		})
 		a.intelligence, a.incidents = det, eng
-		a.health.Register("intelligence", loopHealth(a.clock.Now, det.Status, func() time.Duration { return det.Config().Interval }))
-		a.health.Register("incidents", loopHealth(a.clock.Now, eng.Status, func() time.Duration { return eng.Config().Interval }))
-		a.health.Register("trust", trustHealth(a.clock.Now, tr))
+		a.health.Register("intelligence", loopHealth(a.clock.Now, det.Status, func() time.Duration { return det.Config().Interval }, a.storedLoop("intelligence.detector")))
+		a.health.Register("incidents", loopHealth(a.clock.Now, eng.Status, func() time.Duration { return eng.Config().Interval }, a.storedLoop("incidents")))
+		a.health.Register("trust", trustHealth(a.clock.Now, tr, a.storedLoop(trust.LoopName)))
 		a.metrics.MustRegister(loopCollector{det.Status, det.BaselineStatus, eng.Status, tr.Status})
 		mods = append(mods, module{name: "intelligence", run: det.Run}, module{name: "incidents", run: eng.Run},
 			module{name: "trust", run: tr.Run})
@@ -227,8 +242,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	}
 
 	if a.cfg.Has(config.RoleIngest) {
+		// Hop ASNs come from the local databases of the geoip service that
+		// every process starts above, never from the online routing source:
+		// see geoip.Service.LookupASN.
+		asns := geoip.NewASNCache(geo.LookupASN, geoip.ASNCacheConfig{Now: a.clock.Now})
 		worker, err := ingest.New(ingest.Deps{
-			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock,
+			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN,
 			Logger: a.logger.With("module", "ingest"), Metrics: a.metrics, Health: a.health,
 			Config: ingest.Config{
 				BatchSize:     a.cfg.Ingest.BatchSize,
@@ -253,12 +272,15 @@ const subjectSchedulerTrigger = "np.events.scheduler.trigger"
 
 // schedulerModules wires the target registry, the scheduler and the coverage
 // engine. The registry's changes trigger a scheduler run, and so do node
-// events that change what a node can measure. The built-in target catalog is
-// loaded before the first run; a catalog that fails to load is logged and the
-// scheduler plans with what the database holds.
+// events that change what a node can measure or which dynamic groups it is
+// in. Every run first rewrites the members of the dynamic node groups
+// (refreshGroups). The built-in target catalog is loaded before the first
+// run; a catalog that fails to load is logged and the scheduler plans with
+// what the database holds.
 func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 	sched := scheduler.New(scheduler.Deps{
 		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now,
+		Prepare: a.refreshGroups,
 	})
 	reg := registry.New(registry.Deps{
 		Pool: a.pool, Logger: a.logger.With("module", "registry"), Now: a.clock.Now,
@@ -268,8 +290,10 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "coverage"), Now: a.clock.Now,
 	})
 	a.scheduler, a.registry, a.coverage = sched, reg, cov
+	a.health.Register("scheduler", sched.Health)
 
-	for _, kind := range []string{bus.NodeEventStatus, bus.NodeEventNetwork, bus.NodeEventLocation, bus.NodeEventCapabilities, bus.NodeEventRetired} {
+	for _, kind := range []string{bus.NodeEventStatus, bus.NodeEventRegistered, bus.NodeEventNetwork, bus.NodeEventLocation,
+		bus.NodeEventCapabilities, bus.NodeEventVersion, bus.NodeEventRetired} {
 		if _, err := a.bus.Subscribe(ctx, bus.NodeSubject(kind), func(context.Context, bus.Message) error {
 			sched.Trigger(scheduler.TriggerNodeChange)
 			return nil
@@ -295,7 +319,16 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 		return err
 	}
 
+	// The PostgreSQL cleanup job: single-flight across processes like the
+	// scheduler, so it goes with the role every installation runs once.
+	instance, _ := os.Hostname()
+	clean := cleanup.New(cleanup.Deps{
+		Pool: a.pool, Logger: a.logger.With("module", "cleanup"), Now: a.clock.Now, Metrics: a.metrics, Instance: instance,
+	}, cleanup.Config{})
+	a.health.Register("cleanup", loopHealth(a.clock.Now, clean.Status, clean.Interval, a.storedLoop(cleanup.LoopName)))
+
 	*mods = append(*mods,
+		module{name: "cleanup", run: clean.Run},
 		module{name: "scheduler", run: func(ctx context.Context) error {
 			if report, err := reg.LoadEmbeddedCatalog(ctx); err != nil {
 				if ctx.Err() != nil {
@@ -338,46 +371,62 @@ func geoHealth(geo *geoip.Service) health.Check {
 	}
 }
 
-// loopHealth reports a loop of the intelligence role. A process that does
-// not hold the advisory lock skips its passes; that is normal while another
-// process evaluates.
-func loopHealth(now func() time.Time, status func() loop.Status, interval func() time.Duration) health.Check {
-	return func(context.Context) health.Status {
+// loopHealth reports a loop that runs single-flight across processes. It
+// judges the state the holder of the lock stored in intelligence_loop_state,
+// so that every process reports the same, also one that never got the lock.
+// The counters of this process (runs, errors, passes skipped because another
+// process held the lock) are added as metrics. Without a stored state it
+// judges the state in memory.
+func loopHealth(now func() time.Time, status func() loop.Status, interval func() time.Duration,
+	stored func(context.Context) (loop.Stored, bool, error)) health.Check {
+	return func(ctx context.Context) health.Status {
 		s := status()
-		m := map[string]float64{"runs": float64(s.Runs), "errors": float64(s.Errors), "skipped_locked": float64(s.SkippedLocked),
-			"items": float64(s.Items), "last_duration_seconds": s.LastDuration.Seconds()}
-		if v, ok := s.Details["open_anomalies"].(int); ok {
-			m["open_anomalies"] = float64(v)
-		}
-		if v, ok := s.Details["open_incidents"].(int); ok {
-			m["open_incidents"] = float64(v)
-		}
-		late := 3 * interval()
-		switch {
-		case s.Runs == 0:
-			if s.SkippedLocked > 0 {
-				return health.Status{State: health.StateOK, Detail: "another process holds the lock", Metrics: m}
+		run := health.Run{At: s.LastRunAt, SuccessAt: s.LastSuccessAt, Running: s.Running, Error: s.LastError}
+		items, took, details := s.Items, s.LastDuration, s.Details
+		if stored != nil {
+			if st, found, err := stored(ctx); err == nil && found {
+				run = health.Run{At: st.LastRunAt, SuccessAt: st.LastSuccessAt, Error: st.LastError}
+				items, took, details = st.Items, st.Duration, st.Details
 			}
-			return health.Status{State: health.StateUnknown, Detail: "no pass yet", Metrics: m}
-		case s.LastError != "" && s.LastRunAt.After(s.LastSuccessAt):
-			return health.Status{State: health.StateFailing, Detail: "last pass failed: " + s.LastError, Metrics: m}
-		case now().Sub(s.LastRunAt) > late && s.SkippedLocked == 0:
-			return health.Status{State: health.StateDegraded, Detail: "no pass for more than three intervals", Metrics: m}
 		}
-		if paused, _ := s.Details["paused"].(bool); paused {
-			return health.Status{State: health.StateDegraded, Detail: "detectors paused by a platform problem", Metrics: m}
+		res := health.JudgeRun(run, interval(), now())
+		res.Metrics["runs"], res.Metrics["errors"], res.Metrics["skipped_locked"] = float64(s.Runs), float64(s.Errors), float64(s.SkippedLocked)
+		res.Metrics["items"], res.Metrics["last_duration_seconds"] = float64(items), took.Seconds()
+		for _, k := range []string{"open_anomalies", "open_incidents"} {
+			switch v := details[k].(type) {
+			case int:
+				res.Metrics[k] = float64(v)
+			case float64:
+				res.Metrics[k] = v
+			}
 		}
-		return health.Status{State: health.StateOK, Metrics: m}
+		if res.State == health.StateUnknown && s.SkippedLocked > 0 {
+			res.Detail = "another process holds the lock and has not finished a pass yet"
+		}
+		if paused, _ := details["paused"].(bool); paused && res.State == health.StateOK {
+			res.State, res.Detail = health.StateDegraded, "detectors paused by a platform problem"
+		}
+		return res
 	}
+}
+
+// storedLoop reads the state of a loop from intelligence_loop_state.
+func (a *app) storedLoop(name string) func(context.Context) (loop.Stored, bool, error) {
+	return func(ctx context.Context) (loop.Stored, bool, error) { return loop.ReadState(ctx, a.pool, name) }
 }
 
 // trustHealth reports the trust engine. A held-back mass quarantine waits
 // for an operator, so it degrades the component until a run passes without.
-func trustHealth(now func() time.Time, tr *trust.Engine) health.Check {
-	base := loopHealth(now, tr.Status, func() time.Duration { return tr.Config().Interval })
+// Like the loop itself, it reads the run of whichever process holds the lock.
+func trustHealth(now func() time.Time, tr *trust.Engine, stored func(context.Context) (loop.Stored, bool, error)) health.Check {
+	base := loopHealth(now, tr.Status, func() time.Duration { return tr.Config().Interval }, stored)
 	return func(ctx context.Context) health.Status {
 		st := base(ctx)
-		if stop, _ := tr.Status().Details["mass_quarantine_stop"].(bool); stop && st.State == health.StateOK {
+		details := tr.Status().Details
+		if s, found, err := stored(ctx); err == nil && found {
+			details = s.Details
+		}
+		if stop, _ := details["mass_quarantine_stop"].(bool); stop && st.State == health.StateOK {
 			st.State = health.StateDegraded
 			st.Detail = "automatic quarantines held back by the mass demotion stop, an operator should check the reference targets"
 		}
