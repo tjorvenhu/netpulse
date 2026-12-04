@@ -136,7 +136,7 @@ func TestOpenAPICoversMountedRoutes(t *testing.T) {
 	}
 
 	// Every operation says who may call it, and what it answers.
-	paths := doc["paths"].(map[string]any)
+	paths, _ := doc["paths"].(map[string]any)
 	for p, item := range paths {
 		for m, v := range item.(map[string]any) {
 			op := v.(map[string]any)
@@ -155,7 +155,8 @@ func TestOpenAPICoversMountedRoutes(t *testing.T) {
 		}
 	}
 	// The contract types are present under their TypeScript names.
-	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
+	components, _ := doc["components"].(map[string]any)
+	schemas, _ := components["schemas"].(map[string]any)
 	for _, name := range []string{"Meta", "Page", "Problem", "SiteMeta", "Overview", "GlobeData", "IncidentSummary", "IncidentDetail",
 		"TargetStats", "CountrySummary", "NetworkSummary", "CoverageReport", "SessionInfo", "AdminNode", "AdminNodeDetail",
 		"AdminOverview", "SystemHealth", "AdminTarget", "MeasurementPlan", "PlanSimulation", "SchedulerStatus", "MeasurementRow"} {
