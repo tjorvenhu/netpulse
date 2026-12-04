@@ -15,7 +15,7 @@ interface Props {
   searchParams: Promise<SearchParams>;
 }
 
-const TYPES = new Set(['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp', 'quic']);
+const TYPES = new Set(['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp', 'quic', 'throughput']);
 
 function first(params: SearchParams, key: string): string | null {
   const value = params[key];

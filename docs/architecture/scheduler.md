@@ -54,7 +54,16 @@ for more than 5 minutes, the node keeps its assignments for `scheduler.offline_g
 loses them.
 
 Throughput measurements need three things at once: the setting `scheduler.allow_throughput`, the
-operator's permission on the host, and an anchor as target. The built-in plans contain none.
+operator's permission on the host, and an anchor as target. The built-in plans contain none. On
+top of that (`throughput.md`):
+
+- the interval is at least 21,600 seconds (`params.ThroughputMinIntervalSec`), a shorter one is
+  raised, and the port is always 443,
+- a node gets at most `scheduler.throughput_per_node` throughput assignments over all plans,
+- a node on a mobile network (`network_type` `MOB`) gets none,
+- a node whose reported daily throughput budget (`local_limits.throughput_mb_day`) is smaller
+  than one run of the plan (`max_bytes`, default 25 MiB) gets none. An agent that reports no
+  budget has no throughput module and gets none either.
 
 A node that is offline, in maintenance, updating or paused keeps its assignments and gets no new
 ones. After `scheduler.offline_grace_sec` (default 30 minutes) offline its targets go to other
@@ -204,6 +213,7 @@ a warning.
 | `scheduler.profile_budgets` | see above | object by profile: `max_assignments`, `max_requests_per_min`, `max_bytes_per_day` |
 | `scheduler.offline_grace_sec` | `1800` | how long an offline node keeps its assignments |
 | `scheduler.allow_throughput` | `false` | global switch for throughput plans |
+| `scheduler.throughput_per_node` | `1` | most throughput assignments of one node over all plans, `0` gives none |
 | `scheduler.target_diagnostic_reserve` | `0.10` | share of a target's request budget kept for diagnostic jobs |
 | `scheduler.max_stretch_factor` | `4` | how far an interval may be stretched |
 

@@ -89,7 +89,11 @@ file.
 | `NETPULSE_ALLOWED_CATEGORIES` | all | Target categories this node measures. |
 | `NETPULSE_DENIED_CATEGORIES` | none | Target categories this node never measures. |
 | `NETPULSE_ALLOW_NODE_TO_NODE` | `0` | `1` lets the node take part in node-to-node measurements. Without it, tasks in the bucket `node_to_node` are refused with `local_limit`. |
-| `NETPULSE_ALLOW_THROUGHPUT` | `0` | `1` allows bandwidth measurements against anchors. Without it they are refused with `local_limit`. This build has no throughput module. |
+| `NETPULSE_ALLOW_THROUGHPUT` | `0` | `1` allows bandwidth measurements against NetPulse throughput endpoints. Without it they are refused with `local_limit`. See "Throughput measurements". |
+| `NETPULSE_THROUGHPUT_MB_DAY` | 100, profile `anchor` 2048 | Daily budget of throughput tests in MiB (UTC day), at most 20480. Counted apart from the traffic budget and on top of it. |
+| `NETPULSE_THROUGHPUT_MAX_TEST_MB` | 25 | Most MiB one throughput test moves, at most 200. |
+| `NETPULSE_THROUGHPUT_HOSTS` | the plan's list | Throughput endpoints this node may test against: host names, or suffixes with a leading dot (`.netpulse.example`), comma separated. Narrows the signed list of the plan, never widens it. |
+| `NETPULSE_METERED` | `auto` | `auto`, `0` or `1`. `1` refuses every throughput test. `auto` detects mobile and tethered links on Linux and refuses where it cannot tell (containers, other systems). `0` declares the network unmetered where detection cannot tell. A link detected as mobile is refused even with `0`. |
 | `NETPULSE_PUBLIC_VISIBILITY` | `aggregate` | `aggregate` or `hidden`. Reported to the controller. |
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
 | `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
@@ -141,6 +145,44 @@ What happens at a limit:
 
 Traffic is counted by the modules: the bytes of each connection or packet, plus an estimate for
 handshakes and headers. The traffic with the controller is not part of the budget.
+
+## Throughput measurements
+
+A throughput test moves real volume over the contributor's connection. It is off unless the
+operator switches it on, and it only ever talks to endpoints the platform runs.
+
+To enable it:
+
+```bash
+NETPULSE_ALLOW_THROUGHPUT=1
+NETPULSE_THROUGHPUT_MB_DAY=100        # optional, the default
+NETPULSE_THROUGHPUT_MAX_TEST_MB=25    # optional, the default
+NETPULSE_METERED=0                    # only where the agent cannot tell, see below
+```
+
+What the agent enforces, whatever the plan says:
+
+- Far ends: only hosts in the signed throughput list of the current plan (`throughput.hosts`),
+  narrowed by `NETPULSE_THROUGHPUT_HOSTS` if set. The target must be marked as a NetPulse anchor,
+  named by host name, on port 443 (`netguard.AnchorPorts`). Every connection passes the address
+  policy after DNS resolution.
+- Before any volume moves, each connection asks `/throughput/v1/hello` and needs status 204,
+  the header `X-NP-Throughput: v1` and its random nonce echoed back. Anything else ends the test
+  with `blocked_by_policy`. TLS is verified against the system roots, no proxy is used.
+- Budget: the daily budget above, at most 24 tests per UTC day, at least 15 minutes between two
+  starts, one test at a time. The byte cap of a test is the smallest of plan, operator setting
+  and what is left of the day. The counters are kept in the state file and survive a restart.
+- Backoff: after a failed test the agent waits 15 minutes, doubling with every failure in a row
+  up to 12 hours. A `Retry-After` of the endpoint is honoured up to 12 hours.
+- Metered networks: never on a link the agent detects as mobile or tethered (Linux: default
+  route over a device of type `wwan`, interfaces named `wwan*`, `wwp*`, `rmnet*` or `ccmni*`,
+  RNDIS, CDC, QMI and iPhone tethering drivers), never when the controller classifies the network as mobile, never
+  with `NETPULSE_METERED=1`. In a container or on Windows and macOS the agent cannot tell and
+  refuses unless `NETPULSE_METERED=0`.
+
+A refused test produces a result with the error class `local_limit` and moves no data.
+`netpulse-agent status` shows the bytes and tests of the current day, the budget and a running
+backoff. The design and the threat model are in `docs/architecture/throughput.md`.
 
 ## Identity and state directory
 
@@ -276,7 +318,7 @@ blocked address is blocked. The policy refuses:
 - names such as `localhost` and special-use suffixes,
 - every port outside the list of the protocol for the measurement type. A target the plan marks
   as a NetPulse anchor may also use the ports of a short list fixed in the agent
-  (`netguard.AnchorPorts`, empty in this build), never any port: the anchor mark comes from the
+  (`netguard.AnchorPorts`: port 443 for `throughput`), never any port: the anchor mark comes from the
   controller, and the agent does not trust it to open ports,
 - everything on the blocklist of the current plan (addresses, networks, names, name suffixes).
   Entries for autonomous systems (`AS64500`, `asn:64500`) are logged and left to the controller,
@@ -364,6 +406,7 @@ in memory are lost if the process is killed in between.
 | `tcp` | One TCP handshake, timed, then closed | No payload. Ports 53, 80, 443, 853, 8080, 8443. |
 | `tls` | TLS handshake: version, cipher, ALPN, certificate chain, validity | The handshake completes, then the chain is verified, so a bad certificate still gives a full result. Ports 443, 853, 8443. |
 | `http` | DNS, connect, TLS, first byte and total time, status | GET and HEAD only, no body sent, no cookies, no credentials. At most 5 redirects, each checked by the address policy. The response body is read up to a cap (1 MB at most) and discarded. Ports 80, 443, 8080, 8443. |
+| `throughput` | Download or upload rate over HTTPS: bytes, transfer time, Mbit/s, first byte, connect and TLS time, TCP retransmits (Linux) | Off by default. Only NetPulse throughput endpoints of the signed plan list, port 443, HTTP/1.1 or HTTP/2, 1 to 4 streams, at most 200 MiB and 15 s. See "Throughput measurements". |
 
 `netpulse-agent selftest` lists the modules a build contains and whether each one can run on the
 host.

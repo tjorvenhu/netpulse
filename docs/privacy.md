@@ -86,11 +86,14 @@ machine or what else runs on it.
 | Traceroute | per hop: the public addresses of the routers that answered, the class of the others (for example `private`), round-trip times, ICMP error |
 | NTP | stratum, offset, delay |
 | QUIC | handshake time, version, HTTP/3 status and timing |
+| Throughput | direction, HTTP version, streams, bytes moved, transfer time, Mbit/s, handshake times, TCP retransmits (Linux), what ended the test. Only against the platform's own endpoints and only if the operator turned it on (`architecture/throughput.md`) |
 
 All of this describes the measured service and the path to it. Two points concern the operator:
 
 1. **Round-trip times and failures describe your connection.** That is the purpose. A long
-   series shows when your connection was slow or down.
+   series shows when your connection was slow or down. A throughput test also shows how fast
+   it is. That value is published only as the median of several nodes and networks, never per
+   node.
 2. **Traceroute shows your first hops.** The first routers on a path belong to your own network
    and your provider's access network. The agent uploads only public hop addresses. A router
    with an address that is not public, such as your home router at `192.168.1.1` or the
@@ -220,6 +223,7 @@ Full tables: `architecture/data-retention.md`. The values that matter for person
 | Traceroutes | 30 days |
 | Agent metrics per heartbeat | 30 days |
 | Hourly statistics per node | 2 years |
+| Throughput tests with node ID | 400 days |
 | Aggregates without node ID | 30 days to unlimited, depending on resolution |
 | Sessions | 30 days after expiry or revocation |
 | Audit log | 400 days, `retention.audit_log_days` (90 to 3650) |
@@ -322,8 +326,8 @@ or by an operator for an unclaimed node whose operator proved control.
 5. The row itself stays with its ID, former name, country, ASN and network type. Past incidents
    and assignments refer to it, and old measurements need country and network to be readable.
 6. On request, the rows that carry the node ID are deleted from ClickHouse (`measurements`,
-   `traceroutes`, `node_metrics`, `agg_node_1h`). Without a request they expire by TTL: 7 days,
-   30 days, 30 days and 2 years. The statements are in `architecture/data-retention.md`.
+   `traceroutes`, `node_metrics`, `agg_node_1h`, `throughputs`). Without a request they expire by
+   TTL: 7 days, 30 days, 30 days, 2 years and 400 days. The statements are in `architecture/data-retention.md`.
 7. The aggregates per target stay. They contain no node ID.
 8. Backups made before the deletion still contain the data until they expire.
 

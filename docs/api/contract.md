@@ -72,7 +72,7 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET `/anchors` | `GlobePoint[]` | |
 | GET `/routing/events` | `RoutingEventSummary[]` | |
 | GET `/routing/stats` | `TimeseriesResponse` | announcements and withdrawals per minute |
-| GET `/measurements` | aggregated rows | Explore backend: `group_by`, `metric`, filters, CSV with `Accept: text/csv`. `ExploreResult` (types-public.ts) |
+| GET `/measurements` | aggregated rows | Explore backend: `group_by`, `metric`, filters, CSV with `Accept: text/csv`. `ExploreResult` (types-public.ts). Metrics `throughput_mbps` and `throughput_upload_mbps`: median Mbit/s of throughput tests, coverage judged on those tests alone (`privacy-aggregation.md`) |
 | GET `/latency-matrix` | matrix of regions | `LatencyMatrix` (types-public.ts): `regions` plus one `MatrixCell` per measured pair (`from`, `to`), no 2D array |
 | GET `/replay?at=` | `GlobeData` plus `Overview.stats` as of a past time | `Replay` (types-public.ts): `{at, snapshot_at, globe, stats}`. `snapshot_at: null` means no snapshot: node counts are not known |
 | POST `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/mfa/verify`, `/auth/password/forgot`, `/auth/password/reset` | `SessionInfo` where applicable | rate limited |

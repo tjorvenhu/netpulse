@@ -96,6 +96,8 @@ export const opsTargets = {
     slugHint: 'Leer lassen, um ihn aus dem Namen abzuleiten.',
     host: 'Host',
     hostHint: 'Hostname oder IP-Adresse, ohne Schema, Port oder Pfad.',
+    throughputHint:
+      'Ein NetPulse-Server mit der Rolle throughput: ein Anker, über den Hostnamen angegeben, mit der Messung Durchsatz auf Port 443.',
     category: 'Kategorie',
     scope: 'Reichweite',
     ipVersion: 'Adressfamilie',

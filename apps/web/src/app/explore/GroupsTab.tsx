@@ -53,12 +53,15 @@ const METRICS: ExploreMetric[] = [
   'loss_pct',
   'nodes',
   'asns',
+  'throughput_mbps',
+  'throughput_upload_mbps',
 ];
 const SORTS: Exclude<ExploreSort, 'time'>[] = ['-measurements', '-nodes', 'success_rate', '-latency_p50'];
 const RANGES = ['1h', '6h', '24h', '7d', '30d'] as const satisfies readonly Range[];
 const LIMIT = 100;
 
-const UNITS: Record<ExploreMetric, Series['unit'] | 'integer'> = {
+/** Mbit/s are plain decimals: the unit is part of the metric's name. */
+const UNITS: Record<ExploreMetric, Series['unit'] | 'integer' | 'decimal'> = {
   measurements: 'integer',
   nodes: 'integer',
   asns: 'integer',
@@ -69,11 +72,13 @@ const UNITS: Record<ExploreMetric, Series['unit'] | 'integer'> = {
   latency_p95: 'ms',
   latency_p99: 'ms',
   latency_avg: 'ms',
+  throughput_mbps: 'decimal',
+  throughput_upload_mbps: 'decimal',
 };
 
 function seriesUnit(metric: ExploreMetric): Series['unit'] {
   const unit = UNITS[metric];
-  return unit === 'integer' ? 'count' : unit;
+  return unit === 'integer' || unit === 'decimal' ? 'count' : unit;
 }
 
 /** Text of the grouping dimensions of a row, for series names and the CSV. */
@@ -169,7 +174,7 @@ export function GroupsTab({ scope }: { scope: Scope }) {
         cell: (row) => <Value value={row.values[metric] ?? null} unit={unit} />,
         align: 'end',
         sortable: true,
-        width: 130,
+        width: metric.startsWith('throughput_') ? 170 : 130,
       });
     }
     list.push({ id: 'coverage', header: t('explore.groups.coverage'), accessor: (row) => t(`explore.levels.${coverageKey(row.coverage_level)}`), width: 170 });
@@ -238,7 +243,10 @@ export function GroupsTab({ scope }: { scope: Scope }) {
         </div>
       </div>
 
-      <p className={styles.note}>{t('explore.groups.withheld')}</p>
+      <p className={styles.note}>
+        {t('explore.groups.withheld')}
+        {metrics.some((metric) => metric.startsWith('throughput_')) ? ` ${t('explore.groups.throughputNote')}` : null}
+      </p>
 
       {data?.truncated ? (
         <Banner tone="info" title={t('explore.groups.truncatedTitle')}>

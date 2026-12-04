@@ -315,6 +315,10 @@ type LocalLimits struct {
 	// address policy (private measurement networks, tests). Empty on a
 	// regular node. A node that reports any must be kept out of public data.
 	PolicyOverrides []string `json:"policy_overrides,omitempty"`
+	// ThroughputMBDay is the daily budget of throughput tests the operator
+	// allows, in MiB. Set only with AllowThroughput. The scheduler plans no
+	// throughput task whose daily volume exceeds it. Added 2026-12.
+	ThroughputMBDay int `json:"throughput_mb_day,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +439,15 @@ type Plan struct {
 	// these and the operator's LocalLimits.
 	Limits PlanLimits `json:"limits"`
 
+	// Throughput is set when the plan holds throughput work: the hosts the
+	// agent may run throughput tests against and the token it presents
+	// there. Added 2026-12. See ThroughputGrant.
+	Throughput *ThroughputGrant `json:"throughput,omitempty"`
+	// NetworkType is the controller's classification of the node's access
+	// network. The agent uses it only to refuse: NetMobile stops throughput
+	// tests. It never overrides what the agent detects itself. Added 2026-12.
+	NetworkType NetworkType `json:"network_type,omitempty"`
+
 	// Blocklist is checked by the agent before every measurement, in addition
 	// to its built-in address policy. Entries are CIDRs, exact hostnames, or
 	// domain suffixes with a leading dot (".example.org": the name and every
@@ -442,6 +455,17 @@ type Plan struct {
 	// controller knows for them. Hostnames and suffixes also apply to the
 	// query name of DNS measurements.
 	Blocklist []string `json:"blocklist,omitempty"`
+}
+
+// ThroughputGrant is the signed list of throughput endpoints of a plan. The
+// agent runs a throughput task only against a target whose host is in Hosts
+// (exact, case-insensitive), and presents Token to it in an Authorization
+// header (Bearer). Token is minted by the controller for this node and is
+// valid until ExpiresAt, at most as long as the plan.
+type ThroughputGrant struct {
+	Hosts     []string  `json:"hosts"`
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // PlanLimits bounds what the plan may consume on the node.
@@ -605,6 +629,8 @@ type Result struct {
 	Traceroute *TracerouteResult `json:"traceroute,omitempty"`
 	NTP        *NTPResult        `json:"ntp,omitempty"`
 	QUIC       *QUICResult       `json:"quic,omitempty"`
+	// Throughput is the detail of a throughput test. Added 2026-12.
+	Throughput *ThroughputResult `json:"throughput,omitempty"`
 }
 
 // PingResult holds ICMP echo statistics. RTT values are milliseconds.
@@ -747,6 +773,37 @@ type QUICResult struct {
 	H3Status    int     `json:"h3_status,omitempty"`
 	H3TTFBMs    float64 `json:"h3_ttfb_ms,omitempty"`
 	H3TotalMs   float64 `json:"h3_total_ms,omitempty"`
+}
+
+// ThroughputResult holds one bandwidth test against a throughput endpoint
+// (see throughput.go). Durations are milliseconds.
+type ThroughputResult struct {
+	Direction   string `json:"direction"`    // download, upload
+	HTTPVersion string `json:"http_version"` // 1.1, 2
+	Streams     int    `json:"streams"`      // connections used
+	// Bytes is the payload moved by all streams together.
+	Bytes int64 `json:"bytes"`
+	// TransferMs runs from the first payload byte to the last, over the
+	// longest stream.
+	TransferMs float64 `json:"transfer_ms"`
+	// Mbps is Bytes*8 / TransferMs / 1000, megabits per second. 0 when
+	// nothing moved.
+	Mbps float64 `json:"mbps"`
+	// TTFBMs is the time from sending the transfer request to the first
+	// response byte, first stream.
+	TTFBMs    float64 `json:"ttfb_ms"`
+	ConnectMs float64 `json:"connect_ms"`
+	TLSMs     float64 `json:"tls_ms"`
+	// TCPRetransmits counts the segments the agent's side retransmitted,
+	// summed over the streams. Absent where the host does not tell without
+	// privileges (everywhere but Linux).
+	TCPRetransmits *int64 `json:"tcp_retransmits,omitempty"`
+	// LimitedBy says what ended the transfer: bytes (the byte cap), time
+	// (the time cap) or complete (the transfer ended by itself).
+	LimitedBy string `json:"limited_by,omitempty"`
+	// FailedPhase names the phase that failed: dns, connect, tls, hello,
+	// transfer.
+	FailedPhase string `json:"failed_phase,omitempty"`
 }
 
 // ---------------------------------------------------------------------------

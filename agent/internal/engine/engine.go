@@ -25,6 +25,7 @@ import (
 	"github.com/tjorvenhu/netpulse/agent/internal/executor"
 	"github.com/tjorvenhu/netpulse/agent/internal/limits"
 	"github.com/tjorvenhu/netpulse/agent/internal/measure"
+	"github.com/tjorvenhu/netpulse/agent/internal/netclass"
 	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 	"github.com/tjorvenhu/netpulse/agent/internal/plan"
 	"github.com/tjorvenhu/netpulse/agent/internal/queue"
@@ -88,6 +89,8 @@ type TestKnobs struct {
 	UpdateConfirmWithin time.Duration
 	// KeyRotateRetry is the pause after a failed automatic key rotation.
 	KeyRotateRetry time.Duration
+	// NetClass replaces the detection of mobile links.
+	NetClass func() netclass.Verdict
 }
 
 // Options configures an Engine.
@@ -150,6 +153,7 @@ type Engine struct {
 	cl      *client.Client
 	q       *queue.Queue
 	budget  *limits.Budget
+	tgate   *limits.ThroughputGate
 	ex      *executor.Executor
 	sampler *sysinfo.Sampler
 	started time.Time
@@ -306,7 +310,24 @@ func New(o Options) (*Engine, error) {
 	e.budget = limits.NewBudget(e.clock.Local, e.st.Traffic)
 	e.sampler = sysinfo.NewSampler(o.Now, e.started)
 	e.info = sysinfo.AgentInfo(o.Version, o.Commit, e.local.Profile, cfg.Channel, cfg.AutoUpdate, e.started)
-	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now, DNSReferenceZones: cfg.DNSReferenceZones})
+	// The throughput day runs on the system clock like the traffic budget.
+	// In a container the agent sees its own namespace and not the host's
+	// link, so the detection answers "unknown" there.
+	detect := o.Test.NetClass
+	if detect == nil {
+		inContainer := e.info.Runtime != "native"
+		detect = func() netclass.Verdict { return netclass.Detect(inContainer) }
+	}
+	testMB := cfg.ThroughputMaxTestMB
+	if testMB <= 0 {
+		testMB = limits.ThroughputDefaultTestMB
+	}
+	e.tgate = limits.NewThroughputGate(e.clock.Local, limits.ThroughputConfig{
+		Allowed: e.local.AllowThroughput, DayBytes: int64(e.local.ThroughputMBDay) << 20, TestBytes: int64(testMB) << 20,
+		Hosts: cfg.ThroughputHosts, Metered: cfg.Metered,
+	}, detect, e.st.Throughput)
+	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now,
+		DNSReferenceZones: cfg.DNSReferenceZones, Throughput: e.tgate})
 	e.ex = executor.New(executor.Deps{
 		Logger: e.log, NodeID: id.Fingerprint(),
 		Offset: func() time.Duration { off, _ := e.clock.Offset(); return off },
@@ -411,6 +432,7 @@ func (e *Engine) save() {
 	off, known := e.clock.Offset()
 	e.mu.Lock()
 	e.st.Traffic = e.budget.Snapshot()
+	e.st.Throughput = e.tgate.Snapshot()
 	e.st.ClockOffsetMs, e.st.ClockOffsetKnown = off.Milliseconds(), known
 	e.savedOffset = off
 	for id, forget := range e.st.DoneJobs {
@@ -425,6 +447,7 @@ func (e *Engine) save() {
 	snapshot := e.st.Clone()
 	e.mu.Unlock()
 	e.budget.TakeDirty()
+	e.tgate.TakeDirty()
 	if err := e.store.SaveState(snapshot); err != nil {
 		e.log.Error("cannot write the state file", "error", err.Error())
 		e.setLastError("state file: " + err.Error())
@@ -657,8 +680,10 @@ func (e *Engine) applyPlan(sp *protocol.SignedPlan, p *protocol.Plan, persist bo
 		done[id] = true
 	}
 	e.mu.Unlock()
-	checker := plan.Checker{Local: e.local, Lookup: e.o.Lookup, Unavailable: unavailable, MinIntervalSec: e.o.Test.MinTaskIntervalSec}
+	checker := plan.Checker{Local: e.local, Lookup: e.o.Lookup, Unavailable: unavailable, MinIntervalSec: e.o.Test.MinTaskIntervalSec,
+		ThroughputHosts: e.cfg.ThroughputHosts}
 	tasks, jobs, rejected := checker.Check(p)
+	e.tgate.SetPlan(p.Throughput, p.NetworkType)
 	e.ex.SetPlan(&executor.Plan{
 		Version: p.Version, ExpiresAt: p.ExpiresAt, Paused: p.Paused,
 		Tasks: tasks, Jobs: jobs, Rejected: rejected,
@@ -684,6 +709,7 @@ func (e *Engine) applyPlan(sp *protocol.SignedPlan, p *protocol.Plan, persist bo
 
 func (e *Engine) dropPlan() {
 	e.ex.SetPlan(nil)
+	e.tgate.SetPlan(nil, "")
 	e.mu.Lock()
 	e.curPlan, e.curSigned = nil, nil
 	e.mu.Unlock()
@@ -1388,7 +1414,8 @@ func (e *Engine) saver(ctx context.Context) {
 		e.mu.Lock()
 		dirty := e.dirty || (off-e.savedOffset).Abs() > 100*time.Millisecond
 		e.mu.Unlock()
-		if e.budget.TakeDirty() || dirty {
+		budgetDirty := e.budget.TakeDirty()
+		if e.tgate.TakeDirty() || budgetDirty || dirty {
 			e.save()
 		}
 	}

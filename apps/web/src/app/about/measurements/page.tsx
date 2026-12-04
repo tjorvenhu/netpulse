@@ -20,6 +20,7 @@ const TYPE_NAMES: Record<(typeof TYPES)[number], string> = {
   quic: 'QUIC',
   traceroute: 'Traceroute',
 };
+const THROUGHPUT_RULES = ['targets', 'consent', 'mobile', 'size', 'published'] as const;
 const LIMITS = ['approved', 'noScan', 'private', 'rate', 'target', 'jitter'] as const;
 const SCOPES = ['prefix', 'host', 'domain', 'asn'] as const;
 
@@ -89,7 +90,14 @@ export default async function AboutMeasurementsPage() {
                 </tbody>
               </table>
             </div>
-            <p className="site-prose">{t('about.throughput')}</p>
+            <div className="site-prose">
+              <p>{t('about.throughput')}</p>
+              <ul>
+                {THROUGHPUT_RULES.map((key) => (
+                  <li key={key}>{t(`about.throughputRules.${key}`)}</li>
+                ))}
+              </ul>
+            </div>
           </Section>
           <Section title={t('about.optOutTitle')} id="opt-out">
             <div className="np-stack">

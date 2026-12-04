@@ -56,6 +56,12 @@ type exploreMetric struct {
 	fact  bool
 }
 
+// throughputMetrics are the Explore metrics with the median Mbit/s of the
+// throughput tests of a group, by direction (docs/architecture/throughput.md).
+// They come from the throughputs table and their coverage is judged on those
+// tests alone.
+var throughputMetrics = map[string]string{"throughput_mbps": "download", "throughput_upload_mbps": "upload"}
+
 var exploreMetrics = []exploreMetric{
 	{"measurements", func(r chq.Row) *float64 { return contract.F(float64(r.Total)) }, true},
 	{"success_rate", func(r chq.Row) *float64 { return r4(r.SuccessRate()) }, false},
@@ -67,6 +73,8 @@ var exploreMetrics = []exploreMetric{
 	{"loss_pct", func(r chq.Row) *float64 { return r2(r.LossPct) }, false},
 	{"nodes", func(r chq.Row) *float64 { return contract.F(float64(r.Nodes)) }, true},
 	{"asns", func(r chq.Row) *float64 { return contract.F(float64(r.ASNs)) }, true},
+	{"throughput_mbps", nil, false},
+	{"throughput_upload_mbps", nil, false},
 }
 
 var exploreDefaultMetrics = []string{"measurements", "success_rate", "latency_p50"}
@@ -265,6 +273,10 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, exp
 	if len(rows) > limit {
 		rows, out.Truncated = rows[:limit], true
 	}
+	tp, err := a.exploreThroughput(ctx, e, res, from)
+	if err != nil {
+		return nil, chq.Row{}, now, err
+	}
 	slugs := map[uuid.UUID]string{}
 	if grouped[chq.DimTarget] {
 		if slugs, err = a.publicSlugs(ctx, rows); err != nil {
@@ -315,15 +327,86 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, exp
 			withhold = seriesWithheld[seriesKey(series)]
 		}
 		for _, m := range e.metrics {
-			if m.fact || !withhold {
+			switch dir := throughputMetrics[m.name]; {
+			case dir != "":
+				x.Values[m.name] = tp.value(row, dir, e.byTime, singleASN)
+			case m.fact || !withhold:
 				x.Values[m.name] = m.value(row)
-			} else {
+			default:
 				x.Values[m.name] = nil
 			}
 		}
 		out.Rows = append(out.Rows, x)
 	}
 	return out, o, nil
+}
+
+// exploreThroughputs holds the throughput groups of an Explore query, by
+// group and, over time, by series.
+type exploreThroughputs struct {
+	groups map[string]chq.ThroughputRow
+	series map[string]chq.ThroughputRow
+}
+
+// exploreThroughput reads the throughput groups when a throughput metric is
+// asked for.
+func (a *API) exploreThroughput(ctx context.Context, e exploreQuery, res chq.Resolution, from time.Time) (exploreThroughputs, error) {
+	var tp exploreThroughputs
+	wanted := false
+	for _, m := range e.metrics {
+		wanted = wanted || throughputMetrics[m.name] != ""
+	}
+	if !wanted {
+		return tp, nil
+	}
+	q := chq.Query{Res: res, From: from, To: e.tr.To, Filter: e.filter.Filter, GroupBy: e.dims, Limit: 20000}
+	rows, err := a.ch.ThroughputAggregate(ctx, q)
+	if err != nil {
+		return tp, err
+	}
+	tp.groups = map[string]chq.ThroughputRow{}
+	for _, r := range rows {
+		tp.groups[groupKey(r.Counts(""))] = r
+	}
+	if e.byTime {
+		q.GroupBy = e.dims[1:]
+		rows, err := a.ch.ThroughputAggregate(ctx, q)
+		if err != nil {
+			return tp, err
+		}
+		tp.series = map[string]chq.ThroughputRow{}
+		for _, r := range rows {
+			tp.series[seriesKey(r.Counts(""))] = r
+		}
+	}
+	return tp, nil
+}
+
+// value is the median rate of the group of row in a direction, null without
+// tests or when the tests of the group (over time: of its series) come from
+// too few nodes or networks.
+func (tp exploreThroughputs) value(row chq.Row, direction string, byTime, singleASN bool) *float64 {
+	g, ok := tp.groups[groupKey(row)]
+	if !ok {
+		return nil
+	}
+	judged := g
+	if byTime {
+		series := row
+		series.Time = time.Time{}
+		if judged, ok = tp.series[seriesKey(series)]; !ok {
+			return nil
+		}
+	}
+	if insufficient(judged.Counts(direction), singleASN) {
+		return nil
+	}
+	return r2(g.Side(direction).Median)
+}
+
+// groupKey identifies a group: its time bucket and its dimensions.
+func groupKey(r chq.Row) string {
+	return strconv.FormatInt(r.Time.Unix(), 10) + "|" + seriesKey(r)
 }
 
 // seriesKey identifies the series a time bucket belongs to: its dimensions

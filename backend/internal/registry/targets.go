@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/registry/netpolicy"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 const targetCols = `t.id::text, t.slug::text, t.name, t.category, coalesce(t.provider_id::text, ''), coalesce(t.entity_id::text, ''), t.host, t.ip_version,
@@ -499,6 +501,34 @@ func checkApprovable(in *TargetInput) []FieldError {
 	}
 	if len(in.ApprovalNote) < 10 {
 		errs = append(errs, FieldError{Field: "approval_note", Code: "note_required", Message: "an approved target needs a note that says what the basis rests on"})
+	}
+	if in.Category == CategoryThroughput && in.ApprovalBasis != "own_infrastructure" {
+		errs = append(errs, FieldError{Field: "approval_basis", Code: "throughput_needs_own_infrastructure",
+			Message: "a throughput endpoint is approved only as own_infrastructure: the platform runs it itself"})
+	}
+	return errs
+}
+
+// CategoryThroughput is the category of throughput endpoints
+// (docs/architecture/throughput.md).
+const CategoryThroughput = "throughput"
+
+// checkThroughputTarget returns the rules of the category throughput: an
+// anchor, named by host name so the agent can verify the certificate, that
+// offers port 443.
+func checkThroughputTarget(in *TargetInput) []FieldError {
+	var errs []FieldError
+	if !in.IsAnchor {
+		errs = append(errs, FieldError{Field: "is_anchor", Code: "throughput_needs_anchor", Message: "a throughput endpoint is an anchor"})
+	}
+	if _, err := netip.ParseAddr(in.Host); err == nil {
+		errs = append(errs, FieldError{Field: "host", Code: "throughput_needs_hostname", Message: "a throughput endpoint is named by host name, not by address"})
+	}
+	if !slices.Contains(in.Protocols, string(protocol.TypeThroughput)) {
+		errs = append(errs, FieldError{Field: "protocols", Code: "throughput_needs_protocol", Message: "a throughput endpoint lists the protocol throughput"})
+	}
+	if !slices.Contains(in.Ports, protocol.ThroughputPort) {
+		errs = append(errs, FieldError{Field: "ports", Code: "throughput_needs_port", Message: "a throughput endpoint offers port 443"})
 	}
 	return errs
 }

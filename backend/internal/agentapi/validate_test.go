@@ -20,6 +20,15 @@ func validPing() protocol.Result {
 	}
 }
 
+// goodThroughput is 25 MiB in 2 s: 104.858 Mbit/s.
+func goodThroughput() *protocol.ThroughputResult {
+	retrans := int64(3)
+	return &protocol.ThroughputResult{
+		Direction: "download", HTTPVersion: "2", Streams: 1, Bytes: 25 << 20, TransferMs: 2000, Mbps: 104.858,
+		TTFBMs: 12.5, ConnectMs: 4.2, TLSMs: 8.1, TCPRetransmits: &retrans, LimitedBy: "bytes",
+	}
+}
+
 func TestValidateResult(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -34,7 +43,39 @@ func TestValidateResult(t *testing.T) {
 			r.Success, r.ErrorClass = false, protocol.ErrPacketLoss
 			r.Ping.Received = 0
 		}, ""},
-		{"throughput has no detail", func(r *protocol.Result) { r.Type, r.Ping = protocol.TypeThroughput, nil }, ""},
+		{"throughput", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+		}, ""},
+		{"throughput refused without detail", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Success, r.ErrorClass = protocol.TypeThroughput, nil, false, protocol.ErrLocalLimit
+		}, ""},
+		{"throughput without detail", func(r *protocol.Result) { r.Type, r.Ping = protocol.TypeThroughput, nil }, RejectSchema},
+		{"throughput detail on a ping", func(r *protocol.Result) { r.Throughput = goodThroughput() }, RejectSchema},
+		{"throughput rate its numbers deny", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			r.Throughput.Mbps *= 2
+		}, RejectSchema},
+		{"throughput rate without transfer time", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			r.Throughput.TransferMs = 0
+		}, RejectSchema},
+		{"throughput beyond the byte cap", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			r.Throughput.Bytes = protocol.ThroughputMaxBytes + 1
+		}, RejectSchema},
+		{"throughput with five streams", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			r.Throughput.Streams = 5
+		}, RejectSchema},
+		{"throughput sideways", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			r.Throughput.Direction = "sideways"
+		}, RejectSchema},
+		{"throughput negative retransmits", func(r *protocol.Result) {
+			r.Type, r.Ping, r.Throughput = protocol.TypeThroughput, nil, goodThroughput()
+			n := int64(-1)
+			r.Throughput.TCPRetransmits = &n
+		}, RejectSchema},
 		{"lost probes as -1", func(r *protocol.Result) { r.Ping.RTTsMs = []float64{12, -1, 13} }, ""},
 		{"id not a uuid", func(r *protocol.Result) { r.ID = "1" }, RejectSchema},
 		{"target not a uuid", func(r *protocol.Result) { r.Target = "example.org" }, RejectSchema},

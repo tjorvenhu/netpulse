@@ -6,5 +6,6 @@ import (
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/dns"
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/ntp"
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/quic"
+	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/throughput"
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/traceroute"
 )

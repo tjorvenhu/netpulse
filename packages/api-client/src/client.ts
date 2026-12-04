@@ -196,7 +196,10 @@ export type ExploreMetric =
   | 'latency_avg'
   | 'loss_pct'
   | 'nodes'
-  | 'asns';
+  | 'asns'
+  /** Median Mbit/s of the throughput tests of the group, null below the coverage thresholds of those tests. */
+  | 'throughput_mbps'
+  | 'throughput_upload_mbps';
 
 /** Orders of GET /api/v1/measurements. "time" only with group_by time, and then only "time". */
 export type ExploreSort = 'time' | '-measurements' | '-nodes' | 'success_rate' | '-latency_p50';

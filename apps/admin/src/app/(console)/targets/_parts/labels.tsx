@@ -32,6 +32,7 @@ export const TARGET_CATEGORIES: readonly TargetCategory[] = [
   'ntp',
   'reference',
   'test',
+  'throughput',
 ];
 
 export const TARGET_SCOPES: readonly AdminTarget['scope'][] = [

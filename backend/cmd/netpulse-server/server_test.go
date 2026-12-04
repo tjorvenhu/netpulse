@@ -386,6 +386,38 @@ func TestServerRoles(t *testing.T) {
 	}
 }
 
+// TestServerThroughputRole: the throughput role serves its routes with the
+// token key of the configuration, and only when it is named.
+func TestServerThroughputRole(t *testing.T) {
+	s := startServer(t, map[string]string{"NETPULSE_ROLES": "throughput"})
+	hello := func(token string) *http.Response {
+		req, err := http.NewRequest(http.MethodGet, s.base+protocol.ThroughputPathHello, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set(protocol.HeaderThroughputNonce, "0123456789abcdef")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	token := protocol.MintThroughputToken(s.cfg.Throughput.TokenKey, "0193b5f0-7d2a-7c4e-9a51-3f0e8b2c6d11", time.Now().Add(time.Hour))
+	if resp := hello(token); resp.StatusCode != http.StatusNoContent || resp.Header.Get(protocol.HeaderThroughput) != protocol.ThroughputMarker {
+		t.Fatalf("hello: %d %v", resp.StatusCode, resp.Header)
+	}
+	if status, _, _ := get(t, s.base+protocol.PathEnroll); status != http.StatusNotFound {
+		t.Errorf("agent API on a throughput-only process: %d, want 404", status)
+	}
+
+	all := startServer(t, map[string]string{"NETPULSE_ROLES": "all"})
+	if status, _, _ := get(t, all.base+protocol.ThroughputPathHello); status != http.StatusNotFound {
+		t.Errorf("throughput route with NETPULSE_ROLES=all: %d, want 404", status)
+	}
+}
+
 // TestServerSchedulerRole: the scheduler role loads the built-in target
 // catalog, plans at start and plans again after a node event. With the agent
 // API in the same process, an enrolled node then gets a plan from the

@@ -95,6 +95,7 @@ export const state = {
     ntp: 'NTP server',
     reference: 'Reference target',
     test: 'Test target',
+    throughput: 'Throughput endpoint',
   },
   targetStatus: {
     pending_review: 'pending review',

@@ -23,8 +23,17 @@ export const about = {
     quic: 'Ein QUIC-Handshake.',
     traceroute: 'Pakete mit steigender TTL in Richtung des Ziels, höchstens 3 je Hop.',
   },
-  throughput:
-    'Durchsatztests laufen nur gegen Server, die die Plattform selbst betreibt, und nur auf Knoten, deren Betreiber sie eingeschaltet haben.',
+  throughput: 'Durchsatztests messen, wie schnell eine Verbindung herunter- und hochlädt. Für sie gelten eigene Regeln:',
+  throughputRules: {
+    targets:
+      'Sie laufen nur gegen Server, die die Plattform selbst betreibt. Andere Adressen nimmt der Knoten für diesen Test nicht an.',
+    consent:
+      'Ab Werk sind sie aus. Der Betreiber eines Knotens schaltet sie ein und legt ein Tagesbudget fest, ohne Änderung 100 MiB.',
+    mobile: 'Über mobile oder getaktete Verbindungen laufen sie nie.',
+    size: 'Ein Test dauert höchstens 15 Sekunden und überträgt höchstens 25 MiB. Der Betreiber kann die Menge auf 200 MiB erhöhen. Die Plattform plant höchstens einen Test alle 6 Stunden je Knoten.',
+    published:
+      'Diese Seite veröffentlicht den Median vieler Knoten aus mehreren Netzen, nie die Geschwindigkeit eines einzelnen Knotens.',
+  },
   limitsTitle: 'Grenzen',
   limits: {
     approved:

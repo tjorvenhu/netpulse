@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 const tagTargets = "Targets"
@@ -521,8 +523,25 @@ func (a *API) checkTarget(ctx context.Context, q auth.Querier, in *TargetInput, 
 	if len(protocols) == 0 {
 		p.add("protocols", "needs at least one measurement type")
 	}
-	if contains(protocols, "throughput") && !in.IsAnchor {
-		p.add("protocols", "throughput is only measured against anchors")
+	if contains(protocols, "throughput") && in.Category != "throughput" {
+		p.add("protocols", "throughput is only measured against targets of the category throughput")
+	}
+	// A throughput endpoint is a netpulse-server the platform runs
+	// (docs/architecture/throughput.md): an anchor, named by host name so the
+	// agent can verify its certificate, on port 443.
+	if in.Category == "throughput" {
+		if !in.IsAnchor {
+			p.add("is_anchor", "a throughput endpoint is an anchor")
+		}
+		if addr.IsValid() {
+			p.add("host", "a throughput endpoint is named by host name, not by address")
+		}
+		if !contains(protocols, "throughput") {
+			p.add("protocols", "a throughput endpoint lists the protocol throughput")
+		}
+		if !slices.Contains(in.Ports, protocol.ThroughputPort) {
+			p.add("ports", "a throughput endpoint offers port 443")
+		}
 	}
 	if in.Ports == nil {
 		in.Ports = []int{}

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjorvenhu/netpulse/agent/internal/limits"
 	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -85,7 +86,11 @@ var Keys = []Key{
 	{Name: "ALLOWED_CATEGORIES", Help: "target categories this node measures, comma separated (default: all)"},
 	{Name: "DENIED_CATEGORIES", Help: "target categories this node never measures, comma separated"},
 	{Name: "ALLOW_NODE_TO_NODE", Help: "take part in node-to-node measurements (0/1)"},
-	{Name: "ALLOW_THROUGHPUT", Help: "allow bandwidth measurements against anchors (0/1)"},
+	{Name: "ALLOW_THROUGHPUT", Help: "allow bandwidth measurements against NetPulse throughput endpoints (0/1, default 0)"},
+	{Name: "THROUGHPUT_MB_DAY", Help: "daily budget of throughput tests in MiB (default 100, anchor profile 2048, at most 20480)"},
+	{Name: "THROUGHPUT_MAX_TEST_MB", Help: "most MiB one throughput test moves (default 25, at most 200)"},
+	{Name: "THROUGHPUT_HOSTS", Help: "throughput endpoints this node may test against, host names or suffixes such as .example.org, comma separated (default: those the plan lists)"},
+	{Name: "METERED", Help: "auto (default), 0 or 1: whether this network is metered; auto detects mobile links on Linux and refuses where it cannot tell"},
 	{Name: "PUBLIC_VISIBILITY", Help: "aggregate (default) or hidden"},
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
 	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},
@@ -146,6 +151,14 @@ type Config struct {
 	// random label in front of the query name. Lower case, without dots at
 	// either end.
 	DNSReferenceZones []string
+
+	// ThroughputMaxTestMB caps one throughput test, 0 for the default.
+	// ThroughputHosts narrows the far ends of the plan: lower case host
+	// names, suffixes with a leading dot. Metered is limits.MeteredAuto,
+	// MeteredNo or MeteredYes. The daily budget is Limits.ThroughputMBDay.
+	ThroughputMaxTestMB int
+	ThroughputHosts     []string
+	Metered             string
 
 	// File is the configuration file that was read, empty if none.
 	File string
@@ -400,6 +413,36 @@ func Load(in Input) (*Config, error) {
 	}
 	if err := boolean("ALLOW_THROUGHPUT", &l.AllowThroughput); err != nil {
 		return nil, err
+	}
+	if err := integer("THROUGHPUT_MB_DAY", &l.ThroughputMBDay); err != nil {
+		return nil, err
+	}
+	if l.ThroughputMBDay > limits.ThroughputDayCeilingMB {
+		return fail("THROUGHPUT_MB_DAY", fmt.Errorf("at most %d, not %d", limits.ThroughputDayCeilingMB, l.ThroughputMBDay))
+	}
+	if err := integer("THROUGHPUT_MAX_TEST_MB", &c.ThroughputMaxTestMB); err != nil {
+		return nil, err
+	}
+	if c.ThroughputMaxTestMB > protocol.ThroughputMaxBytes>>20 {
+		return fail("THROUGHPUT_MAX_TEST_MB", fmt.Errorf("at most %d, not %d", protocol.ThroughputMaxBytes>>20, c.ThroughputMaxTestMB))
+	}
+	for _, h := range splitList(strings.ToLower(values["THROUGHPUT_HOSTS"])) {
+		h = strings.TrimSuffix(h, ".")
+		name := strings.TrimPrefix(h, ".")
+		if !netguard.ValidHostname(name) || !strings.Contains(name, ".") {
+			return fail("THROUGHPUT_HOSTS", fmt.Errorf("%q is not a host name or a suffix with at least two labels", h))
+		}
+		c.ThroughputHosts = append(c.ThroughputHosts, h)
+	}
+	switch strings.ToLower(strings.TrimSpace(values["METERED"])) {
+	case "", "auto":
+		c.Metered = limits.MeteredAuto
+	case "0", "no", "false", "off":
+		c.Metered = limits.MeteredNo
+	case "1", "yes", "true", "on":
+		c.Metered = limits.MeteredYes
+	default:
+		return fail("METERED", fmt.Errorf("must be auto, 0 or 1, not %q", values["METERED"]))
 	}
 	l.PublicVisibility = strings.ToLower(strings.TrimSpace(values["PUBLIC_VISIBILITY"]))
 	switch l.PublicVisibility {

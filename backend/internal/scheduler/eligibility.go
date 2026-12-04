@@ -196,7 +196,35 @@ func operatorAllowsType(n *Node, t protocol.MeasurementType, bucket string) verd
 	if t == protocol.TypeThroughput && !n.LocalLimits.AllowThroughput {
 		return verdict{VerdictOperatorDisallows, "The operator of the node does not allow throughput measurements."}
 	}
+	if t == protocol.TypeThroughput && n.NetworkType == string(protocol.NetMobile) {
+		return verdict{VerdictOperatorDisallows, "The node is on a mobile network, where throughput is never measured."}
+	}
 	return verdict{}
+}
+
+// throughputBudgetAllows checks that one run of a throughput task fits the
+// daily throughput budget the node reports. A node that reports none (an
+// agent without the module) gets no throughput task.
+func throughputBudgetAllows(n *Node, t protocol.MeasurementType, raw json.RawMessage) verdict {
+	if t != protocol.TypeThroughput {
+		return verdict{}
+	}
+	run := throughputRunBytes(raw)
+	if budget := int64(n.LocalLimits.ThroughputMBDay) << 20; budget < run {
+		return verdict{VerdictOperatorDisallows, fmt.Sprintf("The node's throughput budget of %d MiB a day is smaller than one run of %d MiB.",
+			n.LocalLimits.ThroughputMBDay, (run+(1<<20)-1)>>20)}
+	}
+	return verdict{}
+}
+
+// throughputRunBytes is the most one throughput run moves.
+func throughputRunBytes(raw json.RawMessage) int64 {
+	var p protocol.ThroughputParams
+	_ = json.Unmarshal(raw, &p)
+	if p.MaxBytes <= 0 {
+		return protocol.ThroughputDefaultSize
+	}
+	return p.MaxBytes
 }
 
 // operatorAllowsCategory checks the category lists of operator and policies.

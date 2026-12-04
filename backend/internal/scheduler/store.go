@@ -36,6 +36,7 @@ const (
 	SettingAllowThroughput         = "scheduler.allow_throughput"
 	SettingTargetDiagnosticReserve = "scheduler.target_diagnostic_reserve"
 	SettingMaxStretchFactor        = "scheduler.max_stretch_factor"
+	SettingThroughputPerNode       = "scheduler.throughput_per_node"
 )
 
 // loadSettings reads the scheduler keys of system_settings. A missing key
@@ -71,6 +72,8 @@ func loadSettings(ctx context.Context, q querier) (Settings, []string, error) {
 			dst = &s.TargetDiagnosticReserve
 		case SettingMaxStretchFactor:
 			dst = &s.MaxStretchFactor
+		case SettingThroughputPerNode:
+			dst = &s.ThroughputPerNode
 		case SettingBucketShares:
 			shares := map[string]float64{}
 			if err := json.Unmarshal(raw, &shares); err != nil {

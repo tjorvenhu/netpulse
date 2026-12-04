@@ -135,7 +135,7 @@ const (
 
 // Vocabularies of the schema's CHECK constraints.
 var (
-	TargetCategories = []string{"dns_resolver", "dns_root", "dns_tld", "dns_authoritative", "cloud", "cdn", "ixp", "isp", "service", "anchor", "ntp", "reference", "test"}
+	TargetCategories = []string{"dns_resolver", "dns_root", "dns_tld", "dns_authoritative", "cloud", "cdn", "ixp", "isp", "service", "anchor", "ntp", "reference", "test", CategoryThroughput}
 	TargetScopes     = []string{"global", "continental", "regional", "local"}
 	ApprovalBases    = []string{"public_service", "operator_documented", "own_infrastructure", "explicit_permission", "community_submitted"}
 	ProviderKinds    = []string{"isp", "cloud", "cdn", "dns", "hosting", "transit", "ixp_operator", "content", "research", "other"}

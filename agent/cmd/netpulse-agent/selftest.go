@@ -175,6 +175,8 @@ func checkCapabilities(local limits.Local, caps protocol.Capabilities, unavailab
 			rep.add(name, checkWarn, reason)
 		case !allowed:
 			rep.add(name, checkInfo, "available, switched off by "+config.Prefix+"ALLOWED_TYPES")
+		case t == protocol.TypeThroughput && !local.AllowThroughput:
+			rep.add(name, checkInfo, "available, off until "+config.Prefix+"ALLOW_THROUGHPUT=1")
 		case t == protocol.TypePing:
 			switch {
 			case caps.ICMPRaw && caps.ICMPDatagram:

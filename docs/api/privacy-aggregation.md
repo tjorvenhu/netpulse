@@ -213,11 +213,19 @@ The community routes (`/api/v1/community/*`) apply the same gate (`backend/inter
 The demo transport (`packages/api-client/src/demo/privacy.ts`) applies the rule with the default
 `k` to its countries, networks, regions and cells.
 
+Throughput (`GET /measurements`, metrics `throughput_mbps` and `throughput_upload_mbps`) is the
+connection speed of the measuring node, so it says more about a household than a latency does. Its
+value is the median Mbit/s of the successful throughput tests of the group and is judged on those
+tests alone, per direction: fewer than 3 nodes or fewer than 2 networks with a test in that
+direction, and the value is `null`, however many other measurements the group has. Over time the
+whole series is judged, like the other values. Throughput endpoints are never public targets, so
+there are no per-target throughput rows (`../architecture/throughput.md`).
+
 ## Incidents and targets
 
 - Only incidents with `visibility = 'public'` are served. Timeline entries with `public = false`
   (operator notes) are not served. Evidence of the kinds `manual`, `diagnostic_result` and
   `node_dropout` is not served, and of the other kinds only scalar values of `data` are passed on.
-- Only targets that are approved, enabled, not merged, not of category `test` and not an anchor are
-  served.
+- Only targets that are approved, enabled, not merged, not of category `test` or `throughput` and
+  not an anchor are served.
 - Routing events carry announced prefixes from public route collectors. They are not node data.

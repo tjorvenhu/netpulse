@@ -262,8 +262,8 @@ func TestCheckTasks(t *testing.T) {
 		{"config version missing", protocol.LocalLimits{}, with(func(t *protocol.Task) { t.ConfigVersion = 0 }), protocol.ErrUnsupported, "schema version 0"},
 		{"throughput not allowed", protocol.LocalLimits{}, with(func(t *protocol.Task) { t.Type = protocol.TypeThroughput }), protocol.ErrLocalLimit, "throughput"},
 		{"throughput against a non-anchor", protocol.LocalLimits{AllowThroughput: true}, with(func(t *protocol.Task) { t.Type = protocol.TypeThroughput }), protocol.ErrInvalidParams, "anchor"},
-		{"throughput allowed but not built in", protocol.LocalLimits{AllowThroughput: true},
-			with(func(t *protocol.Task) { t.Type, t.Target.Anchor = protocol.TypeThroughput, true }), protocol.ErrUnsupported, "not built into"},
+		{"throughput against an anchor the plan does not list", protocol.LocalLimits{AllowThroughput: true},
+			with(func(t *protocol.Task) { t.Type, t.Target.Anchor = protocol.TypeThroughput, true }), protocol.ErrInvalidParams, "lists no throughput endpoints"},
 		{"node to node not allowed", protocol.LocalLimits{}, with(func(t *protocol.Task) { t.Bucket, t.Target.Anchor = "node_to_node", true }), protocol.ErrLocalLimit, "node-to-node"},
 		{"node to node against a non-anchor", protocol.LocalLimits{AllowNodeToNode: true}, with(func(t *protocol.Task) { t.Bucket = "node_to_node" }), protocol.ErrInvalidParams, "anchor"},
 		{"node to node allowed", protocol.LocalLimits{AllowNodeToNode: true}, with(func(t *protocol.Task) { t.Bucket, t.Target.Anchor = "node_to_node", true }), protocol.ErrNone, ""},
@@ -298,6 +298,35 @@ func TestCheckTasks(t *testing.T) {
 			if len(rejected) != 1 || rejected[0].Class != tc.class || !strings.Contains(rejected[0].Detail, tc.detail) ||
 				rejected[0].TaskID != tc.task.ID || rejected[0].Target != "tg" || rejected[0].Type != tc.task.Type {
 				t.Fatalf("rejected = %+v, want class %s with %q", rejected, tc.class, tc.detail)
+			}
+		})
+	}
+}
+
+func TestCheckThroughputHosts(t *testing.T) {
+	task := protocol.Task{ID: "tp", Type: protocol.TypeThroughput, ConfigVersion: 1, IntervalSec: 21600,
+		Target: protocol.Target{ID: "tg", Host: "Speed.example.org", Port: 443, Category: "throughput", Anchor: true}}
+	grant := &protocol.ThroughputGrant{Hosts: []string{"speed.example.org"}, Token: "t"}
+	cases := []struct {
+		name   string
+		grant  *protocol.ThroughputGrant
+		local  []string
+		class  protocol.ErrorClass
+		detail string
+	}{
+		{"listed, then the module decides", grant, nil, protocol.ErrUnsupported, "not built into"},
+		{"listed and in the operator's list", grant, []string{".example.org"}, protocol.ErrUnsupported, "not built into"},
+		{"not in the operator's list", grant, []string{"speed.netpulse.example"}, protocol.ErrInvalidParams, "NETPULSE_THROUGHPUT_HOSTS"},
+		{"another host listed", &protocol.ThroughputGrant{Hosts: []string{"other.example.org"}}, nil, protocol.ErrInvalidParams, "not a throughput endpoint"},
+		{"no list", nil, nil, protocol.ErrInvalidParams, "lists no throughput endpoints"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := checker(protocol.LocalLimits{AllowThroughput: true})
+			c.ThroughputHosts = tc.local
+			_, _, rejected := c.Check(&protocol.Plan{Tasks: []protocol.Task{task}, Throughput: tc.grant})
+			if len(rejected) != 1 || rejected[0].Class != tc.class || !strings.Contains(rejected[0].Detail, tc.detail) {
+				t.Fatalf("rejected = %+v, want %s with %q", rejected, tc.class, tc.detail)
 			}
 		})
 	}

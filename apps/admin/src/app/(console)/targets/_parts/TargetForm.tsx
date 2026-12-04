@@ -326,6 +326,7 @@ export function TargetFormDialog({ isOpen, onOpenChange, target, onSaved }: Targ
             items={TARGET_CATEGORIES.map((id) => ({ id, label: t(`state.targetCategory.${id}`) }))}
             selectedKey={form.category}
             onSelectionChange={set('category')}
+            description={form.category === 'throughput' ? t('opsTargets.form.throughputHint') : undefined}
             errorMessage={errors.category}
             fullWidth
           />

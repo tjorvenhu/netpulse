@@ -19,7 +19,8 @@ the code is right.
 | ClickHouse | external | measurements |
 | NATS JetStream | external | buffer and event bus |
 
-`NETPULSE_ROLES` selects what a server process does. Empty or `all` selects every role.
+`NETPULSE_ROLES` selects what a server process does. Empty or `all` selects every role except
+`throughput`, which runs only when named (`all,throughput`).
 
 | Role | Runs | May run more than once |
 |---|---|---|
@@ -30,6 +31,7 @@ the code is right.
 | `routing` | RIS Live client, routing event detection | no: a second process stores every event twice |
 | `discovery` | source connectors, status page polling | yes, every connector run is single-flight through an advisory lock |
 | `notify` | notification rules and delivery | yes, poller and workers are single-flight through advisory locks |
+| `throughput` | far end of throughput measurements: `/throughput/v1/hello`, `download`, `upload` (`internal/throughput`, `throughput.md`) | yes, but the rate limits and daily volumes are counted per process |
 
 Roles never call each other in process across a role boundary. They meet in PostgreSQL, in
 ClickHouse and on NATS. That rule is what allows the split into processes later

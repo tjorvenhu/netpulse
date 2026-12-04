@@ -509,9 +509,10 @@ is uploaded like every other result.
 | quic | 443, 853 |
 
 Source: `protocol.AllowedPorts`. Anchors, which are endpoints the platform operates itself, may
-in addition use the ports of `netguard.AnchorPorts`, a list fixed in the agent. It is empty while
-no throughput module exists, so the anchor mark from the plan opens no port. `threat-model.md`
-(B3-2) explains what the anchor mark still decides.
+in addition use the ports of `netguard.AnchorPorts`, a list fixed in the agent. It holds one
+entry: `throughput` may use 443 on an anchor. Throughput has no ports on any other target, so the
+anchor mark from the plan opens no port beyond that one. `threat-model.md` (B3-2) explains what
+the anchor mark still decides.
 
 ### Who can change the policy
 
@@ -529,6 +530,23 @@ Effective limits are the minimum of what the operator set (`protocol.LocalLimits
 plan grants (`protocol.PlanLimits`): concurrency, requests per second, traffic per hour and day.
 The operator can also set a monthly traffic limit, restrict types and categories, and switch off
 node-to-node and throughput measurements. Both are off unless the operator switches them on.
+
+### Throughput measurements
+
+Design: `../architecture/throughput.md`. Bandwidth tests move megabytes, so they get rules of
+their own on top of the order of checks above:
+
+| Rule | Enforced by |
+|---|---|
+| Off unless the node operator sets `NETPULSE_ALLOW_THROUGHPUT=1` | agent (`plan.Checker`), scheduler |
+| Only against hosts in the signed list of the plan (`Plan.Throughput.Hosts`), only anchors, only port 443, only a hostname with a certificate from a public CA. `NETPULSE_THROUGHPUT_HOSTS` narrows the list locally | agent (`plan.Checker`, `netguard.AnchorPorts`, the module's TLS check) |
+| The far end must answer the handshake (`GET /throughput/v1/hello`, marker header and nonce echo) before any volume moves. A third-party server gets a few hundred bytes | agent (`agent/internal/modules/throughput`) |
+| Daily byte budget (default 100 MiB, at most 20 GiB), byte cap per test (default 25 MiB, at most 200 MiB), time cap per test (at most 15 s), at most 24 tests a day, 15 minutes between starts, one test at a time, backoff after failures up to 12 hours. Persisted in `state.json` | agent (`limits.ThroughputGate`), independent of the controller |
+| Never on a link the agent sees as mobile or tethered, never when the plan says `MOB`, never where the agent cannot tell (Windows, macOS, containers) unless the operator sets `NETPULSE_METERED=0` | agent (`agent/internal/netclass`, `limits.ThroughputGate`) |
+| Every connection through `netguard`, every address checked at connect time | agent |
+| The endpoint answers only to a token minted for one node, valid as long as the plan | server (`backend/internal/throughput`) |
+| Endpoint limits: 200 MiB and 20 s per request, 16 transfers per process, 4 per token, 4 and 30 requests a minute per source address, 1 GiB per node and day | server |
+| Source addresses are kept in memory for the rate limit only, never logged or stored | server |
 
 ## Input validation
 
@@ -578,6 +596,9 @@ defaults.
 | Handle changes | one per 30 days | account | community settings |
 | Notifications | 900 seconds between two deliveries of one rule | rule | schema |
 | Requests to one target | 60 per minute across all nodes, at most 50 nodes | target | schema |
+| Throughput endpoint (`/throughput/v1/*`) | 30 requests per minute and 4 transfers at once | source address | code (`backend/internal/throughput`) |
+| Throughput endpoint | 4 transfers at once, 1 GiB per UTC day | node (token) | code, config (`NETPULSE_THROUGHPUT_NODE_MB_DAY`) |
+| Throughput endpoint | 16 transfers at once | process | config (`NETPULSE_THROUGHPUT_MAX_STREAMS`) |
 
 Limited requests get status 429 with `Retry-After` and the `RateLimit-*` headers. Counters are
 per process unless `NETPULSE_SHARED_STATE=nats` puts them into NATS
@@ -746,6 +767,10 @@ Before the first node enrolls:
 - [ ] Alerts for ingest lag, scheduler and mass offline are connected to a channel somebody
       reads (`../operations/monitoring.md`).
 - [ ] The opt-out address on the measurement information page reaches a person.
+- [ ] If throughput measurements are offered: the role `throughput` runs behind a proxy with a
+      public certificate on port 443, `NETPULSE_THROUGHPUT_TOKEN_KEY` is set on a separate
+      throughput host instead of the secret key, and the proxy does not compress or cache
+      `/throughput/v1/*` (`../architecture/throughput.md`).
 - [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds, and
       agents follow the server's time by at most 10 minutes.
 

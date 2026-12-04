@@ -663,6 +663,7 @@ const LATENCY_RANGE: Record<TargetCategory, [number, number]> = {
   ntp: [18, 90],
   reference: [20, 60],
   test: [20, 60],
+  throughput: [20, 60],
 };
 
 const SOURCES: Record<string, { id: string; name: string; url: string; license: string }> = {

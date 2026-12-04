@@ -43,6 +43,29 @@ type Env struct {
 	// random label in front of the query name, from the local
 	// configuration only (NETPULSE_DNS_REFERENCE_ZONES). Empty: never.
 	DNSReferenceZones []string
+	// Throughput admits throughput tests and keeps their budget
+	// (limits.ThroughputGate). nil: no throughput test runs.
+	Throughput ThroughputGate
+}
+
+// ThroughputGate decides whether a throughput test may start and books what
+// it moved. The throughput module asks it before every test.
+type ThroughputGate interface {
+	// Admit decides whether a test against host may start now. want is the
+	// byte cap of the task. On success the admission carries the lower cap
+	// the test must keep and the token to present, and the caller must call
+	// Done exactly once. Otherwise class and reason say why not.
+	Admit(host string, want int64) (adm ThroughputAdmission, class protocol.ErrorClass, reason string)
+	// Done books the bytes the test moved on the wire. failed marks an
+	// outcome that counts toward the backoff; retryAfter is the far end's
+	// request to wait, 0 for none.
+	Done(used int64, failed bool, retryAfter time.Duration)
+}
+
+// ThroughputAdmission is a granted throughput test.
+type ThroughputAdmission struct {
+	MaxBytes int64
+	Token    string
 }
 
 // Cost is an upper estimate of what one run consumes. The runtime uses it for

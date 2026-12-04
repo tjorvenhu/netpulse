@@ -53,6 +53,7 @@ const CATEGORIES: readonly TargetCategory[] = [
   'ntp',
   'reference',
   'test',
+  'throughput',
 ];
 const SCOPES: readonly AdminTarget['scope'][] = ['global', 'continental', 'regional', 'local'];
 const TYPES: readonly MeasurementType[] = [
@@ -203,6 +204,7 @@ const PROVIDER_KIND_BY_CATEGORY: Record<TargetCategory, string> = {
   ntp: 'other',
   reference: 'research',
   test: 'other',
+  throughput: 'other',
 };
 
 function buildProviders(world: World): Provider[] {
@@ -942,8 +944,14 @@ function checkTarget(
     problems.add('protocols', `must contain measurement types: ${TYPES.join(', ')}`);
   } else if (input.protocols.length === 0) {
     problems.add('protocols', 'needs at least one measurement type');
-  } else if (input.protocols.includes('throughput') && !input.is_anchor) {
-    problems.add('protocols', 'throughput is only measured against anchors');
+  } else if (input.protocols.includes('throughput') && input.category !== 'throughput') {
+    problems.add('protocols', 'throughput is only measured against targets of the category throughput');
+  }
+  if (input.category === 'throughput') {
+    if (!input.is_anchor) problems.add('is_anchor', 'a throughput endpoint is an anchor');
+    if (v4 || v6) problems.add('host', 'a throughput endpoint is named by host name, not by address');
+    if (!input.protocols.includes('throughput')) problems.add('protocols', 'a throughput endpoint lists the protocol throughput');
+    if (!input.ports.includes(443)) problems.add('ports', 'a throughput endpoint offers port 443');
   }
   const seen = new Set<number>();
   for (const port of input.ports) {

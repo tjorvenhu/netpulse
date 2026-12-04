@@ -91,6 +91,8 @@ type nodeInfo struct {
 	usedTotal [3]float64
 	exhausted [3]bool
 	byBucket  [nBuckets]int
+	// throughput counts the throughput assignments of the node.
+	throughput int
 }
 
 type targetInfo struct {
@@ -510,7 +512,7 @@ func (p *planner) capable(variant string, t protocol.MeasurementType, raw json.R
 	}
 	ok := make([]bool, len(p.nodes))
 	for i := range p.nodes {
-		ok[i] = supportsType(&p.nodes[i].n.Capabilities, t, raw).ok()
+		ok[i] = supportsType(&p.nodes[i].n.Capabilities, t, raw).ok() && throughputBudgetAllows(p.nodes[i].n, t, raw).ok()
 	}
 	p.capOK[variant] = ok
 	return ok
@@ -785,7 +787,7 @@ func (p *planner) indexCurrent() {
 		pr := &p.pairs[c.pair]
 		ti := &p.targets[pr.target]
 		ni := &p.nodes[c.node]
-		if !p.familyOK(ni, ti) || !p.categoryOK(ni, ti) {
+		if !p.familyOK(ni, ti) || !p.categoryOK(ni, ti) || !p.throughputRoom(&p.plans[pr.plan], ni).ok() {
 			continue
 		}
 		interval := pr.baseInterval
@@ -944,6 +946,12 @@ func (p *planner) candidate(pr *pairInfo, pi *planInfo, ti *targetInfo, nIdx int
 	if ti.t.AnchorNodeID != "" && ti.t.AnchorNodeID == ni.n.ID {
 		if traced {
 			p.trace.reject(pr.plan, pass, verdict{VerdictSelfMeasurement, "The target is this node's own anchor endpoint."})
+		}
+		return cand{}, false
+	}
+	if v := p.throughputRoom(pi, ni); !v.ok() {
+		if traced {
+			p.trace.reject(pr.plan, pass, v)
 		}
 		return cand{}, false
 	}
@@ -1436,6 +1444,15 @@ func (p *planner) newAssignment(pr *pairInfo, nIdx int32, interval int) Assignme
 	}
 }
 
+// throughputRoom limits the throughput assignments of a node
+// (scheduler.throughput_per_node).
+func (p *planner) throughputRoom(pi *planInfo, ni *nodeInfo) verdict {
+	if pi.p.MeasurementType != protocol.TypeThroughput || ni.throughput < p.set.ThroughputPerNode {
+		return verdict{}
+	}
+	return verdict{VerdictNodeBudget, fmt.Sprintf("The node already has %d throughput assignment(s), the most scheduler.throughput_per_node allows.", ni.throughput)}
+}
+
 // commit books an assignment on the node and target budgets.
 func (p *planner) commit(pr *pairInfo, nIdx int32, a Assignment, interval int) {
 	pi, ti, ni := &p.plans[pr.plan], &p.targets[pr.target], &p.nodes[nIdx]
@@ -1448,6 +1465,9 @@ func (p *planner) commit(pr *pairInfo, nIdx int32, a Assignment, interval int) {
 	ni.usedTotal[dimRPM] += rpm
 	ni.usedTotal[dimBytes] += bytes
 	ni.byBucket[b]++
+	if pi.p.MeasurementType == protocol.TypeThroughput {
+		ni.throughput++
+	}
 	ti.rpmUsed += rpm
 	if !slices.Contains(ti.nodes, nIdx) {
 		ti.nodes = append(ti.nodes, nIdx)

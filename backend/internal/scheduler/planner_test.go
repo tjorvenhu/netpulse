@@ -380,11 +380,59 @@ func TestCapabilityAndPermissionFiltering(t *testing.T) {
 			wantNone: []protocol.MeasurementType{protocol.TypeThroughput}},
 		{name: "throughput against an anchor with both switches",
 			mutate: func(n *Node, in *Input) {
+				n.LocalLimits.AllowThroughput, n.LocalLimits.ThroughputMBDay = true, 100
+				in.Settings.AllowThroughput = true
+				in.Plans = append(in.Plans, throughputPlan)
+			},
+			wantSome: []protocol.MeasurementType{protocol.TypeThroughput},
+			check: func(t *testing.T, out Output) {
+				for _, a := range out.Assignments {
+					if a.MeasurementType == protocol.TypeThroughput && (a.IntervalSec < 21600 || a.Port != 443) {
+						t.Errorf("throughput assignment every %d s on port %d, want at least 21600 s on 443", a.IntervalSec, a.Port)
+					}
+				}
+			}},
+		{name: "throughput needs a daily budget for one run",
+			mutate: func(n *Node, in *Input) {
+				n.LocalLimits.AllowThroughput, n.LocalLimits.ThroughputMBDay = true, 10
+				in.Settings.AllowThroughput = true
+				in.Plans = append(in.Plans, throughputPlan)
+			},
+			wantNone: []protocol.MeasurementType{protocol.TypeThroughput}},
+		{name: "throughput without a reported budget",
+			mutate: func(n *Node, in *Input) {
 				n.LocalLimits.AllowThroughput = true
 				in.Settings.AllowThroughput = true
 				in.Plans = append(in.Plans, throughputPlan)
 			},
-			wantSome: []protocol.MeasurementType{protocol.TypeThroughput}},
+			wantNone: []protocol.MeasurementType{protocol.TypeThroughput}},
+		{name: "throughput never on a mobile network",
+			mutate: func(n *Node, in *Input) {
+				n.LocalLimits.AllowThroughput, n.LocalLimits.ThroughputMBDay = true, 100
+				n.NetworkType = string(protocol.NetMobile)
+				in.Settings.AllowThroughput = true
+				in.Plans = append(in.Plans, throughputPlan)
+			},
+			wantNone: []protocol.MeasurementType{protocol.TypeThroughput}},
+		{name: "one throughput assignment per node",
+			mutate: func(n *Node, in *Input) {
+				n.LocalLimits.AllowThroughput, n.LocalLimits.ThroughputMBDay = true, 1000
+				in.Settings.AllowThroughput = true
+				upload := throughputPlan
+				upload.ID, upload.Name, upload.Params = fakeID("0c0c", 98), "Throughput up", json.RawMessage(`{"direction":"upload"}`)
+				in.Plans = append(in.Plans, throughputPlan, upload)
+			},
+			check: func(t *testing.T, out Output) {
+				n := 0
+				for _, a := range out.Assignments {
+					if a.MeasurementType == protocol.TypeThroughput {
+						n++
+					}
+				}
+				if n != 1 {
+					t.Errorf("throughput assignments = %d, want 1 (scheduler.throughput_per_node)", n)
+				}
+			}},
 		{name: "plan min_trust keeps a reduced node out, reference work does not",
 			mutate: func(n *Node, in *Input) {
 				n.TrustLevel = "reduced"

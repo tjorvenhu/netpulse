@@ -44,6 +44,9 @@ func TestDefaults(t *testing.T) {
 	if l := c.Limits; l.MaxConcurrent != 0 || l.AllowNodeToNode || l.AllowThroughput || len(l.PolicyOverrides) != 0 {
 		t.Errorf("limits: %+v", l)
 	}
+	if c.Metered != "auto" || c.ThroughputMaxTestMB != 0 || len(c.ThroughputHosts) != 0 || c.Limits.ThroughputMBDay != 0 {
+		t.Errorf("throughput defaults: %+v", c)
+	}
 }
 
 func TestMissingFiles(t *testing.T) {
@@ -117,6 +120,10 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_DENIED_CATEGORIES=Service",
 		"NETPULSE_ALLOW_NODE_TO_NODE=1",
 		"NETPULSE_ALLOW_THROUGHPUT=true",
+		"NETPULSE_THROUGHPUT_MB_DAY=300",
+		"NETPULSE_THROUGHPUT_MAX_TEST_MB=50",
+		"NETPULSE_THROUGHPUT_HOSTS=Speed.Example.org., .netpulse.example",
+		"NETPULSE_METERED=0",
 		"NETPULSE_PUBLIC_VISIBILITY=hidden",
 		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8, fd00::/8",
 		"NETPULSE_ALLOW_LOOPBACK=1",
@@ -165,6 +172,10 @@ func TestAllKeys(t *testing.T) {
 	}
 	if !l.AllowNodeToNode || !l.AllowThroughput || l.PublicVisibility != "hidden" {
 		t.Errorf("limits = %+v", l)
+	}
+	if l.ThroughputMBDay != 300 || c.ThroughputMaxTestMB != 50 || c.Metered != "no" ||
+		!slices.Equal(c.ThroughputHosts, []string{"speed.example.org", ".netpulse.example"}) {
+		t.Errorf("throughput: day %d test %d metered %q hosts %q", l.ThroughputMBDay, c.ThroughputMaxTestMB, c.Metered, c.ThroughputHosts)
 	}
 	if len(c.AllowPrivate) != 2 || !c.AllowLoopback || strings.Join(l.PolicyOverrides, ",") != "127.0.0.0/8,fd00::/8" {
 		t.Errorf("private cidrs = %v, reported %v", c.AllowPrivate, l.PolicyOverrides)
@@ -256,6 +267,12 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_DNS_REFERENCE_ZONES=ref.example.org,bad name.example",
 		"NETPULSE_DNS_REFERENCE_ZONES=ref..example.org",
 		"NETPULSE_ENROLLMENT_TOKEN=" + strings.Repeat("x", 600),
+		"NETPULSE_THROUGHPUT_MB_DAY=20481",
+		"NETPULSE_THROUGHPUT_MB_DAY=-1",
+		"NETPULSE_THROUGHPUT_MAX_TEST_MB=201",
+		"NETPULSE_THROUGHPUT_HOSTS=org",
+		"NETPULSE_THROUGHPUT_HOSTS=https://speed.example.org/",
+		"NETPULSE_METERED=sometimes",
 	}
 	for _, kv := range cases {
 		if c, err := Load(Input{File: writeFile(t, ""), Environ: []string{kv}}); err == nil {

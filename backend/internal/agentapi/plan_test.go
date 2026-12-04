@@ -1,6 +1,7 @@
 package agentapi_test
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"testing"
@@ -176,6 +177,57 @@ func TestPlanContent(t *testing.T) {
 	e.setSetting(platform.SettingPlanValiditySec, "999999")
 	if p := mustPlan(t, agent); p.ExpiresAt.Sub(p.IssuedAt) != protocol.MaxPlanValidity {
 		t.Fatalf("validity = %s, want the protocol maximum %s", p.ExpiresAt.Sub(p.IssuedAt), protocol.MaxPlanValidity)
+	}
+}
+
+// TestPlanThroughputGrant: the plan lists the throughput endpoints its
+// throughput work measures, with a token for the node that lives as long as
+// the plan, and the network type of the node.
+func TestPlanThroughputGrant(t *testing.T) {
+	key := bytes.Repeat([]byte{5}, 32)
+	e := newEnv(t, envOpts{throughputKey: key})
+	agent := e.onlineAgent(ipFrankfurt)
+	e.exec(`UPDATE nodes SET network_type = 'RES' WHERE id = $1`, agent.NodeID)
+
+	speed := e.seedTarget("speed-fra", "throughput", "speed-fra.netpulse.example")
+	speedJob := e.seedTarget("speed-ams", "throughput", "speed-ams.netpulse.example")
+	notAnchor := e.seedTarget("speed-x", "throughput", "speed-x.netpulse.example")
+	otherAnchor := e.seedTarget("anchor-a", "anchor", "anchor-a.netpulse.example")
+	e.exec(`UPDATE targets SET is_anchor = true WHERE id IN ($1, $2, $3)`, speed, speedJob, otherAnchor)
+	e.assign(agent.NodeID, speed, "throughput", 21600, `{"direction":"download"}`)
+	e.assign(agent.NodeID, notAnchor, "throughput", 21600, `{}`)
+	e.assign(agent.NodeID, otherAnchor, "throughput", 21600, `{}`)
+	e.assign(agent.NodeID, speed, "ping", 60, `{}`)
+	e.seedJob(agent.NodeID, speedJob, "throughput", time.Now().Add(time.Hour))
+
+	plan := mustPlan(t, agent)
+	if plan.NetworkType != protocol.NetResidential {
+		t.Errorf("network type = %q", plan.NetworkType)
+	}
+	g := plan.Throughput
+	if g == nil || !slices.Equal(g.Hosts, []string{"speed-ams.netpulse.example", "speed-fra.netpulse.example"}) || !g.ExpiresAt.Equal(plan.ExpiresAt) {
+		t.Fatalf("grant = %+v", g)
+	}
+	node, expires, err := protocol.VerifyThroughputToken(key, g.Token, plan.IssuedAt)
+	if err != nil || node != agent.NodeID || !expires.Equal(plan.ExpiresAt.Truncate(time.Second)) {
+		t.Fatalf("token: node %s expires %s, %v", node, expires, err)
+	}
+
+	// Without throughput work there is no grant.
+	e.exec(`UPDATE measurement_assignments SET active = false WHERE node_id = $1 AND measurement_type = 'throughput'`, agent.NodeID)
+	e.exec(`UPDATE measurement_jobs SET status = 'expired' WHERE node_id = $1`, agent.NodeID)
+	if plan := mustPlan(t, agent); plan.Throughput != nil {
+		t.Fatalf("grant without throughput work: %+v", plan.Throughput)
+	}
+
+	// Without a token key the controller grants nothing.
+	plain := newEnv(t, envOpts{})
+	a2 := plain.onlineAgent(ipFrankfurt)
+	s2 := plain.seedTarget("speed-fra", "throughput", "speed-fra.netpulse.example")
+	plain.exec(`UPDATE targets SET is_anchor = true WHERE id = $1`, s2)
+	plain.assign(a2.NodeID, s2, "throughput", 21600, `{}`)
+	if plan := mustPlan(t, a2); plan.Throughput != nil {
+		t.Fatalf("grant without a token key: %+v", plan.Throughput)
 	}
 }
 

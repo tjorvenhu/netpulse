@@ -27,8 +27,17 @@ export const about = {
     quic: 'A QUIC handshake.',
     traceroute: 'Packets with a rising TTL toward the target, at most 3 per hop.',
   },
-  throughput:
-    'Throughput tests run only against servers the platform operates itself, and only on nodes whose operators turned them on.',
+  throughput: 'Throughput tests measure how fast a connection downloads and uploads. They have their own rules:',
+  throughputRules: {
+    targets:
+      'They run only against servers the platform operates itself. The node accepts no other address for this test.',
+    consent:
+      'They are off by default. The operator of a node turns them on and sets a daily budget, 100 MiB unless changed.',
+    mobile: 'They never run over mobile or metered connections.',
+    size: 'One test lasts at most 15 seconds and moves at most 25 MiB. The operator can raise the amount to 200 MiB. The platform plans at most one test every 6 hours per node.',
+    published:
+      'This site publishes the median of many nodes in several networks, never the speed of a single node.',
+  },
   limitsTitle: 'Limits',
   limits: {
     approved:

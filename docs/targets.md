@@ -30,7 +30,8 @@ target is approved or enabled.
 | `host`, address | Must be a public address: not private, loopback, link-local, carrier grade NAT, multicast, documentation, benchmarking, unique local, cloud metadata, or an IPv4 address of those kinds embedded in IPv6. |
 | `host`, name | Not a special-use name (`localhost`, `local`, `internal`, `lan`, `home.arpa`, `onion`, `test`, `invalid`, `example` and others) |
 | `ip_version` | 4 or 6 for an address, matching it. 0, 4 or 6 for a name (0: both). |
-| `protocols` | Known measurement types. `throughput` only for anchors. |
+| `protocols` | Known measurement types. `throughput` only for targets of category `throughput`. |
+| `category` `throughput` | Anchor, hostname (no IP literal), approval basis `own_infrastructure`. See "Throughput endpoints". |
 | `ports` | Each port must be on `protocol.AllowedPorts` for one of the listed protocols. Anchors are NetPulse nodes and may use other ports. |
 | `measurement_config` | Only for listed protocols. Interval not below the protocol minimum (30 s, traceroute 300 s). Port from `ports`. Params pass the protocol's limits, unknown keys are refused. |
 | `max_requests_per_min` | 1 to 600, across all nodes |
@@ -129,6 +130,39 @@ Removing an entry does not bring targets back. A person enables them one by one.
 An entry can have an expiry. Expired entries stop blocking and are removed by `PruneBlocklist`.
 
 A suffix needs at least two labels. A whole top-level domain is refused as a probable typo.
+
+## Throughput endpoints
+
+Throughput tests move megabytes, so their far end is never a third party. A throughput endpoint is
+a `netpulse-server` process with the role `throughput` that the platform runs itself
+(`architecture/throughput.md`). It becomes a target like this:
+
+1. Run the role behind the reverse proxy with a public certificate on port 443, for example as
+   `speed-fra.netpulse.example`.
+2. Create a target in the operations center: category `throughput`, the host name, anchor on,
+   protocols `throughput` (ping, tcp and tls may be added), ports `443`.
+3. Approve it with the basis `own_infrastructure` and a note that names where the process runs.
+   The registry refuses any other basis for this category.
+4. Create a measurement plan of type `throughput` and switch `scheduler.allow_throughput` on.
+
+What the registry enforces for the category:
+
+| Rule | Error |
+|---|---|
+| `throughput` in `protocols` only for category `throughput` | `throughput_needs_category` |
+| category `throughput` is an anchor | `throughput_needs_anchor` |
+| category `throughput` has a hostname, not an IP literal | `throughput_needs_hostname` |
+| category `throughput` lists the protocol `throughput` | `throughput_needs_protocol` |
+| category `throughput` offers port 443 | `throughput_needs_port` |
+| approval of category `throughput` only with basis `own_infrastructure` | `throughput_needs_own_infrastructure` |
+
+An anchor of category `anchor` cannot carry `throughput` any more: the protocol needs the
+category `throughput`. The operations API answers the same rules as field errors (`is_anchor`,
+`host`, `protocols`, `ports`).
+
+Throughput endpoints are not listed on the public site. The agent accepts a throughput task only
+for hosts the plan lists in its signed field `throughput.hosts`, which the controller fills from
+approved targets of this category.
 
 ## Built-in catalog
 
