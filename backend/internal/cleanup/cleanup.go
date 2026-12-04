@@ -83,6 +83,9 @@ var Rules = []Rule{
 	{Table: "anomalies", Retention: 400 * day, Where: `t.detected_at < $1 AND t.status <> 'open' AND t.incident_id IS NULL
 		AND NOT EXISTS (SELECT 1 FROM incident_evidence e WHERE e.anomaly_id = t.id)`},
 	{Table: "abuse_reports", Retention: 730 * day, Where: `t.status IN ('resolved', 'rejected') AND t.updated_at < $1`},
+	// The record that measurements were erased, with the same horizon as the
+	// audit log entries about it. Open requests stay.
+	{Table: "measurement_erasures", Retention: 400 * day, Where: `t.status IN ('done', 'failed') AND t.finished_at < $1`},
 }
 
 // Config tunes the job. Zero values select the defaults.

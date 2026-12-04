@@ -544,6 +544,22 @@ function matches(
   }
 }
 
+/**
+ * A blocklist entry and the ids of the targets it covers, whatever their status. For the erasure
+ * of stored measurements (data-rights.ts). undefined: no entry with this id.
+ */
+export function blocklistCoverage(
+  world: World,
+  id: string,
+): { entry: BlocklistEntry; targetIds: string[] } | undefined {
+  const entry = registry(world).blocklist.find((candidate) => candidate.id === id);
+  if (!entry) return undefined;
+  const targetIds = world.targets
+    .filter((target) => matches(entry, target.admin.host, target.admin.asn))
+    .map((target) => target.admin.id);
+  return { entry, targetIds };
+}
+
 function blockedBy(
   world: World,
   now: number,

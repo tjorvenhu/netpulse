@@ -25,6 +25,7 @@ import {
   FilterBar,
   IconButton,
   Input,
+  Link,
   Menu,
   PageHeader,
   Select,
@@ -65,6 +66,10 @@ function statusLabel(t: Translate, status: string): string {
 function StatusMark({ user }: { user: User }) {
   const t = useT();
   const [now] = useState(() => Date.now());
+  // A scheduled deletion outranks the account status: the owner is signed out until it ends.
+  if (user.deletion_scheduled_at) {
+    return <Mark kind="pending" label={t('dataRights.users.marker')} />;
+  }
   if (user.locked_until && Date.parse(user.locked_until) > now) {
     return (
       <Mark
@@ -75,8 +80,11 @@ function StatusMark({ user }: { user: User }) {
       />
     );
   }
-  const kind = user.status === 'active' ? 'ok' : user.status === 'disabled' ? 'blocked' : 'pending';
-  return <Mark kind={kind} label={statusLabel(t, user.status)} />;
+  return <Mark kind={statusKind(user.status)} label={statusLabel(t, user.status)} />;
+}
+
+function statusKind(status: string): 'ok' | 'blocked' | 'pending' {
+  return status === 'active' ? 'ok' : status === 'disabled' ? 'blocked' : 'pending';
 }
 
 function nameOf(t: Translate, user: User): string {
@@ -492,8 +500,28 @@ function UserDetails({ user }: { user: User }) {
           {
             id: 'status',
             term: t('accounts.users.columns.status'),
-            value: <StatusMark user={user} />,
+            value: user.deletion_scheduled_at ? (
+              <Mark kind={statusKind(user.status)} label={statusLabel(t, user.status)} />
+            ) : (
+              <StatusMark user={user} />
+            ),
           },
+          ...(user.deletion_scheduled_at
+            ? [
+                {
+                  id: 'deletion',
+                  term: t('dataRights.users.scheduled'),
+                  value: (
+                    <span className={styles.mark}>
+                      <Mark kind="pending" label={t('dataRights.users.marker')} />
+                      <Link href="/data-rights" variant="quiet">
+                        <TimeAgo at={user.deletion_scheduled_at} />
+                      </Link>
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           {
             id: 'mfa',
             term: t('accounts.users.columns.mfa'),

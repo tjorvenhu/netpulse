@@ -81,7 +81,9 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET/POST/DELETE `/me/api-keys` | | |
 | GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
 | POST `/me/notifications/channels/{id}/verify`, POST `/me/notifications/channels/{id}/confirm` | `VerifyChannelResult`, `Channel` | own channels only. 10 attempts per hour and account. `503` without the role `notify` in the process |
-| GET `/me/export`, DELETE `/me` | data export and account deletion | |
+| GET `/me/export`, DELETE `/me` | data export and account deletion | DELETE: see "Data rights" below |
+| GET `/me/deletion`, POST `/me/deletion/code`, POST `/account/deletion/cancel` | `AccountDeletionOptions`, `DeletionStatus` | see "Data rights" below |
+| GET `/me/erasures`, POST `/me/nodes/{id}/erase-measurements` | `MeasurementErasure` | see "Data rights" below |
 | GET/POST `/me/organizations`, GET/PATCH/DELETE `/me/organizations/{id}` and the routes below it, GET `/me/organization-invitations`, POST `/me/organization-invitations/{id}/accept`, `/decline` | organizations of the account | `api/organizations.md` |
 | GET `/organizations`, `/organizations/{slug}` | `PublicOrganization` | only organizations that chose to show their name |
 | POST `/reports` | opt-out and abuse reports | rate limited |
@@ -106,6 +108,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
 | Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters, `sybil_groups`: the groups the trust engine flagged in its last run with members and evidence per indicator, `SybilGroup` in `types-admin.ts`) |
 | Organizations | GET `/organizations` (`q, status, kind`), GET `/organizations/{id}`, PATCH `/organizations/{id}` (name, kind, public flag, suspend with reason, reinstate), DELETE `/organizations/{id}` (`{reason}`). Read `community.read`, change `community.write` |
+| Data rights | GET `/account-deletions` (`PendingDeletion[]`), POST `/account-deletions/{id}/cancel`, `/account-deletions/{id}/execute` (`AccountDeletionExecuted`), GET `/erasures` (`kind, status, node`, cursor), GET `/erasures/{id}` (`MeasurementErasure`), POST `/nodes/{id}/erase-measurements`, POST `/blocklist/{id}/erase-measurements` |
 | Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
 
 ## Roles
@@ -276,6 +279,56 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
   `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
+
+### Data rights
+
+Account deletion with a grace period and deletion of stored measurements
+(`backend/internal/datarights`, procedures in `../privacy.md`). Additive, except the answer of
+`DELETE /me`, which changed from `204` to `200` with a body.
+
+Public API (session):
+
+- `GET /me/deletion`: `AccountDeletionOptions` `{allowed, grace_days, has_password, active_nodes,
+  owned_nodes}`. `allowed` is false for staff accounts.
+- `POST /me/deletion/code`: mails a single-use confirmation code (15 minutes, 3 mails per 10
+  minutes). `202` with `DeletionStatus` `{status: "code_sent"}`.
+- `DELETE /me`: body `DeleteAccountRequest` `{password, code, challenge_id, credential,
+  immediately, erase_measurements}`, one proof needed: the password, the mailed code, or a
+  passkey assertion (`challenge_id` and `credential` from `POST /auth/mfa/passkey/begin`). A
+  wrong proof is `400` with the field `password`, `code` or `credential`. 5 attempts per 10
+  minutes. Staff: `403`. Owner of an organization with other members: `409`. Answer `200`
+  `AccountDeletionResult` `{status, scheduled_at, nodes_paused, measurement_erasures}`:
+  `status: "scheduled"` (default: all sessions end, nodes paused, a mail with a cancel link) or
+  `"deleted"` with `immediately: true` (`scheduled_at` null). Clients that only sent
+  `{password}` keep working, but get the grace period.
+- `POST /account/deletion/cancel` (no session, 10 per minute and address): body
+  `{token}` from the mail link `/account/cancel-deletion?token=`. `200` `{status: "cancelled"}`,
+  `400` with the field `token` for a used, expired or unknown token. Signing in also cancels.
+- `GET /me/erasures`: the erasure requests for own nodes, newest first, without `last_error`
+  and `requested_by`.
+- `POST /me/nodes/{id}/erase-measurements`: own nodes only (`404` otherwise), 10 per hour.
+  `202` with `MeasurementErasure`; an open request for the node is returned instead of a new
+  one.
+- `DELETE /me/contributor/nodes/{id}?erase_measurements=true`: also queues the erasure
+  (`contract-community.md`).
+
+Admin API:
+
+- `GET /account-deletions` (`users.read`): scheduled deletions, soonest first.
+- `POST /account-deletions/{id}/cancel` (`users.write`): `204`, the user gets a mail. `404` when
+  nothing is scheduled.
+- `POST /account-deletions/{id}/execute` (`users.write`): deletes now, `AccountDeletionExecuted`
+  `{nodes_detached, nodes_retired, organizations_deleted, enrollments_revoked,
+  measurement_erasures}`. The erase choice of the user applies.
+- `GET /erasures`, `GET /erasures/{id}` (`nodes.read`): `MeasurementErasure` `{id, kind
+  (node|network), node_id, blocklist_id, scope_kind, scope_value, targets, origin
+  (owner|admin|account_deletion|opt_out), status (pending|running|done|failed), tables,
+  tables_done, rows_deleted, cutoff, attempts, last_error, requested_by, created_at, started_at,
+  finished_at}`.
+- `POST /nodes/{id}/erase-measurements` (`nodes.write`) and
+  `POST /blocklist/{id}/erase-measurements` (`blocklist.write`): `202` with the request, 30 per
+  hour and staff member. A blocklist entry that covers no target: `409`.
+- `User` and `UserDetail` carry `deletion_scheduled_at` (null when no deletion is scheduled).
 
 ### Agent releases and rollouts
 

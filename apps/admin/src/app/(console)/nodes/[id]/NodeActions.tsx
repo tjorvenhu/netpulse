@@ -7,6 +7,7 @@ import type { AdminNodeDetail, MeasurementType, NodeAction } from '@netpulse/api
 import { useApiClient } from '@netpulse/api-client/react';
 import { Button, Combobox, Input, Menu, Select, useToast, type MenuEntry, type SelectItem } from '@netpulse/ui';
 
+import { useEraseMeasurements } from '@/components/accounts/useEraseMeasurements';
 import { ActionDialog } from '@/components/ops/ActionDialog';
 import { FormCheck, FormDialog, type FieldErrors } from '@/components/ops/FormDialog';
 import { numberOrNull, splitList } from '@/components/ops/form';
@@ -116,6 +117,7 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
 
   const can = available(node);
   const name = node.display_name || node.name;
+  const erase = useEraseMeasurements();
 
   const label = (kind: ConfirmKind | FormKind): string => t(`opsNodes.actions.${kind}`);
 
@@ -220,6 +222,18 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
     }
     entries.push({ id: kind, label: label(kind), danger });
   }
+  if (!separated) entries.push({ type: 'separator', id: 'separator' });
+  entries.push({
+    id: 'eraseMeasurements',
+    label: t('dataRights.erase.action'),
+    danger: true,
+    onAction: () =>
+      void erase({
+        title: t('dataRights.erase.nodeTitle', { name }),
+        description: t('dataRights.erase.nodeText'),
+        call: () => api.admin.dataRights.eraseNode(node.id),
+      }),
+  });
 
   const reasonMode = confirm ? REASON[confirm] : undefined;
 
@@ -247,7 +261,9 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
             <Button iconStart={<Ellipsis />}>{t('opsNodes.actions.menu')}</Button>
           }
           items={entries}
-          onAction={(id) => open(id as ConfirmKind | FormKind)}
+          onAction={(id) => {
+            if (id !== 'eraseMeasurements') open(id as ConfirmKind | FormKind);
+          }}
         />
       </div>
 

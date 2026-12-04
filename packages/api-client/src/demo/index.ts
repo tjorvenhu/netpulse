@@ -9,6 +9,7 @@ import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { ME_ACCOUNT_ROUTES } from './account-me';
 import { ACCOUNT_ROUTES } from './admin-accounts';
 import { COMMUNITY_ADMIN_ROUTES } from './admin-community';
+import { DATA_RIGHTS_ROUTES } from './data-rights';
 import { INTEL_ROUTES } from './admin-intel';
 import { PLATFORM_ROUTES } from './admin-platform';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
@@ -100,8 +101,9 @@ route('DELETE', `${PUBLIC}/auth/sessions/:id`, session.webSessionRevoke);
 route('POST', `${PUBLIC}/auth/logout`, session.webLogout);
 route('GET', `${PUBLIC}/me`, session.webSession);
 route('GET', `${PUBLIC}/me/export`, session.webExport);
-route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
-for (const [method, pattern, handler] of ME_ACCOUNT_ROUTES) route(method, pattern, handler);
+// Data rights (data-rights.ts) on both sites. Before the community routes: it serves
+// DELETE /me/contributor/nodes/{id} with the erase_measurements option.
+for (const [method, pattern, handler] of [...DATA_RIGHTS_ROUTES, ...ME_ACCOUNT_ROUTES]) route(method, pattern, handler);
 
 // Passkeys and the second factor on both sites, organizations on both sites.
 for (const [method, pattern, handler] of [...PASSKEY_ROUTES, ...ORGANIZATION_ROUTES]) route(method, pattern, handler);

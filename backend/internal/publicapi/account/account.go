@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 )
@@ -42,6 +43,9 @@ type Deps struct {
 	// Verifier confirms own notification channels. nil: the verify and
 	// confirm routes answer 503.
 	Verifier ChannelVerifier
+	// DeletionGrace is the time between a deletion request and the
+	// deletion (NETPULSE_ACCOUNT_DELETION_GRACE_DAYS). Zero: the default.
+	DeletionGrace time.Duration
 }
 
 // API holds the handlers.
@@ -71,6 +75,9 @@ func New(d Deps) *API {
 	if d.Clock == nil {
 		d.Clock = time.Now
 	}
+	if d.DeletionGrace <= 0 {
+		d.DeletionGrace = datarights.DefaultGraceDays * 24 * time.Hour
+	}
 	a := &API{d: d}
 	if box, err := auth.NewChannelSealer(d.SecretKey, d.PreviousSecretKeys...); err == nil {
 		a.box = box
@@ -91,7 +98,8 @@ func (a *API) Mount(rt *httpx.Router) {
 	a.mountChannels(me)
 	a.mountRules(me)
 	a.mountExport(me)
-	a.mountDelete(me)
+	a.mountDelete(me, rt)
+	a.mountErasures(me)
 	a.mountReports(rt)
 	a.mountOrganizations(me, rt)
 }

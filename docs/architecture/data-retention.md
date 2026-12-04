@@ -62,6 +62,7 @@ Only `retention.audit_log_days` can be changed. The other values are constants i
 | `node_events` | 400 days | cleanup job | same horizon as the audit log, they are read together |
 | `node_networks` (address history) | 90 days | cleanup job | personal data. Needed for Sybil analysis and abuse handling, not longer |
 | `node_locations` | 400 days, the newest row of each node is always kept | cleanup job | relocation history explains renames |
+| `measurement_erasures` | open requests until they finish; finished and failed ones 400 days after `finished_at` | cleanup job | proof of what was deleted and when. Holds no measurement data |
 | `node_name_history` | as long as the node row exists | by design | old names must stay resolvable in incidents and logs |
 | `node_trust_scores` | 90 days, level changes 400 days | trust engine: deletes in every run (`trust.history_days`, `trust.level_change_days`), not the cleanup job | the current value is in `nodes`. History is for the operator's chart |
 | `node_trust_state` | as long as the node row exists | by design | one row per node, overwritten in every run of the trust engine |
@@ -313,20 +314,32 @@ The procedure is described step by step in `../privacy.md`. In retention terms:
 1. PostgreSQL: the personal fields of the `nodes` row are cleared at once. The history rows are
    deleted. The row itself stays with its name, country and ASN, so that old incidents and
    assignments still resolve.
-2. ClickHouse rows that carry the node ID are deleted with mutations. No code runs them: neither
-   the deletion of a node by its owner nor the cleanup job touches ClickHouse. An operator runs
-   them by hand. They were run against ClickHouse 26.8. `agg_node_target_1m` and
-   `agg_perspective_1m` also carry the node ID and expire after 2 and 3 days:
+2. ClickHouse rows that carry the node ID are deleted with mutations by the `datarights` job
+   of the scheduler role (`backend/internal/datarights`), when the owner, an administrator or an
+   account deletion asks for it. The request is a row in `measurement_erasures`. Tables:
+   `measurements`, `traceroutes`, `throughputs`, `node_metrics`, `agg_node_1h`,
+   `agg_node_target_1m`, `agg_perspective_1m`. Per table the job lists the partitions with
+   matching rows and runs one mutation per partition, waits for it (`mutations_sync = 2`) and
+   checks that no matching row is left before it records the table as done. A restart continues
+   with the tables not yet done; repeating a table is harmless. For a node that still measures
+   only rows up to the time of the request are deleted, so the request ends. Tested against
+   ClickHouse 26.8. The statements have this form:
 
 ```sql
-ALTER TABLE measurements DELETE WHERE node_id = {node:UUID}
-ALTER TABLE traceroutes  DELETE WHERE node_id = {node:UUID}
-ALTER TABLE node_metrics DELETE WHERE node_id = {node:UUID}
-ALTER TABLE agg_node_1h  DELETE WHERE node_id = {node:UUID}
-ALTER TABLE throughputs  DELETE WHERE node_id = {node:UUID}
+SELECT DISTINCT _partition_id FROM measurements WHERE node_id = {node:UUID}
+ALTER TABLE measurements DELETE IN PARTITION ID '{partition}' WHERE node_id = {node:UUID}
 ```
 
-3. The rollups `agg_1m` to `agg_1d` are not changed. They hold no node ID. A node appears in
+   ClickHouse migration 0008 adds a `bloom_filter` index on `node_id` to `traceroutes` and
+   `throughputs`, so that the search skips granules. It applies to parts written after the
+   migration; the older parts expire by TTL.
+
+   For a network that opted out (a blocklist entry), the same job deletes the rows of the
+   targets the entry covers from every table with a target ID (`measurements`, `traceroutes`,
+   `throughputs`, `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`, `agg_node_target_1m`), and for a
+   prefix entry the measurements whose `resolved_ip` lies in the prefix.
+
+3. For a node, the rollups `agg_1m` to `agg_1d` are not changed. They hold no node ID. A node appears in
    them only as part of a count and of an approximate distinct-count state, keyed by country and
    ASN. Deleting rows from the source table does not change a materialized view target, and the
    states cannot be reduced by one member. Where a country and ASN combination has a single

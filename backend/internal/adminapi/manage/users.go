@@ -34,6 +34,9 @@ type User struct {
 	LastLoginAt        *contract.Time `json:"last_login_at"`
 	CreatedAt          contract.Time  `json:"created_at"`
 	UpdatedAt          contract.Time  `json:"updated_at"`
+	// DeletionScheduledAt is set while the user's own deletion request
+	// waits for its grace period (GET /account-deletions).
+	DeletionScheduledAt *contract.Time `json:"deletion_scheduled_at"`
 }
 
 // UserDetail adds what an administrator needs before acting on an account.
@@ -72,13 +75,13 @@ type RoleInfo struct {
 
 const userCols = `u.id, u.email::text, u.display_name, u.role, u.status, u.locale, u.email_verified_at IS NOT NULL,
 	` + auth.MFAEnabledSQL + `, u.password_hash IS NOT NULL, u.must_change_password, u.locked_until, u.last_login_at,
-	u.created_at, u.updated_at`
+	u.created_at, u.updated_at, u.deletion_scheduled_at`
 
 func scanUser(row pgx.Row, extra ...any) (User, error) {
 	var u User
 	var id uuid.UUID
 	dst := append([]any{&id, &u.Email, &u.DisplayName, &u.Role, &u.Status, &u.Locale, &u.EmailVerified, &u.MFAEnabled,
-		&u.HasPassword, &u.MustChangePassword, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt}, extra...)
+		&u.HasPassword, &u.MustChangePassword, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.DeletionScheduledAt}, extra...)
 	err := row.Scan(dst...)
 	u.ID = id.String()
 	return u, err

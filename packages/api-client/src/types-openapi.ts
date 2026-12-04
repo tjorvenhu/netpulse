@@ -29,6 +29,29 @@ export interface APIKeyCreate {
   user_id: string;
 }
 
+export interface AccountDeletionExecuted {
+  enrollments_revoked: number;
+  measurement_erasures: number;
+  nodes_detached: number;
+  nodes_retired: number;
+  organizations_deleted: number;
+}
+
+export interface AccountDeletionOptions {
+  active_nodes: number;
+  allowed: boolean;
+  grace_days: number;
+  has_password: boolean;
+  owned_nodes: number;
+}
+
+export interface AccountDeletionResult {
+  measurement_erasures: number;
+  nodes_paused: number;
+  scheduled_at: string | null;
+  status: string;
+}
+
 export interface AdminAPIKey {
   created_at: string;
   expires_at: string | null;
@@ -677,6 +700,10 @@ export interface CampaignLive {
   jobs: number;
 }
 
+export interface CancelDeletionRequest {
+  token: string;
+}
+
 export interface Channel {
   config_summary: string | null;
   created_at: string;
@@ -925,7 +952,16 @@ export interface CreatedAPIKey {
 }
 
 export interface DeleteAccountRequest {
+  challenge_id?: string;
+  code?: string;
+  credential?: unknown;
+  erase_measurements?: boolean;
+  immediately?: boolean;
   password: string;
+}
+
+export interface DeletionStatus {
+  status: string;
 }
 
 export interface Delivery {
@@ -1638,6 +1674,28 @@ export interface MatrixRegion {
   name: string;
 }
 
+export interface MeasurementErasure {
+  attempts: number;
+  blocklist_id: string | null;
+  created_at: string;
+  cutoff: string | null;
+  finished_at: string | null;
+  id: string;
+  kind: string;
+  last_error: string;
+  node_id: string | null;
+  origin: string;
+  requested_by: string | null;
+  rows_deleted: number;
+  scope_kind: string;
+  scope_value: string;
+  started_at: string | null;
+  status: string;
+  tables: string[];
+  tables_done: string[];
+  targets: number;
+}
+
 export interface MeasurementPlan {
   bucket: string;
   built_in: boolean;
@@ -2212,6 +2270,17 @@ export interface PendingAccount {
   display_name: string;
   email: string;
   id: string;
+}
+
+export interface PendingDeletion {
+  display_name: string;
+  email: string;
+  erase_measurements: boolean;
+  nodes_paused: number;
+  owned_nodes: number;
+  requested_at: string;
+  scheduled_at: string;
+  user_id: string;
 }
 
 export interface PendingNode {
@@ -3155,6 +3224,7 @@ export interface UpdateRuleRequest {
 
 export interface User {
   created_at: string;
+  deletion_scheduled_at: string | null;
   display_name: string;
   email: string;
   email_verified: boolean;
@@ -3181,6 +3251,7 @@ export interface UserDetail {
   active_sessions: number;
   api_keys: number;
   created_at: string;
+  deletion_scheduled_at: string | null;
   display_name: string;
   email: string;
   email_verified: boolean;
@@ -3237,6 +3308,9 @@ export interface WatchlistPatch {
 
 /** Response data of every operation, keyed by "METHOD path". void: no body (204). string: not JSON. */
 export interface OperationResponses {
+  "GET /api/admin/v1/account-deletions": PendingDeletion[];
+  "POST /api/admin/v1/account-deletions/{id}/cancel": void;
+  "POST /api/admin/v1/account-deletions/{id}/execute": AccountDeletionExecuted;
   "GET /api/admin/v1/anomalies": Anomaly[];
   "GET /api/admin/v1/api-keys": AdminAPIKey[];
   "POST /api/admin/v1/api-keys": CreatedAPIKey;
@@ -3268,6 +3342,7 @@ export interface OperationResponses {
   "POST /api/admin/v1/blocklist": BlocklistResult;
   "DELETE /api/admin/v1/blocklist/{id}": void;
   "PATCH /api/admin/v1/blocklist/{id}": BlocklistResult;
+  "POST /api/admin/v1/blocklist/{id}/erase-measurements": MeasurementErasure;
   "GET /api/admin/v1/campaigns": Campaign[];
   "POST /api/admin/v1/campaigns": Campaign;
   "DELETE /api/admin/v1/campaigns/{id}": void;
@@ -3282,6 +3357,8 @@ export interface OperationResponses {
   "POST /api/admin/v1/enrollment-tokens": EnrollmentTokenCreated;
   "DELETE /api/admin/v1/enrollment-tokens/{id}": void;
   "GET /api/admin/v1/entities": Entity[];
+  "GET /api/admin/v1/erasures": MeasurementErasure[];
+  "GET /api/admin/v1/erasures/{id}": MeasurementErasure;
   "GET /api/admin/v1/external-status": ExternalStatusEvent[];
   "GET /api/admin/v1/incidents": AdminIncident[];
   "POST /api/admin/v1/incidents": AdminIncident;
@@ -3308,6 +3385,7 @@ export interface OperationResponses {
   "POST /api/admin/v1/nodes/{id}/actions": NodeActionResult;
   "GET /api/admin/v1/nodes/{id}/assignments": NodeAssignment[];
   "GET /api/admin/v1/nodes/{id}/commands": NodeCommand[];
+  "POST /api/admin/v1/nodes/{id}/erase-measurements": MeasurementErasure;
   "GET /api/admin/v1/nodes/{id}/events": NodeEvent[];
   "GET /api/admin/v1/nodes/{id}/explain": NodeExplanation;
   "GET /api/admin/v1/nodes/{id}/locations": NodeLocationObservation[];
@@ -3406,6 +3484,7 @@ export interface OperationResponses {
   "POST /api/admin/v1/users/{id}/reset-mfa": void;
   "POST /api/admin/v1/users/{id}/revoke-sessions": void;
   "POST /api/admin/v1/users/{id}/send-password-reset": void;
+  "POST /api/v1/account/deletion/cancel": DeletionStatus;
   "GET /api/v1/anchors": GlobePoint[];
   "POST /api/v1/auth/login": SessionInfo;
   "POST /api/v1/auth/logout": void;
@@ -3444,13 +3523,17 @@ export interface OperationResponses {
   "GET /api/v1/ixps": RegistryEntity[];
   "GET /api/v1/ixps/{slug}": RegistryEntity;
   "GET /api/v1/latency-matrix": LatencyMatrix;
-  "DELETE /api/v1/me": void;
+  "DELETE /api/v1/me": AccountDeletionResult;
   "GET /api/v1/me": SessionInfo;
   "GET /api/v1/me/api-keys": APIKey[];
   "POST /api/v1/me/api-keys": CreatedAPIKey;
   "DELETE /api/v1/me/api-keys/{id}": void;
   "POST /api/v1/me/api-keys/{id}/rotate": CreatedAPIKey;
+  "GET /api/v1/me/deletion": AccountDeletionOptions;
+  "POST /api/v1/me/deletion/code": DeletionStatus;
+  "GET /api/v1/me/erasures": MeasurementErasure[];
   "GET /api/v1/me/export": Export;
+  "POST /api/v1/me/nodes/{id}/erase-measurements": MeasurementErasure;
   "GET /api/v1/me/notifications/channels": Channel[];
   "POST /api/v1/me/notifications/channels": Channel;
   "DELETE /api/v1/me/notifications/channels/{id}": void;
@@ -3561,6 +3644,7 @@ export interface OperationBodies {
   "POST /api/admin/v1/targets/{id}/review": TargetReview;
   "POST /api/admin/v1/users": UserCreate;
   "PATCH /api/admin/v1/users/{id}": UserPatch;
+  "POST /api/v1/account/deletion/cancel": CancelDeletionRequest;
   "POST /api/v1/auth/login": LoginRequest;
   "POST /api/v1/auth/mfa/disable": MFADisableRequest;
   "POST /api/v1/auth/mfa/enable": CodeRequest;
@@ -3596,6 +3680,9 @@ export interface OperationBodies {
 
 /** Query parameters every operation reads. */
 export interface OperationQueries {
+  "GET /api/admin/v1/account-deletions": never;
+  "POST /api/admin/v1/account-deletions/{id}/cancel": never;
+  "POST /api/admin/v1/account-deletions/{id}/execute": never;
   "GET /api/admin/v1/anomalies": "asn" | "attached" | "country" | "cursor" | "from" | "incident" | "kind" | "limit" | "scope_type" | "severity" | "status" | "target" | "to";
   "GET /api/admin/v1/api-keys": "cursor" | "limit" | "revoked" | "user";
   "POST /api/admin/v1/api-keys": never;
@@ -3627,6 +3714,7 @@ export interface OperationQueries {
   "POST /api/admin/v1/blocklist": never;
   "DELETE /api/admin/v1/blocklist/{id}": never;
   "PATCH /api/admin/v1/blocklist/{id}": never;
+  "POST /api/admin/v1/blocklist/{id}/erase-measurements": never;
   "GET /api/admin/v1/campaigns": "cursor" | "incident" | "kind" | "limit" | "q" | "status" | "type";
   "POST /api/admin/v1/campaigns": never;
   "DELETE /api/admin/v1/campaigns/{id}": never;
@@ -3641,6 +3729,8 @@ export interface OperationQueries {
   "POST /api/admin/v1/enrollment-tokens": never;
   "DELETE /api/admin/v1/enrollment-tokens/{id}": never;
   "GET /api/admin/v1/entities": "active" | "country" | "cursor" | "kind" | "limit" | "provider" | "q" | "source";
+  "GET /api/admin/v1/erasures": "cursor" | "kind" | "limit" | "node" | "status";
+  "GET /api/admin/v1/erasures/{id}": never;
   "GET /api/admin/v1/external-status": "cursor" | "from" | "limit" | "provider" | "q" | "resolved" | "status" | "to";
   "GET /api/admin/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "origin" | "public" | "q" | "severity" | "status" | "to";
   "POST /api/admin/v1/incidents": never;
@@ -3667,6 +3757,7 @@ export interface OperationQueries {
   "POST /api/admin/v1/nodes/{id}/actions": never;
   "GET /api/admin/v1/nodes/{id}/assignments": "active" | "cursor" | "limit";
   "GET /api/admin/v1/nodes/{id}/commands": never;
+  "POST /api/admin/v1/nodes/{id}/erase-measurements": never;
   "GET /api/admin/v1/nodes/{id}/events": "cursor" | "kind" | "limit" | "severity";
   "GET /api/admin/v1/nodes/{id}/explain": "target";
   "GET /api/admin/v1/nodes/{id}/locations": "cursor" | "limit";
@@ -3765,6 +3856,7 @@ export interface OperationQueries {
   "POST /api/admin/v1/users/{id}/reset-mfa": never;
   "POST /api/admin/v1/users/{id}/revoke-sessions": never;
   "POST /api/admin/v1/users/{id}/send-password-reset": never;
+  "POST /api/v1/account/deletion/cancel": never;
   "GET /api/v1/anchors": never;
   "POST /api/v1/auth/login": never;
   "POST /api/v1/auth/logout": never;
@@ -3809,7 +3901,11 @@ export interface OperationQueries {
   "POST /api/v1/me/api-keys": never;
   "DELETE /api/v1/me/api-keys/{id}": never;
   "POST /api/v1/me/api-keys/{id}/rotate": never;
+  "GET /api/v1/me/deletion": never;
+  "POST /api/v1/me/deletion/code": never;
+  "GET /api/v1/me/erasures": never;
   "GET /api/v1/me/export": never;
+  "POST /api/v1/me/nodes/{id}/erase-measurements": never;
   "GET /api/v1/me/notifications/channels": never;
   "POST /api/v1/me/notifications/channels": never;
   "DELETE /api/v1/me/notifications/channels/{id}": never;

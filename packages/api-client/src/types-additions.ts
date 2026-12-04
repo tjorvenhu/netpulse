@@ -227,3 +227,118 @@ export interface NotificationRuleCreate {
 
 /** PATCH /api/v1/me/notifications/rules/{id}. Absent fields stay. */
 export type NotificationRuleUpdate = Partial<NotificationRuleCreate>;
+
+/**
+ * Data rights: account deletion with a grace period and deletion of stored measurements
+ * (backend/internal/datarights). The generated types carry the vocabularies as plain strings.
+ */
+
+/** GET /api/v1/me/deletion */
+export interface AccountDeletionOptions {
+  /** False for staff accounts: an administrator removes them. */
+  allowed: boolean;
+  /** Days between the request and the deletion. */
+  grace_days: number;
+  /** False for an account that signs in with passkeys only: it confirms with a passkey or a mailed code. */
+  has_password: boolean;
+  /** Own nodes that measure and are paused by the request. */
+  active_nodes: number;
+  /** Own nodes of any status, retired ones included. */
+  owned_nodes: number;
+}
+
+/**
+ * DELETE /api/v1/me. One proof: the password, a code from POST /me/deletion/code, or a passkey
+ * answer (challenge_id and credential, from the passkey check of the second factor).
+ */
+export interface DeleteAccountRequest {
+  password?: string;
+  code?: string;
+  challenge_id?: string;
+  credential?: unknown;
+  /** Delete now instead of after the grace period. */
+  immediately?: boolean;
+  /** Delete the stored measurements of the own nodes together with the account. */
+  erase_measurements?: boolean;
+}
+
+export type AccountDeletionStatus = 'scheduled' | 'deleted';
+
+/** Answer to DELETE /api/v1/me. */
+export interface AccountDeletionResult {
+  status: AccountDeletionStatus;
+  /** Set when the deletion is scheduled, null when the account is already gone. */
+  scheduled_at: string | null;
+  nodes_paused: number;
+  measurement_erasures: number;
+}
+
+/** POST /api/v1/me/deletion/code answers code_sent, POST /api/v1/account/deletion/cancel cancelled. */
+export interface DeletionStatus {
+  status: 'code_sent' | 'cancelled';
+}
+
+export type MeasurementErasureKind = 'node' | 'network';
+export type MeasurementErasureStatus = 'pending' | 'running' | 'done' | 'failed';
+export type MeasurementErasureOrigin = 'owner' | 'admin' | 'account_deletion' | 'opt_out';
+
+/** A request to delete stored measurements: of one node, or about the targets of a network. */
+export interface MeasurementErasure {
+  id: string;
+  kind: MeasurementErasureKind;
+  node_id: string | null;
+  blocklist_id: string | null;
+  /** For a network: the kind and value of the blocklist entry. Empty for a node. */
+  scope_kind: string;
+  scope_value: string;
+  /** Targets a network request covers. */
+  targets: number;
+  origin: MeasurementErasureOrigin;
+  status: MeasurementErasureStatus;
+  /** The tables to clear, and those already cleared. */
+  tables: string[];
+  tables_done: string[];
+  rows_deleted: number;
+  /** Rows up to this time are deleted. null: every row (the node no longer measures). */
+  cutoff: string | null;
+  attempts: number;
+  /** Empty for the owner. */
+  last_error: string;
+  /** null for the owner. */
+  requested_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+/** One element of GET /api/admin/v1/account-deletions, soonest first. */
+export interface PendingAccountDeletion {
+  user_id: string;
+  email: string;
+  display_name: string;
+  requested_at: string;
+  scheduled_at: string;
+  erase_measurements: boolean;
+  nodes_paused: number;
+  owned_nodes: number;
+}
+
+/** POST /api/admin/v1/account-deletions/{id}/execute */
+export interface AccountDeletionExecuted {
+  nodes_detached: number;
+  nodes_retired: number;
+  organizations_deleted: number;
+  enrollments_revoked: number;
+  measurement_erasures: number;
+}
+
+/** GET /api/admin/v1/erasures */
+export interface ErasureListParams {
+  kind?: MeasurementErasureKind;
+  /** Comma-separated statuses. */
+  status?: string;
+  /** A node id. */
+  node?: string;
+  limit?: number;
+  cursor?: string;
+}

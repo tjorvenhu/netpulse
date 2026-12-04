@@ -20,6 +20,14 @@ export interface APIKeyCreate {
   user_id: string;
 }
 
+export interface AccountDeletionExecuted {
+  enrollments_revoked: number;
+  measurement_erasures: number;
+  nodes_detached: number;
+  nodes_retired: number;
+  organizations_deleted: number;
+}
+
 export interface AdminAPIKey {
   created_at: string;
   expires_at: string | null;
@@ -1080,6 +1088,17 @@ export interface PendingAccount {
   id: string;
 }
 
+export interface PendingDeletion {
+  display_name: string;
+  email: string;
+  erase_measurements: boolean;
+  nodes_paused: number;
+  owned_nodes: number;
+  requested_at: string;
+  scheduled_at: string;
+  user_id: string;
+}
+
 export interface PendingNode {
   agent_version: string;
   as_name: string;
@@ -1645,6 +1664,7 @@ export interface TrustThresholds {
 
 export interface User {
   created_at: string;
+  deletion_scheduled_at: string | null;
   display_name: string;
   email: string;
   email_verified: boolean;
@@ -1671,6 +1691,7 @@ export interface UserDetail {
   active_sessions: number;
   api_keys: number;
   created_at: string;
+  deletion_scheduled_at: string | null;
   display_name: string;
   email: string;
   email_verified: boolean;

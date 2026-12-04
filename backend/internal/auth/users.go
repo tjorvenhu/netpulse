@@ -113,6 +113,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error
 	}
 
 	var res LoginResult
+	after := func() {}
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		newHash := *hash
 		if params.weakerThan(s.opt.Argon2) {
@@ -134,12 +135,19 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error
 		if idle, _ := s.lifetimes(in.Scope); now.Add(idle).Before(expires) {
 			res.Identity.ExpiresAt = now.Add(idle)
 		}
+		// With a second factor the sign-in completes in VerifyMFA.
+		if !u.MFAEnabled {
+			if after, err = s.signedIn(ctx, tx, u.ID, u.Email, in.IP); err != nil {
+				return err
+			}
+		}
 		return WriteAudit(ctx, tx, AuditEntry{ActorType: ActorUser, ActorID: &u.ID, ActorLabel: u.Email, Action: "auth.login",
 			EntityType: "user", EntityID: u.ID.String(), IP: in.IP, Details: map[string]any{"scope": in.Scope, "session_id": sid.String()}})
 	})
 	if err != nil {
 		return nil, err
 	}
+	after()
 	return &res, nil
 }
 

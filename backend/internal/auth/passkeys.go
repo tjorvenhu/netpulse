@@ -882,6 +882,7 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, in PasskeyLoginInput) 
 	}
 	var res LoginResult
 	now := s.now()
+	after := func() {}
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		pid, err := s.usePasskey(ctx, tx, rows, cred)
 		if err != nil {
@@ -904,6 +905,9 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, in PasskeyLoginInput) 
 		if idle, _ := s.lifetimes(in.Scope); now.Add(idle).Before(expires) {
 			res.Identity.ExpiresAt = now.Add(idle)
 		}
+		if after, err = s.signedIn(ctx, tx, u.ID, u.Email, in.IP); err != nil {
+			return err
+		}
 		return WriteAudit(ctx, tx, AuditEntry{ActorType: ActorUser, ActorID: &u.ID, ActorLabel: u.Email, Action: "auth.login",
 			EntityType: "user", EntityID: u.ID.String(), IP: in.IP,
 			Details: map[string]any{"scope": in.Scope, "session_id": sid.String(), "method": "passkey", "passkey_id": pid.String()}})
@@ -916,6 +920,7 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, in PasskeyLoginInput) 
 		}
 		return nil, err
 	}
+	after()
 	return &res, nil
 }
 
@@ -995,12 +1000,16 @@ func (s *Service) VerifyPasskeyMFA(ctx context.Context, id *Identity, in Passkey
 		return "", err
 	}
 	var token string
+	after := func() {}
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		if err := s.checkPasskeyAssertion(ctx, tx, id, in, "verify", ip); err != nil {
 			return err
 		}
 		var err error
 		if token, err = s.rotateSession(ctx, tx, id.SessionID, true); err != nil {
+			return err
+		}
+		if after, err = s.signedIn(ctx, tx, id.UserID, id.Email, ip); err != nil {
 			return err
 		}
 		return WriteAudit(ctx, tx, AuditEntry{ActorType: ActorUser, ActorID: &id.UserID, ActorLabel: id.Email, Action: "auth.mfa_verified",
@@ -1014,6 +1023,7 @@ func (s *Service) VerifyPasskeyMFA(ctx context.Context, id *Identity, in Passkey
 		}
 		return "", err
 	}
+	after()
 	id.MFAVerified = true
 	return token, nil
 }

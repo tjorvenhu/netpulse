@@ -11,10 +11,12 @@ import {
   AsnLabel,
   Banner,
   Button,
+  Checkbox,
   CodeBlock,
   Combobox,
   CountryLabel,
   DefinitionList,
+  Dialog,
   EmptyState,
   ErrorState,
   Input,
@@ -36,6 +38,8 @@ import { useT } from '@/i18n/client';
 
 import styles from './account.module.css';
 import { countryItems } from './countries';
+import { ErasureStatus } from './ErasureStatus';
+import { erasureOpen, erasureProgress, latestErasure } from './deletion';
 import { TrustExplanation, TrustLevelText } from './TrustLevel';
 import { useFreshQuery } from './useFreshQuery';
 
@@ -364,7 +368,10 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
   const update = useMutation((api, body: ContributorNodePatch) =>
     api.public.contributor.nodes.update(node.id, body),
   );
-  const retire = useMutation((api) => api.public.contributor.nodes.retire(node.id));
+  const retire = useMutation((api, erase: boolean) =>
+    api.public.contributor.nodes.retire(node.id, erase ? { erase_measurements: true } : undefined),
+  );
+  const [eraseOnRetire, setEraseOnRetire] = useState(false);
 
   const apply = async (body: ContributorNodePatch, done: string) => {
     const result = await update.run(body);
@@ -392,14 +399,7 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
   };
 
   const onRetire = async () => {
-    const confirmed = await confirm({
-      title: t('account.node.retireConfirm', { name }),
-      description: t('account.node.retireConfirmText'),
-      confirmLabel: t('account.node.retire'),
-      tone: 'danger',
-    });
-    if (!confirmed) return;
-    const result = await retire.run(undefined);
+    const result = await retire.run(eraseOnRetire);
     if (result) {
       toast.ok(t('account.node.retireDone'));
       router.push('/account');
@@ -471,19 +471,125 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
           }}
         />
 
+        <EraseMeasurements node={node} />
+
         <div className={styles.danger}>
           <h3 className={styles.subhead}>{t('account.node.retireTitle')}</h3>
           <p className={styles.text}>{t('account.node.retireText')}</p>
           <p className={styles.text}>{t('account.node.retireUninstall')}</p>
           <CodeBlock code={UNINSTALL_COMMAND} language="shell" />
           <div className={styles.actions}>
-            <Button variant="danger" onPress={() => void onRetire()} loading={retire.isPending}>
-              {t('account.node.retire')}
-            </Button>
+            <Dialog
+              title={t('account.node.retireConfirm', { name })}
+              description={t('account.node.retireConfirmText')}
+              role="alertdialog"
+              size="sm"
+              onOpenChange={(open) => {
+                if (!open) setEraseOnRetire(false);
+              }}
+              trigger={<Button variant="danger">{t('account.node.retire')}</Button>}
+            >
+              {(close) => (
+                <div className={styles.form}>
+                  <Checkbox isSelected={eraseOnRetire} onChange={setEraseOnRetire}>
+                    {t('account.node.retireErase')}
+                  </Checkbox>
+                  <p className={styles.text}>{t('account.node.retireEraseHint')}</p>
+                  <div className={styles.actionsEnd}>
+                    <Button variant="ghost" onPress={close}>
+                      {t('account.node.retireCancel')}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      loading={retire.isPending}
+                      onPress={() => void onRetire()}
+                    >
+                      {t('account.node.retire')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </Dialog>
           </div>
         </div>
       </div>
     </Section>
+  );
+}
+
+/** Deletes what the node measured so far, and shows the state of the newest request. */
+function EraseMeasurements({ node }: { node: ContributorNode }) {
+  const t = useT();
+  const fmt = useFormatters();
+  const name = node.display_name || node.name;
+  const list = useFreshQuery('me/erasures', (api, signal) => api.public.me.erasures({ signal }));
+  const erase = useMutation((api) => api.public.me.eraseNodeMeasurements(node.id));
+  const last = latestErasure(list.data, node.id);
+  const progress = last ? erasureProgress(last) : null;
+
+  const run = async (close: () => void) => {
+    const result = await erase.run(undefined);
+    if (result) {
+      toast.ok(t('account.node.eraseQueued'));
+      close();
+      void list.reload();
+    }
+  };
+
+  return (
+    <div className={styles.block}>
+      <h3 className={styles.subhead}>{t('account.node.eraseTitle')}</h3>
+      <p className={styles.text}>{t('account.node.eraseText')}</p>
+      {last && progress ? (
+        <div className={styles.actions}>
+          <span className={styles.text}>
+            {t('account.node.eraseLast', { date: fmt.dateTime(last.created_at) })}
+          </span>
+          <ErasureStatus entry={last} />
+          <span className={styles.text}>
+            {t('account.node.eraseTables', progress)}
+            {last.status === 'done' ? (
+              <>
+                {', '}
+                {t('account.node.eraseRows', { count: last.rows_deleted })}
+              </>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
+      <div className={styles.actions}>
+        <Dialog
+          title={t('account.node.eraseConfirm', { name })}
+          description={t('account.node.eraseConfirmText')}
+          role="alertdialog"
+          size="sm"
+          onOpenChange={(open) => {
+            if (!open) erase.reset();
+          }}
+          trigger={
+            <Button variant="secondary" isDisabled={last ? erasureOpen(last.status) : false}>
+              {t('account.node.erase')}
+            </Button>
+          }
+        >
+          {(close) => (
+            <div className={styles.form}>
+              {erase.error ? (
+                <Banner tone="crit">{erase.error.problem.detail ?? t('ui.error.generic')}</Banner>
+              ) : null}
+              <div className={styles.actionsEnd}>
+                <Button variant="ghost" onPress={close}>
+                  {t('account.node.eraseCancel')}
+                </Button>
+                <Button variant="danger" loading={erase.isPending} onPress={() => void run(close)}>
+                  {t('account.node.erase')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Dialog>
+      </div>
+    </div>
   );
 }
 

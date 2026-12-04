@@ -17,6 +17,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/community"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
@@ -34,7 +35,8 @@ import (
 //
 // Options without a field in config are read here (NETPULSE_BOOTSTRAP_EMAIL,
 // NETPULSE_PUBLIC_REGISTRATION, NETPULSE_TAGLINE, NETPULSE_DOCS_URL,
-// NETPULSE_COOKIE_INSECURE, NETPULSE_PRIVACY_MIN_GROUP).
+// NETPULSE_COOKIE_INSECURE, NETPULSE_PRIVACY_MIN_GROUP,
+// NETPULSE_ACCOUNT_DELETION_GRACE_DAYS).
 func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	getenv := a.cfg.Getenv
 	if getenv == nil {
@@ -51,6 +53,10 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	// A value out of range stops the start: a typo must not publish
 	// smaller groups than intended.
 	minGroup, err := privacy.ParseMinGroup(getenv(privacy.EnvMinGroup))
+	if err != nil {
+		return nil, err
+	}
+	grace, err := datarights.ParseGrace(getenv(datarights.EnvGraceDays))
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +89,8 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			PublicRegistration: registration, BootstrapEmail: strings.TrimSpace(getenv("NETPULSE_BOOTSTRAP_EMAIL")),
 			DemoMode: a.cfg.DemoMode, CookieInsecure: flag("NETPULSE_COOKIE_INSECURE"),
 		},
+		// Signing in again cancels a requested account deletion.
+		OnSignIn: datarights.CancelOnSignIn(a.clock.Now),
 	})
 	if err != nil {
 		return nil, err
@@ -107,7 +115,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			RepositoryURL: a.cfg.RepositoryURL, DocsURL: strings.TrimSpace(getenv("NETPULSE_DOCS_URL")),
 			BrandName: a.cfg.BrandName, Tagline: strings.TrimSpace(getenv("NETPULSE_TAGLINE")), AgentImage: a.cfg.AgentImage,
 			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode,
-			PublicRegistration: registration, Accounts: true, MinGroup: minGroup,
+			PublicRegistration: registration, Accounts: true, MinGroup: minGroup, AccountDeletionGrace: grace,
 		},
 	})
 

@@ -46,15 +46,22 @@ import type {
   TrustLevel,
 } from './types';
 import type {
+  AccountDeletionExecuted,
+  AccountDeletionOptions,
+  AccountDeletionResult,
   AdminRecord,
   ApiKey,
   ApiKeyCreate,
   BulkNodeRequest,
   BulkNodeResult,
   CloudProviderStats,
+  DeleteAccountRequest,
+  DeletionStatus,
+  ErasureListParams,
   ExploreResult,
   LatencyMatrix,
   LoginRequest,
+  MeasurementErasure,
   MfaVerifyRequest,
   NotificationChannel,
   NotificationChannelCreate,
@@ -64,6 +71,7 @@ import type {
   NotificationRule,
   NotificationRuleCreate,
   NotificationRuleUpdate,
+  PendingAccountDeletion,
   PlatformStatus,
   RegistryEntity,
   Replay,
@@ -558,9 +566,33 @@ export function createApiClient(transport: Transport) {
       session: (o?: RequestOptions) => get<SessionInfo>(`${PUBLIC}/me`, undefined, o),
       /** Everything stored about the account (6 per hour). */
       export: (o?: RequestOptions) => get<AccountExport>(`${PUBLIC}/me/export`, undefined, o),
-      /** Deletes the account after the password was confirmed. Own nodes are retired. */
-      deleteAccount: (password: string, o?: RequestOptions) =>
-        call<void>('DELETE', `${PUBLIC}/me`, undefined, { password }, o),
+      /** What a deletion of the account would do, and how it is confirmed. */
+      deletionOptions: (o?: RequestOptions) =>
+        get<AccountDeletionOptions>(`${PUBLIC}/me/deletion`, undefined, o),
+      /** Mails a single-use code that confirms the deletion (3 per 10 minutes). 202. */
+      deletionCode: (o?: RequestOptions) =>
+        post<DeletionStatus>(`${PUBLIC}/me/deletion/code`, undefined, o),
+      /**
+       * Schedules the deletion after the grace period (signed out everywhere, nodes paused), or
+       * deletes at once with `immediately`. A string is the password. Staff accounts: 403.
+       */
+      deleteAccount: (body: string | DeleteAccountRequest, o?: RequestOptions) =>
+        call<AccountDeletionResult>(
+          'DELETE',
+          `${PUBLIC}/me`,
+          undefined,
+          typeof body === 'string' ? { password: body } : body,
+          o,
+        ),
+      /** The token of the link in the confirmation mail. Works once, without a session. */
+      cancelDeletion: (token: string, o?: RequestOptions) =>
+        post<DeletionStatus>(`${PUBLIC}/account/deletion/cancel`, { token }, o),
+      /** Requests to delete the stored measurements of own nodes, newest first. */
+      erasures: (o?: RequestOptions) =>
+        get<MeasurementErasure[]>(`${PUBLIC}/me/erasures`, undefined, o),
+      /** Deletes the stored measurements of an own node (10 per hour). An open request is returned. 202. */
+      eraseNodeMeasurements: (nodeId: string, o?: RequestOptions) =>
+        post<MeasurementErasure>(`${PUBLIC}/me/nodes/${seg(nodeId)}/erase-measurements`, undefined, o),
       /** Own API keys, revoked ones included, newest first. At most 10 active keys. */
       apiKeys: {
         list: (o?: RequestOptions) => get<ApiKey[]>(`${PUBLIC}/me/api-keys`, undefined, o),
@@ -769,8 +801,9 @@ export function createApiClient(transport: Transport) {
           ),
         update: (id: string, body: ContributorNodePatch, o?: RequestOptions) =>
           patch<ContributorNode>(`${PUBLIC}/me/contributor/nodes/${seg(id)}`, body, o),
-        retire: (id: string, o?: RequestOptions) =>
-          del(`${PUBLIC}/me/contributor/nodes/${seg(id)}`, o),
+        /** With erase_measurements the stored measurements of the node are deleted as well. */
+        retire: (id: string, params?: { erase_measurements?: boolean }, o?: RequestOptions) =>
+          call<void>('DELETE', `${PUBLIC}/me/contributor/nodes/${seg(id)}`, params, undefined, o),
         claim: (code: string, o?: RequestOptions) =>
           post<ContributorNode>(`${PUBLIC}/me/contributor/nodes/claim`, { code }, o),
       },
@@ -815,6 +848,29 @@ export function createApiClient(transport: Transport) {
     /** `q` needs 2 to 100 characters. Results per kind, only kinds the role may read. */
     search: (q: string, params?: { limit?: number | undefined }, o?: RequestOptions) =>
       get<SearchResponse>(`${ADMIN}/search`, { q, ...params }, o),
+
+    /** Data rights: scheduled account deletions and requests to delete stored measurements. */
+    dataRights: {
+      /** Accounts whose deletion is scheduled, soonest first (users.read). */
+      deletions: (o?: RequestOptions) =>
+        get<PendingAccountDeletion[]>(`${ADMIN}/account-deletions`, undefined, o),
+      /** The paused nodes measure again and the user gets a mail (users.write). */
+      cancelDeletion: (userId: string, o?: RequestOptions) =>
+        post<void>(`${ADMIN}/account-deletions/${seg(userId)}/cancel`, undefined, o),
+      /** Deletes the account now (users.write). */
+      executeDeletion: (userId: string, o?: RequestOptions) =>
+        post<AccountDeletionExecuted>(`${ADMIN}/account-deletions/${seg(userId)}/execute`, undefined, o),
+      erasures: (params?: ErasureListParams, o?: RequestOptions) =>
+        get<MeasurementErasure[]>(`${ADMIN}/erasures`, params, o),
+      erasure: (id: string, o?: RequestOptions) =>
+        get<MeasurementErasure>(`${ADMIN}/erasures/${seg(id)}`, undefined, o),
+      /** Every table that carries the node id (nodes.write, 30 per hour). 202. */
+      eraseNode: (nodeId: string, o?: RequestOptions) =>
+        post<MeasurementErasure>(`${ADMIN}/nodes/${seg(nodeId)}/erase-measurements`, undefined, o),
+      /** The targets the blocklist entry covers (blocklist.write, 30 per hour). 202. */
+      eraseBlocklisted: (entryId: string, o?: RequestOptions) =>
+        post<MeasurementErasure>(`${ADMIN}/blocklist/${seg(entryId)}/erase-measurements`, undefined, o),
+    },
 
     nodes: {
       list: (params?: AdminNodeListParams, o?: RequestOptions) =>

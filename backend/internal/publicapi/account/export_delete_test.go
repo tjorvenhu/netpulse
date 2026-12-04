@@ -192,6 +192,8 @@ func TestDeleteAccountRefusals(t *testing.T) {
 	}
 }
 
+// TestDeleteAccount deletes at once (immediately: true). The scheduled
+// deletion is in deletion_test.go.
 func TestDeleteAccount(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
@@ -223,8 +225,8 @@ func TestDeleteAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec, _ := a.do("DELETE", "/me", map[string]any{"password": testPassword})
-	if rec.Code != 204 || rec.Body.Len() != 0 {
+	rec, out := a.do("DELETE", "/me", map[string]any{"password": testPassword, "immediately": true})
+	if rec.Code != 200 || data(out)["status"] != "deleted" || data(out)["scheduled_at"] != nil {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
 	}
 

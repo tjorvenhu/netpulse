@@ -203,7 +203,9 @@ describe('web session', () => {
     expect(exported.nodes.length).toBeGreaterThan(0);
 
     expect((await problemOf(client.public.me.deleteAccount('short'))).code).toBe('validation');
-    await client.public.me.deleteAccount(DEMO_LOGIN_PASSWORD);
+    const scheduled = (await client.public.me.deleteAccount(DEMO_LOGIN_PASSWORD)).data;
+    expect(scheduled.status).toBe('scheduled');
+    expect(scheduled.scheduled_at).not.toBeNull();
     expect(jar.values.has(DEMO_WEB_COOKIE)).toBe(false);
   });
 

@@ -127,6 +127,9 @@ type Deps struct {
 	// Limiter is shared with the HTTP layer. nil: a private one.
 	Limiter *httpx.Limiter
 	Options Options
+	// OnSignIn runs in the transaction of every completed sign-in. Account
+	// deletion uses it: signing in cancels a requested deletion. Optional.
+	OnSignIn SignInHook
 }
 
 // Service is the auth service. Create it with New.
@@ -144,6 +147,7 @@ type Service struct {
 	rps       map[string]*relyingParty
 	dummyHash string
 	mailWG    sync.WaitGroup
+	onSignIn  SignInHook
 }
 
 // New validates the options and returns the service.
@@ -174,7 +178,7 @@ func New(d Deps) (*Service, error) {
 	return &Service{
 		pool: d.Pool, log: d.Logger, now: d.Clock, mailer: d.Mailer, limiter: d.Limiter, opt: d.Options,
 		totpBox: box, macKeys: recoveryMACKeys(d.Options.SecretKey, d.Options.PreviousSecretKeys), dummyHash: dummy,
-		rps: newRelyingParties(d.Options),
+		rps: newRelyingParties(d.Options), onSignIn: d.OnSignIn,
 	}, nil
 }
 

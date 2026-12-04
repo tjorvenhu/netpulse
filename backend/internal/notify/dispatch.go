@@ -57,7 +57,8 @@ func langOf(locale, fallback string) string {
 }
 
 // loadRules reads every rule that can fire: enabled, on an enabled and
-// verified channel, owned by an active user or by the platform.
+// verified channel, owned by an active user or by the platform. An account
+// whose deletion is pending gets nothing until it signs in again.
 func (e *Engine) loadRules(ctx context.Context) ([]rule, error) {
 	rows, err := e.pool.Query(ctx, `
 		SELECT r.id, r.owner_user_id, r.name, r.filter, r.cooldown_sec, r.digest, c.id, c.owner_user_id, coalesce(u.locale, '')
@@ -65,7 +66,7 @@ func (e *Engine) loadRules(ctx context.Context) ([]rule, error) {
 		JOIN notification_channels c ON c.id = r.channel_id
 		LEFT JOIN users u ON u.id = c.owner_user_id
 		WHERE r.enabled AND c.enabled AND c.verified_at IS NOT NULL
-		  AND (c.owner_user_id IS NULL OR (u.status = 'active' AND u.deleted_at IS NULL))
+		  AND (c.owner_user_id IS NULL OR (u.status = 'active' AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL))
 		ORDER BY r.created_at, r.id`)
 	if err != nil {
 		return nil, fmt.Errorf("notify: load rules: %w", err)

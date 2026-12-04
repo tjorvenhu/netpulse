@@ -7,6 +7,7 @@ import { opsTargets } from './ops-targets';
 import { nav, routes } from './routes';
 import { accounts } from './accounts';
 import { community } from './community';
+import { dataRights } from './data-rights';
 import { intel } from './intel';
 import { organizations } from './organizations';
 import { platform } from './platform';
@@ -42,4 +43,5 @@ export const en = {
   accounts,
   security,
   organizations,
+  dataRights,
 };

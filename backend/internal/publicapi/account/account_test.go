@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 )
@@ -85,7 +86,7 @@ func newEnv(t *testing.T, mod func(*Deps)) *env {
 	pool := testdb.Postgres(t)
 	e := &env{t: t, pool: pool, clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, mux: http.NewServeMux(), mail: &mailbox{}}
 	secret := bytes.Repeat([]byte{7}, 32)
-	svc, err := auth.New(auth.Deps{Pool: pool, Logger: quiet, Clock: e.clock.Now, Mailer: e.mail, Options: auth.Options{
+	svc, err := auth.New(auth.Deps{Pool: pool, Logger: quiet, Clock: e.clock.Now, Mailer: e.mail, OnSignIn: datarights.CancelOnSignIn(e.clock.Now), Options: auth.Options{
 		PublicURL: testOrigin, AdminURL: "https://admin.netpulse.example", SecretKey: secret,
 		Argon2: auth.Argon2Params{MemoryKiB: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}}})
 	if err != nil {

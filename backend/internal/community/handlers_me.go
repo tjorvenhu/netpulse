@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
@@ -462,7 +463,8 @@ func insertNodeEvent(ctx context.Context, tx pgx.Tx, nodeID, actorID, kind, seve
 // deactivated and open jobs cancelled, the personal fields of the row
 // cleared, the history rows deleted and one final node event. The row stays
 // with its name, country and network, and the measurements in ClickHouse
-// stay pseudonymous under the node ID.
+// stay pseudonymous under the node ID unless the owner asks to erase them as
+// well (?erase_measurements=true).
 func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u User) {
 	id, ok := validUUID(r.PathValue("id"))
 	if !ok {
@@ -517,6 +519,22 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 		s.fail(w, r, err)
 		return
 	}
+	// ?erase_measurements=true also deletes the stored measurements of the
+	// node: the request is recorded here, the data rights worker clears the
+	// measurement store.
+	erase := r.URL.Query().Get("erase_measurements") == "true"
+	if erase {
+		uid, err := uuid.Parse(u.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if _, _, err := datarights.QueueNodeErasure(ctx, tx, nodeID, datarights.OriginOwner,
+			datarights.Actor{Type: "user", ID: &uid, Label: u.Email}, now); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		s.fail(w, r, err)
 		return
@@ -529,7 +547,7 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 			s.log.Warn("retired event not published", "error", err)
 		}
 	}
-	s.audit(ctx, r, "community.node.retire", "node", id, map[string]any{"by": "owner", "personal_data": "deleted"})
+	s.audit(ctx, r, "community.node.retire", "node", id, map[string]any{"by": "owner", "personal_data": "deleted", "erase_measurements": erase})
 	w.WriteHeader(http.StatusNoContent)
 }
 

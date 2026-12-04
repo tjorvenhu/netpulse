@@ -78,7 +78,10 @@ func ClearPersonalRetiredBefore(ctx context.Context, q platform.Querier, cutoff,
 // uptime, trust state, trust history and observed agent starts, and every node event. The trust
 // engine and the community recompute skip retired nodes, so nothing comes
 // back. The caller writes the final "retired" event afterwards. Measurements
-// in ClickHouse stay; they carry the node ID, no address.
+// in ClickHouse stay; they carry the node ID, no address. To delete them too,
+// the caller queues an erasure in the same transaction
+// (datarights.QueueNodeErasure, ?erase_measurements=true on the owner's
+// DELETE route).
 func DeleteHistory(ctx context.Context, q platform.Querier, id uuid.UUID) error {
 	for _, table := range []string{"node_networks", "node_locations", "node_claims", "node_contributions", "node_uptime_daily",
 		"node_trust_state", "node_trust_scores", "node_agent_starts", "node_events"} {

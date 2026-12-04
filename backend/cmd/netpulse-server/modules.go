@@ -16,6 +16,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/cleanup"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
@@ -366,9 +367,16 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 		Pool: a.pool, Logger: a.logger.With("module", "cleanup"), Now: a.clock.Now, Metrics: a.metrics, Instance: instance,
 	}, cleanup.Config{})
 	a.health.Register("cleanup", loopHealth(a.clock.Now, clean.Status, clean.Interval, a.storedLoop(cleanup.LoopName)))
+	// The data rights worker: account deletions after their grace period
+	// and measurement erasures in ClickHouse, single-flight like cleanup.
+	rights := datarights.New(datarights.Deps{
+		Pool: a.pool, CH: a.ch, Logger: a.logger.With("module", "datarights"), Now: a.clock.Now, Metrics: a.metrics, Instance: instance,
+	}, datarights.Config{})
+	a.health.Register("datarights", loopHealth(a.clock.Now, rights.Status, rights.Interval, a.storedLoop(datarights.LoopName)))
 
 	*mods = append(*mods,
 		module{name: "cleanup", run: clean.Run},
+		module{name: "datarights", run: rights.Run},
 		module{name: "scheduler", run: func(ctx context.Context) error {
 			if report, err := reg.LoadEmbeddedCatalog(ctx); err != nil {
 				if ctx.Err() != nil {

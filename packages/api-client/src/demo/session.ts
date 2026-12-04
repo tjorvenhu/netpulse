@@ -484,15 +484,8 @@ export function webExport(ctx: Ctx): Reply<Export> {
   };
 }
 
-/** The demo checks the password like a sign-in and ends the session. Nothing is deleted. */
-export function webDeleteAccount(ctx: Ctx): Reply<undefined> {
-  requireWeb(ctx.options);
-  const body = bodyObject(ctx);
-  const password = typeof body.password === 'string' ? body.password : '';
-  if (password.length < 8) {
-    throw validation([{ field: 'password', message: 'does not match' }], 'The password is wrong.');
-  }
-  writeSession(ctx.options, DEMO_WEB_COOKIE, null);
-  writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, null, 0);
-  return { data: undefined };
+/** Signs the demo contributor out, as a scheduled or completed account deletion does. */
+export function endWebSession(options: DemoOptions): void {
+  writeSession(options, DEMO_WEB_COOKIE, null);
+  writeCookie(options, DEMO_WEB_MFA_COOKIE, null, 0);
 }

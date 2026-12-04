@@ -2,51 +2,137 @@ package account
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/nodectl"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/datarights"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
-	"github.com/tjorvenhu/netpulse/backend/internal/organizations"
-	"github.com/tjorvenhu/netpulse/protocol"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 )
 
-const (
-	// deletedUserLabel replaces the email address in audit rows that outlive
-	// the account.
-	deletedUserLabel = "deleted user"
-	retireReason     = "owner account deleted"
-)
+// CancelDeletionPath is the page of the website that takes the cancel link
+// of the deletion mail.
+const CancelDeletionPath = "/account/cancel-deletion"
 
-// DeleteAccountRequest is the body of DELETE /me.
+// DeleteAccountRequest is the body of DELETE /me. It proves presence with
+// exactly one of: the current password, a passkey (challenge_id and
+// credential of an answer to POST /auth/mfa/passkey/begin) or a code mailed
+// by POST /me/deletion/code. An account without a password uses one of the
+// latter two.
 type DeleteAccountRequest struct {
-	// Password is the current password of the account.
-	Password string `json:"password"`
+	Password    string          `json:"password"`
+	Code        string          `json:"code,omitempty"`
+	ChallengeID string          `json:"challenge_id,omitempty"`
+	Credential  json.RawMessage `json:"credential,omitempty"`
+	// Immediately deletes the account now instead of after the grace
+	// period. It cannot be undone.
+	Immediately bool `json:"immediately,omitempty"`
+	// EraseMeasurements also deletes the stored measurements of every own
+	// node from the measurement store when the account is deleted.
+	EraseMeasurements bool `json:"erase_measurements,omitempty"`
 }
 
-func (a *API) mountDelete(me *httpx.Router) {
-	me.Delete("/me", a.deleteAccount, httpx.Doc{Summary: "Delete the own account after confirming the password; own nodes are retired", Tag: tagAccount,
-		Auth: httpx.AuthUser, Body: DeleteAccountRequest{}, Status: http.StatusNoContent})
+// AccountDeletionResult answers DELETE /me.
+type AccountDeletionResult struct {
+	// Status is scheduled (deleted at scheduled_at unless the user signs in
+	// again or uses the link of the confirmation mail) or deleted.
+	Status      string         `json:"status"`
+	ScheduledAt *contract.Time `json:"scheduled_at"`
+	// NodesPaused were measuring and are paused until the deletion or its
+	// cancellation.
+	NodesPaused int `json:"nodes_paused"`
+	// MeasurementErasures counts the erasures queued by an immediate
+	// deletion.
+	MeasurementErasures int `json:"measurement_erasures"`
 }
 
-var errStaffAccount = httpx.Forbidden("Accounts with a staff role cannot delete themselves. Ask an administrator to remove the account.")
+// AccountDeletionOptions tells the account page what a deletion would do
+// and which proof the account can give.
+type AccountDeletionOptions struct {
+	// Allowed is false for staff accounts: an administrator removes them.
+	Allowed bool `json:"allowed"`
+	// GraceDays is the time between the request and the deletion.
+	GraceDays int `json:"grace_days"`
+	// HasPassword: the account can confirm with its password. Otherwise it
+	// confirms with a passkey or a mailed code.
+	HasPassword bool `json:"has_password"`
+	// ActiveNodes would be paused by the request, OwnedNodes are all nodes
+	// of the account.
+	ActiveNodes int `json:"active_nodes"`
+	OwnedNodes  int `json:"owned_nodes"`
+}
 
-// deleteAccount removes the account and everything that belongs to it. The
-// nodes of the account stay as retired rows without owner, so that their
-// measurements keep a valid origin; nothing in them points to the person any
-// more.
+// CancelDeletionRequest is the body of POST /account/deletion/cancel.
+type CancelDeletionRequest struct {
+	Token string `json:"token"`
+}
+
+// DeletionStatus acknowledges a request about a deletion.
+type DeletionStatus struct {
+	// Status: code_sent, cancelled.
+	Status string `json:"status"`
+}
+
+func (a *API) mountDelete(me *httpx.Router, rt *httpx.Router) {
+	me.Get("/me/deletion", a.deletionOptions, httpx.Doc{Summary: "What deleting the own account would do, and how the account can confirm it", Tag: tagAccount,
+		Auth: httpx.AuthUser, Response: AccountDeletionOptions{}})
+	me.Post("/me/deletion/code", a.sendDeletionCode, httpx.Doc{Summary: "Mail a single-use code that confirms deleting the own account (3 per 10 minutes)", Tag: tagAccount,
+		Auth: httpx.AuthUser, Response: DeletionStatus{}, Status: http.StatusAccepted})
+	me.Delete("/me", a.deleteAccount, httpx.Doc{Summary: "Delete the own account after the grace period, or at once: confirm with the password, a passkey or a mailed code; own nodes are paused, then retired", Tag: tagAccount,
+		Auth: httpx.AuthUser, Body: DeleteAccountRequest{}, Response: AccountDeletionResult{}})
+	perIP := httpx.RateLimit(a.lim, "deletion-cancel", time.Minute, httpx.PerIP(10))
+	rt.With(perIP).Post("/account/deletion/cancel", a.cancelDeletion, httpx.Doc{Summary: "Cancel a requested account deletion with the link of the confirmation mail (10 per minute and address)", Tag: tagAccount,
+		Body: CancelDeletionRequest{}, Response: DeletionStatus{}})
+}
+
+func (a *API) graceDays() int { return int(a.d.DeletionGrace / (24 * time.Hour)) }
+
+func (a *API) deletionOptions(w http.ResponseWriter, r *http.Request) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	id := auth.MustIdentity(r)
+	out := AccountDeletionOptions{Allowed: id.Role == auth.RoleContributor, GraceDays: a.graceDays()}
+	err := a.d.Pool.QueryRow(r.Context(), `SELECT u.password_hash IS NOT NULL,
+			(SELECT count(*) FROM nodes n WHERE n.owner_user_id = u.id AND n.status NOT IN ('revoked', 'retired')),
+			(SELECT count(*) FROM nodes n WHERE n.owner_user_id = u.id)
+		FROM users u WHERE u.id = $1`, id.UserID).Scan(&out.HasPassword, &out.ActiveNodes, &out.OwnedNodes)
+	if err != nil {
+		return fmt.Errorf("account: deletion options: %w", err)
+	}
+	return httpx.OK(w, out, a.meta())
+}
+
+func (a *API) sendDeletionCode(w http.ResponseWriter, r *http.Request) error {
+	if err := a.keysReady(); err != nil {
+		return err
+	}
+	id := auth.MustIdentity(r)
+	if id.Role != auth.RoleContributor {
+		return datarights.ErrStaffAccount
+	}
+	if err := a.d.Auth.SendStepUpCode(r.Context(), id, "delete the account", httpx.ClientIP(r)); err != nil {
+		return err
+	}
+	return httpx.Data(w, http.StatusAccepted, DeletionStatus{Status: "code_sent"}, a.meta(), nil)
+}
+
+// deleteAccount checks the proof and then either schedules the deletion
+// (the default) or deletes at once. A scheduled deletion signs the account
+// out everywhere, pauses its nodes and mails a confirmation with a cancel
+// link; the data rights worker deletes the account when the grace period is
+// over (internal/datarights).
 //
 // The session cookie is not cleared here (the cookie helpers of package auth
-// are private). Its session row is gone, so the next request with it is
-// anonymous and the session middleware clears it then.
+// are private). Its session row is revoked or gone, so the next request
+// with it is anonymous and the session middleware clears it then.
 func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	if err := a.keysReady(); err != nil {
 		return err
@@ -57,182 +143,122 @@ func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	id := auth.MustIdentity(r)
-	// Staff accounts are removed by an administrator: otherwise the last
-	// super administrator could delete itself.
+	ip := httpx.ClientIP(r)
 	if id.Role != auth.RoleContributor {
-		return errStaffAccount
+		return datarights.ErrStaffAccount
 	}
 	if d := a.lim.Allow("account-delete|"+id.UserID.String(), 5, 10*time.Minute); !d.Allowed {
 		return httpx.RateLimited(d.ResetSec())
 	}
-	var hash *string
-	if err := a.d.Pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL`, id.UserID).Scan(&hash); err != nil {
-		return fmt.Errorf("account: load user: %w", err)
+	proof := auth.StepUp{Password: in.Password, MailCode: in.Code}
+	if in.ChallengeID != "" || len(in.Credential) > 0 {
+		proof.Passkey = &auth.PasskeyAssertion{ChallengeID: in.ChallengeID, Credential: in.Credential}
 	}
-	if hash == nil {
-		return httpx.Validation("This account has no password. Set one with the password reset, then delete the account.",
-			httpx.Field("password", "the account has no password"))
-	}
-	ok := false
-	if in.Password != "" && len(in.Password) <= 4*auth.MaxPasswordLen {
-		var err error
-		if ok, _, err = auth.VerifyPassword(in.Password, *hash); err != nil {
-			return fmt.Errorf("account: stored hash of user %s: %w", id.UserID, err)
+	if err := a.d.Auth.CheckStepUp(ctx, id, proof, "account_delete", ip); err != nil {
+		if e := httpx.AsError(err); e.Status == http.StatusBadRequest {
+			if err := auth.AuditRequest(context.WithoutCancel(ctx), a.d.Pool, r, "account.delete_failed", "user", id.UserID.String(), nil); err != nil {
+				a.d.Logger.Error("audit log write failed", "action", "account.delete_failed", "error", err)
+			}
 		}
-	}
-	if !ok {
-		if err := auth.AuditRequest(context.WithoutCancel(ctx), a.d.Pool, r, "account.delete_failed", "user", id.UserID.String(), nil); err != nil {
-			a.d.Logger.Error("audit log write failed", "action", "account.delete_failed", "error", err)
-		}
-		return httpx.Validation("The password is wrong.", httpx.Field("password", "does not match"))
+		return err
 	}
 
-	err := a.inTx(ctx, func(tx pgx.Tx) error {
-		var email string
-		err := tx.QueryRow(ctx, `SELECT email::text FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id.UserID).Scan(&email)
-		if errors.Is(err, pgx.ErrNoRows) {
+	now := a.d.Clock()
+	if in.Immediately {
+		var res datarights.Deleted
+		err := a.inTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			res, err = datarights.DeleteAccount(ctx, tx, id.UserID, now, in.EraseMeasurements, "self", datarights.UserActor(id, ip))
+			return err
+		})
+		if errors.Is(err, datarights.ErrNoAccount) {
 			return httpx.Unauthenticated("Sign in to continue.")
 		}
 		if err != nil {
-			return fmt.Errorf("account: lock user: %w", err)
+			return err
 		}
-		orgsDeleted, err := a.releaseOrganizations(ctx, tx, id.UserID, email)
+		return httpx.OK(w, AccountDeletionResult{Status: "deleted", MeasurementErasures: res.Erasures}, a.meta())
+	}
+
+	var (
+		sched datarights.Scheduled
+		token string
+	)
+	err := a.inTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		sched, err = datarights.RequestDeletion(ctx, tx, id.UserID, now, a.d.DeletionGrace, in.EraseMeasurements, datarights.UserActor(id, ip))
+		if err != nil || sched.Already {
+			return err
+		}
+		// The link stays valid a day beyond the deletion: a mail that
+		// arrives late must not show a dead link while the account exists.
+		token, err = a.d.Auth.IssueUserToken(ctx, tx, id.UserID, auth.PurposeCancelDeletion, a.d.DeletionGrace+24*time.Hour)
+		return err
+	})
+	if errors.Is(err, datarights.ErrNoAccount) {
+		return httpx.Unauthenticated("Sign in to continue.")
+	}
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		a.d.Auth.Mail(ctx, a.deletionMail(id.Email, sched, in.EraseMeasurements, token))
+	}
+	at := contract.T(sched.ScheduledAt)
+	return httpx.OK(w, AccountDeletionResult{Status: "scheduled", ScheduledAt: &at, NodesPaused: sched.NodesPaused}, a.meta())
+}
+
+func (a *API) deletionMail(to string, s datarights.Scheduled, erase bool, token string) auth.Message {
+	brand := a.d.Auth.Options().BrandName
+	when := s.ScheduledAt.UTC().Format("2 January 2006, 15:04") + " UTC"
+	text := "You asked to delete your " + brand + " account. It will be deleted on " + when + ".\n\n" +
+		"Until then you are signed out everywhere, your nodes are paused (" + strconv.Itoa(s.NodesPaused) + " were measuring), " +
+		"API keys do not work and no notification is sent.\n\n" +
+		"To keep the account, sign in again before that time, or open this link. It works once:\n\n" +
+		a.d.Auth.SiteLink(CancelDeletionPath, token) + "\n\n"
+	if erase {
+		text += "When the account is deleted, the stored measurements of your nodes are deleted as well.\n\n"
+	}
+	text += "If you did not ask for this, open the link and then change your password.\n"
+	return auth.Message{To: to, Subject: brand + ": your account will be deleted on " + s.ScheduledAt.UTC().Format("2 January 2006"), Text: text}
+}
+
+// cancelDeletion takes the token of the cancel link. It works once and
+// only while the deletion is pending.
+func (a *API) cancelDeletion(w http.ResponseWriter, r *http.Request) error {
+	if err := a.keysReady(); err != nil {
+		return err
+	}
+	var in CancelDeletionRequest
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Token == "" || len(in.Token) > 200 {
+		return httpx.Validation("The link is not valid or has expired.", httpx.Field("token", "is invalid or expired"))
+	}
+	ctx := r.Context()
+	var email string
+	err := a.inTx(ctx, func(tx pgx.Tx) error {
+		userID, err := a.d.Auth.ConsumeUserToken(ctx, tx, in.Token, auth.PurposeCancelDeletion)
 		if err != nil {
 			return err
 		}
-		detached, retired, err := a.releaseNodes(ctx, tx, id.UserID)
+		cancelled, err := datarights.CancelDeletion(ctx, tx, userID, a.d.Clock(), "link",
+			datarights.Actor{Type: auth.ActorUser, ID: &userID, IP: httpx.ClientIP(r)})
 		if err != nil {
 			return err
 		}
-		// A token that enrolls nodes for this owner must not outlive the owner.
-		tag, err := tx.Exec(ctx, `UPDATE enrollment_tokens SET revoked_at = $2 WHERE owner_user_id = $1 AND revoked_at IS NULL`, id.UserID, a.d.Clock())
-		if err != nil {
-			return fmt.Errorf("account: revoke enrollment tokens: %w", err)
+		if !cancelled {
+			return httpx.Conflict("No deletion is pending for this account.")
 		}
-		if err := scrubAudit(ctx, tx, id.UserID, email); err != nil {
-			return err
-		}
-		// The detail key avoids the word "token": auth.Redact would blank the count.
-		if err := auth.WriteAudit(ctx, tx, auth.AuditEntry{ActorType: auth.ActorUser, ActorID: &id.UserID, ActorLabel: deletedUserLabel,
-			Action: "account.delete", EntityType: "user", EntityID: id.UserID.String(), IP: httpx.ClientIP(r),
-			Details: map[string]any{"nodes_detached": detached, "nodes_retired": retired, "enrollments_revoked": tag.RowsAffected(),
-				"organizations_deleted": orgsDeleted}}); err != nil {
-			return err
-		}
-		// Sessions, user tokens, passkeys, organization memberships, API keys,
-		// notification channels and rules and saved views go with the row
-		// (ON DELETE CASCADE). The role is checked once more, under the lock.
-		tag, err = tx.Exec(ctx, `DELETE FROM users WHERE id = $1 AND role = 'contributor'`, id.UserID)
-		if err != nil {
-			return fmt.Errorf("account: delete user: %w", err)
-		}
-		if tag.RowsAffected() != 1 {
-			return errStaffAccount
-		}
-		return nil
+		return tx.QueryRow(ctx, `SELECT email::text FROM users WHERE id = $1`, userID).Scan(&email)
 	})
 	if err != nil {
 		return err
 	}
-	return httpx.NoContent(w)
-}
-
-// releaseNodes detaches every node of the user, clears the texts the owner
-// chose and retires the nodes that are still in service: that revokes their
-// identities, queues the revoked command and gives them a new plan version.
-// Nodes that are already revoked or retired keep that state.
-func (a *API) releaseNodes(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (detached, retired int, err error) {
-	rows, err := tx.Query(ctx, `SELECT id, status FROM nodes WHERE owner_user_id = $1 ORDER BY id FOR UPDATE`, userID)
-	if err != nil {
-		return 0, 0, fmt.Errorf("account: list nodes: %w", err)
-	}
-	var all, active []uuid.UUID
-	was := map[uuid.UUID]string{}
-	for rows.Next() {
-		var nid uuid.UUID
-		var status string
-		if err := rows.Scan(&nid, &status); err != nil {
-			rows.Close()
-			return 0, 0, fmt.Errorf("account: scan node: %w", err)
-		}
-		all = append(all, nid)
-		if status != string(protocol.NodeRevoked) && status != string(protocol.NodeRetired) {
-			active = append(active, nid)
-			was[nid] = status
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, 0, fmt.Errorf("account: list nodes: %w", err)
-	}
-	if len(all) == 0 {
-		return 0, 0, nil
-	}
-	// display_name, tags and paused_reason are the columns an owner fills.
-	if _, err := tx.Exec(ctx, `UPDATE nodes SET owner_user_id = NULL, display_name = '', tags = '{}', paused_reason = '', updated_at = $3
-		WHERE id = ANY($1) AND owner_user_id = $2`, all, userID, a.d.Clock()); err != nil {
-		return 0, 0, fmt.Errorf("account: detach nodes: %w", err)
-	}
-	if err := nodectl.SetStatus(ctx, tx, protocol.NodeRetired, retireReason, active...); err != nil {
-		return 0, 0, err
-	}
-	for _, nid := range active {
-		// No actor: the row must not point to the account that is going away.
-		if err := nodectl.Event(ctx, tx, nid, "status_change", "info", "Node retired: its owner deleted the account.",
-			map[string]any{"from": was[nid], "to": string(protocol.NodeRetired), "reason": retireReason}, nil); err != nil {
-			return 0, 0, err
-		}
-	}
-	return len(all), len(active), nil
-}
-
-// releaseOrganizations deletes the organizations in which the user is the
-// only member and refuses while the user owns one with other members: those
-// members would lose their organization without being asked. Open
-// invitations to the address go too.
-func (a *API) releaseOrganizations(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) (int, error) {
-	var shared int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM organization_members m WHERE m.user_id = $1 AND m.role = 'owner'
-		AND EXISTS (SELECT 1 FROM organization_members o WHERE o.organization_id = m.organization_id AND o.user_id <> $1)`,
-		userID).Scan(&shared); err != nil {
-		return 0, fmt.Errorf("account: check organizations: %w", err)
-	}
-	if shared > 0 {
-		return 0, httpx.Conflict("You own an organization with other members. Transfer the ownership or delete the organization first.")
-	}
-	rows, err := tx.Query(ctx, `SELECT organization_id FROM organization_members WHERE user_id = $1 AND role = 'owner' ORDER BY organization_id`, userID)
-	if err != nil {
-		return 0, fmt.Errorf("account: list organizations: %w", err)
-	}
-	owned, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return 0, fmt.Errorf("account: list organizations: %w", err)
-	}
-	for _, orgID := range owned {
-		if _, err := organizations.Delete(ctx, tx, orgID, orgDeletedReason); err != nil {
-			return 0, err
-		}
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM organization_invitations WHERE email = $1`, email); err != nil {
-		return 0, fmt.Errorf("account: delete invitations: %w", err)
-	}
-	return len(owned), nil
-}
-
-// scrubAudit removes the email address from the audit rows that outlive the
-// account: it is the actor label of the user's own rows, and it can stand in
-// the details of rows about the user (written when the account was created
-// or changed). The rows themselves stay, with the user ID.
-func scrubAudit(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) error {
-	_, err := tx.Exec(ctx, `UPDATE audit_logs SET
-			actor_label = CASE WHEN actor_id = $1 THEN $2 ELSE actor_label END,
-			details = CASE WHEN position($3 in lower(details::text)) > 0
-				THEN regexp_replace(details::text, $4, $2, 'gi')::jsonb ELSE details END
-		WHERE actor_id = $1 OR (entity_type = 'user' AND entity_id = $1::text)
-			OR (entity_type = 'organization' AND position($3 in lower(details::text)) > 0)`,
-		userID, deletedUserLabel, strings.ToLower(email), regexp.QuoteMeta(email))
-	if err != nil {
-		return fmt.Errorf("account: scrub audit log: %w", err)
-	}
-	return nil
+	brand := a.d.Auth.Options().BrandName
+	a.d.Auth.Mail(ctx, auth.Message{To: email, Subject: brand + ": account deletion cancelled",
+		Text: "The deletion of your " + brand + " account is cancelled. The account stays and the nodes that were paused for the deletion measure again.\n\n" +
+			"Sign in to use the account. If you did not cancel it yourself, change your password.\n"})
+	return httpx.OK(w, DeletionStatus{Status: "cancelled"}, a.meta())
 }

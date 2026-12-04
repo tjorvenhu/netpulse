@@ -125,6 +125,8 @@ async function walk(client: Client): Promise<void> {
   await pub.me.organizations.nodes(org);
   await pub.me.organizations.tokens.list(org);
   await pub.me.organizations.invitations.list();
+  await pub.me.deletionOptions();
+  await pub.me.erasures();
   const publicOrgs = await pub.organizations.list();
   await pub.organizations.get(publicOrgs.data[0]?.slug ?? '');
 
@@ -178,6 +180,9 @@ async function walk(client: Client): Promise<void> {
   const users = await adm.users.list({ role: ['administrator'] });
   await adm.users.get(users.data[0]?.id ?? '');
   await adm.notifications.deliveries({ status: ['sent'] });
+  await adm.dataRights.deletions();
+  const erasures = await adm.dataRights.erasures({ kind: 'node' });
+  await adm.dataRights.erasure(erasures.data[0]?.id ?? '');
   // Operations and measurement planning (ops-*.ts).
   const groups = await adm.groups.list();
   await adm.groups.get(groups.data[0]?.id ?? '');

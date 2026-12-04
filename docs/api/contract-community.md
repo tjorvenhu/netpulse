@@ -43,7 +43,7 @@ of `GET /community` leaves out unnamed events about a country below it.
 | GET `/me/contributor/nodes` | `ContributorNode[]` | |
 | GET `/me/contributor/nodes/{id}` | `ContributorNode` plus `history: Series[]` | own nodes only (checked in SQL) |
 | PATCH `/me/contributor/nodes/{id}` | `ContributorNode` | `ContributorNodePatch` |
-| DELETE `/me/contributor/nodes/{id}` | 204 | retires the node, revokes its identity, ends its assignments, clears its personal fields and deletes its history (`../privacy.md`, "Deleting a node") |
+| DELETE `/me/contributor/nodes/{id}` | 204 | retires the node, revokes its identity, ends its assignments, clears its personal fields and deletes its history (`../privacy.md`, "Deleting a node"). `?erase_measurements=true` also queues the deletion of its stored measurements in ClickHouse ("Deleting stored measurements") |
 | POST `/me/contributor/nodes/claim` | `ContributorNode` | body `{code}`. Rate limited. Same error for wrong, used and expired codes |
 | POST `/me/contributor/pledges` | pledge | body `{need_id}` |
 | DELETE `/me/contributor/pledges/{need_id}` | 204 | |
