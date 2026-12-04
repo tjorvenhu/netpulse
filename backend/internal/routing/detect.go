@@ -853,7 +853,9 @@ func (g *engine) tickCandidates(now time.Time, out []Notable) []Notable {
 			if ps := g.table.prefixes[k.prefix]; ps != nil {
 				carriers = ps.carriers(k.asn)
 			}
-			if carriers > 0 {
+			if carriers > 0 || g.inWarmup(now) {
+				// During the warm-up the table does not know yet who carries
+				// what: no carrier is not evidence that the origin is gone.
 				c.idleSince = time.Time{}
 				continue
 			}
@@ -888,7 +890,9 @@ func (g *engine) tickCandidates(now time.Time, out []Notable) []Notable {
 			if ps := g.table.prefixes[k.prefix]; ps != nil {
 				carriers = ps.carriers(k.asn)
 			}
-			if carriers > 0 {
+			if carriers > 0 || g.inWarmup(now) {
+				// During the warm-up the table does not know yet who carries
+				// what: no carrier is not evidence that the origin is gone.
 				c.idleSince = time.Time{}
 				continue
 			}

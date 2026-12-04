@@ -427,7 +427,20 @@ func (s *Service) setWatch(ctx context.Context, entries []WatchEntry) {
 	ws := newWatchSet(entries)
 	s.watch.Store(ws)
 	s.control(ctx, func(g *engine, now time.Time) []Notable { return g.SetWatch(now, ws) })
-	subs, over := buildSubscriptions(ws, &s.opt)
+	s.applySubscriptions(ctx)
+	for p := range s.keeper.seeded {
+		if _, ok := ws.Get(p); !ok {
+			delete(s.keeper.seeded, p)
+		}
+	}
+}
+
+// applySubscriptions sends the subscriptions that follow from the current
+// watchlist and the configuration to the client. It is also called when the
+// watchlist could not be read, so that the global tier runs without
+// PostgreSQL.
+func (s *Service) applySubscriptions(ctx context.Context) {
+	subs, over := buildSubscriptions(s.watch.Load(), &s.opt)
 	if over > 0 && over != s.keeper.overLimit {
 		s.log.Warn("routing: more watched prefixes than NETPULSE_RIS_MAX_WATCH_SUBSCRIPTIONS, the rest is not subscribed",
 			"not_subscribed", over, "limit", s.opt.RISMaxWatchSubscriptions)
@@ -436,11 +449,6 @@ func (s *Service) setWatch(ctx context.Context, entries []WatchEntry) {
 	s.overLimit.Store(int64(over))
 	if s.client != nil {
 		s.client.SetSubscriptions(ctx, subs)
-	}
-	for p := range s.keeper.seeded {
-		if _, ok := ws.Get(p); !ok {
-			delete(s.keeper.seeded, p)
-		}
 	}
 }
 
@@ -466,6 +474,7 @@ func (s *Service) refreshWatchlist(ctx context.Context) error {
 	k := s.keeper
 	if s.pg == nil {
 		// Without PostgreSQL the watchlist is whatever setWatch was given.
+		s.applySubscriptions(ctx)
 		s.seedNew(ctx)
 		return nil
 	}
@@ -493,6 +502,7 @@ func (s *Service) refreshWatchlist(ctx context.Context) error {
 	entries, err := s.loadWatchlist(ctx)
 	if err != nil {
 		// Keep working with the previous watchlist.
+		s.applySubscriptions(ctx)
 		return errors.Join(append(errs, err)...)
 	}
 	s.setWatch(ctx, entries)

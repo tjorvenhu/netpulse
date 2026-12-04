@@ -238,7 +238,7 @@ func (s *Service) Status() Status {
 		PeerResets: ev.counters.PeerResets, PeerResetsFiltered: ev.counters.PeerResetsRecognised,
 	}
 	st.State = StateStatus{
-		Warmup: now.Before(ev.warmupUntil), WarmupUntil: ev.warmupUntil,
+		Warmup: ev.warmupUntil.IsZero() || now.Before(ev.warmupUntil), WarmupUntil: ev.warmupUntil,
 		Prefixes: ev.prefixes, Routes: ev.routes, MaxPrefixes: s.opt.StateMaxPrefixes, MaxRoutes: s.opt.StateMaxRoutes,
 		EvictedPrefixes: ev.evicted, RejectedPrefixes: ev.rejectedPrefixes, RejectedRoutes: ev.rejectedRoutes,
 		SeededRoutes: ev.counters.SeededRoutes,
