@@ -69,8 +69,123 @@
   font-size: var(--np-text-sm);
 }
 
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--np-space-2);
+}
+
+.evidence [data-kind="hypothesis"] {
+  color: var(--np-text-2);
+}
+
+/* Replay: globe left, controls, counts and the timeline up to the shown moment right. */
+
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--np-space-6);
+  align-items: start;
+}
+
+.replayGlobe {
+  position: relative;
+  height: clamp(360px, 62vh, 620px);
+  background: var(--np-globe-space);
+  overflow: hidden;
+}
+
+.replayCanvas {
+  position: absolute;
+  inset: 0;
+}
+
+.replayError {
+  position: absolute;
+  left: var(--np-space-4);
+  right: var(--np-space-4);
+  bottom: var(--np-space-4);
+  z-index: 3;
+  background: var(--np-surface);
+}
+
+.replaySide {
+  display: grid;
+  gap: var(--np-space-4);
+  min-width: 0;
+}
+
+.replayControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.replayTime {
+  margin-left: var(--np-space-2);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+}
+
+.frames {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frames li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Phase by height and pattern as well as color: before and after are short, during is tall. */
+.frame {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: var(--np-line-strong);
+  cursor: pointer;
+}
+
+.frame[data-phase="during"] {
+  height: 20px;
+  margin-top: 0;
+  background: var(--np-warn);
+}
+
+.frame[aria-current="step"] {
+  outline: 2px solid var(--np-text);
+  outline-offset: 1px;
+}
+
+.frame:focus-visible {
+  outline: 2px solid var(--np-accent);
+  outline-offset: 2px;
+}
+
+.replayStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--np-space-3);
+}
+
+.replayHeading {
+  margin: 0 0 var(--np-space-2);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text-2);
+}
+
 @media (max-width: 1199.98px) {
-  .columns {
+  .columns,
+  .replay {
     grid-template-columns: minmax(0, 1fr);
   }
 }

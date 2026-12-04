@@ -14,10 +14,12 @@ import {
   TimeAgo,
   Value,
 } from '@netpulse/ui';
+import { TimeSeriesChart } from '@netpulse/ui/charts';
 
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
 
+import { IncidentReplay } from './IncidentReplay';
 import styles from './incident.module.css';
 
 interface Props {
@@ -47,6 +49,17 @@ export default async function IncidentPage({ params }: Props) {
 
   const incident = result.envelope.data;
   const { analysis } = incident;
+  const demo = result.envelope.meta.demo === true;
+  const annotations = [
+    {
+      incident_id: incident.id,
+      public_id: incident.public_id,
+      title: incident.title,
+      severity: incident.severity,
+      from: incident.started_at,
+      to: incident.resolved_at,
+    },
+  ];
 
   return (
     <div className="np-page np-stack">
@@ -68,6 +81,8 @@ export default async function IncidentPage({ params }: Props) {
           </span>
         }
       />
+
+      <IncidentReplay incident={incident} demo={demo} />
 
       <div className={styles.columns}>
         <div className="np-stack">
@@ -99,11 +114,43 @@ export default async function IncidentPage({ params }: Props) {
             </Section>
           ) : null}
 
+          {incident.charts.length > 0 ? (
+            <Section title={t('incidents.detail.charts')} description={t('incidents.detail.chartsNote')}>
+              <TimeSeriesChart
+                series={incident.charts}
+                annotations={annotations}
+                aria-label={t('incidents.detail.chartsLabel')}
+                demo={demo}
+                showNoDataBand
+              />
+            </Section>
+          ) : null}
+
           {analysis.explanation.length > 0 ? (
             <Section title={t('incidents.detail.explanation')}>
               <ol className={styles.statements}>
                 {analysis.explanation.map((text) => (
                   <li key={text}>{text}</li>
+                ))}
+              </ol>
+            </Section>
+          ) : null}
+
+          {incident.evidence.length > 0 ? (
+            <Section title={t('incidents.detail.evidence')} count={incident.evidence.length}>
+              <ol className={styles.timeline}>
+                {incident.evidence.map((item) => (
+                  <li key={item.id}>
+                    <time dateTime={item.at} className="np-mono">
+                      {fmt.stamp(item.at)}
+                    </time>
+                    <span className={styles.evidence}>
+                      <Tag tone={item.classification === 'confirmed' ? 'info' : 'neutral'}>
+                        {t(`incidents.detail.classification.${item.classification}`)}
+                      </Tag>
+                      <span data-kind={item.classification}>{item.summary}</span>
+                    </span>
+                  </li>
                 ))}
               </ol>
             </Section>

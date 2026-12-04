@@ -17,13 +17,25 @@ export interface CloudProviderStats {
   regions: TargetStats[];
 }
 
-/** GET /api/v1/latency-matrix */
-export interface LatencyMatrix {
-  regions: { code: string; name: string }[];
-  /** cells[from][to] is the median latency in ms, null without data. */
-  cells: (number | null)[][];
-  resolution: string;
-}
+/**
+ * Shapes the server sends for routes that types.ts does not describe. They come from the Go
+ * handlers (types-public.ts, generated) and are re-exported here so the apps import them from
+ * the package root.
+ *
+ * GET /api/v1/latency-matrix: LatencyMatrix (cells only for pairs with measurements).
+ * GET /api/v1/ixps, /ixps/{slug}: RegistryEntity.
+ * GET /api/v1/measurements: ExploreResult.
+ * GET /api/v1/replay: Replay.
+ */
+export type {
+  ExploreResult,
+  ExploreRow,
+  LatencyMatrix,
+  MatrixCell,
+  MatrixRegion,
+  RegistryEntity,
+  Replay,
+} from './types-public';
 
 /** POST /api/v1/auth/login and /api/admin/v1/auth/login */
 export interface LoginRequest {

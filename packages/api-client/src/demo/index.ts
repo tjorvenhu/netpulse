@@ -8,6 +8,7 @@ import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
+import * as explore from './explore';
 import { DEFAULT_SEED, iso } from './rng';
 import * as admin from './routes-admin';
 import * as community from './routes-community';
@@ -68,6 +69,7 @@ route('GET', `${PUBLIC}/anchors`, pub.anchors);
 route('GET', `${PUBLIC}/routing/events`, pub.routingEventList);
 route('GET', `${PUBLIC}/routing/stats`, pub.routingStats);
 route('GET', `${PUBLIC}/latency-matrix`, pub.latencyMatrix);
+route('GET', `${PUBLIC}/measurements`, explore.measurements);
 textRoute('GET', `${PUBLIC}/incidents.rss`, pub.incidentsRss);
 
 // Public API: accounts.

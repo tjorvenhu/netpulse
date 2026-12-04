@@ -1,6 +1,7 @@
 export const nav = {
   overview: 'Übersicht',
   incidents: 'Störungen',
+  countries: 'Länder',
   networks: 'Netze',
   dns: 'DNS',
   cloud: 'Cloud',
@@ -24,6 +25,13 @@ export const footer = {
   attributions: 'Diese Seite nutzt Daten von',
   noAttributions: 'Die Liste der externen Datenquellen konnte nicht geladen werden.',
   license: 'Lizenz: {license}',
+  dataLabel: 'Weitere Daten',
+  services: 'Dienste',
+  ixps: 'IXPs',
+  matrix: 'Latenzmatrix',
+  imagery:
+    'Erdbilder: NASA Earth Observatory (Blue Marble: Next Generation, Reto Stöckli; Black Marble 2016, Joshua Stevens und Miguel Román). Grenzen: Natural Earth.',
+  imageryMore: 'Details',
 };
 
 export const meta = {
@@ -67,4 +75,23 @@ export const sources = {
   emptyTitle: 'Keine externen Quellen',
   emptyText: 'Die API nennt keine externen Datenquellen.',
   own: 'Alle Messungen auf dieser Seite stammen von Knoten dieses Netzes, sofern neben dem Wert keine Quelle steht.',
+  imagery: {
+    title: 'Kartenbilder',
+    note: 'Texturen und Grenzen des Globus. Sie gehören zu dieser Seite und ändern sich nicht mit den Messungen.',
+    use: 'Verwendet für',
+    credit: 'Nachweis',
+    uses: {
+      day: 'Tagseite des Globus',
+      relief: 'Relief und Wassermaske',
+      night: 'Lichter der Nacht',
+      borders: 'Ländergrenzen und Umrisse',
+      topojson: 'TopoJSON der Grenzen',
+    },
+    licenses: {
+      nasa: 'Nutzungsrichtlinien der NASA, in den USA nicht urheberrechtlich geschützt',
+      public: 'Gemeinfrei',
+      isc: 'ISC',
+    },
+    endorsement: 'Die Nutzung der NASA-Bilder bedeutet nicht, dass die NASA diese Seite unterstützt.',
+  },
 };
