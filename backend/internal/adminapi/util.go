@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -92,6 +93,31 @@ func cleanText(field, s string, min, max int) (string, error) {
 			"must have "+strconv.Itoa(min)+" to "+strconv.Itoa(max)+" characters on one line"))
 	}
 	return s, nil
+}
+
+const maxNodeTags = 32
+
+// cleanTags lowercases, deduplicates and sorts node tags.
+func cleanTags(field string, in []string) ([]string, error) {
+	seen := map[string]bool{}
+	tags := []string{}
+	for _, t := range in {
+		t = strings.ToLower(strings.TrimSpace(t))
+		if len(t) == 0 || len(t) > 40 || strings.ContainsFunc(t, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' || r == ':')
+		}) {
+			return nil, httpx.Validation("A tag is not valid.", httpx.Field(field, "each tag has 1 to 40 characters of a-z, 0-9, - _ . :"))
+		}
+		if !seen[t] {
+			seen[t] = true
+			tags = append(tags, t)
+		}
+	}
+	if len(tags) > maxNodeTags {
+		return nil, httpx.Validation("Too many tags.", httpx.Field(field, "at most "+strconv.Itoa(maxNodeTags)+" tags"))
+	}
+	sort.Strings(tags)
+	return tags, nil
 }
 
 func isUniqueViolation(err error) bool {

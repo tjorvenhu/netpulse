@@ -32,7 +32,6 @@ const (
 	// worthless: the situation it was meant to look at has passed.
 	diagnosticValidity = 10 * time.Minute
 	diagnosticPriority = 80
-	maxNodeTags        = 32
 )
 
 // NodeActionRequest is the body of POST /nodes/{id}/actions: the union
@@ -217,25 +216,9 @@ func (in *NodeActionRequest) normalize() error {
 		if in.Tags == nil {
 			return missing("tags")
 		}
-		seen := map[string]bool{}
-		tags := []string{}
-		for _, t := range in.Tags {
-			t = strings.ToLower(strings.TrimSpace(t))
-			if len(t) == 0 || len(t) > 40 || strings.ContainsFunc(t, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' || r == ':')
-			}) {
-				return httpx.Validation("A tag is not valid.", httpx.Field("tags", "each tag has 1 to 40 characters of a-z, 0-9, - _ . :"))
-			}
-			if !seen[t] {
-				seen[t] = true
-				tags = append(tags, t)
-			}
+		if in.Tags, err = cleanTags("tags", in.Tags); err != nil {
+			return err
 		}
-		if len(tags) > maxNodeTags {
-			return httpx.Validation("Too many tags.", httpx.Field("tags", "at most "+strconv.Itoa(maxNodeTags)+" tags"))
-		}
-		sort.Strings(tags)
-		in.Tags = tags
 	case "quarantine", "revoke":
 		if in.Reason, err = cleanText("reason", in.Reason, 1, 200); err != nil {
 			return httpx.Validation("The action "+in.Action+" needs a reason.", httpx.Field("reason", "must have 1 to 200 characters on one line"))
