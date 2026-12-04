@@ -134,7 +134,7 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 	migrated.Store(true)
 	logger.Info("migrations applied", "postgres", applied, "clickhouse", appliedCH)
 
-	if a.sealer, err = platform.NewSealer(cfg.SecretKey); err != nil {
+	if a.sealer, err = platform.NewSealer(cfg.SecretKey, cfg.SecretKeyPrevious...); err != nil {
 		return err
 	}
 	a.settings = platform.NewSettings(a.pool, logger)

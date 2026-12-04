@@ -5,6 +5,7 @@
 //	netpulse-server healthcheck  ask the local server's /healthz (container health check)
 //	netpulse-server version      print the build version
 //	netpulse-server controller-key list|create|retire|deactivate  rotate the plan signing key
+//	netpulse-server rekey [-dry-run]  re-seal stored secrets with the current NETPULSE_SECRET_KEY
 package main
 
 import (
@@ -35,8 +36,10 @@ func main() {
 			return
 		case "controller-key":
 			os.Exit(runControllerKey(os.Args[2:]))
+		case "rekey":
+			os.Exit(runRekey(os.Args[2:]))
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version, controller-key)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version, controller-key, rekey)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}

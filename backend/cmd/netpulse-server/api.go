@@ -62,6 +62,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		Pool: a.pool, Logger: a.logger.With("module", "auth"), Clock: a.clock.Now, Mailer: mailer,
 		Options: auth.Options{
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, SecretKey: a.cfg.SecretKey,
+			PreviousSecretKeys: a.cfg.SecretKeyPrevious,
 			PublicRegistration: registration, BootstrapEmail: strings.TrimSpace(getenv("NETPULSE_BOOTSTRAP_EMAIL")),
 			DemoMode: a.cfg.DemoMode, CookieInsecure: flag("NETPULSE_COOKIE_INSECURE"),
 		},
@@ -88,7 +89,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			PublicURL: publicURL, AdminURL: adminURL, APIURL: urlString(a.cfg.APIURL), AgentURL: urlString(a.cfg.AgentURL),
 			RepositoryURL: a.cfg.RepositoryURL, DocsURL: strings.TrimSpace(getenv("NETPULSE_DOCS_URL")),
 			BrandName: a.cfg.BrandName, Tagline: strings.TrimSpace(getenv("NETPULSE_TAGLINE")), AgentImage: a.cfg.AgentImage,
-			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode,
+			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode,
 			PublicRegistration: registration, Accounts: true,
 		},
 	})
@@ -97,7 +98,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		Pool: a.pool, CH: a.ch, Logger: a.logger.With("module", "adminapi"), Clock: a.clock.Now, Auth: svc, Broker: broker,
 		Options: adminapi.Options{
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, TrustedProxies: proxies,
-			SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
+			SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
 			ReleaseKeys: a.cfg.ReleaseKeys,
 		},
 		Health: healthSource{a.board.Components},

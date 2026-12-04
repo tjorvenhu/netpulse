@@ -36,7 +36,9 @@ type Deps struct {
 	Auth   *auth.Service
 	// SecretKey encrypts the configuration of notification channels.
 	SecretKey []byte
-	DemoMode  bool
+	// PreviousSecretKeys open configurations sealed before a key rotation.
+	PreviousSecretKeys [][]byte
+	DemoMode           bool
 	// Verifier confirms own notification channels. nil: the verify and
 	// confirm routes answer 503.
 	Verifier ChannelVerifier
@@ -70,7 +72,7 @@ func New(d Deps) *API {
 		d.Clock = time.Now
 	}
 	a := &API{d: d}
-	if box, err := auth.NewChannelSealer(d.SecretKey); err == nil {
+	if box, err := auth.NewChannelSealer(d.SecretKey, d.PreviousSecretKeys...); err == nil {
 		a.box = box
 	}
 	if d.Auth != nil {

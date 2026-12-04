@@ -58,7 +58,7 @@ func controllerKey(ctx context.Context, args []string, getenv func(string) strin
 		}
 		return nil
 	case "create":
-		sealer, err := platform.NewSealer(cfg.SecretKey)
+		sealer, err := platform.NewSealer(cfg.SecretKey, cfg.SecretKeyPrevious...)
 		if err != nil {
 			return err
 		}

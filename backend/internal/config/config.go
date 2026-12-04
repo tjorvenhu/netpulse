@@ -54,6 +54,10 @@ type Config struct {
 	DBMaxConns    int32
 
 	SecretKey []byte
+	// SecretKeyPrevious are former values of NETPULSE_SECRET_KEY
+	// (NETPULSE_SECRET_KEY_PREVIOUS, comma separated). They only open values
+	// sealed before a rotation, see docs/operations/secret-key-rotation.md.
+	SecretKeyPrevious [][]byte
 	// ReleaseKeys are the public Ed25519 release keys (NETPULSE_RELEASE_KEY,
 	// comma separated). Agent releases are offered and accepted only with
 	// artifacts signed by one of them.
@@ -235,6 +239,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		l.fail("NETPULSE_SECRET_KEY", "%v", err)
 	} else {
 		c.SecretKey = key
+	}
+	if keys, err := platform.ParseSecretKeyList(getenv("NETPULSE_SECRET_KEY_PREVIOUS")); err != nil {
+		l.fail("NETPULSE_SECRET_KEY_PREVIOUS", "%v", err)
+	} else {
+		c.SecretKeyPrevious = keys
 	}
 	for name, v := range map[string]string{"NETPULSE_DATABASE_URL": c.DatabaseURL, "NETPULSE_CLICKHOUSE_URL": c.ClickHouseURL, "NETPULSE_NATS_URL": c.NATSURL} {
 		if v == "" {

@@ -139,6 +139,7 @@ settings for Coolify. Never commit a filled `.env`.
 | `NETPULSE_PUBLIC_URL` | origin of the public website. Claim links point here |
 | `NETPULSE_AGENT_URL` | origin agents connect to. See the rules above |
 | `NETPULSE_SECRET_KEY` | 32 random bytes in base64: `openssl rand -base64 32`. Seals secrets in the database, among them the key that signs plans. Keep a copy outside the server. With another key the server does not start |
+| `NETPULSE_SECRET_KEY_PREVIOUS` | optional, only during a rotation: former secret keys, comma separated. They open stored values and never seal. `secret-key-rotation.md` |
 | `POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD` | Compose only: passwords of the two databases. Letters and digits, because they become part of URLs: `openssl rand -hex 24` |
 | `NETPULSE_DATABASE_URL`, `NETPULSE_CLICKHOUSE_URL`, `NETPULSE_NATS_URL` | required when the server runs outside the Compose stack. Inside it they are built from the passwords |
 

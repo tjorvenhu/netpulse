@@ -54,6 +54,9 @@ type Options struct {
 	// SecretKey is NETPULSE_SECRET_KEY decoded (32 bytes). It encrypts the
 	// configuration of notification channels.
 	SecretKey []byte
+	// PreviousSecretKeys are NETPULSE_SECRET_KEY_PREVIOUS decoded: they open
+	// channel configurations sealed before a key rotation.
+	PreviousSecretKeys [][]byte
 	// DemoMode sets meta.demo on every response.
 	DemoMode bool
 	// PublicRegistration and Accounts are reported in SiteMeta.features.
@@ -136,7 +139,7 @@ func (a *API) Mount(mux *http.ServeMux) {
 	a.d.Auth.Handlers(auth.ScopeWeb).Mount(rt)
 	a.mount(rt)
 	account.New(account.Deps{Pool: a.d.Pool, Logger: a.d.Logger, Clock: a.d.Clock, Auth: a.d.Auth,
-		SecretKey: a.d.Options.SecretKey, DemoMode: a.d.Options.DemoMode, Verifier: a.d.ChannelVerifier}).Mount(rt)
+		SecretKey: a.d.Options.SecretKey, PreviousSecretKeys: a.d.Options.PreviousSecretKeys, DemoMode: a.d.Options.DemoMode, Verifier: a.d.ChannelVerifier}).Mount(rt)
 	rt.Fallback()
 }
 

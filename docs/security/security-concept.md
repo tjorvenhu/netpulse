@@ -111,7 +111,7 @@ Rules:
 | Node identity and request signatures | Ed25519 | one pair per node | private: agent state directory, mode 0600. Public: `node_identities` | by re-enrollment |
 | Plan signatures | Ed25519 | controller keys | `controller_keys`, private key sealed | runbook below |
 | Release signatures | Ed25519 | release key | private: the GitHub Actions secret `NETPULSE_RELEASE_SIGNING_KEY` of the environment `release`, on no NetPulse server. Public: built into the agent, and `NETPULSE_RELEASE_KEY` on server and agent | runbook below |
-| Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | planned tooling, phase 4 |
+| Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | `netpulse-server rekey`, runbook below |
 | Bearer secrets (sessions, API keys, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
 | Passwords | argon2id | none | `users.password_hash` | on password change |
 | Transport | TLS, terminated at the reverse proxy | certificate of the deployment | reverse proxy | by the proxy (ACME) |
@@ -202,17 +202,23 @@ possible in the schema and planned for phase 4.
 
 #### `NETPULSE_SECRET_KEY`
 
-Tooling is planned for phase 4. `netpulse-server` has no command for it yet. The procedure it
-would automate:
+The server holds a key ring: `NETPULSE_SECRET_KEY` seals, the keys in
+`NETPULSE_SECRET_KEY_PREVIOUS` only open. The rotation needs no downtime. The runbook is
+`../operations/secret-key-rotation.md`. In short:
 
-1. Generate a new key.
-2. Stop all server processes.
-3. In one transaction, open every sealed value with the old key and seal it with the new one:
-   `controller_keys.private_key_enc`, `users.totp_secret_enc`,
-   `notification_channels.config_enc`.
-4. Set the new key in the deployment and start the server.
-5. All sessions end. Users sign in again.
-6. Destroy the old key, except for the copies that belong to backups made before the rotation.
+1. Generate a new key. Start every server process with the new key as `NETPULSE_SECRET_KEY`
+   and the old one in `NETPULSE_SECRET_KEY_PREVIOUS`.
+2. `netpulse-server rekey` re-seals `controller_keys.private_key_enc`,
+   `notification_channels.config_enc` and `users.totp_secret_enc` with the new key, in
+   batches inside transactions. It is idempotent, reports counts per column and writes an
+   audit entry. Values that no configured key opens are listed by primary key and left alone.
+3. Recovery codes are HMACs and cannot be re-keyed. Each hash names its key, every key of the
+   ring is tried, and `rekey` reports how many accounts still have codes of an older key.
+   Removing the old key invalidates those codes, not the TOTP secret.
+4. Remove `NETPULSE_SECRET_KEY_PREVIOUS`. Sessions are not affected. Keep the old key only
+   with the backups made before the rotation.
+
+After a leak, re-sealing is not enough: the runbook lists what has to be replaced as well.
    A backup can only be read with the key of its time.
 
 Until the tooling exists, a leaked secret key is handled like a controller key compromise, and
