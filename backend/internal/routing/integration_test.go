@@ -386,6 +386,8 @@ func TestIntegrationEventsStatsAndAnomalies(t *testing.T) {
 	if evs := pub.snapshot(); len(evs) != 2 || !evs[1].Escalated {
 		t.Errorf("published after escalation: %s", mustJSON(evs))
 	}
+	// The counter rises after Send returns, so the row can be visible first.
+	waitUntil(t, 10*time.Second, "the row counter", func() bool { return s.Status().Findings.NotableRows == 2 })
 	if st := s.Status(); st.Findings.AnomaliesOpened != 1 || st.Findings.NotableRows != 2 || st.Findings.PostgresErrors != 0 || st.Findings.ClickHouseErrors != 0 {
 		t.Errorf("findings %+v", st.Findings)
 	}
