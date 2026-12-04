@@ -125,6 +125,10 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
 - A route that depends on a component that is not connected answers `503 unavailable` with a detail
   that names the component. In the OpenAPI document such routes carry `x-needs`.
 - Every admin route names its permission in the OpenAPI document (`x-permission`).
+- `Overview.observed` (also in `GET /status`) carries `basis_code` and
+  `reporting {nodes, networks, countries, window_min}` next to `basis`. `basis` stays the English
+  sentence; the codes `platform_not_operational`, `no_measurements`, `insufficient_coverage`,
+  `no_incidents` and `open_incidents` let a client phrase it in its own language.
 
 ### Session routes (both APIs)
 

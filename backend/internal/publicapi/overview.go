@@ -135,23 +135,24 @@ func observedState(platform contract.OverviewPlatform, open []contract.IncidentS
 		o.HighestSeverity = contract.S(severities[worst])
 	}
 	cov := reporting.Coverage()
+	o.Reporting = contract.ObservedReporting{Nodes: cov.NodesReporting, Networks: cov.ASNs, Countries: cov.Countries, WindowMin: int(nowWindow.Minutes())}
 	based := fmt.Sprintf("%s in %s and %s reported in the last %d minutes.", plural(cov.NodesReporting, "node", "nodes"),
 		plural(cov.ASNs, "network", "networks"), plural(cov.Countries, "country", "countries"), int(nowWindow.Minutes()))
 	switch {
 	case platform.State != contract.StateOperational:
-		o.State = contract.StateUnknown
+		o.State, o.BasisCode = contract.StateUnknown, contract.BasisPlatformNotOperational
 		o.Basis = "The platform is not fully operational, so no statement about the Internet is made."
 	case reporting.Total == 0:
-		o.State = contract.StateUnknown
+		o.State, o.BasisCode = contract.StateUnknown, contract.BasisNoMeasurements
 		o.Basis = fmt.Sprintf("No measurements were made in the last %d minutes.", int(nowWindow.Minutes()))
 	case cov.Level == contract.CoverageInsufficient:
-		o.State = contract.StateInsufficient
+		o.State, o.BasisCode = contract.StateInsufficient, contract.BasisInsufficientCoverage
 		o.Basis = based + " That is too little for a statement about the Internet."
 	case o.ActiveIncidents == 0:
-		o.State = contract.StateOperational
+		o.State, o.BasisCode = contract.StateOperational, contract.BasisNoIncidents
 		o.Basis = "No open incidents. " + based
 	default:
-		o.State = contract.StateDegraded
+		o.State, o.BasisCode = contract.StateDegraded, contract.BasisOpenIncidents
 		if outage {
 			o.State = contract.StateOutage
 		}

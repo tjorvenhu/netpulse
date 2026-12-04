@@ -18,6 +18,7 @@ import { RefreshEvery } from '@/components/data/RefreshEvery';
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
 import { titled } from '@/lib/metadata';
+import { observedBasis } from '@/lib/observed';
 
 import styles from './status.module.css';
 
@@ -87,7 +88,7 @@ export default async function StatusPage() {
             <DefinitionList
               variant="rows"
               items={[
-                { term: t('status.basis'), value: result.envelope.data.observed.basis },
+                { term: t('status.basis'), value: observedBasis(t, result.envelope.data.observed) },
                 {
                   term: t('status.openIncidents'),
                   value: fmt.integer(result.envelope.data.observed.active_incidents),
