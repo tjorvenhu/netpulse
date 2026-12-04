@@ -33,7 +33,8 @@ Conventions in all documents:
 | [architecture/components.md](architecture/components.md) | Processes and roles, the 15 components with their responsibilities, the interfaces between them, and three sequences: enrollment, measurement data flow, incident lifecycle | documentation |
 | [architecture/data-model.md](architecture/data-model.md) | PostgreSQL and ClickHouse schema explained table by table, with relations, keys, and the path of a result from the agent to a rollup | documentation |
 | [architecture/data-retention.md](architecture/data-retention.md) | How long each kind of data is kept, where the limit is enforced, and which defaults are proposed | documentation |
-| [architecture/scalability.md](architecture/scalability.md) | Three stages of growth, load arithmetic, what changes at each stage, known bottlenecks, load tests | documentation |
+| [architecture/scalability.md](architecture/scalability.md) | Three stages of growth, load arithmetic, what changes at each stage, known bottlenecks, load tests with measured results | documentation |
+| [testing.md](testing.md) | Kinds of tests, where they are, how to run them: unit and integration, fuzz tests with the crashes they found, end-to-end scenarios, load test | testing |
 | [architecture/scheduler.md](architecture/scheduler.md) | How the scheduler assigns targets to nodes and builds plans | registry and scheduler |
 | [architecture/geolocation.md](architecture/geolocation.md) | How a node address becomes a location, a network and a name: providers, merge rules, confidence, naming | geolocation and naming |
 | [architecture/intelligence.md](architecture/intelligence.md) | How anomalies are detected in the measurement data | intelligence and incidents |

@@ -24,7 +24,7 @@ The documentation starts at [`docs/README.md`](docs/README.md). The binding over
 | `packages/api-client` | typed client for the public and admin API, with the labelled demo data |
 | `packages/i18n` | dictionaries and formatting, English and German |
 | `infrastructure/docker` | Compose files for development databases and for a single-server installation |
-| `tests/e2e`, `tests/ui` | end-to-end test of the whole system, browser smoke tests of both apps |
+| `tests/e2e`, `tests/load`, `tests/ui` | end-to-end test and scenarios of the whole system, load test, browser smoke tests of both apps |
 | `docs/` | architecture, API contracts, security, operations, community guides, ADRs |
 
 ## Requirements
@@ -70,7 +70,9 @@ database is reachable. Agent code for Linux (raw sockets, capabilities) is teste
 docker run --rm -v "$(pwd):/src" -w /src/agent golang:1.27 go test ./...
 ```
 
-The end-to-end test runs with `NETPULSE_TEST_E2E=1`, see `tests/e2e/README.md`.
+The end-to-end test runs with `NETPULSE_TEST_E2E=1` (`tests/e2e/README.md`), the load test with
+`NETPULSE_TEST_LOAD=1` (`tests/load/README.md`). Fuzz tests run their seeds in `go test ./...` and
+nightly in `.github/workflows/fuzz.yml`. Overview of all kinds of tests: `docs/testing.md`.
 
 ## Deployment
 

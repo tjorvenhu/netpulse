@@ -183,7 +183,7 @@ name without a dot.
 | B3-8 | Slow responses that hold connections open | D | exhausted concurrency on the node | every run has a total deadline (`Task.TimeoutMs`, at most 60 seconds) carried by the context. Concurrency is bounded by local and plan limits | a target that answers just inside the deadline costs one slot per task for that time. Bounded by the task count |
 | B3-9 | Redirect loops and redirects to third parties | D, E | traffic to hosts that were never approved | at most 5 redirects (default 3), `too_many_redirects`. Same host only by default. Every redirect target passes the guard again, including the plan blocklist: since 2026-12-04 that blocklist also carries domain suffixes (`.example.org`) and the known prefixes of opted-out AS numbers, so a redirect into an opted-out network is refused by the agent (B3-14) | plans that switch `SameHostRedirectsOnly` off send requests to whatever the target names. The address policy and the blocklist still apply. The controller does not restrict who may switch it off (`backend/internal/registry/params` checks only the protocol limits). Proposed: allow it for own infrastructure only |
 | B3-10 | Hostile TLS certificates | T, I | parser crashes, misleading results, script injection through certificate fields | parsing by the Go standard library. The agent reports facts (`chain_valid`, `hostname_valid`, dates, fingerprint) and never trusts the certificate for anything but the measurement. Issuer and subject are strings from an untrusted source and are treated as such on display (B1-7) | certificate strings reach the operations center. See B1-7 |
-| B3-11 | DNS answers built to break parsers | D | agent crash | parsing by `github.com/miekg/dns`. Modules must not panic (`measure.Module.Run` contract). The executor recovers a panic of a run (`agent/internal/executor`), and the DNS, NTP, QUIC and traceroute modules recover in their own parsers. Answers are normalized before upload | no fuzzing of the modules has been done |
+| B3-11 | DNS answers built to break parsers | D | agent crash | parsing by `github.com/miekg/dns`. Modules must not panic (`measure.Module.Run` contract). The executor recovers a panic of a run (`agent/internal/executor`), and the DNS, NTP, QUIC and traceroute modules recover in their own parsers. Answers are normalized before upload. Fuzz tests of the DNS stream exchange, NTP replies, ICMP and traceroute packets, HTTP responses and every module's params (`../testing.md`) | `github.com/miekg/dns` itself is reached only through the module |
 | B3-12 | The target learns the addresses of nodes | I | a target operator can list nodes that measure it | inherent: a measurement is a packet from the node. Bounded by review of targets, by `targets.max_nodes`, and by regional assignment | a submitted target that is approved sees the addresses of the nodes assigned to it. Reviewers must treat "who runs this host" as part of the approval |
 | B3-13 | The target answers nodes differently to look healthy | T | wrong picture | the agent identifies itself honestly (User-Agent with a link, `abuse-and-opt-out.md`). That is a deliberate choice of etiquette over stealth | a target can recognize and favour measurement traffic. Accepted |
 
@@ -311,7 +311,8 @@ Priority weighs impact against how exposed the weakness is today.
 Stated plainly, so that nobody assumes otherwise:
 
 - No external audit or penetration test.
-- No fuzzing of the measurement modules or of the agent API decoders.
+- Fuzzing is local and nightly only (`../testing.md`, `.github/workflows/fuzz.yml`), each fuzzer for
+  minutes, not days. No coverage-guided campaign of the routing and discovery parsers in this set.
 - No automated script injection test of the web applications. Both applications send a
   Content-Security-Policy with a nonce per request (B1-7).
 - No address guard shared by agent and server. The server has its own copy,
@@ -325,7 +326,8 @@ Stated plainly, so that nobody assumes otherwise:
 - No offline ceremony for the release key has been performed. No hardware security module.
 - Container images are not checked for reproducibility, only the agent binaries. Image
   digests, actions, vulnerability scans and Dependabot are in place (B7-4).
-- No load test and therefore no measured resistance to denial of service.
+- One load test series on a developer machine (`../architecture/scalability.md`, Load tests). It
+  measures behaviour under expected load, not resistance to a deliberate denial of service.
 - No shared replay cache or shared rate limit store.
 - No minimum group size enforced across all public breakdowns. That work belongs to
   `../api/privacy-aggregation.md`.
