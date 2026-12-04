@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/community"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
@@ -97,7 +99,35 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	a.wirePlanner(&deps)
 	adm := adminapi.New(deps)
 
+	comm := community.New(community.Deps{
+		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "community"), Now: a.clock.Now,
+		Options: community.Options{BrandName: a.cfg.BrandName, PublicURL: publicURL},
+		CurrentUser: func(r *http.Request) (community.User, bool) {
+			id, ok := auth.Ready(r)
+			if !ok {
+				return community.User{}, false
+			}
+			return community.User{ID: id.UserID.String(), Email: id.Email, Role: string(id.Role), Locale: id.Locale}, true
+		},
+		RequirePermission: auth.RequireHandler,
+		Events:            a.bus,
+	})
+	// community registers full paths on a mux of its own. It is mounted
+	// behind the same middleware as the public and the admin API, so its
+	// handlers see the session of the right scope.
+	inner := http.NewServeMux()
+	comm.Mount(inner)
+	web := httpx.Chain(inner, svc.Middleware(auth.ScopeWeb, auth.RouterOptions{Logger: logger, Clock: a.clock.Now, TrustedProxies: proxies, AnyOriginRead: true})...)
+	admin := httpx.Chain(inner, svc.Middleware(auth.ScopeAdmin, auth.RouterOptions{Logger: logger, Clock: a.clock.Now, TrustedProxies: proxies})...)
+	mountCommunity := func(mux *http.ServeMux) {
+		for _, p := range []string{"/api/v1/community", "/api/v1/community/", "/api/v1/me/contributor", "/api/v1/me/contributor/"} {
+			mux.Handle(p, web)
+		}
+		mux.Handle("/api/admin/v1/community/", admin)
+	}
+
 	return []module{
+		{name: "community", mount: mountCommunity, run: comm.Run},
 		{name: "publicapi", mount: pub.Mount},
 		{name: "adminapi", mount: adm.Mount, run: func(ctx context.Context) error {
 			<-ctx.Done()

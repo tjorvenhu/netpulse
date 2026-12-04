@@ -14,8 +14,10 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
 	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 // The seams of the admin API that the target registry, the scheduler and the
@@ -133,4 +135,57 @@ func (v targetValidator) Validate(ctx context.Context, targetID uuid.UUID) (admi
 		checked = *t.LastValidatedAt
 	}
 	return adminapi.TargetValidation{Status: t.ValidationStatus, Detail: t.ValidationDetail, CheckedAt: contract.T(checked)}, nil
+}
+
+// incidentDiagnostics turns a request of the incident engine into one
+// scheduler request per target: the affected targets first, then the healthy
+// comparison targets, until MaxJobs is used up. A target that is not
+// measurable is skipped. It fails only when no target could be asked for.
+type incidentDiagnostics struct{ s *scheduler.Service }
+
+// diagnosticNodesPerTarget is the number of nodes one target gets at most.
+const diagnosticNodesPerTarget = 8
+
+func (d incidentDiagnostics) RequestDiagnostics(ctx context.Context, req incidents.DiagnosticsRequest) error {
+	types := make([]protocol.MeasurementType, 0, len(req.Types))
+	for _, t := range req.Types {
+		types = append(types, protocol.MeasurementType(t))
+	}
+	asns := make([]int64, 0, len(req.AffectedASNs))
+	for _, a := range req.AffectedASNs {
+		asns = append(asns, int64(a))
+	}
+	perNode := max(1, len(types))
+	if len(types) == 0 {
+		perNode = 3 // the scheduler picks up to three types
+	}
+	remaining := req.MaxJobs
+	if remaining <= 0 {
+		remaining = diagnosticNodesPerTarget * perNode
+	}
+	var errs []error
+	asked := 0
+	for _, target := range append(append([]uuid.UUID(nil), req.TargetIDs...), req.ComparisonTargetIDs...) {
+		nodes := min(diagnosticNodesPerTarget, remaining/perNode)
+		if nodes < 1 {
+			break
+		}
+		res, err := d.s.RequestDiagnostics(ctx, scheduler.DiagnosticRequest{
+			IncidentID: req.IncidentID.String(), TargetID: target.String(), Types: types,
+			AffectedCountries: req.AffectedCountries, AffectedASNs: asns, MaxNodes: nodes,
+		})
+		switch {
+		case errors.Is(err, scheduler.ErrTargetNotMeasurable):
+			continue
+		case err != nil:
+			errs = append(errs, err)
+			continue
+		}
+		asked++
+		remaining -= res.JobsCreated
+	}
+	if asked == 0 && len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return nil
 }

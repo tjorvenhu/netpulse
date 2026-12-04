@@ -13,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 )
@@ -73,6 +74,31 @@ func TestPlannerSeams(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT status FROM scheduler_runs WHERE id = $1`, runID).Scan(&status); err != nil || status != "success" {
 		t.Fatalf("run %s: %q (%v)", runID, status, err)
 	}
+	var rootA uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT id FROM targets WHERE host = '198.41.0.4'`).Scan(&rootA); err != nil {
+		t.Fatal(err)
+	}
+
+	// Diagnostics of the incident engine: an unknown comparison target is
+	// skipped, the jobs stay within MaxJobs.
+	diag := incidentDiagnostics{a.scheduler}
+	if a.scheduler == nil {
+		diag.s, _, _ = a.plannerServices()
+	}
+	incident := platform.NewID()
+	if err := diag.RequestDiagnostics(ctx, incidents.DiagnosticsRequest{IncidentID: incident, TargetIDs: []uuid.UUID{rootA},
+		ComparisonTargetIDs: []uuid.UUID{platform.NewID()}, AffectedCountries: []string{"DE"}, Types: []string{"ping"}, MaxJobs: 2}); err != nil {
+		t.Fatal(err)
+	}
+	var jobs int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM measurement_jobs j JOIN measurement_campaigns c ON c.id = j.campaign_id WHERE c.incident_id = $1`,
+		incident).Scan(&jobs); err != nil || jobs == 0 || jobs > 2 {
+		t.Fatalf("%d diagnostic jobs (%v), want 1 or 2", jobs, err)
+	}
+	if err := diag.RequestDiagnostics(ctx, incidents.DiagnosticsRequest{IncidentID: incident, TargetIDs: []uuid.UUID{platform.NewID()}, Types: []string{"ping"}, MaxJobs: 2}); err == nil {
+		t.Fatal("a request without any known target must fail")
+	}
+
 	exec(`INSERT INTO system_settings (key, value) VALUES ('scheduler.emergency_stop', 'true')`)
 	var httpErr *httpx.Error
 	if _, err := deps.Scheduler.RunNow(ctx, "manual"); !errors.As(err, &httpErr) || httpErr.Status != http.StatusConflict {
@@ -87,10 +113,6 @@ func TestPlannerSeams(t *testing.T) {
 		t.Fatalf("coverage %+v", report)
 	}
 
-	var rootA uuid.UUID
-	if err := pool.QueryRow(ctx, `SELECT id FROM targets WHERE host = '198.41.0.4'`).Scan(&rootA); err != nil {
-		t.Fatal(err)
-	}
 	res, err := deps.Validator.Validate(ctx, rootA)
 	if err != nil || res.Status != "ok" || res.CheckedAt.IsZero() {
 		t.Fatalf("validate A-root: %+v (%v)", res, err)

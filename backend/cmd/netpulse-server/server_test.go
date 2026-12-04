@@ -296,6 +296,30 @@ func TestServerEndToEnd(t *testing.T) {
 		}
 	}
 
+	// The intelligence role runs its detector and incident loops on the
+	// same databases without errors.
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		var passes, failed int
+		if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE last_error <> '') FROM intelligence_loop_state
+			WHERE name IN ('intelligence.detector', 'incidents')`).Scan(&passes, &failed); err != nil {
+			t.Fatal(err)
+		}
+		if failed > 0 {
+			t.Fatalf("an intelligence loop failed\n%s", s.logs.String())
+		}
+		if passes == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("intelligence loops did not run\n%s", s.logs.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if _, _, body := get(t, s.base+"/metrics"); !strings.Contains(body, `netpulse_intelligence_loop_runs_total{loop="incidents"}`) {
+		t.Error("/metrics lacks the intelligence loops")
+	}
+
 	// Logs are JSON lines and carry the request ID.
 	var sawRequest bool
 	for _, line := range strings.Split(strings.TrimSpace(s.logs.String()), "\n") {

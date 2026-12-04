@@ -19,6 +19,8 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
+	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
+	"github.com/tjorvenhu/netpulse/backend/internal/intelligence"
 	"github.com/tjorvenhu/netpulse/backend/internal/migrate"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability"
@@ -49,12 +51,14 @@ type app struct {
 
 	// Set by modules for the roles this process runs, nil otherwise. The
 	// admin API reads status from them and starts manual runs.
-	discovery *discovery.Runner
-	routing   *routing.Service
-	notify    *notify.Engine
-	scheduler *scheduler.Service
-	registry  *registry.Service
-	coverage  *coverage.Service
+	discovery    *discovery.Runner
+	routing      *routing.Service
+	notify       *notify.Engine
+	intelligence *intelligence.Engine
+	incidents    *incidents.Engine
+	scheduler    *scheduler.Service
+	registry     *registry.Service
+	coverage     *coverage.Service
 }
 
 // module is one part of the server: an HTTP surface, background work, or both.

@@ -177,6 +177,13 @@ func RequireHandler(permission string, next http.Handler) http.Handler {
 	return Require(permission)(next)
 }
 
+// Ready reports whether the signed-in user of a request may act: second
+// factor presented where needed and no pending password change.
+func Ready(r *http.Request) (*Identity, bool) {
+	id, err := check(r, httpx.AuthUser, "")
+	return id, err == nil
+}
+
 // MustIdentity returns the identity of a request that passed one of the
 // Require* middlewares.
 func MustIdentity(r *http.Request) *Identity {
@@ -209,6 +216,13 @@ type RouterOptions struct {
 // A nil Service gives a router without session handling, which is enough to
 // list routes for the OpenAPI document.
 func (s *Service) Router(mux *http.ServeMux, prefix, scope string, o RouterOptions) *httpx.Router {
+	return httpx.NewRouter(mux, prefix, s.Middleware(scope, o)...)
+}
+
+// Middleware returns the chain Router puts in front of every route, for a
+// package that registers its routes on a mux of its own and is mounted as a
+// whole (community).
+func (s *Service) Middleware(scope string, o RouterOptions) []httpx.Middleware {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
@@ -227,7 +241,7 @@ func (s *Service) Router(mux *http.ServeMux, prefix, scope string, o RouterOptio
 			mw = append(mw, s.APIKeys())
 		}
 	}
-	return httpx.NewRouter(mux, prefix, mw...)
+	return mw
 }
 
 // ---------------------------------------------------------------------------
