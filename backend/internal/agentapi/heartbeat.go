@@ -58,15 +58,15 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 		out = nodes.Outbox{}
 		var (
 			status, name, capsHash, planVersion, pendingKey string
-			health                                          string
+			health, agentVersion                            string
 			staleSince, lastHeartbeat, onlineSince          *time.Time
 			pendingRaw                                      []byte
 		)
 		err := tx.QueryRow(ctx, `
 			SELECT status, name, health, capabilities_hash, plan_version, plan_stale_since, last_heartbeat_at,
-			       online_since, pending_commands, pending_name_key
+			       online_since, pending_commands, pending_name_key, agent_version
 			FROM nodes WHERE id = $1 FOR UPDATE`, n.ID).Scan(
-			&status, &name, &health, &capsHash, &planVersion, &staleSince, &lastHeartbeat, &onlineSince, &pendingRaw, &pendingKey)
+			&status, &name, &health, &capsHash, &planVersion, &staleSince, &lastHeartbeat, &onlineSince, &pendingRaw, &pendingKey, &agentVersion)
 		if err != nil {
 			return fmt.Errorf("load node: %w", err)
 		}
@@ -176,6 +176,9 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 				}
 			}
 			capsHash = req.CapabilitiesHash
+		}
+		if v := clip(req.Agent.Version, 64); agentVersion != "" && v != agentVersion {
+			out.Add(bus.NodeSubject(bus.NodeEventVersion), map[string]any{"node_id": n.ID, "name": name, "from": agentVersion, "to": v, "at": now})
 		}
 		if req.LocalLimits != nil {
 			limits, err := json.Marshal(req.LocalLimits)

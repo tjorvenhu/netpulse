@@ -224,8 +224,18 @@ In the server (`cmd/netpulse-server/modules.go`, role `scheduler`):
 
 - The registry calls `Trigger` after every change to targets, plans and the blocklist
   (`registry.Deps.OnPlanChange`).
-- The node events `status`, `network_change`, `location_change`, `capabilities_change` and
-  `retired` on the bus trigger `node_change`.
+- The node events `status`, `registered`, `network_change`, `location_change`,
+  `capabilities_change`, `version_change` and `retired` on the bus trigger `node_change`.
+  `version_change` is published by the agent API when a heartbeat reports another agent version
+  than before; it has no `node_events` row.
+- Every run starts with `Deps.Prepare`, which the server sets to rewrite the members of every
+  dynamic node group (`rules.RematerializeAll`, one transaction per group). It runs while the run
+  holds the advisory lock, so one controller does it at a time, and the run plans with the groups
+  as they are now. A node event therefore moves a node into or out of a dynamic group within
+  seconds; changes without an event (trust level) follow at the next interval run. A group whose
+  rules no longer compile is skipped and named in the warnings of the run, the other groups and
+  the run go on. Admin actions on a node (tags, role, location, trust level) still rewrite that
+  node's memberships at once, in their own transaction.
 - The built-in catalog is loaded before the first run. A catalog that fails to load is logged and
   the scheduler plans with what the database holds.
 - `registry.Service.Run` revalidates all targets every six hours with the system resolver and

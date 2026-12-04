@@ -32,7 +32,8 @@ func (a *app) plannerServices() (*scheduler.Service, *registry.Service, *coverag
 	if a.scheduler != nil {
 		return a.scheduler, a.registry, a.coverage
 	}
-	sched := scheduler.New(scheduler.Deps{Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now})
+	sched := scheduler.New(scheduler.Deps{Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now,
+		Prepare: a.refreshGroups})
 	reg := registry.New(registry.Deps{Pool: a.pool, Logger: a.logger.With("module", "registry"), Now: a.clock.Now, Resolver: net.DefaultResolver})
 	cov := coverage.New(coverage.Deps{Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "coverage"), Now: a.clock.Now})
 	return sched, reg, cov

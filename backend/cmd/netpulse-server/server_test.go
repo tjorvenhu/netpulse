@@ -424,6 +424,12 @@ func TestServerSchedulerRole(t *testing.T) {
 	if err != nil || enrolled.Status != protocol.NodeOnline {
 		t.Fatalf("enroll: %+v (%v)", enrolled, err)
 	}
+	// A dynamic group of German residential nodes. Nothing but the
+	// scheduler's run rewrites its members after the node moved.
+	if _, err := pool.Exec(ctx, `INSERT INTO node_groups (id, slug, name, kind, rules) VALUES ($1, 'de-res', 'DE residential', 'dynamic',
+		'{"all":[{"field":"country","op":"eq","value":"DE"},{"field":"network_type","op":"eq","value":"RES"}]}')`, platform.NewID()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE nodes SET latitude = 50.11, longitude = 8.68, country = 'DE', continent = 'EU', asn = 3320, network_type = 'RES' WHERE id = $1`,
 		agent.NodeID); err != nil {
 		t.Fatal(err)
@@ -431,6 +437,8 @@ func TestServerSchedulerRole(t *testing.T) {
 	if err := b.Publish(ctx, bus.NodeSubject(bus.NodeEventLocation), map[string]any{"node_id": agent.NodeID}); err != nil {
 		t.Fatal(err)
 	}
+	waitFor("dynamic group member after the node event", `SELECT count(*) FROM node_group_members m JOIN node_groups g ON g.id = m.group_id
+		WHERE g.slug = 'de-res' AND m.source = 'rule' AND m.node_id = '`+agent.NodeID+`'`)
 	waitFor("assignments for the new node", `SELECT count(*) FROM measurement_assignments WHERE active AND node_id = '`+agent.NodeID+`'`)
 	signed, err := agent.Plan(ctx)
 	if err != nil {

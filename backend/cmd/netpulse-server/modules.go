@@ -248,12 +248,15 @@ const subjectSchedulerTrigger = "np.events.scheduler.trigger"
 
 // schedulerModules wires the target registry, the scheduler and the coverage
 // engine. The registry's changes trigger a scheduler run, and so do node
-// events that change what a node can measure. The built-in target catalog is
-// loaded before the first run; a catalog that fails to load is logged and the
-// scheduler plans with what the database holds.
+// events that change what a node can measure or which dynamic groups it is
+// in. Every run first rewrites the members of the dynamic node groups
+// (refreshGroups). The built-in target catalog is loaded before the first
+// run; a catalog that fails to load is logged and the scheduler plans with
+// what the database holds.
 func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 	sched := scheduler.New(scheduler.Deps{
 		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now,
+		Prepare: a.refreshGroups,
 	})
 	reg := registry.New(registry.Deps{
 		Pool: a.pool, Logger: a.logger.With("module", "registry"), Now: a.clock.Now,
@@ -264,7 +267,8 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 	})
 	a.scheduler, a.registry, a.coverage = sched, reg, cov
 
-	for _, kind := range []string{bus.NodeEventStatus, bus.NodeEventNetwork, bus.NodeEventLocation, bus.NodeEventCapabilities, bus.NodeEventRetired} {
+	for _, kind := range []string{bus.NodeEventStatus, bus.NodeEventRegistered, bus.NodeEventNetwork, bus.NodeEventLocation,
+		bus.NodeEventCapabilities, bus.NodeEventVersion, bus.NodeEventRetired} {
 		if _, err := a.bus.Subscribe(ctx, bus.NodeSubject(kind), func(context.Context, bus.Message) error {
 			sched.Trigger(scheduler.TriggerNodeChange)
 			return nil
