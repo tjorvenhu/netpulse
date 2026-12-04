@@ -602,16 +602,16 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       />
 
       <div className={local.columns}>
-        <Panel title={t('opsTargets.detail.sectionState')}>
+        <Panel title={t('opsTargets.detail.sectionState')} level={2}>
           <DefinitionList items={stateItems} />
         </Panel>
-        <Panel title={t('opsTargets.detail.sectionTarget')}>
+        <Panel title={t('opsTargets.detail.sectionTarget')} level={2}>
           <DefinitionList items={targetItems} />
         </Panel>
-        <Panel title={t('opsTargets.detail.sectionLimits')}>
+        <Panel title={t('opsTargets.detail.sectionLimits')} level={2}>
           <DefinitionList items={limitItems} />
         </Panel>
-        <Panel title={t('opsTargets.detail.sectionLive')} demo={query.meta?.demo}>
+        <Panel title={t('opsTargets.detail.sectionLive')} level={2} demo={query.meta?.demo}>
           <DefinitionList items={liveItems} />
         </Panel>
       </div>

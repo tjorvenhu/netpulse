@@ -48,7 +48,7 @@ export function exampleId(name: string): string {
   return `c-${name.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}`;
 }
 
-type Layout = 'row' | 'rowStart' | 'stack' | 'block' | 'columns';
+type Layout = 'row' | 'rowStart' | 'stack' | 'block' | 'scroll' | 'columns';
 
 /**
  * One state of a component: the prop that produces it as a label, the rendering next to it.

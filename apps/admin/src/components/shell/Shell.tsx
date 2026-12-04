@@ -178,15 +178,19 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
             </IconButton>
           }
           center={
+            // The visible text is the accessible name. The shortcut is announced through
+            // aria-keyshortcuts, not read as part of the name.
             <button
               type="button"
               className={styles.search}
-              aria-label={t('shell.searchHint')}
+              aria-keyshortcuts="Control+K Meta+K"
               onClick={() => setSearchOpen(true)}
             >
               <Search aria-hidden="true" className={styles.searchIcon} />
               <span className={styles.searchText}>{t('shell.searchHint')}</span>
-              <Kbd className={styles.kbd} keys={['Ctrl', 'K']} />
+              <span aria-hidden="true" className={styles.kbd}>
+                <Kbd keys={['Ctrl', 'K']} />
+              </span>
             </button>
           }
           end={

@@ -74,7 +74,7 @@ export function TrustView({ trust, demo }: TrustViewProps) {
   return (
     <div className="np-stack">
       <div className={styles.grid}>
-        <Panel title={t('community.trust.levels')} demo={demo}>
+        <Panel title={t('community.trust.levels')} level={2} demo={demo}>
           <p className={styles.note}>{t('community.trust.levelsDescription')}</p>
           <BarList items={levels} unit="count" aria-label={t('community.trust.levelsLabel')} />
         </Panel>

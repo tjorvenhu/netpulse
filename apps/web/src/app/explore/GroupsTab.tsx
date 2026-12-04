@@ -258,6 +258,7 @@ export function GroupsTab({
         <>
           {byTime ? (
             <Panel
+              level={2}
               title={t('explore.groups.chartTitle')}
               demo={meta?.demo}
               busy={isValidating}

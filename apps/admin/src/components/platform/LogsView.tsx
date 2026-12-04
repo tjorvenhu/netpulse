@@ -193,7 +193,7 @@ export function LogsView({ initial }: LogsViewProps) {
         emptyTitle={t('platform.logs.empty')}
         emptyDescription={t('platform.logs.emptyText')}
       />
-      <ServerNotes notes={notes} />
+      <ServerNotes notes={notes} level={2} />
     </>
   );
 }

@@ -12,6 +12,8 @@ export const table = {
   sortNone: 'Not sorted',
   sortBy: 'Sort by {column}',
   resizeColumn: 'Resize column {column}',
+  /** Name of a box that scrolls a wide table sideways. */
+  scrollBox: 'Table {name}, scrolls sideways',
   selectAll: 'Select all rows',
   selectRow: 'Select row',
   selected: '{count, plural, one {# row selected} other {# rows selected}}',

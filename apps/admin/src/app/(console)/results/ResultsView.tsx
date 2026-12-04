@@ -152,7 +152,7 @@ export function ResultsView({ initial }: { initial: Envelope<MeasurementRow[]> }
           </Button>
         }
       />
-      <Panel title={t('opsPlanning.results.criteria')}>
+      <Panel title={t('opsPlanning.results.criteria')} level={2}>
         <form className={opsStyles.form} onSubmit={search} noValidate>
           <div className={opsStyles.grid}>
             <Input

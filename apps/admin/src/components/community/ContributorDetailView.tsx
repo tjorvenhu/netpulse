@@ -213,7 +213,7 @@ export function ContributorDetailView({ initial, catalog, demo }: ContributorDet
       />
 
       <div className={styles.grid}>
-        <Panel title={t('community.detail.account')}>
+        <Panel title={t('community.detail.account')} level={2}>
           <DefinitionList
             variant="rows"
             items={[

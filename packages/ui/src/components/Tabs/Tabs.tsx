@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components';
 
 import { cx } from '../../utils/cx';
+import { RouterLink } from '../Link/LinkProvider';
 import { renderLinkOrDiv } from '../Menu/linkRender';
 import styles from './Tabs.module.css';
 
@@ -41,6 +42,47 @@ export function Tabs<K extends string = string>({
   'aria-label': ariaLabel,
 }: TabsProps<K>) {
   const format = useFormatters();
+  const label = (item: TabItem<K>) => (
+    <span className={styles.label}>
+      {item.label}
+      {item.count !== undefined ? (
+        <span className={styles.count}>{format.integer(item.count)}</span>
+      ) : null}
+    </span>
+  );
+
+  // Tabs that only link to routes have no panel to control. ARIA tabs would point at panels that
+  // do not exist, so they are a navigation of links with the current page marked.
+  if (!children && items.every((item) => item.href !== undefined)) {
+    const current = selectedKey ?? defaultSelectedKey;
+    return (
+      <nav aria-label={ariaLabel} className={cx(styles.tabs, className)}>
+        <div className={styles.bar}>
+          <div className={styles.list}>
+            {items.map((item) =>
+              item.disabled ? (
+                <span key={item.id} className={styles.tab} aria-disabled="true" data-disabled="">
+                  {label(item)}
+                </span>
+              ) : (
+                <RouterLink
+                  key={item.id}
+                  href={item.href ?? ''}
+                  className={styles.tab}
+                  aria-current={item.id === current ? 'page' : undefined}
+                  data-selected={item.id === current ? '' : undefined}
+                  onClick={() => onSelectionChange?.(item.id)}
+                >
+                  {label(item)}
+                </RouterLink>
+              ),
+            )}
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <AriaTabs
       className={cx(styles.tabs, className)}
@@ -58,12 +100,7 @@ export function Tabs<K extends string = string>({
               className={styles.tab}
               {...(item.href !== undefined ? { href: item.href, render: renderLinkOrDiv } : {})}
             >
-              <span className={styles.label}>
-                {item.label}
-                {item.count !== undefined ? (
-                  <span className={styles.count}>{format.integer(item.count)}</span>
-                ) : null}
-              </span>
+              {label(item)}
             </Tab>
           ))}
         </TabList>

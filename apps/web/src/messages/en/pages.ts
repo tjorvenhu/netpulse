@@ -82,6 +82,12 @@ export const incidents = {
     charts: 'Measurements',
     chartsNote: 'Values around the incident. The shaded range is the incident.',
     chartsLabel: 'Measurements around the incident',
+    /** Names of the chart series by key. A key the site does not know keeps the name of the API. */
+    series: {
+      success_rate: 'Success rate of the observing nodes',
+      latency: 'Median latency',
+      nodes_affected: 'Nodes that measure the deviation',
+    },
     evidence: 'Evidence',
     classification: {
       observation: 'observation',

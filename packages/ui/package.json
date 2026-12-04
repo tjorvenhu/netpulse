@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./charts": "./src/charts/index.ts",
     "./styles.css": "./src/styles.css",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./e2e": "./e2e/index.ts"
   },
   "scripts": {
     "dev": "tsc --noEmit --watch --preserveWatchOutput",
@@ -35,6 +36,8 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

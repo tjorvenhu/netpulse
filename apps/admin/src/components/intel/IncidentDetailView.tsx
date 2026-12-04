@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 
 import type { AdminIncidentDetail, AdminIncidentEvent, Envelope, Problem } from '@netpulse/api-client';
 import { useApiClient, useQuery } from '@netpulse/api-client/react';
+import { renderText } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
   AsnLabel,
@@ -127,7 +128,7 @@ function IncidentBody({
   return (
     <>
       <PageHeader
-        title={incident.title}
+        title={renderText(t, incident.title_text, incident.title)}
         description={
           <span className={styles.inline}>
             <span className={styles.mono}>{incident.public_id}</span>
@@ -196,7 +197,7 @@ function Facts({ incident }: { incident: AdminIncidentDetail }) {
   const time = (at: string | null) => <TimeAgo at={at} />;
   const none = <span className={styles.quiet}>{t('common.none')}</span>;
   return (
-    <Panel title={t('intel.incident.facts')}>
+    <Panel title={t('intel.incident.facts')} level={2}>
       <div className="np-stack">
         <div className={styles.facts}>
           <Fact label={t('intel.incident.field.status')}>
@@ -231,7 +232,9 @@ function Facts({ incident }: { incident: AdminIncidentDetail }) {
             </Fact>
           ) : null}
         </div>
-        {incident.summary ? <p className={styles.summary}>{incident.summary}</p> : null}
+        {incident.summary ? (
+          <p className={styles.summary}>{renderText(t, incident.summary_text, incident.summary)}</p>
+        ) : null}
         <div className={styles.facts}>
           <Fact label={t('intel.incident.field.countries')}>
             {incident.affected_countries.length === 0 ? (
@@ -310,7 +313,7 @@ function Analysis({ incident }: { incident: AdminIncidentDetail }) {
             <ul className={styles.list}>
               {analysis.observations.map((entry, index) => (
                 <li key={index} className={styles.item}>
-                  {entry}
+                  {renderText(t, analysis.observations_text?.[index], entry)}
                 </li>
               ))}
             </ul>
@@ -332,7 +335,7 @@ function Analysis({ incident }: { incident: AdminIncidentDetail }) {
               {analysis.hypotheses.map((entry, index) => (
                 <li key={index} className={styles.hypothesis}>
                   <span className="np-visually-hidden">{t('intel.incident.hypothesis')}: </span>
-                  {entry}
+                  {renderText(t, analysis.hypotheses_text?.[index], entry)}
                 </li>
               ))}
             </ul>
@@ -452,11 +455,15 @@ function Charts({ incident }: { incident: AdminIncidentDetail }) {
         <EmptyState compact title={t('intel.incident.chartsUnavailable')} />
       ) : (
         <div className={styles.charts}>
-          {charts.map((series) => (
-            <Panel key={series.key} title={series.label}>
-              <TimeSeriesChart series={[series]} aria-label={series.label} height={200} legend={false} />
-            </Panel>
-          ))}
+          {charts.map((given) => {
+            const label = t.dynamic(`intel.incident.series.${given.key}`, undefined, given.label);
+            const series = { ...given, label };
+            return (
+              <Panel key={series.key} title={label}>
+                <TimeSeriesChart series={[series]} aria-label={label} height={200} legend={false} />
+              </Panel>
+            );
+          })}
         </div>
       )}
     </Section>

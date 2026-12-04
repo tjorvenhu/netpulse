@@ -210,7 +210,7 @@ function BarListExample() {
 function HeatmapExample() {
   return (
     <>
-      <Variant label="cells with null" layout="block">
+      <Variant label="cells with null" layout="scroll">
         <Heatmap
           aria-label="Median latency per node and time of day"
           rows={HEATMAP_ROWS}
@@ -219,7 +219,7 @@ function HeatmapExample() {
           unit="ms"
         />
       </Variant>
-      <Variant label="showValues, cellSize, min, max" layout="block">
+      <Variant label="showValues, cellSize, min, max" layout="scroll">
         <Heatmap
           aria-label="Median latency per node and time of day, with values"
           rows={HEATMAP_ROWS.slice(0, 3)}
@@ -232,7 +232,7 @@ function HeatmapExample() {
           showValues
         />
       </Variant>
-      <Variant label="legend={false}" layout="block">
+      <Variant label="legend={false}" layout="scroll">
         <Heatmap
           aria-label="Median latency per node and time of day, without legend"
           rows={HEATMAP_ROWS.slice(3)}

@@ -66,7 +66,9 @@ export function MetricPanel({
   const hasPoints = data?.series.some((series) => series.points.some((point) => point.v !== null));
 
   return (
+    // The charts stand beside the Sections of a page, so their title is a second-level heading.
     <Panel
+      level={2}
       title={title}
       demo={meta?.demo}
       busy={isValidating}

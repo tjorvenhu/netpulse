@@ -30,7 +30,7 @@
 }
 
 .suffix {
-  margin-left: 0.5em;
+  margin-left: 0.25em;
   font-weight: var(--np-weight-regular);
   letter-spacing: 0;
   color: var(--np-text-3);

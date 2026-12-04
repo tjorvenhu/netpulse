@@ -14,6 +14,7 @@ export const table: Shape<typeof en> = {
   sortNone: 'Nicht sortiert',
   sortBy: 'Nach {column} sortieren',
   resizeColumn: 'Breite der Spalte {column} ändern',
+  scrollBox: 'Tabelle {name}, seitlich scrollbar',
   selectAll: 'Alle Zeilen auswählen',
   selectRow: 'Zeile auswählen',
   selected: '{count, plural, one {# Zeile ausgewählt} other {# Zeilen ausgewählt}}',

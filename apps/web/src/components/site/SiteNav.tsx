@@ -2,7 +2,7 @@
 
 import { Menu as MenuIcon, Search, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { writeLocaleCookie, type Locale } from '@netpulse/i18n';
 import { Button, IconButton, LocaleSwitch, Logo, RouterLink } from '@netpulse/ui';
@@ -34,6 +34,7 @@ export function SiteNav({ brandName }: { brandName: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const panelId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [openOn, setOpenOn] = useState<string | null>(null);
   // The compact menu belongs to the page it was opened on: a navigation closes it.
   const open = openOn === pathname;
@@ -41,11 +42,15 @@ export function SiteNav({ brandName }: { brandName: string }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenOn(null);
+      if (event.key !== 'Escape') return;
+      // The panel hides the element that had the focus. The toggle takes it, not the page.
+      const panel = document.getElementById(panelId);
+      if (panel?.contains(document.activeElement)) toggleRef.current?.focus();
+      setOpenOn(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, panelId]);
 
   const changeLocale = (locale: Locale) => {
     writeLocaleCookie(locale);
@@ -100,6 +105,7 @@ export function SiteNav({ brandName }: { brandName: string }) {
           {t('nav.join')}
         </Button>
         <IconButton
+          ref={toggleRef}
           className={styles.toggle}
           label={open ? t('ui.nav.closeMenu') : t('ui.nav.openMenu')}
           aria-expanded={open}

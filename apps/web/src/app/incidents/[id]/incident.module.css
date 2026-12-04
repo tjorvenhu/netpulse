@@ -149,45 +149,53 @@
   font-size: var(--np-text-sm);
 }
 
-.frames {
-  display: flex;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.scrub {
+  position: relative;
+  height: 24px;
 }
 
-.frames li {
-  flex: 1 1 0;
-  min-width: 0;
+.frames {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100%;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
 }
 
 /* Phase by height and pattern as well as color: before and after are short, during is tall. */
 .frame {
-  display: block;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
   height: 12px;
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
   background: var(--np-line-strong);
-  cursor: pointer;
 }
 
 .frame[data-phase="during"] {
   height: 20px;
-  margin-top: 0;
   background: var(--np-warn);
 }
 
-.frame[aria-current="step"] {
+.frame[data-current] {
   outline: 2px solid var(--np-text);
   outline-offset: 1px;
 }
 
-.frame:focus-visible {
-  outline: 2px solid var(--np-accent);
-  outline-offset: 2px;
+/* The range input lies invisibly over the strip and takes pointer and keyboard. */
+.scrubInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.scrub:has(.scrubInput:focus-visible) {
+  border-radius: var(--np-radius-xs);
+  box-shadow: var(--np-focus-ring);
 }
 
 .replayStats {

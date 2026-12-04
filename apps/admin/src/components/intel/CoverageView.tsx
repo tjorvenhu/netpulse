@@ -68,7 +68,7 @@ function CoverageBody({ report }: { report: CoverageReport }) {
   return (
     <>
       <div className={styles.columns}>
-        <Panel title={t('intel.coverage.score')}>
+        <Panel title={t('intel.coverage.score')} level={2}>
           <div className="np-stack">
             <div className={styles.score}>
               <span className={styles.scoreValue}>{fmt.decimal(report.score, 1)}</span>

@@ -16,7 +16,11 @@
 .title {
   display: flex;
   align-items: center;
-  gap: var(--np-space-3);
+  flex-wrap: wrap;
+  gap: var(--np-space-1) var(--np-space-3);
+  min-width: 0;
+  /* A name the user chose can be one long word. It breaks instead of widening the page. */
+  overflow-wrap: anywhere;
   font-size: var(--np-text-xl);
   font-weight: var(--np-weight-medium);
   letter-spacing: var(--np-tracking-tight);

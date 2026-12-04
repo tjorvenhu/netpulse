@@ -6,6 +6,11 @@ import styles from './Panel.module.css';
 
 export interface PanelProps {
   title?: ReactNode;
+  /**
+   * Heading level of the title. Default 3, for a panel inside a Section. A panel that follows
+   * the page title directly takes 2, so the outline has no gap.
+   */
+  level?: 2 | 3 | 4;
   /** Right end of the head: Freshness, range switch, a link. */
   aside?: ReactNode;
   /** Bottom line, usually the CoverageLine of the aggregate shown. */
@@ -28,6 +33,7 @@ export interface PanelProps {
  */
 export function Panel({
   title,
+  level = 3,
   aside,
   footer,
   demo,
@@ -38,6 +44,7 @@ export function Panel({
   id,
 }: PanelProps) {
   const headingId = useId();
+  const Heading = `h${level}` as 'h2' | 'h3' | 'h4';
   const hasHead = title !== undefined || aside !== undefined || demo;
   return (
     <section
@@ -49,9 +56,9 @@ export function Panel({
       {hasHead ? (
         <header className={styles.head}>
           {title !== undefined ? (
-            <h3 className={styles.title} id={headingId}>
+            <Heading className={styles.title} id={headingId}>
               {title}
-            </h3>
+            </Heading>
           ) : (
             <span />
           )}

@@ -81,6 +81,11 @@ export const incidents = {
     charts: 'Messungen',
     chartsNote: 'Werte rund um die Störung. Der schattierte Bereich ist die Störung.',
     chartsLabel: 'Messungen rund um die Störung',
+    series: {
+      success_rate: 'Erfolgsquote der beobachtenden Knoten',
+      latency: 'Latenz (Median)',
+      nodes_affected: 'Knoten, die die Abweichung messen',
+    },
     evidence: 'Belege',
     classification: {
       observation: 'Beobachtung',

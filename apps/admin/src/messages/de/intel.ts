@@ -189,6 +189,11 @@ export const intel = {
     signalOpen: 'Signal bei {source} öffnen',
     charts: 'Messungen',
     chartsUnavailable: 'Für diese Störung gibt es keine Messreihen.',
+    series: {
+      success_rate: 'Erfolgsquote der beobachtenden Knoten',
+      latency: 'Latenz (Median)',
+      nodes_affected: 'Knoten, die die Abweichung messen',
+    },
     actions: {
       status: 'Status ändern',
       edit: 'Öffentliche Texte bearbeiten',

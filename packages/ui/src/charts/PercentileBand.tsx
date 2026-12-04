@@ -2,7 +2,7 @@
 
 import type { Series } from '@netpulse/api-client/types';
 import { useFormatters, useSharedT } from '@netpulse/i18n/react';
-import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { cx } from '../utils/cx';
 import { SeriesKey, ValueText } from './internal';
@@ -134,6 +134,8 @@ export function percentileGeometry(
   return { ...geometry, rows, yTicks };
 }
 
+const subscribeNever = () => () => {};
+
 /**
  * The spread of a value over time: the band from p5 to p95 and the median as a line. Axes in
  * the style of TimeSeriesChart. Hover or the arrow keys read the three values at a time.
@@ -143,9 +145,13 @@ export function PercentileBand({
   unit,
   height = 160,
   'aria-label': label,
-  timeZone = 'utc',
+  timeZone: requestedZone = 'utc',
   className,
 }: PercentileBandProps) {
+  // The zone of the server is not the zone of the browser: local times only after hydration,
+  // UTC on the server and in the first render, or the hydration fails.
+  const inBrowser = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const timeZone = inBrowser ? requestedZone : 'utc';
   const t = useSharedT();
   const formatters = useFormatters();
   const summaryId = useId();

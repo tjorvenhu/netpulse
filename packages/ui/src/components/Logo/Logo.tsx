@@ -33,15 +33,22 @@ export function Logo({ name, size = 'md', href, markOnly, suffix, className }: L
       ) : (
         <span className={styles.name}>
           {name}
-          {suffix ? <span className={styles.suffix}>{suffix}</span> : null}
+          {suffix ? (
+            <>
+              {' '}
+              <span className={styles.suffix}>{suffix}</span>
+            </>
+          ) : null}
         </span>
       )}
     </>
   );
   const classes = cx(styles.logo, styles[size], className);
   if (href !== undefined) {
+    // The accessible name starts with the visible words, so voice control finds the link by them.
+    const visible = suffix && !markOnly ? `${name} ${suffix}` : name;
     return (
-      <RouterLink href={href} className={classes} aria-label={t('ui.logo.home', { brand: name })}>
+      <RouterLink href={href} className={classes} aria-label={t('ui.logo.home', { brand: visible })}>
         {content}
       </RouterLink>
     );

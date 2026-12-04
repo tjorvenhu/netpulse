@@ -190,6 +190,12 @@ export const intel = {
     signalOpen: 'Open the signal at {source}',
     charts: 'Measurements',
     chartsUnavailable: 'No measurement series for this incident.',
+    /** Names of the chart series by key. A key the console does not know keeps the API name. */
+    series: {
+      success_rate: 'Success rate of the observing nodes',
+      latency: 'Median latency',
+      nodes_affected: 'Nodes that measure the deviation',
+    },
     actions: {
       status: 'Change status',
       edit: 'Edit public texts',

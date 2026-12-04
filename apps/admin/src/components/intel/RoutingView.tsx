@@ -11,6 +11,7 @@ import type {
   WatchlistEntry,
   WatchlistListParams,
 } from '@netpulse/api-client';
+import { renderText } from '@netpulse/i18n';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   AsnLabel,
@@ -191,7 +192,7 @@ function EventsTab({ initial, problem }: { initial: Envelope<AdminRoutingEvent[]
       {
         id: 'summary',
         header: t('intel.routing.columns.summary'),
-        accessor: (row) => row.summary || null,
+        accessor: (row) => renderText(t, row.summary_text, row.summary) || null,
         minWidth: 200,
         width: 320,
       },

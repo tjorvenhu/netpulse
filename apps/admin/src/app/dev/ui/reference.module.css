@@ -27,9 +27,12 @@
   gap: var(--np-space-3);
 }
 
+/* 24 px per entry: the smallest pointer target WCAG 2.2 allows for a list this dense. */
 .tocLink,
 .tocSubLink {
   display: block;
+  min-height: 24px;
+  line-height: 20px;
   color: var(--np-text-2);
   text-decoration: none;
 }
@@ -169,6 +172,14 @@
   display: grid;
   gap: var(--np-space-3);
   min-width: 0;
+}
+
+/* Charts of a fixed size (Heatmap) do not shrink: on a narrow screen they scroll here, not the page. */
+.scroll {
+  display: grid;
+  gap: var(--np-space-3);
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .columns {
