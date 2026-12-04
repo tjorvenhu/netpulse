@@ -594,6 +594,14 @@ const RULE_SEEDS: [
     true,
   ],
   [
+    'New reports',
+    'Operations mailbox',
+    { events: ['report.created'] },
+    60,
+    'immediate',
+    true,
+  ],
+  [
     'Routing on the watchlist',
     'Team chat',
     { events: ['routing.anomaly'], categories: ['routing_anomaly', 'potential_bgp_hijack'] },
@@ -654,7 +662,9 @@ function buildDeliveries(world: World, channels: StoredChannel[], rules: ManageR
           ? 'Routing anomaly on a watched prefix'
           : event === 'node.quarantined'
             ? 'A node was quarantined'
-            : 'Platform problem: ingestion lag above threshold';
+            : event === 'report.created'
+              ? 'New report, opt-out: 192.0.2.0/24'
+              : 'Platform problem: ingestion lag above threshold';
     out.push({
       id: rng.uuid(),
       rule_id: rule.id,

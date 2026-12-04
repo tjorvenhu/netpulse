@@ -202,9 +202,39 @@ describe('pipeline, queues and storage', () => {
       'retention.agg_1m_days',
       'retention.agg_5m_days',
       'retention.agg_1h_days',
+      'retention.agg_1d_days',
+      'retention.traceroute_days',
+      'retention.node_metrics_days',
+      'retention.agg_node_1h_days',
+      'retention.routing_raw_days',
+      'retention.audit_log_days',
     ]);
+    const daily = storage.retention.find((setting) => setting.key === 'retention.agg_1d_days');
+    expect(daily).toMatchObject({ days: 0, min_days: 0, applied_days: 0 });
+    expect(storage.clickhouse.tables.find((table) => table.name === 'agg_1d')?.ttl_days).toBeNull();
+    expect(storage.clickhouse.tables.some((table) => table.name === 'audit_logs')).toBe(false);
 
     expect((await problemOf(client.admin.storage.retention({}))).code).toBe('validation');
+    const unknown = await problemOf(client.admin.storage.retention({ 'retention.forever': 3 } as never));
+    expect(unknown.fieldErrors).toHaveProperty(['retention.forever']);
+    const audit = await problemOf(client.admin.storage.retention({ 'retention.audit_log_days': 30 }));
+    expect(audit.fieldErrors).toHaveProperty(['retention.audit_log_days']);
+    // agg_1h may not outlive a limited agg_1d; 0 (no limit) is longer than any number.
+    const chain = await problemOf(client.admin.storage.retention({ 'retention.agg_1d_days': 365 }));
+    expect(chain.fieldErrors).toHaveProperty(['retention.agg_1d_days']);
+    const limited = (
+      await client.admin.storage.retention({ 'retention.agg_1d_days': 3650, 'retention.traceroute_days': 14 })
+    ).data;
+    expect(limited.changed).toEqual([
+      { key: 'retention.agg_1d_days', table: 'agg_1d', from_days: 0, to_days: 3650 },
+      { key: 'retention.traceroute_days', table: 'traceroutes', from_days: 30, to_days: 14 },
+    ]);
+    expect(
+      (await client.admin.storage.get()).data.clickhouse.tables.find((table) => table.name === 'agg_1d')?.ttl_days,
+    ).toBe(3650);
+    expect((await client.admin.storage.retention({ 'retention.agg_1d_days': 0 })).data.changed).toEqual([
+      { key: 'retention.agg_1d_days', table: 'agg_1d', from_days: 3650, to_days: 0 },
+    ]);
     const bounds = await problemOf(client.admin.storage.retention({ 'retention.raw_days': 91 }));
     expect(bounds.fieldErrors).toHaveProperty(['retention.raw_days']);
     const order = await problemOf(client.admin.storage.retention({ 'retention.agg_1m_days': 3 }));

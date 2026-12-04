@@ -368,6 +368,7 @@ export const accounts = {
         platform_problem: 'Platform problem',
         routing_anomaly: 'Routing anomaly',
         agent_release: 'New agent release',
+        report_created: 'New report (opt-out, abuse, data removal)',
       },
       created: 'Rule added',
       saved: 'Rule saved',

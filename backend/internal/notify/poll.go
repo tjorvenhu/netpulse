@@ -46,6 +46,7 @@ type pollState struct {
 	NodeEvents time.Time                `json:"node_events"`
 	Anomalies  time.Time                `json:"anomalies"`
 	Releases   time.Time                `json:"releases"`
+	Reports    time.Time                `json:"reports"`
 	Known      map[string]incidentState `json:"known"`
 }
 
@@ -86,7 +87,7 @@ func (e *Engine) saveState(ctx context.Context, st *pollState) error {
 // are taken as known, so installing the engine announces nothing old.
 func (e *Engine) seedState(ctx context.Context) (*pollState, error) {
 	now := e.now()
-	st := &pollState{Started: now, Incidents: now, NodeEvents: now, Anomalies: now, Releases: now, Known: map[string]incidentState{}}
+	st := &pollState{Started: now, Incidents: now, NodeEvents: now, Anomalies: now, Releases: now, Reports: now, Known: map[string]incidentState{}}
 	rows, err := e.pool.Query(ctx, `SELECT id, status, severity, updated_at FROM incidents WHERE status NOT IN ('resolved', 'false_positive')`)
 	if err != nil {
 		return nil, fmt.Errorf("notify: seed state: %w", err)
@@ -140,6 +141,11 @@ func (e *Engine) Poll(ctx context.Context, rs *RoundStats) error {
 		return err
 	}
 	now := e.now()
+	if st.Reports.IsZero() {
+		// A state written before report.created existed: start now, like a
+		// first run, so the upgrade does not announce reports of the last day.
+		st.Reports = now
+	}
 	emit := func(ev Event) error {
 		if rs != nil {
 			rs.Events++
@@ -155,7 +161,7 @@ func (e *Engine) Poll(ctx context.Context, rs *RoundStats) error {
 	}
 	var errs []error
 	for _, step := range []func(context.Context, *pollState, time.Time, func(Event) error) error{
-		e.pollIncidents, e.pollNodeEvents, e.pollAnomalies, e.pollReleases,
+		e.pollIncidents, e.pollNodeEvents, e.pollAnomalies, e.pollReleases, e.pollReports,
 	} {
 		if err := step(ctx, st, now, emit); err != nil {
 			errs = append(errs, err)
@@ -440,4 +446,54 @@ func (e *Engine) pollReleases(ctx context.Context, st *pollState, _ time.Time, e
 	}
 	st.Releases = last
 	return nil
+}
+
+// pollReports announces new opt-out, abuse and data removal reports to
+// platform channels. Only kind and subject are read: contact and message
+// never leave abuse_reports.
+func (e *Engine) pollReports(ctx context.Context, st *pollState, _ time.Time, emit func(Event) error) error {
+	after, afterID := st.Reports.Add(-e.o.PollOverlap), uuid.Nil
+	for {
+		rows, err := e.pool.Query(ctx, `
+			SELECT id, kind, subject, created_at
+			FROM abuse_reports
+			WHERE (created_at, id) > ($1, $2::uuid)
+			ORDER BY created_at, id LIMIT $3`, after, afterID, pollPage)
+		if err != nil {
+			return fmt.Errorf("notify: poll reports: %w", err)
+		}
+		var evs []Event
+		n := 0
+		for rows.Next() {
+			var r Report
+			var at time.Time
+			if err := rows.Scan(&r.ID, &r.Kind, &r.Target, &at); err != nil {
+				rows.Close()
+				return fmt.Errorf("notify: poll reports: %w", err)
+			}
+			n++
+			after, afterID = at, r.ID
+			// The overlap reaches behind the first run, which announces nothing old.
+			if at.Before(st.Started) {
+				continue
+			}
+			rep := r
+			evs = append(evs, Event{ID: EventReportCreated + ":" + r.ID.String(), Type: EventReportCreated, At: at, Report: &rep})
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("notify: poll reports: %w", err)
+		}
+		for _, ev := range evs {
+			if err := emit(ev); err != nil {
+				return err
+			}
+		}
+		if n > 0 && after.After(st.Reports) {
+			st.Reports = after
+		}
+		if n < pollPage {
+			return nil
+		}
+	}
 }

@@ -58,6 +58,7 @@ const EVENTS = [
   'platform.problem',
   'routing.anomaly',
   'agent.release',
+  'report.created',
 ] as const;
 const SEVERITIES = ['informational', 'minor', 'moderate', 'major', 'critical'] as const;
 const CATEGORIES = [

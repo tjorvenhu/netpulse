@@ -208,6 +208,11 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
   refused message is `sent: false` with the reason, not an error status. A platform channel is verified
   by its first accepted test message; before that the notifier sends it nothing. `503` in a process
   without the role `notify`.
+- Admin, notifications: the rule filter of platform rules accepts the event `report.created` (a new opt-out, abuse or
+  data removal report from `POST /reports`). It reaches platform channels only and carries kind and target of the
+  report, never contact or message (`docs/architecture/notifications.md`). The API checks the form of event names as
+  before; the event list is not a type in `packages/api-client`, so no shape changed. The rules of users
+  (`/api/v1/me/notifications/rules`) keep their two events.
 - Admin overview: `pipeline.rejected_1h` and `pipeline.duplicates_1h` are `null` instead of `0`,
   like in `GET /pipeline`: no table records what the ingest refused or dropped as a duplicate.
 - `POST /users` invites: the account is created without a password and a link to set one is mailed.

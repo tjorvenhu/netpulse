@@ -22,12 +22,13 @@ const (
 	EventPlatformProblem  = "platform.problem"
 	EventRoutingAnomaly   = "routing.anomaly"
 	EventAgentRelease     = "agent.release"
+	EventReportCreated    = "report.created" // opt-out, abuse or data removal report
 )
 
 // EventTypes lists every event type the engine knows.
 func EventTypes() []string {
 	return []string{EventIncidentCreated, EventIncidentUpdated, EventIncidentResolved, EventNodeOffline, EventNodeOnline,
-		EventNodeQuarantined, EventPlatformProblem, EventRoutingAnomaly, EventAgentRelease}
+		EventNodeQuarantined, EventPlatformProblem, EventRoutingAnomaly, EventAgentRelease, EventReportCreated}
 }
 
 func knownEvent(t string) bool {
@@ -54,8 +55,8 @@ type EventSource interface {
 	Subscribe(ctx context.Context, subjects ...string) (<-chan Event, error)
 }
 
-// Event is one thing that happened. Exactly one of Incident, Node, Problem
-// and Release is set, matching Type.
+// Event is one thing that happened. Exactly one of Incident, Node, Problem,
+// Release and Report is set, matching Type.
 type Event struct {
 	// ID identifies the occurrence and is the dedup key of its deliveries:
 	// the same ID is delivered at most once per channel. Publish derives one
@@ -69,6 +70,7 @@ type Event struct {
 	Node     *Node
 	Problem  *Problem // platform.problem, routing.anomaly
 	Release  *Release // agent.release
+	Report   *Report  // report.created
 }
 
 // Change is one changed field of an incident.
@@ -135,6 +137,16 @@ type Release struct {
 	Channel string `json:"channel"`
 }
 
+// Report is a new row of abuse_reports. It carries what an operator needs
+// to recognize the report and nothing about the reporter: contact and
+// message are personal data of somebody without an account and stay in the
+// operations center.
+type Report struct {
+	ID     uuid.UUID
+	Kind   string // opt_out, abuse, data_removal, other
+	Target string // abuse_reports.subject: the host, prefix or node concerned
+}
+
 // subject is what the event is about. Together with the type it is the
 // cooldown key: one rule sends at most one message per type and subject
 // within its cooldown.
@@ -148,6 +160,8 @@ func (e Event) subject() string {
 		return "release:" + e.Release.Version
 	case e.Problem != nil:
 		return "problem:" + strings.ToLower(e.Problem.Title)
+	case e.Report != nil:
+		return "report:" + e.Report.ID.String()
 	}
 	return ""
 }
@@ -177,13 +191,15 @@ func (e Event) validate() error {
 	var ok bool
 	switch e.Type {
 	case EventIncidentCreated, EventIncidentUpdated, EventIncidentResolved:
-		ok = e.Incident != nil && e.Node == nil && e.Problem == nil && e.Release == nil
+		ok = e.Incident != nil && e.Node == nil && e.Problem == nil && e.Release == nil && e.Report == nil
 	case EventNodeOffline, EventNodeOnline, EventNodeQuarantined:
-		ok = e.Node != nil && e.Incident == nil && e.Problem == nil && e.Release == nil
+		ok = e.Node != nil && e.Incident == nil && e.Problem == nil && e.Release == nil && e.Report == nil
 	case EventPlatformProblem, EventRoutingAnomaly:
-		ok = e.Problem != nil && strings.TrimSpace(e.Problem.Title) != "" && e.Incident == nil && e.Node == nil && e.Release == nil
+		ok = e.Problem != nil && strings.TrimSpace(e.Problem.Title) != "" && e.Incident == nil && e.Node == nil && e.Release == nil && e.Report == nil
 	case EventAgentRelease:
-		ok = e.Release != nil && e.Release.Version != "" && e.Incident == nil && e.Node == nil && e.Problem == nil
+		ok = e.Release != nil && e.Release.Version != "" && e.Incident == nil && e.Node == nil && e.Problem == nil && e.Report == nil
+	case EventReportCreated:
+		ok = e.Report != nil && e.Report.Kind != "" && e.Incident == nil && e.Node == nil && e.Problem == nil && e.Release == nil
 	}
 	if !ok {
 		return fmt.Errorf("notify: event %s does not carry the data of its type", e.Type)
@@ -222,6 +238,7 @@ type EventView struct {
 	Node     *NodeView     `json:"node,omitempty"`
 	Problem  *ProblemView  `json:"problem,omitempty"`
 	Release  *Release      `json:"release,omitempty"`
+	Report   *ReportView   `json:"report,omitempty"`
 	URL      string        `json:"url,omitempty"`
 }
 
@@ -273,6 +290,14 @@ type ProblemView struct {
 	Providers []string `json:"providers,omitempty"`
 }
 
+// ReportView is a new abuse report as platform channels see it. It has no
+// field for the contact or the message of the reporter.
+type ReportView struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Target string `json:"target,omitempty"`
+}
+
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -281,7 +306,8 @@ func nonNil[T any](s []T) []T {
 }
 
 // view builds what the given audience may see. It is the only place that
-// decides which node fields leave the platform.
+// decides which node fields leave the platform, and that reports stay with
+// platform channels.
 func (e *Engine) view(ev Event, audience string) EventView {
 	v := EventView{ID: ev.ID, Type: ev.Type, At: ev.At.UTC(), Changes: ev.Changes, Release: ev.Release}
 	if in := ev.Incident; in != nil {
@@ -309,6 +335,13 @@ func (e *Engine) view(ev Event, audience string) EventView {
 	if p := ev.Problem; p != nil && audience == AudiencePlatform {
 		v.Problem = &ProblemView{Title: p.Title, Detail: p.Detail, Severity: p.Severity, Category: p.Category,
 			Countries: p.Countries, ASNs: p.ASNs, Providers: p.Providers}
+	}
+	if r := ev.Report; r != nil && audience == AudiencePlatform {
+		v.Report = &ReportView{ID: r.ID.String(), Kind: r.Kind, Target: r.Target}
+		// The operations center lists reports on one page; it has no page per report.
+		if e.o.AdminURL != "" {
+			v.URL = e.o.AdminURL + "/reports"
+		}
 	}
 	return v
 }

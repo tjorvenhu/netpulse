@@ -139,7 +139,8 @@ func (f Filter) Matches(ev Event) bool {
 // visible is the ownership boundary. A platform channel sees everything. The
 // channel of a user sees public incidents, stable agent releases and status changes
 // of nodes that this user owns, and nothing else, whatever the filter says
-// and whatever role the user has.
+// and whatever role the user has. Platform problems, routing anomalies and
+// abuse reports never reach the channel of a user.
 func visible(ev Event, owner *uuid.UUID) bool {
 	if owner == nil {
 		return true
@@ -151,6 +152,8 @@ func visible(ev Event, owner *uuid.UUID) bool {
 		return ev.Node.OwnerUserID != nil && *ev.Node.OwnerUserID == *owner
 	case ev.Release != nil:
 		return ev.Release.Channel == "stable"
+	case ev.Report != nil:
+		return false
 	}
 	return false
 }
