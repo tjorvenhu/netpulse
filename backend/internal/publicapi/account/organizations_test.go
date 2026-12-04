@@ -310,7 +310,7 @@ func TestDeleteAccountWithOrganizations(t *testing.T) {
 		t.Fatalf("deleting the owner of a shared organization: %d %v", rec.Code, out)
 	}
 	alice.must(200, "POST", "/me/organizations/"+shared+"/transfer", map[string]any{"user_id": bobID.String(), "password": testPassword})
-	alice.must(204, "DELETE", "/me", map[string]any{"password": testPassword})
+	alice.must(200, "DELETE", "/me", map[string]any{"password": testPassword, "immediately": true})
 
 	if n := e.count(`SELECT count(*) FROM organizations WHERE id = $1`, solo); n != 0 {
 		t.Error("the organization alice was alone in survived")

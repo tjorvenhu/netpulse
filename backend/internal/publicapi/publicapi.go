@@ -70,6 +70,9 @@ type Options struct {
 	// public breakdown describes a group of fewer than k community nodes or
 	// k operators. Values below 2 select privacy.DefaultMinGroup.
 	MinGroup int
+	// AccountDeletionGrace is the time between a deletion request and the
+	// deletion (NETPULSE_ACCOUNT_DELETION_GRACE_DAYS). Zero: the default.
+	AccountDeletionGrace time.Duration
 }
 
 // CoverageScorer completes a coverage report (GET /coverage). The API fills
@@ -145,7 +148,8 @@ func (a *API) Mount(mux *http.ServeMux) {
 	a.d.Auth.Handlers(auth.ScopeWeb).Mount(rt)
 	a.mount(rt)
 	account.New(account.Deps{Pool: a.d.Pool, Logger: a.d.Logger, Clock: a.d.Clock, Auth: a.d.Auth,
-		SecretKey: a.d.Options.SecretKey, PreviousSecretKeys: a.d.Options.PreviousSecretKeys, DemoMode: a.d.Options.DemoMode, Verifier: a.d.ChannelVerifier}).Mount(rt)
+		SecretKey: a.d.Options.SecretKey, PreviousSecretKeys: a.d.Options.PreviousSecretKeys, DemoMode: a.d.Options.DemoMode, Verifier: a.d.ChannelVerifier,
+		DeletionGrace: a.d.Options.AccountDeletionGrace}).Mount(rt)
 	rt.Fallback()
 }
 
