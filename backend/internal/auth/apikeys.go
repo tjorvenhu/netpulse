@@ -164,7 +164,7 @@ func (s *Service) AuthenticateAPIKey(ctx context.Context, plain string) (*KeyIde
 	err := s.pool.QueryRow(ctx, `SELECT k.id, k.user_id, k.prefix, k.scopes, k.rate_limit_per_min, k.key_hash, k.last_used_at
 		FROM api_keys k LEFT JOIN users u ON u.id = k.user_id
 		WHERE k.prefix = $1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > $2)
-		  AND (k.user_id IS NULL OR (u.deleted_at IS NULL AND u.status = 'active'))`, parts[1], now).Scan(
+		  AND (k.user_id IS NULL OR (u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND u.status = 'active'))`, parts[1], now).Scan(
 		&k.ID, &k.UserID, &k.Prefix, &k.Scopes, &k.RateLimitPerMin, &hash, &lastUsed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errBadKey

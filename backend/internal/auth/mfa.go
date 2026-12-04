@@ -164,12 +164,16 @@ func (s *Service) VerifyMFA(ctx context.Context, id *Identity, code string, ip n
 		return "", err
 	}
 	var token, method string
+	after := func() {}
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		if method, err = s.consumeFactor(ctx, tx, id.UserID, code, true); err != nil {
 			return err
 		}
 		if token, err = s.rotateSession(ctx, tx, id.SessionID, true); err != nil {
+			return err
+		}
+		if after, err = s.signedIn(ctx, tx, id.UserID, id.Email, ip); err != nil {
 			return err
 		}
 		return WriteAudit(ctx, tx, AuditEntry{ActorType: ActorUser, ActorID: &id.UserID, ActorLabel: id.Email, Action: "auth.mfa_verified",
@@ -182,6 +186,7 @@ func (s *Service) VerifyMFA(ctx context.Context, id *Identity, code string, ip n
 	if err != nil {
 		return "", err
 	}
+	after()
 	id.MFAVerified = true
 	return token, nil
 }
