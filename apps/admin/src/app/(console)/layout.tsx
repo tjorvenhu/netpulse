@@ -40,14 +40,18 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   const info = session.envelope.data;
   if (info.user.mfa_enabled && !info.mfa_verified) redirect('/login?step=mfa');
 
-  const status = await settle(api.public.status());
+  // The indicator links to System Health and has to agree with it. Without that permission the
+  // public status of the platform is all the operator may see.
+  const platform = info.permissions.includes('system.read')
+    ? await settle(api.admin.health()).then((r) => (r.ok ? r.envelope.data.state : null))
+    : await settle(api.public.status()).then((r) => (r.ok ? r.envelope.data.platform.state : null));
 
   return (
     <SessionProvider session={info}>
       <Shell
         brandName={config.brandName}
         publicUrl={config.publicUrl}
-        platform={status.ok ? status.envelope.data.platform.state : null}
+        platform={platform}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === 'collapsed'}
       >
         {children}
