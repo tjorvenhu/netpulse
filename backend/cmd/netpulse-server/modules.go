@@ -237,6 +237,11 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	return mods, nil
 }
 
+// subjectSchedulerTrigger asks the process that runs the scheduler role to
+// plan again. Core NATS, not persisted: a lost message only delays the change
+// to the next interval run.
+const subjectSchedulerTrigger = "np.events.scheduler.trigger"
+
 // schedulerModules wires the target registry, the scheduler and the coverage
 // engine. The registry's changes trigger a scheduler run, and so do node
 // events that change what a node can measure. The built-in target catalog is
@@ -262,6 +267,23 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 		}); err != nil {
 			return err
 		}
+	}
+
+	// Changes made through the admin API, possibly in another process.
+	if _, err := a.bus.Subscribe(ctx, subjectSchedulerTrigger, func(_ context.Context, m bus.Message) error {
+		var req struct {
+			Reason string `json:"reason"`
+		}
+		_ = m.Decode(&req)
+		switch req.Reason {
+		case scheduler.TriggerPlanChange, scheduler.TriggerTargetChange:
+		default:
+			req.Reason = scheduler.TriggerPlanChange
+		}
+		sched.Trigger(req.Reason)
+		return nil
+	}); err != nil {
+		return err
 	}
 
 	*mods = append(*mods,

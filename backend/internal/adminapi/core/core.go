@@ -63,6 +63,11 @@ type Deps struct {
 	Validator TargetValidator
 	Health    HealthSource
 	Queues    QueueSource
+
+	// OnPlanChange is called after a committed change to plans, targets,
+	// the blocklist, jobs or campaigns, so the scheduler plans again now
+	// instead of at its next interval. Optional.
+	OnPlanChange func(reason string)
 }
 
 // Simulator computes what a measurement plan would cause before it is

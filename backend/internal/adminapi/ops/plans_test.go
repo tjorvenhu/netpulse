@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -76,7 +77,11 @@ func (f *fakeSimulator) Simulate(_ context.Context, p contract.MeasurementPlan) 
 func TestPlans(t *testing.T) {
 	sim := &fakeSimulator{res: contract.PlanSimulation{Targets: 3, Nodes: 7, Assignments: 21, RequestsPerMin: 4.2, EstimatedBytesDay: 1 << 20,
 		Warnings: []string{"2 targets have fewer than 3 nodes in reach."}}}
-	e := newEnv(t, withWorld(), withDeps(func(d *core.Deps) { d.Simulator = sim }))
+	var triggers atomic.Int32
+	e := newEnv(t, withWorld(), withDeps(func(d *core.Deps) {
+		d.Simulator = sim
+		d.OnPlanChange = func(string) { triggers.Add(1) }
+	}))
 	op := e.signIn(auth.RoleOperator)
 	base := map[string]any{"name": "TLS of cloud regions", "measurement_type": "tls", "params": map[string]any{"min_version": "TLS1.2"},
 		"target_selector": map[string]any{"categories": []string{"cloud"}, "countries": []string{"de"}}}
@@ -119,6 +124,9 @@ func TestPlans(t *testing.T) {
 
 	d := data(op.mutate(201, "POST", "/plans", with(base, "status", "active", "node_selector", map[string]any{"group_ids": []string{e.world.GroupStatic.String()}, "require_ipv6": true})))
 	id := d["id"].(string)
+	if triggers.Load() != 1 {
+		t.Fatalf("scheduler asked %d times after creating a plan (refused requests must not count), want 1", triggers.Load())
+	}
 	if d["status"] != "draft" || d["built_in"] != false || d["interval_sec"] != float64(300) || d["bucket"] != "regional" || d["nodes_per_target"] != float64(5) ||
 		len(d["ip_versions"].([]any)) != 2 || d["max_distance_km"] != nil || d["live"].(map[string]any)["assignments"] != float64(0) {
 		t.Fatalf("created plan: %v", d)

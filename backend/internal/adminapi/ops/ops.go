@@ -75,8 +75,16 @@ func (a *API) pool() (*pgxpool.Pool, error) {
 
 // inTx runs fn in a transaction: a mutation, the plan version bump and the
 // audit row commit together.
+// inTx runs a write of this package. Every one of them can change what the
+// scheduler assigns, so a committed write asks it to plan again.
 func (a *API) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	return core.InTx(ctx, a.d.Pool, fn)
+	if err := core.InTx(ctx, a.d.Pool, fn); err != nil {
+		return err
+	}
+	if a.d.OnPlanChange != nil {
+		a.d.OnPlanChange("plan_change")
+	}
+	return nil
 }
 
 // pathID parses the {id} segment. Anything that is not a UUID cannot exist.

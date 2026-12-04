@@ -92,6 +92,11 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
 		},
 		Health: healthSource{a.health},
+		OnPlanChange: func(reason string) {
+			if err := a.bus.PublishAsync(subjectSchedulerTrigger, map[string]string{"reason": reason}); err != nil {
+				logger.Warn("scheduler trigger not sent, the change applies at the next interval run", "error", err)
+			}
+		},
 	}
 	if a.discovery != nil {
 		deps.Discovery = discoverySyncer{a.discovery}
