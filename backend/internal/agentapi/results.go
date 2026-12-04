@@ -62,7 +62,7 @@ func (a *API) handleResults(w http.ResponseWriter, r *http.Request, n *authNode,
 	// from its assignments, with headroom.
 	perMinute := assigned.perMinute*a.cfg.ResultHeadroom + resultBaseline
 	burst := max(protocol.MaxResultsPerBatch, int(perMinute*resultBurstMinutes))
-	if ok, wait := a.resultRate.allowN(n.ID.String(), perMinute/60, burst, len(batch.Results), now); !ok {
+	if ok, wait := a.allowResults(n.ID.String(), perMinute/60, burst, len(batch.Results), now); !ok {
 		a.writeError(w, http.StatusTooManyRequests, CodeRateLimited, "result rate of this node exceeds what its plan justifies, keep the results and try again", retrySeconds(wait))
 		return
 	}

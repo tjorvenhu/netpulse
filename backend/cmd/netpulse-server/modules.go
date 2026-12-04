@@ -201,10 +201,14 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		if err != nil {
 			return nil, err
 		}
+		limiter, err := a.limiter(ctx)
+		if err != nil {
+			return nil, err
+		}
 		api, err := agentapi.New(ctx, agentapi.Deps{
 			Pool: a.pool, ClickHouse: a.ch, Results: a.bus, Events: a.bus, Settings: a.settings, Sealer: a.sealer,
 			GeoIP: resolver, Location: locationCode, Clock: a.clock, Logger: a.logger.With("module", "agentapi"),
-			Metrics: a.metrics, Health: a.health, Releases: rel, Nonces: nonces,
+			Metrics: a.metrics, Health: a.health, Releases: rel, Nonces: nonces, Limiter: limiter,
 			Config: agentapi.Config{
 				Audience:         a.cfg.AgentAudience(),
 				PublicURL:        a.cfg.PublicURL.String(),

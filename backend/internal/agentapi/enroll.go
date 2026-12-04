@@ -54,7 +54,7 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	perMin := a.cfg.Limits.EnrollRequestsPerIPMinute
-	if ok, wait := a.enrollIP.allowN(ip.String(), float64(perMin)/60, perMin, 1, now); !ok {
+	if ok, wait := a.allowEnrollRequest(ip.String(), perMin, now); !ok {
 		a.m.enrollments.WithLabelValues("rate_limited").Inc()
 		a.writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many enrollment requests from this address", retrySeconds(wait))
 		return
@@ -128,6 +128,7 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var taken []windowLimit
+	refundable := false
 	if req.EnrollmentToken == "" {
 		if !a.publicEnrollmentEnabled() {
 			a.m.enrollments.WithLabelValues("denied").Inc()
@@ -139,7 +140,9 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			{"net:" + platform.RateLimitPrefix(ip).String(), a.cfg.Limits.NewPerPrefixHour},
 			{"global", a.cfg.Limits.NewGlobalHour},
 		}
-		if ok, wait := a.enrollWindow.take(now, taken...); !ok {
+		ok, wait, canRefund := a.takeNewNode(now, taken)
+		refundable = canRefund
+		if !ok {
 			a.m.enrollments.WithLabelValues("rate_limited").Inc()
 			a.logger.WarnContext(r.Context(), "public enrollment limit reached", "network", platform.RateLimitPrefix(ip).String())
 			a.writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many new nodes from this network, try again later", retrySeconds(wait))
@@ -162,7 +165,9 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, http.StatusForbidden, CodeInvalid, "enrollment token is unknown, expired, revoked or used up", 0)
 	case nodes.IsUniqueViolation(err, "node_identities_public_key_key"):
 		// The same key enrolled concurrently and the other request won.
-		a.enrollWindow.refund(taken...)
+		if refundable {
+			a.enrollWindow.refund(taken...)
+		}
 		resp, found, err := a.enrollExisting(r.Context(), pub, &req, now)
 		if err != nil || !found {
 			a.internalError(w, r, "enrollment lookup after conflict failed", err)
@@ -171,7 +176,9 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		a.m.enrollments.WithLabelValues("existing").Inc()
 		a.writeJSON(w, http.StatusOK, resp)
 	default:
-		a.enrollWindow.refund(taken...)
+		if refundable {
+			a.enrollWindow.refund(taken...)
+		}
 		a.internalError(w, r, "enrollment failed", err)
 	}
 }

@@ -21,6 +21,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
@@ -112,7 +113,11 @@ type Deps struct {
 	// Nonces shares replay protection between API processes. Optional:
 	// without it each process remembers the nonces it accepted.
 	Nonces NonceStore
-	Config Config
+	// Limiter counts enrollment requests, new nodes and results in a store
+	// shared by the API processes. Optional: without it, or when it is not
+	// shared, each process counts on its own.
+	Limiter *httpx.Limiter
+	Config  Config
 }
 
 // API serves /agent/v1.

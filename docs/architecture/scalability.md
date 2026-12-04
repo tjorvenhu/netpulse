@@ -344,10 +344,12 @@ refused that a single counter would have allowed, never more allowed than the li
 with two processes (`httpx/ratelimit_test.go`, `bus/kv_test.go`). When NATS does not answer
 within 300 ms, the limiter falls back to its in-memory count (fail open, logged once a minute).
 
-Still per process: the limits of the agent API in `agentapi/limits.go` (enrollments per address
-and per hour, uploads per node). With `k` processes an address can enroll `k` times as often.
-Enrollment still needs a valid token or open public enrollment, and uploads per node protect the
-server, not a secret. Moving them is the same change as above, in the agent API.
+The agent API uses the same limiter (`agentapi/shared_limits.go`): enrollment requests per
+address, new nodes per address, network and hour, and results per node. Results count in fixed
+windows of 10 minutes holding the burst of the in-memory token bucket, so the average rate stays
+the same. New nodes are checked and then counted in two steps: concurrent enrollments in several
+processes can pass a limit by up to the number of processes, and a count is not given back when
+the enrollment fails afterwards. Tested in `agentapi/shared_limits_test.go`.
 
 ## Load tests
 
