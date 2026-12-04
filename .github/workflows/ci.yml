@@ -97,6 +97,43 @@ jobs:
             tests/ui/test-results
           retention-days: 7
 
+  passkey-e2e:
+    name: Passkeys in the browser
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: backend/go.sum
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Start test databases
+        run: docker compose -p netpulse-dev -f infrastructure/docker/compose.dev.yml up -d --wait
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @netpulse/passkey-e2e exec playwright install --with-deps chromium
+      # Builds the server and both apps (normal mode), starts them on free ports against
+      # throwaway databases and runs the ceremonies with Chromium's virtual authenticator.
+      - run: pnpm --filter @netpulse/passkey-e2e e2e
+        env:
+          NETPULSE_PASSKEY_E2E_REQUIRE: "1"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: passkey-e2e-report
+          path: |
+            tests/passkeys/logs
+            tests/passkeys/playwright-report
+            tests/passkeys/test-results
+          retention-days: 7
+      - name: Stop test databases
+        if: always()
+        run: docker compose -p netpulse-dev -f infrastructure/docker/compose.dev.yml down -v
+
   images:
     name: Image (${{ matrix.image }})
     runs-on: ubuntu-24.04
