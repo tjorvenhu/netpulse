@@ -20,10 +20,10 @@ Conventions in all documents:
 |---|---|
 | New to the project | `architecture/overview.md`, `architecture/components.md`, `roadmap.md` |
 | Implementing a workstream | `architecture/overview.md`, `implementation-plan.md`, the contract of your area, `adr/` |
-| Operating an installation | `operations/deployment.md`, `operations/backup-restore.md`, `operations/monitoring.md`, `security/security-concept.md` |
+| Operating an installation | `operations/deployment.md`, `operations/backup-restore.md`, `operations/secret-key-rotation.md`, `operations/monitoring.md`, `security/security-concept.md` |
 | Running a node | `community/contributing-a-node.md`, `privacy.md`, `trust.md` |
 | Measured by NetPulse and want it to stop | `security/abuse-and-opt-out.md` |
-| Reviewing security | `security/threat-model.md`, `security/security-concept.md`, `trust.md`, `api/privacy-aggregation.md` |
+| Reviewing security | `security/threat-model.md`, `security/security-concept.md`, `trust.md`, `api/privacy-aggregation.md`, `../SECURITY.md` |
 
 ## Architecture
 
@@ -92,6 +92,7 @@ Conventions in all documents:
 | Document | Content | From |
 |---|---|---|
 | [operations/deployment.md](operations/deployment.md) | Docker Compose, domains, environment variables, reverse proxies (Traefik, HAProxy, Caddy), Coolify, first start, upgrades | documentation |
+| [operations/secret-key-rotation.md](operations/secret-key-rotation.md) | What `NETPULSE_SECRET_KEY` protects, the key ring, the `rekey` command, recovery codes and what to replace after a leak | documentation |
 | [operations/backup-restore.md](operations/backup-restore.md) | What to back up, the backup and restore scripts, the restore runbook, a restore test, and what a lost secret key means | documentation |
 | [operations/monitoring.md](operations/monitoring.md) | Health endpoints, metrics, alert rules, logs, tracing, and how to tell a platform failure from an Internet outage | documentation |
 

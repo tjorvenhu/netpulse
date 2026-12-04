@@ -25,8 +25,11 @@ type ChannelSealer interface {
 	Open(sealed []byte) ([]byte, error)
 }
 
-// NewChannelSealer returns the sealer of channel configs.
-func NewChannelSealer(secretKey []byte) (ChannelSealer, error) { return platform.NewSealer(secretKey) }
+// NewChannelSealer returns the sealer of channel configs. previous are the
+// keys of NETPULSE_SECRET_KEY_PREVIOUS: they open, they never seal.
+func NewChannelSealer(secretKey []byte, previous ...[]byte) (ChannelSealer, error) {
+	return platform.NewSealer(secretKey, previous...)
+}
 
 // storedChannelConfig is the stored form, the one notify.ChannelConfig reads:
 // the email recipient is "to" there, "address" in the API.

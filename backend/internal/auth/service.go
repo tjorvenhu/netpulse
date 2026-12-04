@@ -13,6 +13,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,9 @@ type Options struct {
 	BrandName string
 	// SecretKey is NETPULSE_SECRET_KEY decoded: exactly 32 bytes.
 	SecretKey []byte
+	// PreviousSecretKeys are NETPULSE_SECRET_KEY_PREVIOUS decoded. They open
+	// TOTP secrets and check recovery codes, they never seal.
+	PreviousSecretKeys [][]byte
 	// PublicRegistration allows POST /auth/register.
 	PublicRegistration bool
 	// BootstrapEmail is the address of the first super administrator, created
@@ -133,8 +137,9 @@ type Service struct {
 	limiter *httpx.Limiter
 	opt     Options
 
-	totpBox   *Box
-	macKey    []byte
+	totpBox *Box
+	// macKeys check recovery codes. [0] belongs to the current secret.
+	macKeys   [][]byte
 	dummyHash string
 	mailWG    sync.WaitGroup
 }
@@ -154,7 +159,7 @@ func New(d Deps) (*Service, error) {
 	if d.Mailer == nil {
 		d.Mailer = LogMailer{Logger: d.Logger}
 	}
-	box, err := NewBox(d.Options.SecretKey, "totp")
+	box, err := NewBox(d.Options.SecretKey, "totp", d.Options.PreviousSecretKeys...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +171,18 @@ func New(d Deps) (*Service, error) {
 	}
 	return &Service{
 		pool: d.Pool, log: d.Logger, now: d.Clock, mailer: d.Mailer, limiter: d.Limiter, opt: d.Options,
-		totpBox: box, macKey: deriveKey(d.Options.SecretKey, "mac/recovery"), dummyHash: dummy,
+		totpBox: box, macKeys: recoveryMACKeys(d.Options.SecretKey, d.Options.PreviousSecretKeys), dummyHash: dummy,
 	}, nil
+}
+
+func recoveryMACKeys(current []byte, previous [][]byte) [][]byte {
+	out := [][]byte{deriveKey(current, "mac/recovery")}
+	for _, k := range previous {
+		if !bytes.Equal(k, current) {
+			out = append(out, deriveKey(k, "mac/recovery"))
+		}
+	}
+	return out
 }
 
 // Options returns the effective options (defaults applied).

@@ -207,13 +207,7 @@ func (s *Service) consumeFactor(ctx context.Context, tx pgx.Tx, userID uuid.UUID
 	if !allowRecovery {
 		return "", errWrongCode
 	}
-	want := s.recoveryHash(code)
-	found := false
-	for _, h := range recovery {
-		if constantTimeEqual([]byte(h), []byte(want)) {
-			found = true
-		}
-	}
+	want, found := s.matchRecovery(code, recovery)
 	if !found {
 		return "", errWrongCode
 	}

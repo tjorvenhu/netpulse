@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -49,51 +50,105 @@ func DeriveKey(secret []byte, purpose string) ([]byte, error) {
 	return hkdf.Key(sha256.New, secret, nil, "netpulse/"+purpose, 32)
 }
 
-// Sealer encrypts values stored in *_enc columns with AES-256-GCM.
+// ParseSecretKeyList decodes NETPULSE_SECRET_KEY_PREVIOUS: zero or more
+// keys in the form of ParseSecretKey, separated by commas. Errors name the
+// position of a key, never its value.
+func ParseSecretKeyList(s string) ([][]byte, error) {
+	var out [][]byte
+	for i, part := range strings.Split(s, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		key, err := ParseSecretKey(part)
+		if err != nil {
+			return nil, fmt.Errorf("key %d: %w", i+1, err)
+		}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+// Sealer encrypts values stored in *_enc columns with AES-256-GCM. It holds a
+// key ring: the current server secret seals, previous secrets only open, so
+// NETPULSE_SECRET_KEY can be replaced without losing what the old key sealed
+// (see docs/operations/secret-key-rotation.md).
 type Sealer struct {
-	aead cipher.AEAD
+	// aeads[0] belongs to the current key.
+	aeads []cipher.AEAD
 }
 
-// NewSealer builds a Sealer from the 32 byte server secret.
-func NewSealer(secret []byte) (*Sealer, error) {
-	key, err := DeriveKey(secret, "seal/v1")
-	if err != nil {
-		return nil, err
+// NewSealer builds a Sealer from the 32 byte server secret and, optionally,
+// previous secrets that may still open values but never seal new ones.
+func NewSealer(secret []byte, previous ...[]byte) (*Sealer, error) {
+	s := &Sealer{}
+	for i, k := range append([][]byte{secret}, previous...) {
+		if i > 0 && bytes.Equal(k, secret) {
+			continue
+		}
+		key, err := DeriveKey(k, "seal/v1")
+		if err != nil {
+			return nil, err
+		}
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return nil, fmt.Errorf("platform: cipher: %w", err)
+		}
+		aead, err := cipher.NewGCM(block)
+		if err != nil {
+			return nil, fmt.Errorf("platform: gcm: %w", err)
+		}
+		s.aeads = append(s.aeads, aead)
 	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, fmt.Errorf("platform: cipher: %w", err)
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("platform: gcm: %w", err)
-	}
-	return &Sealer{aead: aead}, nil
+	return s, nil
 }
 
-// Seal encrypts plaintext. The result is version byte, nonce, ciphertext.
+// Seal encrypts plaintext with the current key. The result is version byte,
+// nonce, ciphertext.
 func (s *Sealer) Seal(plaintext []byte) []byte {
-	nonce := make([]byte, s.aead.NonceSize())
+	aead := s.aeads[0]
+	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		panic("platform: no randomness: " + err.Error())
 	}
-	out := make([]byte, 0, 1+len(nonce)+len(plaintext)+s.aead.Overhead())
+	out := make([]byte, 0, 1+len(nonce)+len(plaintext)+aead.Overhead())
 	out = append(out, sealVersion)
 	out = append(out, nonce...)
-	return s.aead.Seal(out, nonce, plaintext, []byte{sealVersion})
+	return aead.Seal(out, nonce, plaintext, []byte{sealVersion})
 }
 
-// Open decrypts a value produced by Seal.
+// Open decrypts a value produced by Seal with any key of the ring.
 func (s *Sealer) Open(ciphertext []byte) ([]byte, error) {
-	n := s.aead.NonceSize()
-	if len(ciphertext) < 1+n+s.aead.Overhead() || ciphertext[0] != sealVersion {
-		return nil, ErrSealed
+	plain, _, err := s.open(ciphertext)
+	return plain, err
+}
+
+// open returns the plaintext and the position of the key that opened it.
+func (s *Sealer) open(ciphertext []byte) ([]byte, int, error) {
+	for i, aead := range s.aeads {
+		n := aead.NonceSize()
+		if len(ciphertext) < 1+n+aead.Overhead() || ciphertext[0] != sealVersion {
+			return nil, -1, ErrSealed
+		}
+		if plain, err := aead.Open(nil, ciphertext[1:1+n], ciphertext[1+n:], []byte{sealVersion}); err == nil {
+			return plain, i, nil
+		}
 	}
-	plain, err := s.aead.Open(nil, ciphertext[1:1+n], ciphertext[1+n:], []byte{sealVersion})
+	return nil, -1, ErrSealed
+}
+
+// Reseal makes sure a value is sealed with the current key. A value the
+// current key opens comes back unchanged with resealed false. A value only a
+// previous key opens comes back sealed with the current key. A value no key
+// opens returns ErrSealed.
+func (s *Sealer) Reseal(ciphertext []byte) (out []byte, resealed bool, err error) {
+	plain, i, err := s.open(ciphertext)
 	if err != nil {
-		return nil, ErrSealed
+		return nil, false, err
 	}
-	return plain, nil
+	if i == 0 {
+		return ciphertext, false, nil
+	}
+	return s.Seal(plain), true, nil
 }
 
 // HashToken returns the SHA-256 of a bearer secret (enrollment token, claim

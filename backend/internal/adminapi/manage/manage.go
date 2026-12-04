@@ -29,7 +29,7 @@ type API struct {
 func New(d core.Deps) *API {
 	d.Fill()
 	a := &API{d: d}
-	if box, err := auth.NewChannelSealer(d.Options.SecretKey); err == nil {
+	if box, err := auth.NewChannelSealer(d.Options.SecretKey, d.Options.PreviousSecretKeys...); err == nil {
 		a.box = box
 	}
 	return a

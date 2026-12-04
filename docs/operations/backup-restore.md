@@ -67,7 +67,10 @@ can sign plans for every node and read every sealed secret.
 
 - Keep the key in a password manager or a secrets store, separate from the backups.
 - A backup can only be used with the key that was in force when it was made. If you rotate the
-  key, keep the old one for as long as you keep backups from before the rotation.
+  key, keep the old one for as long as you keep backups from before the rotation. Such a backup
+  can be restored under the current key: start with the current key and the old one in
+  `NETPULSE_SECRET_KEY_PREVIOUS`, run `netpulse-server rekey`, then remove the old key
+  (`secret-key-rotation.md`).
 - The restore test below is also the test that your copy of the key is correct.
 
 ### What a backup contains

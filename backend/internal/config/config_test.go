@@ -89,6 +89,35 @@ func TestLoadMissingSecret(t *testing.T) {
 	}
 }
 
+func TestSecretKeyPrevious(t *testing.T) {
+	a := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	b := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32))
+	for _, tc := range []struct {
+		value string
+		keys  int
+		ok    bool
+	}{
+		{"", 0, true},
+		{a, 1, true},
+		{a + ", " + b, 2, true},
+		{a + ",c2hvcnQ=", 0, false},
+	} {
+		env := validEnv()
+		env["NETPULSE_SECRET_KEY_PREVIOUS"] = tc.value
+		c, err := Load(getenv(env))
+		if (err == nil) != tc.ok {
+			t.Errorf("%q: err = %v", tc.value, err)
+			continue
+		}
+		if err != nil && strings.Contains(err.Error(), a) {
+			t.Errorf("%q: the error shows a key", tc.value)
+		}
+		if err == nil && len(c.SecretKeyPrevious) != tc.keys {
+			t.Errorf("%q: %d keys, want %d", tc.value, len(c.SecretKeyPrevious), tc.keys)
+		}
+	}
+}
+
 func TestReleaseKeys(t *testing.T) {
 	a := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
 	b := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32))

@@ -111,7 +111,7 @@ Rules:
 | Node identity and request signatures | Ed25519 | one pair per node | private: agent state directory, mode 0600. Public: `node_identities` | by re-enrollment |
 | Plan signatures | Ed25519 | controller keys | `controller_keys`, private key sealed | runbook below |
 | Release signatures | Ed25519 | release key | private: the GitHub Actions secret `NETPULSE_RELEASE_SIGNING_KEY` of the environment `release`, on no NetPulse server. Public: built into the agent, and `NETPULSE_RELEASE_KEY` on server and agent | runbook below |
-| Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | planned tooling, phase 4 |
+| Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | `netpulse-server rekey`, runbook below |
 | Bearer secrets (sessions, API keys, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
 | Passwords | argon2id | none | `users.password_hash` | on password change |
 | Transport | TLS, terminated at the reverse proxy | certificate of the deployment | reverse proxy | by the proxy (ACME) |
@@ -202,17 +202,23 @@ possible in the schema and planned for phase 4.
 
 #### `NETPULSE_SECRET_KEY`
 
-Tooling is planned for phase 4. `netpulse-server` has no command for it yet. The procedure it
-would automate:
+The server holds a key ring: `NETPULSE_SECRET_KEY` seals, the keys in
+`NETPULSE_SECRET_KEY_PREVIOUS` only open. The rotation needs no downtime. The runbook is
+`../operations/secret-key-rotation.md`. In short:
 
-1. Generate a new key.
-2. Stop all server processes.
-3. In one transaction, open every sealed value with the old key and seal it with the new one:
-   `controller_keys.private_key_enc`, `users.totp_secret_enc`,
-   `notification_channels.config_enc`.
-4. Set the new key in the deployment and start the server.
-5. All sessions end. Users sign in again.
-6. Destroy the old key, except for the copies that belong to backups made before the rotation.
+1. Generate a new key. Start every server process with the new key as `NETPULSE_SECRET_KEY`
+   and the old one in `NETPULSE_SECRET_KEY_PREVIOUS`.
+2. `netpulse-server rekey` re-seals `controller_keys.private_key_enc`,
+   `notification_channels.config_enc` and `users.totp_secret_enc` with the new key, in
+   batches inside transactions. It is idempotent, reports counts per column and writes an
+   audit entry. Values that no configured key opens are listed by primary key and left alone.
+3. Recovery codes are HMACs and cannot be re-keyed. Each hash names its key, every key of the
+   ring is tried, and `rekey` reports how many accounts still have codes of an older key.
+   Removing the old key invalidates those codes, not the TOTP secret.
+4. Remove `NETPULSE_SECRET_KEY_PREVIOUS`. Sessions are not affected. Keep the old key only
+   with the backups made before the rotation.
+
+After a leak, re-sealing is not enough: the runbook lists what has to be replaced as well.
    A backup can only be read with the key of its time.
 
 Until the tooling exists, a leaked secret key is handled like a controller key compromise, and
@@ -589,6 +595,34 @@ from the proxy and shares one bucket, or clients can fake the header.
 Node lifecycle events that no person caused (status changes, renames, address changes) go to
 `node_events`, not to the audit log.
 
+## Build and supply chain
+
+| Topic | Rule | Where |
+|---|---|---|
+| Go and npm dependencies | `go.sum` and `pnpm-lock.yaml` pin versions and hashes. CI installs with `--frozen-lockfile` | module roots, repository root |
+| Base images | every `FROM` and every `image:` of a third party is pinned as `tag@sha256:<digest>` of the multi-arch index, also the Dockerfile frontend in `# syntax=` | `backend/Dockerfile`, `agent/Dockerfile`, `apps/*/Dockerfile`, `tests/e2e/target/Dockerfile`, `infrastructure/docker/compose*.yml`, `tests/e2e/compose.yml` |
+| GitHub Actions | pinned by commit SHA, the version as a comment | `.github/workflows/*.yml` |
+| Updates | Dependabot opens grouped pull requests once a week for Go modules, the pnpm workspace, base images in Dockerfiles and Compose files, and actions. It changes tag and digest, or version and commit, together | `.github/dependabot.yml` |
+| Known vulnerabilities | `govulncheck` for `protocol`, `agent` and `backend` (only code that is called counts), `pnpm audit --prod --audit-level high`. On every pull request, on `main` and every Monday | `.github/workflows/supply-chain.yml`, govulncheck pinned in `.github/tools/go.mod` |
+| Reproducible agent | the agent is built twice from copies at different paths with empty build caches and the flags of the release (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags`) for `linux/amd64`, `linux/arm64` and `linux/arm`. The SHA-256 must match | `.github/scripts/reproducible-agent.sh`, same workflow |
+| Release artifacts | SPDX bills of materials, build provenance, Sigstore signatures of images and the checksum file, Ed25519 signatures of the agent builds | `.github/workflows/release.yml`, "Agent updates" above |
+
+Limits:
+
+- Dependabot does not update the digest in `# syntax=` lines. Update it by hand with
+  `docker buildx imagetools inspect docker/dockerfile:1`.
+- Images used only by tests in Go code are pinned by tag (`buildpack-deps:bookworm-curl` in
+  `backend/internal/installer/container_test.go`).
+- The check covers the agent binaries. Container images are not checked for reproducibility:
+  BuildKit attestations and layer timestamps differ between builds.
+- A release built with another Go patch version than a rebuild gives different bytes.
+  `go version -m netpulse-agent-linux-amd64` shows the version used.
+- Security updates of Dependabot are a repository setting, not part of this file.
+
+To rebuild a published agent and compare it: check out the tag, use the Go version that
+`go version -m` shows, and run the build line of `release.yml` with the same version, commit,
+release keys and update hosts.
+
 ## Emergency procedures
 
 Each runbook names who may act, what to do, how to verify it and how to get back.
@@ -710,88 +744,24 @@ Before the first node enrolls:
 
 ## Responsible disclosure
 
-The text below is the content for a `SECURITY.md` file in the repository root. It is kept here
-so that it can be copied. The root file is not created by this document.
-
-### SECURITY.md
-
-```markdown
-# Security policy
-
-NetPulse runs measurement agents on other people's machines and publishes data about the
-Internet. We take reports about its security seriously, and we would rather hear about a
-problem from you than read about it elsewhere.
-
-## Reporting a vulnerability
-
-Please report privately. Do not open a public issue for a security problem.
-
-- Use the private vulnerability reporting of this repository: open the "Security" tab and
-  choose "Report a vulnerability".
-- If you found the problem on a running installation, you can also use the contact in
-  `/.well-known/security.txt` of that installation.
-
-Please include:
-
-- what you found and where (component, version or commit),
-- how to reproduce it, as exactly as you can,
-- what an attacker could do with it,
-- whether you have told anyone else.
-
-## What you can expect
-
-- An acknowledgement within 3 working days.
-- An assessment within 10 working days: whether we can reproduce it, how severe we think it
-  is, and what we plan to do.
-- Updates at least every 14 days until it is fixed.
-- Credit in the release notes if you want it.
-
-We aim to release a fix within 90 days of the report. If we need longer, we will tell you why
-and agree on a date with you before anything is published.
-
-## Scope
-
-In scope:
-
-- the agent: anything that lets a controller, a target or a network attacker make it send
-  traffic outside its rules, reach private networks, or run code,
-- the agent protocol: impersonation, replay, plan forgery,
-- the server: authentication, authorization, injection, request forgery, exposure of node
-  addresses, locations or owners,
-- the web applications,
-- the update and release process,
-- the install script.
-
-Out of scope:
-
-- denial of service by sheer volume,
-- reports from automated scanners without a demonstrated effect,
-- missing hardening headers without a demonstrated attack,
-- social engineering of maintainers or operators,
-- vulnerabilities in third party services that NetPulse only reads from.
-
-## Rules for testing
-
-- Test against your own installation. The repository contains everything needed to run one.
-- Do not test against installations you do not operate, and never against the agents or
-  networks of other contributors.
-- Do not access, change or delete data that is not yours. If you come across personal data,
-  stop and tell us.
-- Do not use the measurement network to send traffic to third parties.
-
-If you follow these rules and report in good faith, we will not take legal action against you
-and will not ask anyone else to.
-
-## Not a vulnerability, but still important
-
-If your network is being measured and you want that to stop, that is an opt-out, not a
-security report. See `docs/security/abuse-and-opt-out.md`. It is handled faster than a
-vulnerability.
-```
+The policy is `SECURITY.md` in the repository root: how to report (GitHub private
+vulnerability reporting for the code, the contact in `security.txt` for a running
+installation), response times, supported versions, scope and rules for testing. It names no
+person and no address of the project. Private vulnerability reporting is a setting of the
+GitHub repository and must be switched on by its owner.
 
 ### security.txt
 
-Each installation should serve `/.well-known/security.txt` on its public host. RFC 9116
-requires the fields `Contact` and `Expires`. The contact is a setting of the installation, not
-a constant of the project. `apps/web` does not serve it yet. Until it does, the reverse proxy can serve a static file.
-Serving it from `apps/web` is planned for phase 4.
+`apps/web` serves `/.well-known/security.txt` (RFC 9116) from configuration
+(`apps/web/src/app/.well-known/security.txt/route.ts`, built in `apps/web/src/lib/securityTxt.ts`,
+with tests):
+
+| Field | Source |
+|---|---|
+| `Contact` | `NETPULSE_SECURITY_CONTACT`: e-mail addresses (sent as `mailto:`) or `mailto:`, `https:` or `tel:` URIs, comma separated. Anything else is dropped |
+| `Expires` | computed per request: the start of the current UTC day plus 90 days |
+| `Policy` | `NETPULSE_SECURITY_POLICY_URL`, only an `https` URL |
+| `Canonical` | `NETPULSE_PUBLIC_URL` plus `/.well-known/security.txt`, only when it is `https` |
+
+Without a valid contact the route answers 404. The project has no address to put there, and an
+invented one would send reports nowhere. The file is not signed.

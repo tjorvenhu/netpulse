@@ -139,6 +139,7 @@ settings for Coolify. Never commit a filled `.env`.
 | `NETPULSE_PUBLIC_URL` | origin of the public website. Claim links point here |
 | `NETPULSE_AGENT_URL` | origin agents connect to. See the rules above |
 | `NETPULSE_SECRET_KEY` | 32 random bytes in base64: `openssl rand -base64 32`. Seals secrets in the database, among them the key that signs plans. Keep a copy outside the server. With another key the server does not start |
+| `NETPULSE_SECRET_KEY_PREVIOUS` | optional, only during a rotation: former secret keys, comma separated. They open stored values and never seal. `secret-key-rotation.md` |
 | `POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD` | Compose only: passwords of the two databases. Letters and digits, because they become part of URLs: `openssl rand -hex 24` |
 | `NETPULSE_DATABASE_URL`, `NETPULSE_CLICKHOUSE_URL`, `NETPULSE_NATS_URL` | required when the server runs outside the Compose stack. Inside it they are built from the passwords |
 
@@ -186,6 +187,8 @@ explained in `.env.example`. Do not change them before `monitoring.md` gives a r
 | `NETPULSE_API_INTERNAL_URL` | `http://server:8080` in the images, `http://127.0.0.1:8080` outside of them | where the application server reaches the API. Read per request at run time. The build argument of the same name only sets the fallback in the route table of `next.config.ts` |
 | `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME` | | same values as for the server. Compose passes `NETPULSE_PUBLIC_URL` as `NETPULSE_API_URL` when that is empty |
 | `NETPULSE_DEFAULT_LOCALE` | `en` | `en` or `de` |
+| `NETPULSE_SECURITY_CONTACT` | unset | website only: where people report security problems with this installation, for `/.well-known/security.txt` (RFC 9116). E-mail addresses or `mailto:`, `https:` or `tel:` URIs, comma separated. Unset or invalid: the file does not exist (404) |
+| `NETPULSE_SECURITY_POLICY_URL` | unset | website only: `https` URL of your disclosure policy, the `Policy` field of `security.txt` |
 | `NETPULSE_WEB_BIND`, `NETPULSE_ADMIN_BIND` | `127.0.0.1:3000`, `127.0.0.1:3001` | Compose only: addresses on the host |
 | `NETPULSE_SERVER_IMAGE`, `NETPULSE_WEB_IMAGE`, `NETPULSE_ADMIN_IMAGE` | `netpulse-*:local` | Compose only: image names. Set them to the published images to run without building |
 | `NEXT_PUBLIC_NETPULSE_DEMO` | unset | `1` builds an application that shows fixtures and labels them. Build argument only, a running container ignores it. Never in production |
@@ -508,9 +511,50 @@ Notes:
 - `encode` is left off for the agent and API hosts on purpose. On the hosts where it is on,
   check the event stream with the command below.
 
+### Security headers
+
+What the applications and the server send by themselves:
+
+| Header | Website and operations center | Server (every response) |
+|---|---|---|
+| `Content-Security-Policy` | per page, with a nonce per request, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'` (`packages/api-client/src/security.ts`) | `default-src 'none'; frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | `no-referrer` |
+| `Permissions-Policy` | camera, microphone, location, sensors, payment, USB, HID, serial, MIDI, screen capture, XR and Topics switched off | none (no HTML) |
+| `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` | `same-origin` | none |
+| `Strict-Transport-Security` | none | `max-age=31536000; includeSubDomains` |
+| `X-Robots-Tag`, `Cache-Control` | operations center only: `noindex, nofollow`, `private, no-store` | |
+
+HSTS belongs to the proxy, because only the proxy knows that the host is served over TLS. Set
+it for every public host. Use the same value the server sends on API responses, so all
+responses of a host agree:
+
+```yaml
+# Traefik: one middleware, added to every router of the example above
+- traefik.http.middlewares.np-hsts.headers.stsSeconds=31536000
+- traefik.http.middlewares.np-hsts.headers.stsIncludeSubdomains=true
+- traefik.http.routers.np-web.middlewares=np-hsts
+```
+
+```haproxy
+# HAProxy: in frontend web
+http-response set-header Strict-Transport-Security "max-age=31536000; includeSubDomains" if { ssl_fc }
+```
+
+```caddyfile
+# Caddy: in every site block
+header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+```
+
+`includeSubDomains` makes browsers use HTTPS for every host below the public one, among them
+`admin.` and `agents.` in the four host layout. Leave it out if another host below your domain
+still serves plain HTTP. Add `preload` only if you mean to submit the domain to the browsers'
+preload list.
+
 ### Verify the proxy
 
-Run these three checks from outside after every proxy change.
+Run these checks from outside after every proxy change.
 
 ```bash
 # 1. Agents: the path arrives unchanged. Expect a JSON error with a code, not a proxy page.
@@ -521,6 +565,12 @@ curl -sN https://netpulse.example.org/api/v1/stream | head -n 10
 
 # 3. Client address: sign in to the operations center and open your own session list.
 #    It must show your address, not the proxy's.
+
+# 4. Headers: HSTS from the proxy, the policy from the application.
+curl -sI https://netpulse.example.org/ | grep -iE 'strict-transport|content-security|x-frame'
+
+# 5. security.txt: your contact, or 404 when NETPULSE_SECURITY_CONTACT is not set.
+curl -si https://netpulse.example.org/.well-known/security.txt
 ```
 
 ## Coolify with Dockerfiles

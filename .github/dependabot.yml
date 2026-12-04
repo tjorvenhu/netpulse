@@ -1,0 +1,76 @@
+# Keeps dependencies, pinned image digests and pinned actions current.
+# Base images are pinned as tag@sha256 and actions by commit with the version
+# as a comment: Dependabot updates the digest or commit together with the tag.
+# Security updates are switched on in the repository settings (Code security,
+# Dependabot security updates). This file covers the version updates.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /protocol
+      - /agent
+      - /backend
+      - /tests/e2e
+      # govulncheck for the supply chain workflow
+      - /.github/tools
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(go)"
+
+  - package-ecosystem: npm
+    # The pnpm workspace with pnpm-lock.yaml.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps(npm)"
+
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /agent
+      - /apps/web
+      - /apps/admin
+      - /tests/e2e/target
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      base-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(docker)"
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /infrastructure/docker
+      - /tests/e2e
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      compose-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(compose)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(actions)"

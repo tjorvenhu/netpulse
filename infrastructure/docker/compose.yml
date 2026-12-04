@@ -16,7 +16,7 @@ name: netpulse
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     restart: unless-stopped
     environment:
       POSTGRES_USER: netpulse
@@ -32,7 +32,7 @@ services:
       retries: 30
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8-alpine
+    image: clickhouse/clickhouse-server:26.8-alpine@sha256:08372f83b493d1405bd3d39e7a4881f38c27b11e581b41bbfc8ad606ec6e4818
     restart: unless-stopped
     environment:
       CLICKHOUSE_USER: netpulse
@@ -51,7 +51,7 @@ services:
       retries: 40
 
   nats:
-    image: nats:2.15-alpine
+    image: nats:2.15-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
     restart: unless-stopped
     command: ["-js", "-sd", "/data", "-m", "8222"]
     volumes:
@@ -116,6 +116,8 @@ services:
       NETPULSE_API_URL: ${NETPULSE_API_URL:-${NETPULSE_PUBLIC_URL}}
       NETPULSE_BRAND_NAME: ${NETPULSE_BRAND_NAME:-NetPulse}
       NETPULSE_DEFAULT_LOCALE: ${NETPULSE_DEFAULT_LOCALE:-en}
+      NETPULSE_SECURITY_CONTACT: ${NETPULSE_SECURITY_CONTACT:-}
+      NETPULSE_SECURITY_POLICY_URL: ${NETPULSE_SECURITY_POLICY_URL:-}
     ports:
       - "${NETPULSE_WEB_BIND:-127.0.0.1:3000}:3000"
     read_only: true

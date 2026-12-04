@@ -35,7 +35,10 @@ type Options struct {
 	// SecretKey is NETPULSE_SECRET_KEY decoded (32 bytes). It encrypts the
 	// configuration of notification channels.
 	SecretKey []byte
-	DemoMode  bool
+	// PreviousSecretKeys are NETPULSE_SECRET_KEY_PREVIOUS decoded: they open
+	// channel configurations sealed before a key rotation.
+	PreviousSecretKeys [][]byte
+	DemoMode           bool
 	// Version, Commit and StartedAt describe the running binary (SystemHealth).
 	Version   string
 	Commit    string
