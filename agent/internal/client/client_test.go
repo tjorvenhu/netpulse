@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -56,6 +57,9 @@ type fixture struct {
 	cl  *client.Client
 	id  *state.Identity
 	rec *recorder
+
+	mu     sync.Mutex
+	pinned []protocol.ControllerKey // pinned at the first enrollment, like the engine does
 }
 
 func setup(t *testing.T) *fixture {
@@ -63,11 +67,26 @@ func setup(t *testing.T) *fixture {
 	ctl := testcontroller.New()
 	t.Cleanup(ctl.Close)
 	f := &fixture{ctl: ctl, id: identity(t), rec: &recorder{}}
-	f.cl = newClient(t, ctl, f.id, f.rec)
+	f.cl = newClientWith(t, ctl, f.id, f.rec, f.keys)
 	return f
 }
 
+func (f *fixture) keys() []protocol.ControllerKey {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pinned
+}
+
+// newClient returns a client that has the controller's key pinned, as from
+// NETPULSE_CONTROLLER_KEY.
 func newClient(t *testing.T, ctl *testcontroller.Controller, id *state.Identity, rt http.RoundTripper) *client.Client {
+	t.Helper()
+	return newClientWith(t, ctl, id, rt, func() []protocol.ControllerKey {
+		return []protocol.ControllerKey{{KeyID: ctl.KeyID, PublicKey: ctl.PublicKey()}}
+	})
+}
+
+func newClientWith(t *testing.T, ctl *testcontroller.Controller, id *state.Identity, rt http.RoundTripper, keys func() []protocol.ControllerKey) *client.Client {
 	t.Helper()
 	u, err := url.Parse(ctl.URL)
 	if err != nil {
@@ -79,7 +98,7 @@ func newClient(t *testing.T, ctl *testcontroller.Controller, id *state.Identity,
 	}
 	return client.New(client.Deps{
 		Base: u, Audience: u.Host, HTTP: hc, Identity: id,
-		Clock: client.NewClock(nil, 0, false), UserAgent: "netpulse-agent/test",
+		Clock: client.NewClock(nil, 0, false), UserAgent: "netpulse-agent/test", ResponseKeys: keys,
 	})
 }
 
@@ -91,6 +110,11 @@ func (f *fixture) enroll(t *testing.T) *protocol.EnrollResponse {
 		t.Fatalf("Enroll: %v", err)
 	}
 	f.cl.SetNodeID(resp.NodeID)
+	f.mu.Lock()
+	if len(f.pinned) == 0 {
+		f.pinned = resp.ControllerKeys
+	}
+	f.mu.Unlock()
 	return resp
 }
 
@@ -127,7 +151,8 @@ func TestEnrollWithProofOfPossession(t *testing.T) {
 func TestEnrollProofIsBoundToTheController(t *testing.T) {
 	f := setup(t)
 	u, _ := url.Parse(f.ctl.URL)
-	other := client.New(client.Deps{Base: u, Audience: "another-controller.example.org", Identity: f.id, UserAgent: "x"})
+	other := client.New(client.Deps{Base: u, Audience: "another-controller.example.org", Identity: f.id, UserAgent: "x",
+		ResponseKeys: func() []protocol.ControllerKey { return []protocol.ControllerKey{{PublicKey: f.ctl.PublicKey()}} }})
 	_, err := other.Enroll(context.Background(), "", protocol.AgentInfo{}, protocol.Capabilities{}, protocol.LocalLimits{})
 	if client.CodeOf(err) != client.CodeBadSignature {
 		t.Fatalf("a proof for another audience was accepted: %v", err)
@@ -140,7 +165,11 @@ func TestEnrollProofIsBoundToTheController(t *testing.T) {
 func TestEnrollmentToken(t *testing.T) {
 	f := setup(t)
 	f.ctl.RequireToken("s3cret")
-	if _, err := f.cl.Enroll(context.Background(), "wrong", protocol.AgentInfo{}, protocol.Capabilities{}, protocol.LocalLimits{}); client.CodeOf(err) != client.CodeInvalid {
+	// Before any key is pinned, a refusal cannot be verified: its code is
+	// shown, but not reported to callers that would act on it.
+	_, err := f.cl.Enroll(context.Background(), "wrong", protocol.AgentInfo{}, protocol.Capabilities{}, protocol.LocalLimits{})
+	var ae *client.APIError
+	if !errors.As(err, &ae) || ae.Code != client.CodeInvalid || !ae.Unverified || client.CodeOf(err) != "" {
 		t.Fatalf("wrong token: %v", err)
 	}
 	if _, err := f.cl.Enroll(context.Background(), "s3cret", protocol.AgentInfo{}, protocol.Capabilities{}, protocol.LocalLimits{}); err != nil {
@@ -325,8 +354,9 @@ func TestErrorClassification(t *testing.T) {
 	if client.CodeOf(err) != client.CodeRateLimited || client.RetryAfterOf(err) != 17*time.Second {
 		t.Errorf("rate limited: %v retry=%v", err, client.RetryAfterOf(err))
 	}
+	// A proxy's error page is not signed: a transport error, nothing more.
 	f.ctl.SetFail(testcontroller.FailGarbage, 0)
-	if _, err := f.cl.Heartbeat(ctx, hb); client.CodeOf(err) != client.CodeUnavailable || !strings.Contains(err.Error(), "502") {
+	if _, err := f.cl.Heartbeat(ctx, hb); client.CodeOf(err) != "" || !errors.Is(err, client.ErrUnverified) || !strings.Contains(err.Error(), "502") {
 		t.Errorf("proxy error page: %v", err)
 	}
 	f.ctl.SetFail(testcontroller.FailDrop, 0)

@@ -1,8 +1,8 @@
 // Package agenttest is a minimal agent written against the wire contract in
 // module protocol. Tests use it to talk to the agent API the way a real agent
 // does: it enrolls with a proof of possession, signs every request, verifies
-// plan signatures against the controller keys pinned at enrollment and
-// uploads gzip batches. It measures nothing.
+// plan signatures and the signature of every answer against the controller
+// keys pinned at enrollment and uploads gzip batches. It measures nothing.
 package agenttest
 
 import (
@@ -35,6 +35,10 @@ type Failure struct {
 func (f *Failure) Error() string {
 	return fmt.Sprintf("agent api: %d %s: %s", f.Status, f.Body.Code, f.Body.Message)
 }
+
+// ErrUnverified is returned for an answer that does not carry a valid
+// signature of a pinned controller key.
+var ErrUnverified = errors.New("agent api: answer not signed by a pinned controller key")
 
 // Code returns the error code of err when it is a Failure, otherwise "".
 func Code(err error) string {
@@ -137,6 +141,7 @@ func (c *Client) EnrollWith(ctx context.Context, req protocol.EnrollRequest) (*p
 		return nil, err
 	}
 	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set(protocol.HeaderNonce, req.Nonce)
 	if c.ForwardedFor != "" {
 		r.Header.Set("X-Forwarded-For", c.ForwardedFor)
 	}
@@ -155,6 +160,43 @@ func (c *Client) EnrollWith(ctx context.Context, req protocol.EnrollRequest) (*p
 	return &resp, nil
 }
 
+// pinned returns the pinned controller keys.
+func (c *Client) pinned() []protocol.ControllerKey {
+	out := make([]protocol.ControllerKey, 0, len(c.ControllerKeys))
+	for id, pub := range c.ControllerKeys {
+		out = append(out, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub)})
+	}
+	return out
+}
+
+// VerifyAnswer checks the signature of an answer to r like an agent must.
+// Before any key is pinned, a successful enrollment answer is checked
+// against the keys it announces (trust on first use) and an error answer
+// cannot be checked.
+func (c *Client) VerifyAnswer(r *http.Request, resp *http.Response, body []byte) error {
+	keys := c.pinned()
+	if len(keys) == 0 {
+		if resp.StatusCode/100 != 2 || r.URL.Path != protocol.PathEnroll {
+			return nil
+		}
+		var er protocol.EnrollResponse
+		if err := json.Unmarshal(body, &er); err != nil {
+			return err
+		}
+		keys = er.ControllerKeys
+	}
+	ts, err := strconv.ParseInt(resp.Header.Get(protocol.HeaderResponseTimestamp), 10, 64)
+	if err != nil {
+		return fmt.Errorf("%w: no timestamp", ErrUnverified)
+	}
+	msg := protocol.ResponseSigningMessage(resp.StatusCode, r.Method, r.URL.RequestURI(),
+		r.Header.Get(protocol.HeaderNode), r.Header.Get(protocol.HeaderNonce), ts, body)
+	if err := protocol.VerifyResponse(keys, c.Now(), msg, resp.Header.Get(protocol.HeaderResponseSignature)); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnverified, err)
+	}
+	return nil
+}
+
 func (c *Client) send(r *http.Request, out any) error {
 	resp, err := c.HTTP.Do(r)
 	if err != nil {
@@ -164,6 +206,9 @@ func (c *Client) send(r *http.Request, out any) error {
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
+	}
+	if err := c.VerifyAnswer(r, resp, raw); err != nil {
+		return fmt.Errorf("%s %s answered %d: %w", r.Method, r.URL.Path, resp.StatusCode, err)
 	}
 	if resp.StatusCode/100 != 2 {
 		f := &Failure{Status: resp.StatusCode, Raw: raw}
@@ -179,12 +224,14 @@ func (c *Client) send(r *http.Request, out any) error {
 // Request builds a signed request. body is sent as given: compress it first
 // and pass encoding "gzip" for a compressed upload.
 func (c *Client) Request(ctx context.Context, method, path string, body []byte, encoding string) (*http.Request, error) {
+	return c.signedRequest(ctx, method, path, body, encoding, c.Now().UnixMilli(), Nonce())
+}
+
+func (c *Client) signedRequest(ctx context.Context, method, path string, body []byte, encoding string, ts int64, nonce string) (*http.Request, error) {
 	r, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	ts := c.Now().UnixMilli()
-	nonce := Nonce()
 	r.Header.Set(protocol.HeaderProtocol, strconv.Itoa(protocol.Version))
 	r.Header.Set(protocol.HeaderNode, c.NodeID)
 	r.Header.Set(protocol.HeaderTimestamp, strconv.FormatInt(ts, 10))
@@ -306,6 +353,48 @@ func (c *Client) Upload(ctx context.Context, results []protocol.Result) (*protoc
 		return nil, err
 	}
 	return &ack, nil
+}
+
+// RotateKey replaces the key of the node with a new one, signed with the
+// current key and proven with the new one. On success the client signs with
+// the new key from then on.
+func (c *Client) RotateKey(ctx context.Context) (*protocol.RotateKeyResponse, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.RotateKeyTo(ctx, pub, priv, nil)
+	if err != nil {
+		return nil, err
+	}
+	c.Priv, c.Pub = priv, pub
+	return resp, nil
+}
+
+// RotateKeyTo sends a rotation to the given key and leaves the client's key
+// alone. mutate, when set, may alter the request before it is signed.
+func (c *Client) RotateKeyTo(ctx context.Context, pub ed25519.PublicKey, priv ed25519.PrivateKey, mutate func(*protocol.RotateKeyRequest)) (*protocol.RotateKeyResponse, error) {
+	ts := c.Now().UnixMilli()
+	nonce := Nonce()
+	req := protocol.RotateKeyRequest{NewPublicKey: protocol.EncodePublicKey(pub)}
+	req.Proof = protocol.Sign(priv, protocol.RotateKeyProofMessage(c.Audience, c.NodeID,
+		protocol.EncodePublicKey(c.Pub), req.NewPublicKey, ts, nonce))
+	if mutate != nil {
+		mutate(&req)
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.signedRequest(ctx, http.MethodPost, protocol.PathRotateKey, body, "", ts, nonce)
+	if err != nil {
+		return nil, err
+	}
+	var out protocol.RotateKeyResponse
+	if err := c.send(r, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // Deregister retires the node.

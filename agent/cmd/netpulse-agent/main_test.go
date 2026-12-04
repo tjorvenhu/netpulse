@@ -381,3 +381,68 @@ func TestEnrollStatusRun(t *testing.T) {
 		t.Error("the enrollment token appears in the output or the log")
 	}
 }
+
+func TestRotateKeyCommand(t *testing.T) {
+	ctl := testcontroller.New()
+	defer ctl.Close()
+	dir := t.TempDir()
+	base := []string{"--config", emptyConfig(t), "--state-dir", dir, "--controller", ctl.URL, "--allow-insecure-controller=1",
+		"--allow-private-cidrs", "127.0.0.0/8", "--allow-loopback=1"}
+	call := func(ctx context.Context, args ...string) outcome {
+		return invoke(t, ctx, nil, append(args, base...)...)
+	}
+
+	out := call(t.Context(), "rotate-key")
+	if out.code != exitFailure || !strings.Contains(out.stderr, "not enrolled") {
+		t.Fatalf("rotate-key before enrolling: code %d, stderr %q", out.code, out.stderr)
+	}
+	out = call(t.Context(), "enroll", "--json")
+	var enrolled enrollReport
+	if err := json.Unmarshal([]byte(out.stdout), &enrolled); err != nil || out.code != exitOK {
+		t.Fatalf("enroll: code %d, stdout %q, stderr %q", out.code, out.stdout, out.stderr)
+	}
+
+	out = call(t.Context(), "rotate-key", "--json")
+	var rotated rotateReport
+	if err := json.Unmarshal([]byte(out.stdout), &rotated); err != nil || out.code != exitOK {
+		t.Fatalf("rotate-key: code %d, stdout %q, stderr %q", out.code, out.stdout, out.stderr)
+	}
+	if rotated.NodeID != enrolled.NodeID || rotated.OldFingerprint != enrolled.KeyFingerprint ||
+		rotated.KeyFingerprint == "" || rotated.KeyFingerprint == enrolled.KeyFingerprint || rotated.Controller != ctl.URL {
+		t.Fatalf("rotate-key reported %+v after enrolling as %+v", rotated, enrolled)
+	}
+	if n := ctl.Node(enrolled.NodeID); len(n.OldKeys) != 1 || len(ctl.NodeIDs()) != 1 {
+		t.Fatalf("controller: old keys %v, nodes %v", n.OldKeys, ctl.NodeIDs())
+	}
+	out = call(t.Context(), "status", "--json")
+	var st statusReport
+	if err := json.Unmarshal([]byte(out.stdout), &st); err != nil || st.KeyFingerprint != rotated.KeyFingerprint || st.NodeID != enrolled.NodeID {
+		t.Fatalf("status after the rotation: %+v (%v)", st, err)
+	}
+
+	// The agent runs on with the new key, and the command waits for it.
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan outcome, 1)
+	go func() { done <- call(ctx, "run") }()
+	waitFor(t, "heartbeats with the new key", func() bool { return len(ctl.Node(enrolled.NodeID).Heartbeats) >= 2 })
+	out = call(t.Context(), "rotate-key")
+	if out.code != exitFailure || !strings.Contains(out.stderr, "another agent process") {
+		t.Errorf("rotate-key while running: code %d, stderr %q", out.code, out.stderr)
+	}
+	cancel()
+	select {
+	case out = <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("run did not return after the context ended")
+	}
+	if out.code != exitOK || len(ctl.Node(enrolled.NodeID).OldKeys) != 1 {
+		t.Errorf("run: code %d, log:\n%s", out.code, out.stderr)
+	}
+
+	out = call(t.Context(), "rotate-key")
+	for _, want := range []string{enrolled.NodeID, rotated.KeyFingerprint, "no longer accepted"} {
+		if out.code != exitOK || !strings.Contains(out.stdout, want) {
+			t.Errorf("second rotate-key does not show %q: code %d\n%s%s", want, out.code, out.stdout, out.stderr)
+		}
+	}
+}

@@ -118,13 +118,17 @@ The operations center still needs an origin of its own: a second host name, or t
 another port that only staff can reach. Serving it under a path of the public host would need a
 build of the admin application with a path prefix, which is not provided.
 
-Two rules that hold in every layout:
+Three rules that hold in every layout:
 
 1. **`NETPULSE_AGENT_URL` is permanent.** Its host name is part of what an agent signs when it
    enrolls, and every installed agent has it in its configuration. Choose it once.
 2. **Never rewrite agent requests.** The agent signs method, path, query and the body as sent.
    A proxy that strips a prefix, changes the path, or decompresses and recompresses the body
    breaks every request. Forward `/agent/` unchanged.
+3. **Never rewrite agent answers.** The controller signs status, body and the headers
+   `X-NP-Response-Timestamp` and `X-NP-Response-Signature` of every answer under `/agent/`.
+   The agent ignores an answer that the proxy changed or produced itself, such as an error
+   page, and retries. Pass these headers through and leave the body alone.
 
 ## Environment variables
 
@@ -557,7 +561,8 @@ preload list.
 Run these checks from outside after every proxy change.
 
 ```bash
-# 1. Agents: the path arrives unchanged. Expect a JSON error with a code, not a proxy page.
+# 1. Agents: the path arrives unchanged. Expect a JSON error with a code, not a proxy page,
+#    and the headers X-NP-Response-Timestamp and X-NP-Response-Signature.
 curl -si https://agents.netpulse.example.org/agent/v1/controller-keys | head -n 20
 
 # 2. Stream: events arrive one by one, not in a block after a long wait.
@@ -714,6 +719,11 @@ upgrade is the backup.
 What agents do during an upgrade: nothing special. They keep measuring on their current plan
 for up to 6 hours, buffer results and deliver them when the controller is back. A short
 restart is invisible in the data.
+
+Order: server first, then agents. Agents from 2026-12-04 on accept only answers signed with a
+controller key and do not work against an older server. The signatures use the existing
+controller keys (`netpulse-server controller-key`), so there is no new variable and nothing to
+configure. Older agents ignore the signatures and keep working.
 
 Upgrades of the stores (a new PostgreSQL or ClickHouse major version) are separate operations
 with their own procedures from those projects. Take a backup and test the restore on the new

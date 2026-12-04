@@ -89,11 +89,10 @@ Costs and risks:
   carry the server time so that the agent can correct its offset.
 - Replay protection needs state: the server remembers nonces for the skew window. That cache is
   per process today (`../architecture/scalability.md`, bottleneck 4).
-- A stolen key file is a stolen identity until somebody notices. There is no rotation in place:
-  a new key means a new node. The schema allows several identities per node, and rotation is
-  planned for phase 4.
-- Only requests are signed. Plans are signed separately by the controller. Heartbeat responses
-  and the commands in them are not signed at all and rely on TLS
-  (`../security/threat-model.md`).
+- A stolen key file is a stolen identity until somebody notices. Since 2026-12-04 a node can
+  rotate its key in place (`POST /agent/v1/rotate-key`, `../architecture/components.md`).
+- Plans are signed separately by the controller. Since 2026-12-04 every answer of the agent API
+  is signed too, with the same controller keys (`../security/threat-model.md`, B2-7). Before,
+  answers relied on TLS alone.
 - The agent learns the controller's plan key at enrollment (trust on first use) unless the
   operator configured it beforehand.

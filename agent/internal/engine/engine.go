@@ -86,6 +86,8 @@ type TestKnobs struct {
 	// has to reach the controller.
 	UpdateRetry         time.Duration
 	UpdateConfirmWithin time.Duration
+	// KeyRotateRetry is the pause after a failed automatic key rotation.
+	KeyRotateRetry time.Duration
 }
 
 // Options configures an Engine.
@@ -130,6 +132,9 @@ var (
 const (
 	updateRetry         = time.Hour
 	updateConfirmWithin = 10 * time.Minute
+	// keyRotateRetry spaces automatic key rotations that failed. The
+	// controller refuses more than one rotation an hour anyway.
+	keyRotateRetry = time.Hour
 )
 
 // Engine is one running agent.
@@ -138,7 +143,7 @@ type Engine struct {
 	cfg     *config.Config
 	log     *slog.Logger
 	store   *state.Store
-	id      *state.Identity
+	ident   atomic.Pointer[state.Identity]
 	local   limits.Local
 	guard   *netguard.Guard
 	clock   *client.Clock
@@ -176,6 +181,7 @@ type Engine struct {
 	announcedUpdate string
 	keysFetchedAt   time.Time
 	keysTriggeredAt time.Time
+	rotateTriedAt   time.Time
 	updateTried     map[string]time.Time
 
 	updating     atomic.Bool
@@ -230,7 +236,7 @@ func New(o Options) (*Engine, error) {
 	if err != nil {
 		return fail(err)
 	}
-	e.id = id
+	e.ident.Store(id)
 	if created {
 		e.log.Info("node key created", "fingerprint", id.Fingerprint(), "state_dir", cfg.StateDir)
 	}
@@ -286,7 +292,7 @@ func New(o Options) (*Engine, error) {
 	if cfg.Controller != nil {
 		e.cl = client.New(client.Deps{
 			Base: cfg.Controller, Audience: cfg.Audience(), HTTP: o.HTTP, Identity: id, Clock: e.clock,
-			Logger: e.log, UserAgent: "netpulse-agent/" + o.Version,
+			Logger: e.log, UserAgent: "netpulse-agent/" + o.Version, ResponseKeys: e.pinnedKeys,
 		})
 		e.cl.SetNodeID(e.st.NodeID)
 	}
@@ -320,7 +326,15 @@ func (e *Engine) Close() error {
 }
 
 // Identity returns the node key.
-func (e *Engine) Identity() *state.Identity { return e.id }
+func (e *Engine) Identity() *state.Identity { return e.ident.Load() }
+
+// pinnedKeys returns the pinned controller keys. Every answer of the
+// controller is verified against them.
+func (e *Engine) pinnedKeys() []protocol.ControllerKey {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Clone(e.st.ControllerKeys)
+}
 
 // Snapshot returns a copy of the persistent state.
 func (e *Engine) Snapshot() *state.State {
@@ -724,6 +738,9 @@ func (e *Engine) enroll(ctx context.Context) error {
 		caps.ClockOffsetMs = &ms
 	}
 	resp, err := e.cl.Enroll(ctx, e.cfg.EnrollmentToken, e.info, caps, e.local.Report())
+	if client.CodeOf(err) == client.CodeKeyReplaced && e.tryPendingKey(ctx) {
+		resp, err = e.cl.Enroll(ctx, e.cfg.EnrollmentToken, e.info, caps, e.local.Report())
+	}
 	if err != nil {
 		if client.CodeOf(err) == client.CodeRevoked {
 			e.revoke("enrollment refused: identity revoked")
@@ -767,7 +784,7 @@ func (e *Engine) enroll(ctx context.Context) error {
 	e.sentCapsHash = ""
 	e.save()
 	e.log.Info("enrolled", "node_id", resp.NodeID, "name", resp.Name, "status", string(resp.Status),
-		"claim_code", resp.ClaimCode, "claim_url", resp.ClaimURL, "key", e.id.Fingerprint())
+		"claim_code", resp.ClaimCode, "claim_url", resp.ClaimURL, "key", e.Identity().Fingerprint())
 	e.forgetEnrollmentToken()
 	return nil
 }
@@ -985,14 +1002,26 @@ func (e *Engine) tick(ctx context.Context, bo *client.Backoff) time.Duration {
 	req, sentHash := e.buildHeartbeat()
 	resp, err := e.cl.Heartbeat(ctx, req)
 	if err != nil {
-		switch client.CodeOf(err) {
+		switch code := client.CodeOf(err); code {
 		case client.CodeRevoked:
+			// Only a validly signed answer gets here (client.CodeOf).
 			e.revoke("controller answered: revoked")
 			return time.Hour
 		case client.CodeUnknownNode:
 			// The controller lost the node (restore from a backup). The
 			// identity is the key: enroll again with the same one.
 			e.reenroll.Store(true)
+		case client.CodeKeyReplaced, client.CodeBadSignature:
+			// A key rotation whose answer was lost: the controller may
+			// hold the key this node rotated to.
+			if e.tryPendingKey(ctx) {
+				bo.Reset()
+				return 0
+			}
+			if code == client.CodeKeyReplaced {
+				e.log.Error("THE CONTROLLER KNOWS THIS NODE UNDER A NEWER KEY: the node key in the state directory was replaced by a key rotation. " +
+					"Restore the state directory that holds the newer key, or remove the state directory and enroll a new identity")
+			}
 		}
 		return e.failDelay("heartbeat", err, bo)
 	}
@@ -1014,6 +1043,7 @@ func (e *Engine) tick(ctx context.Context, bo *client.Backoff) time.Duration {
 	if e.isRevoked() {
 		return time.Hour
 	}
+	e.maybeRotateKey(ctx)
 	interval := clamp(e.hbInterval, minHeartbeat, maxHeartbeat)
 	if k := e.o.Test.HeartbeatInterval; k > 0 {
 		interval = k
@@ -1362,4 +1392,134 @@ func (e *Engine) saver(ctx context.Context) {
 			e.save()
 		}
 	}
+}
+
+// RotateKey replaces the node key: it creates a new key pair, asks the
+// controller to swap the keys with a request signed by the old key and proven
+// with the new one, and makes the new key the node key once the controller
+// confirmed it. The old private key is then deleted. It is the body of the
+// "rotate-key" command and of the automatic rotation
+// (NETPULSE_KEY_ROTATE_AFTER).
+//
+// The new key is written to the state directory before the controller is
+// asked. When the answer is lost, the controller may hold the new key while
+// the agent still signs with the old one: the agent then finds out with a
+// request signed with the new key, now or when the controller refuses the old
+// key (key_replaced).
+func (e *Engine) RotateKey(ctx context.Context) (oldFingerprint, newFingerprint string, err error) {
+	if err := e.cfg.RequireController(); err != nil {
+		return "", "", err
+	}
+	st := e.Snapshot()
+	if st.Revoked {
+		return "", "", errors.New("this identity was revoked by the controller")
+	}
+	if st.NodeID == "" {
+		return "", "", errors.New("the node is not enrolled yet: enroll first, the key it enrolls with is then rotated")
+	}
+	return e.rotateKey(ctx)
+}
+
+func (e *Engine) rotateKey(ctx context.Context) (string, string, error) {
+	cur := e.Identity()
+	next, err := e.store.PendingOrNewIdentity()
+	if err != nil {
+		return "", "", fmt.Errorf("key rotation: %w", err)
+	}
+	_, err = e.cl.RotateKey(ctx, next)
+	if err == nil {
+		e.adoptPendingKey(next)
+		return cur.Fingerprint(), next.Fingerprint(), nil
+	}
+	switch client.CodeOf(err) {
+	case client.CodeKeyReused, client.CodeInvalid:
+		// The controller will never take this key. The next attempt
+		// starts with a fresh one.
+		if derr := e.store.DiscardPendingIdentity(); derr != nil {
+			e.log.Warn("pending node key not removed", "error", derr.Error())
+		}
+	case client.CodeRevoked:
+		e.revoke("controller answered: revoked")
+	case client.CodeRateLimited:
+	default:
+		// No answer, an unsigned one, or the old key was refused: an
+		// earlier or this very attempt may have gone through.
+		if e.tryPendingKey(ctx) {
+			return cur.Fingerprint(), next.Fingerprint(), nil
+		}
+	}
+	return "", "", fmt.Errorf("key rotation: %w", err)
+}
+
+// tryPendingKey asks the controller, with a request signed by the pending
+// key, whether it holds that key, and adopts the key if it does.
+func (e *Engine) tryPendingKey(ctx context.Context) bool {
+	next, err := e.store.PendingIdentity()
+	if err != nil {
+		e.log.Warn("pending node key unreadable", "error", err.Error())
+		return false
+	}
+	if next == nil || e.cl == nil {
+		return false
+	}
+	if _, err := e.cl.WithIdentity(next).FetchControllerKeys(ctx); err != nil {
+		return false
+	}
+	e.log.Info("the controller holds the key of an earlier rotation whose answer was lost")
+	e.adoptPendingKey(next)
+	return true
+}
+
+// adoptPendingKey makes next the key every request is signed with and the
+// node key on disk.
+func (e *Engine) adoptPendingKey(next *state.Identity) {
+	old := e.Identity()
+	e.ident.Store(next)
+	e.cl.SetIdentity(next)
+	if _, err := e.store.PromotePendingIdentity(); err != nil {
+		// The pending file still holds the key. After a restart the old
+		// key is refused and the pending one taken again.
+		e.log.Error("the controller holds the new node key, but it could not be saved as the node key", "error", err.Error())
+		e.setLastError("key rotation: " + err.Error())
+	}
+	e.mu.Lock()
+	e.st.KeySince = e.clock.Now().UTC().Truncate(time.Second)
+	e.mu.Unlock()
+	e.save()
+	e.log.Warn("node key rotated: the old key is deleted and no longer accepted",
+		"old_fingerprint", old.Fingerprint(), "new_fingerprint", next.Fingerprint())
+}
+
+// maybeRotateKey rotates the node key when NETPULSE_KEY_ROTATE_AFTER is set
+// and the key is that old. A failed attempt is repeated after a pause.
+func (e *Engine) maybeRotateKey(ctx context.Context) {
+	after := e.cfg.KeyRotateAfter
+	if after <= 0 || e.isRevoked() {
+		return
+	}
+	gap := keyRotateRetry
+	if k := e.o.Test.KeyRotateRetry; k > 0 {
+		gap = k
+	}
+	now := e.clock.Now()
+	if !e.rotateTriedAt.IsZero() && e.o.Now().Sub(e.rotateTriedAt) < gap {
+		return
+	}
+	e.mu.Lock()
+	since := e.st.KeySince
+	if since.IsZero() {
+		since = e.st.EnrolledAt
+	}
+	e.mu.Unlock()
+	if since.IsZero() || now.Sub(since) < after {
+		return
+	}
+	e.rotateTriedAt = e.o.Now()
+	oldFP, newFP, err := e.rotateKey(ctx)
+	if err != nil {
+		e.log.Warn("automatic key rotation failed", "error", err.Error(), "retry_in", gap.String())
+		return
+	}
+	e.log.Info("node key rotated automatically", "key_age", now.Sub(since).Round(time.Second).String(),
+		"old_fingerprint", oldFP, "new_fingerprint", newFP)
 }

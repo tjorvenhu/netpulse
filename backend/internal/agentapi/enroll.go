@@ -113,6 +113,10 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, http.StatusForbidden, CodeRevoked, "the identity of this node was revoked", 0)
 		return
 	}
+	if errors.Is(err, errIdentityReplaced) {
+		a.writeError(w, http.StatusUnauthorized, CodeKeyReplaced, "this key was replaced by a key rotation, enroll with the new key", 0)
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, "enrollment lookup failed", err)
 		return
@@ -194,7 +198,13 @@ func (a *API) lookup(ctx context.Context, ip netip.Addr) (geoip.Info, bool) {
 	return info, true
 }
 
-var errIdentityRevoked = errors.New("identity revoked")
+var (
+	errIdentityRevoked = errors.New("identity revoked")
+	// errIdentityReplaced: the key was given up in a rotation. The node
+	// lives on under its new key, so the old key neither gets the node back
+	// nor makes a new one.
+	errIdentityReplaced = errors.New("identity replaced by a key rotation")
+)
 
 // enrollExisting answers an enrollment whose key is already registered.
 func (a *API) enrollExisting(ctx context.Context, pub ed25519.PublicKey, req *protocol.EnrollRequest, now time.Time) (*protocol.EnrollResponse, bool, error) {
@@ -207,18 +217,25 @@ func (a *API) enrollExisting(ctx context.Context, pub ed25519.PublicKey, req *pr
 		ownerID    *uuid.UUID
 		tokenID    *uuid.UUID
 		identityID uuid.UUID
+		replacedBy *uuid.UUID
 	)
 	err := a.d.Pool.QueryRow(ctx, `
-		SELECT n.id, i.id, i.revoked_at, n.name, n.public_id, n.status, n.owner_user_id, n.enrollment_token_id
+		SELECT n.id, i.id, i.revoked_at, i.replaced_by, n.name, n.public_id, n.status, n.owner_user_id, n.enrollment_token_id
 		FROM node_identities i JOIN nodes n ON n.id = i.node_id
-		WHERE i.public_key = $1`, []byte(pub)).Scan(&nodeID, &identityID, &revokedAt, &name, &publicID, &status, &ownerID, &tokenID)
+		WHERE i.public_key = $1`, []byte(pub)).Scan(&nodeID, &identityID, &revokedAt, &replacedBy, &name, &publicID, &status, &ownerID, &tokenID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	if revokedAt != nil || status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) {
+	if status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) {
+		return nil, false, errIdentityRevoked
+	}
+	if replacedBy != nil {
+		return nil, false, errIdentityReplaced
+	}
+	if revokedAt != nil {
 		return nil, false, errIdentityRevoked
 	}
 	resp := &protocol.EnrollResponse{

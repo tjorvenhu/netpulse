@@ -29,6 +29,9 @@ func TestRetiredControllerKeyIsDropped(t *testing.T) {
 	next := protocol.ControllerKey{KeyID: "k2", PublicKey: protocol.EncodePublicKey(pub)}
 	old := protocol.ControllerKey{KeyID: ctl.KeyID, PublicKey: ctl.PublicKey()}
 	ctl.SetEnrollKeys([]protocol.ControllerKey{old, next})
+	// The controller signs its answers with every valid key, the new one
+	// included.
+	ctl.AddResponseKey("k2", priv)
 	waitFor(t, "the new key pinned", func() bool { return len(a.eng.Snapshot().ControllerKeys) == 2 })
 
 	// The old key is deactivated. The list is still signed with it, the

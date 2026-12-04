@@ -194,6 +194,25 @@ func (k *KeyRing) SignKeyList(nodeID string, now time.Time) (*protocol.SignedKey
 	return out, nil
 }
 
+// SignResponse signs the message of an answer to an agent
+// (protocol.ResponseSigningMessage) with every valid key, newest first, at
+// most protocol.MaxResponseSignatures, and returns the value of
+// protocol.HeaderResponseSignature. An agent that pinned any of the keys
+// verifies the answer, also while a rotation overlaps.
+func (k *KeyRing) SignResponse(msg []byte) string {
+	k.mu.RLock()
+	signers := k.signers
+	k.mu.RUnlock()
+	sigs := make([]protocol.KeySignature, 0, min(len(signers), protocol.MaxResponseSignatures))
+	for _, s := range signers {
+		if len(sigs) == protocol.MaxResponseSignatures {
+			break
+		}
+		sigs = append(sigs, protocol.KeySignature{KeyID: s.id, Signature: protocol.Sign(s.priv, msg)})
+	}
+	return protocol.FormatResponseSignatures(sigs)
+}
+
 // KeyInfo describes one controller key for operators.
 type KeyInfo struct {
 	KeyID       string

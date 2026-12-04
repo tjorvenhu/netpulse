@@ -125,6 +125,7 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_LOG_FORMAT=text",
 		"NETPULSE_MAX_CLOCK_OFFSET=2h",
 		"NETPULSE_DNS_REFERENCE_ZONES=Ref.Example.ORG., probe.example.net",
+		"NETPULSE_KEY_ROTATE_AFTER=90d",
 	}
 	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
 	if err != nil {
@@ -138,6 +139,9 @@ func TestAllKeys(t *testing.T) {
 	}
 	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" || c.MaxClockOffset != 2*time.Hour {
 		t.Errorf("%+v", c)
+	}
+	if c.KeyRotateAfter != 90*24*time.Hour {
+		t.Errorf("key rotate after = %s", c.KeyRotateAfter)
 	}
 	if !slices.Equal(c.DNSReferenceZones, []string{"ref.example.org", "probe.example.net"}) {
 		t.Errorf("dns reference zones = %q", c.DNSReferenceZones)
@@ -241,6 +245,12 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_MAX_CLOCK_OFFSET=30s",
 		"NETPULSE_MAX_CLOCK_OFFSET=720h",
 		"NETPULSE_MAX_CLOCK_OFFSET=-1h",
+		"NETPULSE_KEY_ROTATE_AFTER=12h",
+		"NETPULSE_KEY_ROTATE_AFTER=0d",
+		"NETPULSE_KEY_ROTATE_AFTER=-5d",
+		"NETPULSE_KEY_ROTATE_AFTER=5000d",
+		"NETPULSE_KEY_ROTATE_AFTER=99999999999d",
+		"NETPULSE_KEY_ROTATE_AFTER=quarterly",
 		"NETPULSE_DNS_REFERENCE_ZONES=.",   // the root
 		"NETPULSE_DNS_REFERENCE_ZONES=org", // a top level domain
 		"NETPULSE_DNS_REFERENCE_ZONES=ref.example.org,bad name.example",

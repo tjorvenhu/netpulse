@@ -36,6 +36,13 @@ const (
 	MaxClockOffset = 24 * time.Hour
 )
 
+// Bounds of NETPULSE_KEY_ROTATE_AFTER. The controller accepts one rotation
+// an hour; a key younger than a day gains nothing from being replaced.
+const (
+	MinKeyRotateAfter = 24 * time.Hour
+	MaxKeyRotateAfter = 10 * 365 * 24 * time.Hour
+)
+
 // DefaultFile is read when it exists and no other file was named.
 const DefaultFile = "/etc/netpulse/agent.conf"
 
@@ -67,6 +74,7 @@ var Keys = []Key{
 	{Name: "UPDATE_HOSTS", Help: "hosts releases may be downloaded from, comma separated (default: the controller host and the hosts built in)"},
 	{Name: "ALLOW_DOWNGRADE", Help: "let automatic update install a version lower than the running one (0/1)"},
 	{Name: "CONTROLLER_KEY", Help: "pinned controller public key(s), base64, comma separated"},
+	{Name: "KEY_ROTATE_AFTER", Help: "replace the node key automatically when it is this old, e.g. 90d or 2160h (default: never, at least 1d)"},
 	{Name: "MAX_CONCURRENT", Help: "most measurements running at once"},
 	{Name: "MAX_RPS", Help: "most measurement starts per second"},
 	{Name: "MAX_TRAFFIC_MB_HOUR", Help: "traffic budget per hour in MB"},
@@ -129,6 +137,10 @@ type Config struct {
 	// MaxClockOffset bounds the offset to the controller's clock. Zero
 	// selects the agent's default.
 	MaxClockOffset time.Duration
+
+	// KeyRotateAfter is the age at which the node key is replaced
+	// automatically. Zero: never.
+	KeyRotateAfter time.Duration
 
 	// DNSReferenceZones are the zones in which a DNS measurement may put a
 	// random label in front of the query name. Lower case, without dots at
@@ -419,6 +431,13 @@ func Load(in Input) (*Config, error) {
 		}
 		c.MaxClockOffset = d
 	}
+	if s := strings.TrimSpace(values["KEY_ROTATE_AFTER"]); s != "" {
+		d, err := parseAge(s)
+		if err != nil || d < MinKeyRotateAfter || d > MaxKeyRotateAfter {
+			return fail("KEY_ROTATE_AFTER", fmt.Errorf("must be a duration between 1d and 3650d, such as 90d or 2160h, not %q", s))
+		}
+		c.KeyRotateAfter = d
+	}
 	for _, z := range splitList(strings.ToLower(values["DNS_REFERENCE_ZONES"])) {
 		z = strings.Trim(z, ".")
 		if !referenceZone(z) {
@@ -572,4 +591,17 @@ func readTokenFile(path string) (string, error) {
 		return "", errors.New("the token is longer than 512 characters")
 	}
 	return token, nil
+}
+
+// parseAge reads a duration in days ("90d") or in the form of
+// time.ParseDuration ("2160h").
+func parseAge(s string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n < 0 || n > 100_000 {
+			return 0, fmt.Errorf("invalid number of days %q", days)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(s)
 }
