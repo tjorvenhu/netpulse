@@ -69,3 +69,4 @@ export {
   type DistinctionSize,
 } from './components/Distinction/Distinction';
 export { ScoreBreakdown, type ScoreBreakdownProps } from './components/ScoreBreakdown/ScoreBreakdown';
+export { UiProvider, type UiProviderProps } from './components/Provider/UiProvider';

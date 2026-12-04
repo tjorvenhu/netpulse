@@ -1,0 +1,71 @@
+/** Frame of the public website: navigation, footer, error pages, legal pages. */
+export const nav = {
+  overview: 'Overview',
+  incidents: 'Incidents',
+  networks: 'Networks',
+  dns: 'DNS',
+  cloud: 'Cloud',
+  routing: 'Routing',
+  explore: 'Explore',
+  community: 'Community',
+  search: 'Search',
+  api: 'API',
+  account: 'Account',
+  join: 'Join network',
+};
+
+export const footer = {
+  label: 'Footer',
+  status: 'Platform status',
+  docs: 'Documentation',
+  privacy: 'Privacy',
+  sources: 'Data sources',
+  coverage: 'Coverage',
+  repository: 'Source code',
+  attributions: 'This site uses data from',
+  noAttributions: 'The list of external data sources could not be loaded.',
+  license: 'License: {license}',
+};
+
+export const meta = {
+  titleTemplate: '{page} · {brand}',
+  description:
+    'Live measurements of the public Internet from independent nodes: availability, DNS, routing and incidents, with the coverage each number rests on.',
+};
+
+export const errors = {
+  notFoundTitle: 'Page not found',
+  notFoundText: 'There is no page at this address.',
+  toOverview: 'Go to the overview',
+  errorTitle: 'This page did not load',
+  errorText: 'An error occurred while rendering this page. The measurements are not affected.',
+  digest: 'Reference {digest}',
+};
+
+export const privacy = {
+  title: 'Privacy',
+  description: 'What this site publishes about nodes and what it stores in your browser.',
+  nodesTitle: 'What is public about nodes',
+  nodes1: 'Single community nodes are never shown. They are published as grid cells of at least one degree.',
+  nodes2: 'IP addresses, host names, exact coordinates and owners of community nodes are not part of any public response.',
+  nodes3: 'Platform anchors in public data centers are shown at city precision.',
+  nodes4: 'A contributor profile is private until its owner publishes it. Each public detail has its own switch.',
+  cookiesTitle: 'Cookies',
+  cookieLocale: 'Stores the chosen language for one year.',
+  cookieSession: 'Set after sign-in. Ends with the session.',
+  cookieName: 'Name',
+  cookiePurpose: 'Purpose',
+  sessionCookieName: 'Session cookie',
+  noTracking: 'This site loads no third-party scripts, fonts or trackers.',
+};
+
+export const sources = {
+  title: 'Data sources',
+  description: 'External data this site uses, with license and origin.',
+  name: 'Source',
+  license: 'License',
+  link: 'Origin',
+  emptyTitle: 'No external sources listed',
+  emptyText: 'The API reports no external data sources.',
+  own: 'All measurements shown on this site come from nodes of this network unless a source is named next to the value.',
+};

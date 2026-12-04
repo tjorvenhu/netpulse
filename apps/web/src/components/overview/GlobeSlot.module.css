@@ -1,0 +1,69 @@
+.slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  background: var(--np-globe-space);
+  overflow: hidden;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.outline {
+  grid-area: 1 / 1;
+  width: min(76%, 76vh, 720px);
+  aspect-ratio: 1;
+  fill: none;
+  stroke: var(--np-line);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.outline circle {
+  stroke: var(--np-line-strong);
+}
+
+.message {
+  grid-area: 1 / 1;
+  padding: var(--np-space-1) var(--np-space-3);
+  background: var(--np-globe-space);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+/* Readout at the lower left, like the legend of a scientific figure. */
+.readout {
+  position: absolute;
+  left: var(--np-space-5);
+  bottom: var(--np-space-4);
+  display: flex;
+  gap: var(--np-space-6);
+  margin: 0;
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  pointer-events: none;
+}
+
+.readout dt {
+  font-family: var(--np-font-sans);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.readout dd {
+  margin: 0;
+  color: var(--np-text-2);
+}

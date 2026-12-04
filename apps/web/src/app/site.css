@@ -1,0 +1,11 @@
+/* Frame of the public website. Everything else lives in CSS Modules next to its component. */
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-main {
+  flex: 1 0 auto;
+  min-width: 0;
+}
