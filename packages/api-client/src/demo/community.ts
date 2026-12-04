@@ -5,12 +5,19 @@
 
 import type { AdminNode, NetworkType } from '../types';
 import type {
-  AchievementAward,
   AchievementDefinition,
+  CommunitySettings,
   ContributionScore,
   CoverageNeed,
   ScoreComponent,
 } from '../types-community';
+import {
+  achievementRules,
+  communityFacts,
+  definitionOf,
+  evaluateAchievements,
+  type CommunityFacts,
+} from './achievements';
 import { HANDLE_FIRST, HANDLE_SECOND } from './catalog';
 import { DEMO_LOGIN_EMAIL } from './contract';
 import { countryByCode, type GeoCountry } from './geo';
@@ -21,7 +28,8 @@ export const CONTRIBUTOR_TOTAL = 300;
 export const DEMO_HANDLE = 'quiet-beacon';
 
 const FOUNDING_MAX = 100;
-const EARLY_MAX = 200;
+/** The early phase of the demo network ended this many days before the world day. */
+const EARLY_ADOPTER_DAYS = 365;
 
 /** Share of the last 30 days a node was online. A pure function of seed and node. */
 export function nodeUptime(seed: number, node: AdminNode): number | null {
@@ -47,128 +55,15 @@ export function nodeUptime(seed: number, node: AdminNode): number | null {
 // Catalog of distinctions
 // ---------------------------------------------------------------------------
 
-type CatalogRow = Omit<AchievementDefinition, 'held_by_share'>;
-
-export const ACHIEVEMENT_CATALOG: readonly CatalogRow[] = [
-  {
-    key: 'founding_contributor',
-    category: 'founding',
-    name: 'Founding Contributor',
-    description: 'Among the first contributors of the network.',
-    criteria: `Member number ${FOUNDING_MAX} or lower. It can no longer be earned.`,
-    grades: 1,
-    limited: true,
-  },
-  {
-    key: 'early_adopter',
-    category: 'founding',
-    name: 'Early Adopter',
-    description: 'Joined while the network was still small.',
-    criteria: `Member number between ${FOUNDING_MAX + 1} and ${EARLY_MAX}. It can no longer be earned.`,
-    grades: 1,
-    limited: true,
-  },
-  {
-    key: 'country_first',
-    category: 'coverage',
-    name: 'First in a Country',
-    description: 'Operates the first node in a country.',
-    criteria: 'The oldest validated node in a country belongs to the contributor and has reported for 7 days.',
-    grades: 1,
-    limited: false,
-  },
-  {
-    key: 'coverage_builder',
-    category: 'coverage',
-    name: 'Coverage Builder',
-    description: 'Closed coverage needs.',
-    criteria: 'Grade I for 1 closed need, grade II for 2, grade III for 4. A need counts once the node has reported for 7 days.',
-    grades: 3,
-    limited: false,
-  },
-  {
-    key: 'network_pioneer',
-    category: 'network',
-    name: 'Network Pioneer',
-    description: 'Operates the only node in a network.',
-    criteria: 'A validated node of the contributor is the only node in its autonomous system.',
-    grades: 1,
-    limited: false,
-  },
-  {
-    key: 'rare_network',
-    category: 'network',
-    name: 'Rare Network',
-    description: 'Measures from a mobile network.',
-    criteria: 'A validated node reports from a mobile network for 30 days.',
-    grades: 1,
-    limited: false,
-  },
-  {
-    key: 'ipv6_pioneer',
-    category: 'network',
-    name: 'IPv6 Pioneer',
-    description: 'Nodes with working IPv6.',
-    criteria: 'Grade I for 1 node with working IPv6, grade II for 3, grade III for 8.',
-    grades: 3,
-    limited: false,
-  },
-  {
-    key: 'anchor_host',
-    category: 'network',
-    name: 'Anchor Host',
-    description: 'Hosts an anchor in a data center.',
-    criteria: 'A node of the contributor has the role anchor and was online more than 99.5 % of the last 30 days.',
-    grades: 1,
-    limited: false,
-  },
-  {
-    key: 'reliability',
-    category: 'reliability',
-    name: 'Reliable',
-    description: 'Nodes that stay online.',
-    criteria: 'Mean uptime of all own nodes over 30 days: grade I from 99 %, grade II from 99.5 %, grade III from 99.9 %.',
-    grades: 3,
-    limited: false,
-  },
-  {
-    key: 'data_quality',
-    category: 'quality',
-    name: 'Clean Data',
-    description: 'Results that pass the plausibility checks.',
-    criteria: 'Mean trust score of all own nodes: grade I from 80, grade II from 90, grade III from 95.',
-    grades: 3,
-    limited: false,
-  },
-  {
-    key: 'longevity',
-    category: 'longevity',
-    name: 'Long Runner',
-    description: 'Contributing for a long time.',
-    criteria: 'Days since the first node was validated: grade I from 90, grade II from 180, grade III from 365.',
-    grades: 3,
-    limited: false,
-  },
-  {
-    key: 'milestone_measurements',
-    category: 'milestone',
-    name: 'Measurement Milestone',
-    description: 'Total measurements of all own nodes.',
-    criteria: 'Grade I from 1 million measurements, grade II from 10 million, grade III from 100 million.',
-    grades: 3,
-    limited: false,
-  },
-];
-
 export function achievementCatalog(community: CommunityWorld): (AchievementDefinition & { holders: number })[] {
   const eligible = community.contributors.filter((contributor) => contributor.score.eligible);
-  return ACHIEVEMENT_CATALOG.map((row) => {
+  return achievementRules(community.settings).map((rule) => {
     const holders = eligible.filter((contributor) =>
-      contributor.achievements.some((award) => award.key === row.key),
+      contributor.achievements.some((award) => award.key === rule.key),
     ).length;
     return {
-      ...row,
-      held_by_share: eligible.length >= 20 ? round(holders / eligible.length, 3) : null,
+      ...definitionOf(rule),
+      held_by_share: eligible.length >= 20 ? round(holders / eligible.length, 4) : null,
       holders,
     };
   });
@@ -187,34 +82,28 @@ const BIOS = [
   'Homelab with dual-stack fiber.',
 ];
 
-function gradeFor(value: number, thresholds: [number, number, number]): number {
-  if (value >= thresholds[2]) return 3;
-  if (value >= thresholds[1]) return 2;
-  if (value >= thresholds[0]) return 1;
-  return 0;
-}
-
 interface Census {
   perCountry: Map<string, number>;
   perAsn: Map<number, number>;
-  firstInCountry: Map<string, number>;
+  facts: CommunityFacts;
 }
 
-function census(world: World): Census {
+function census(world: World, contributors: DemoContributor[], needs: CoverageNeed[]): Census {
   const perCountry = new Map<string, number>();
   const perAsn = new Map<number, number>();
-  const firstInCountry = new Map<string, number>();
-  world.nodes.forEach((node, index) => {
-    if (node.status === 'revoked' || node.status === 'retired') return;
-    if (node.country) {
-      perCountry.set(node.country, (perCountry.get(node.country) ?? 0) + 1);
-      const current = firstInCountry.get(node.country);
-      const currentNode = current === undefined ? undefined : world.nodes[current];
-      if (!currentNode || node.registered_at < currentNode.registered_at) firstInCountry.set(node.country, index);
-    }
+  for (const node of world.nodes) {
+    if (node.status === 'revoked' || node.status === 'retired') continue;
+    if (node.country) perCountry.set(node.country, (perCountry.get(node.country) ?? 0) + 1);
     if (node.asn !== null) perAsn.set(node.asn, (perAsn.get(node.asn) ?? 0) + 1);
-  });
-  return { perCountry, perAsn, firstInCountry };
+  }
+  const met = needs.filter((need) => !isOpenNeed(need));
+  return { perCountry, perAsn, facts: communityFacts(world, contributors, met) };
+}
+
+/** Firsts, closed needs and milestones of the current world, for the feed. */
+export function currentFacts(world: World): CommunityFacts {
+  const met = world.community.needs.filter((need) => !isOpenNeed(need));
+  return communityFacts(world, world.community.contributors, met);
 }
 
 function ownNodes(world: World, contributor: DemoContributor): AdminNode[] {
@@ -222,11 +111,15 @@ function ownNodes(world: World, contributor: DemoContributor): AdminNode[] {
 }
 
 /** Recomputes score, uptime and distinctions of one contributor from the nodes it owns. */
-export function evaluateContributor(world: World, contributor: DemoContributor, counts: Census): void {
+function evaluateContributor(
+  world: World,
+  contributor: DemoContributor,
+  counts: Census,
+  settings: CommunitySettings,
+): void {
   const nodes = ownNodes(world, contributor);
-  const settings = world.community?.settings;
-  const minNodeAge = settings?.min_node_age_days ?? 7;
-  const minAccountAge = settings?.min_account_age_days ?? 14;
+  const minNodeAge = settings.min_node_age_days;
+  const minAccountAge = settings.min_account_age_days;
   const ageDays = (node: AdminNode) => (world.dayStart - Date.parse(node.registered_at)) / DAY;
   const counted = nodes.filter(
     (node) =>
@@ -322,45 +215,17 @@ export function evaluateContributor(world: World, contributor: DemoContributor, 
   contributor.coveragePoints = components.find((entry) => entry.key === 'coverage')?.points ?? 0;
 
   // Distinctions follow from the same facts.
-  const awards: AchievementAward[] = [];
-  const joined = Date.parse(contributor.joined_at);
-  const award = (key: string, grade: number, afterDays: number, context: AchievementAward['context']) => {
-    const at = Math.min(world.dayStart - HOUR, joined + Math.min(afterDays, contributor.joinedDaysAgo * 0.8) * DAY);
-    awards.push({ key, grade, awarded_at: iso(at), context });
-  };
-  const member = contributor.profile.member_number ?? Number.MAX_SAFE_INTEGER;
-  if (member <= FOUNDING_MAX) award('founding_contributor', 0, 7, { member_number: member });
-  else if (member <= EARLY_MAX) award('early_adopter', 0, 7, { member_number: member });
-  for (const code of countries) {
-    const firstIndex = counts.firstInCountry.get(code);
-    if (firstIndex !== undefined && contributor.nodes.includes(firstIndex) && (counts.perCountry.get(code) ?? 0) <= 6) {
-      award('country_first', 0, 8, { country: code });
-    }
-  }
-  const builderGrade = gradeFor(rareCountries.length, [1, 2, 4]);
-  if (builderGrade > 0) award('coverage_builder', builderGrade, 21, { needs_closed: rareCountries.length });
-  const loneAsn = asns.find((asn) => (counts.perAsn.get(asn) ?? 0) === 1);
-  if (loneAsn !== undefined) {
-    award('network_pioneer', 0, 9, { asn: loneAsn, network: world.networkByAsn.get(loneAsn)?.name ?? `AS${loneAsn}` });
-  }
-  const mobile = counted.find((node) => node.network_type === 'MOB');
-  if (mobile && contributor.joinedDaysAgo >= 30) award('rare_network', 0, 30, { network_type: 'MOB', country: mobile.country ?? '' });
-  const v6 = counted.filter((node) => node.has_ipv6).length;
-  const v6Grade = gradeFor(v6, [1, 3, 8]);
-  if (v6Grade > 0) award('ipv6_pioneer', v6Grade, 10, { nodes: v6 });
-  if (counted.some((node) => node.role === 'anchor')) award('anchor_host', 0, 40, {});
-  if (score.eligible && uptime !== null) {
-    const grade = gradeFor(uptime, [0.99, 0.995, 0.999]);
-    if (grade > 0) award('reliability', grade, 37, { uptime_percent: round(uptime * 100, 2) });
-  }
-  const qualityGrade = gradeFor(meanTrust, [80, 90, 95]);
-  if (score.eligible && qualityGrade > 0) award('data_quality', qualityGrade, 37, { trust_score: Math.round(meanTrust) });
-  const longGrade = gradeFor(days, [90, 180, 365]);
-  if (longGrade > 0) award('longevity', longGrade, [90, 180, 365][longGrade - 1] ?? 90, { days });
-  const total = contributorMeasurements(world, contributor);
-  const milestone = gradeFor(total, [1_000_000, 10_000_000, 100_000_000]);
-  if (milestone > 0) award('milestone_measurements', milestone, Math.round(days / 2), { measurements: [1, 10, 100][milestone - 1] ?? 1, unit: 'million' });
-  contributor.achievements = awards.sort((a, b) => (a.awarded_at < b.awarded_at ? 1 : -1));
+  const evaluation = evaluateAchievements({
+    world,
+    contributor,
+    counted,
+    facts: counts.facts,
+    settings,
+    uptime: (node) => nodeUptime(world.seed, node),
+  });
+  contributor.achievements = evaluation.awards;
+  contributor.awardNodes = evaluation.awardNodes;
+  contributor.achievementValues = evaluation.values;
 }
 
 /** Measurements of all own nodes since they were registered, estimated from the current rate. */
@@ -457,6 +322,8 @@ function buildContributors(world: World, rng: Rng): DemoContributor[] {
       uptime_30d: null,
       coveragePoints: 0,
       achievements: [],
+      awardNodes: new Map(),
+      achievementValues: new Map(),
       flags: [],
       excluded: false,
     });
@@ -641,9 +508,10 @@ export function isOpenNeed(need: CoverageNeed): boolean {
 // ---------------------------------------------------------------------------
 
 export function recomputeCommunity(world: World): void {
-  const counts = census(world);
-  for (const contributor of world.community.contributors) evaluateContributor(world, contributor, counts);
-  rankContributors(world.community);
+  const { community } = world;
+  const counts = census(world, community.contributors, community.needs);
+  for (const contributor of community.contributors) evaluateContributor(world, contributor, counts, community.settings);
+  rankContributors(community);
 }
 
 export function buildCommunity(world: World): CommunityWorld {
@@ -652,9 +520,20 @@ export function buildCommunity(world: World): CommunityWorld {
   const me = contributors.find((contributor) => contributor.profile.handle === DEMO_HANDLE);
   if (!me) throw new Error('the demo world has no demo contributor');
   const claimable = assignNodes(world, rng, contributors, me);
-
-  const counts = census(world);
-  for (const contributor of contributors) evaluateContributor(world, contributor, counts);
+  // The needs come first: a met need is a closed need, and closed needs count for distinctions.
+  const needs = buildNeeds(world, rng);
+  const settings: CommunitySettings = {
+    leaderboard_enabled: true,
+    public_profiles_enabled: true,
+    founding_until: null,
+    founding_max_number: FOUNDING_MAX,
+    early_adopter_until: iso(world.dayStart - EARLY_ADOPTER_DAYS * DAY),
+    min_node_age_days: 7,
+    min_account_age_days: 14,
+    handle_change_interval_days: 30,
+  };
+  const counts = census(world, contributors, needs);
+  for (const contributor of contributors) evaluateContributor(world, contributor, counts, settings);
 
   // A few accounts an operator should look at.
   const big = contributors.filter((contributor) => contributor !== me && contributor.nodes.length >= 6);
@@ -681,7 +560,6 @@ export function buildCommunity(world: World): CommunityWorld {
   const hidden = contributors[211];
   if (hidden && hidden !== me) hidden.profile.hidden_by_admin = true;
 
-  const needs = buildNeeds(world, rng);
   const open = needs.filter(isOpenNeed);
   const pledges: CommunityWorld['pledges'] = new Map();
   const pledgeTargets = [open.find((need) => need.reason_code === 'no_mobile'), open.find((need) => need.scope_type === 'region')];
@@ -700,16 +578,7 @@ export function buildCommunity(world: World): CommunityWorld {
     needs,
     needById: new Map(needs.map((need) => [need.id, need])),
     pledges,
-    settings: {
-      leaderboard_enabled: true,
-      public_profiles_enabled: true,
-      founding_until: null,
-      founding_max_number: FOUNDING_MAX,
-      early_adopter_until: null,
-      min_node_age_days: 7,
-      min_account_age_days: 14,
-      handle_change_interval_days: 30,
-    },
+    settings,
     rankOverall: new Map(),
     claimable,
     nodeSettings: new Map(),
