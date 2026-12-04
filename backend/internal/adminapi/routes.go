@@ -7,5 +7,7 @@ const tagOverview = "Overview"
 // mount registers the routes this package serves itself.
 func (a *API) mount(rt *httpx.Router) {
 	a.mountNodes(rt)
+	a.mountNodeActions(rt)
+	a.mountNodeResources(rt)
 	a.mountStream(rt)
 }
