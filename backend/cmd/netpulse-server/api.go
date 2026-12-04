@@ -94,6 +94,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	if a.discovery != nil {
 		deps.Discovery = discoverySyncer{a.discovery}
 	}
+	a.wirePlanner(&deps)
 	adm := adminapi.New(deps)
 
 	return []module{
