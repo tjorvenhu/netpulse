@@ -662,6 +662,8 @@ func (s *Service) handleAdminRecompute(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{"run_id": runID, "status": st}, nil)
 }
 
+const growthWeeks = 26
+
 type weekJSON struct {
 	Week         string `json:"week"` // Monday of the week, UTC
 	Contributors int    `json:"contributors"`
@@ -718,11 +720,16 @@ func (s *Service) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	}
 	// Growth: new contributors (first validated node) and new community
 	// nodes (registration) per week, 26 weeks.
-	since := dayOf(now).AddDate(0, 0, -26*7)
-	rows, err := s.pool.Query(ctx, `SELECT to_char(w, 'YYYY-MM-DD'),
+	// Weeks start on Monday, 00:00 UTC, whatever the zone of the database session.
+	monday := dayOf(now).AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+	weeks := make([]time.Time, growthWeeks)
+	for i := range weeks {
+		weeks[i] = monday.AddDate(0, 0, -7*(growthWeeks-1-i))
+	}
+	rows, err := s.pool.Query(ctx, `SELECT w,
 			(SELECT count(*) FROM contributor_accounts a WHERE a.first_node_at >= w AND a.first_node_at < w + interval '7 days'),
 			(SELECT count(*) FROM nodes n WHERE n.owner_user_id IS NOT NULL AND n.registered_at >= w AND n.registered_at < w + interval '7 days')
-		FROM generate_series(date_trunc('week', $1::timestamptz), date_trunc('week', $2::timestamptz), interval '7 days') AS w ORDER BY w`, since, now)
+		FROM unnest($1::timestamptz[]) AS w ORDER BY w`, weeks)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -730,14 +737,20 @@ func (s *Service) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	out.GrowthPerWeek = []weekJSON{}
 	for rows.Next() {
 		var wk weekJSON
-		if err := rows.Scan(&wk.Week, &wk.Contributors, &wk.Nodes); err != nil {
+		var start time.Time
+		if err := rows.Scan(&start, &wk.Contributors, &wk.Nodes); err != nil {
 			rows.Close()
 			s.fail(w, r, err)
 			return
 		}
+		wk.Week = start.UTC().Format(dayFormat)
 		out.GrowthPerWeek = append(out.GrowthPerWeek, wk)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// Score distribution in steps of 100 points.
 	for i := 0; i < 10; i++ {
 		out.ScoreDistribution = append(out.ScoreDistribution, bucketJSON{From: i * 100, To: i*100 + 100})
