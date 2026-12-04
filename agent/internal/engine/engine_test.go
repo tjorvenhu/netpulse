@@ -1020,15 +1020,21 @@ func TestPinnedControllerKeyFromConfiguration(t *testing.T) {
 		defer ctl.Close()
 		target := modtest.Listen(t, nil)
 		pub, _, _ := ed25519.GenerateKey(rand.Reader)
-		startAgent(t, ctl, t.TempDir(), setup{flags: map[string]string{"CONTROLLER_KEY": protocol.EncodePublicKey(pub)}})
+		a := startAgent(t, ctl, t.TempDir(), setup{flags: map[string]string{"CONTROLLER_KEY": protocol.EncodePublicKey(pub)}})
 		id := node(t, ctl)
 		ctl.SetPlan(id, protocol.Plan{Version: "v1", Tasks: []protocol.Task{tcpTask("a", target)}})
-		waitHeartbeat(t, ctl, id, "the refusal", func(hb protocol.HeartbeatRequest) bool {
-			return strings.Contains(hb.Metrics.LastError, "plan refused") && hb.PlanVersion == ""
-		})
-		time.Sleep(1500 * time.Millisecond)
+		// Not even its answers count: the enrollment never completes, and
+		// nothing it says is used.
+		waitFor(t, "several refused enrollment answers", func() bool { return ctl.Requests(protocol.PathEnroll) >= 3 })
+		time.Sleep(500 * time.Millisecond)
 		if n := target.Accepted.Load(); n != 0 {
 			t.Errorf("%d measurements from a plan signed with a key the operator did not pin", n)
+		}
+		if st := a.eng.Snapshot(); st.NodeID != "" || len(ctl.Node(id).Heartbeats) != 0 || ctl.Node(id).PlanFetches != 0 {
+			t.Errorf("the agent took the answer of a controller with another key: node %q", st.NodeID)
+		}
+		if !strings.Contains(a.logs.String(), "not signed by a pinned controller key") {
+			t.Error("the log does not say why")
 		}
 	})
 }

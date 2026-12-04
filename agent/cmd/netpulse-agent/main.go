@@ -3,6 +3,7 @@
 //	netpulse-agent [run]      operate the node (default)
 //	netpulse-agent enroll     register the node and print the claim code
 //	netpulse-agent claim-code ask for a fresh claim code
+//	netpulse-agent rotate-key replace the node key
 //	netpulse-agent status     print the local state
 //	netpulse-agent selftest   check configuration, permissions and reachability
 //	netpulse-agent version    print the build
@@ -85,7 +86,7 @@ func (a *app) main(ctx context.Context, args []string) int {
 		cmd, args = "version", args[1:]
 	}
 	switch cmd {
-	case "run", "enroll", "claim-code", "status", "selftest", "version":
+	case "run", "enroll", "claim-code", "rotate-key", "status", "selftest", "version":
 	case "help":
 		a.usage(a.stdout)
 		return exitOK
@@ -116,6 +117,8 @@ func (a *app) main(ctx context.Context, args []string) int {
 		return a.enroll(ctx, cfg, inv, false)
 	case "claim-code":
 		return a.enroll(ctx, cfg, inv, true)
+	case "rotate-key":
+		return a.rotateKey(ctx, cfg, inv)
 	case "status":
 		return a.status(cfg, inv)
 	case "selftest":
@@ -159,6 +162,7 @@ Commands:
   run        operate the node: heartbeat, plan, measurements, uploads (default)
   enroll     register the node with the controller and print the claim code
   claim-code ask the controller for a fresh claim code (stop the agent first)
+  rotate-key replace the node key with a new one (stop the agent first)
   status     print the local state: identity, node, plan, counters (--json)
   selftest   check configuration, permissions and reachability (--json)
   version    print the build (--json)
@@ -350,6 +354,43 @@ func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation, r
 	if renew && rep.ClaimCode == "" {
 		fmt.Fprintf(tw, "Claim code\tnone: the node already belongs to an account\n")
 	}
+	tw.Flush()
+	return exitOK
+}
+
+type rotateReport struct {
+	NodeID         string `json:"node_id"`
+	OldFingerprint string `json:"old_key_fingerprint"`
+	KeyFingerprint string `json:"key_fingerprint"`
+	Controller     string `json:"controller"`
+}
+
+// rotateKey replaces the node key. The node keeps its ID, name and history;
+// the old key is refused by the controller from then on.
+func (a *app) rotateKey(ctx context.Context, cfg *config.Config, inv *invocation) int {
+	eng, code := a.openEngine(cfg, a.logger(cfg), engine.UpdateOptions{})
+	if eng == nil {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	oldFP, newFP, err := eng.RotateKey(ctx)
+	cancel()
+	st := eng.Snapshot()
+	if cerr := eng.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: key rotation failed, the node keeps its key: %v\n", err)
+		return exitFailure
+	}
+	rep := rotateReport{NodeID: st.NodeID, OldFingerprint: oldFP, KeyFingerprint: newFP, Controller: st.Controller}
+	if inv.json {
+		return a.printJSON(rep)
+	}
+	tw := tabwriter.NewWriter(a.stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintf(tw, "Node ID\t%s\n", rep.NodeID)
+	fmt.Fprintf(tw, "Old key fingerprint\t%s (no longer accepted)\n", rep.OldFingerprint)
+	fmt.Fprintf(tw, "Key fingerprint\t%s\n", rep.KeyFingerprint)
 	tw.Flush()
 	return exitOK
 }

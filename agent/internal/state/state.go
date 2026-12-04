@@ -21,10 +21,13 @@ import (
 
 const (
 	identityFile = "identity.pem"
-	stateFile    = "state.json"
-	planFile     = "plan.json"
-	lockName     = "agent.lock"
-	queueDir     = "queue"
+	// pendingFile holds the key a rotation is moving to until the
+	// controller confirmed it (see Store.PendingIdentity).
+	pendingFile = "identity.next.pem"
+	stateFile   = "state.json"
+	planFile    = "plan.json"
+	lockName    = "agent.lock"
+	queueDir    = "queue"
 
 	// stateVersion is the schema version of state.json.
 	stateVersion = 1
@@ -78,6 +81,9 @@ type State struct {
 	ClaimCode  string              `json:"claim_code,omitempty"`
 	ClaimURL   string              `json:"claim_url,omitempty"`
 	EnrolledAt time.Time           `json:"enrolled_at,omitzero"`
+	// KeySince is when the node key in use was adopted by a rotation. Zero
+	// for the key the node enrolled with: its age counts from EnrolledAt.
+	KeySince time.Time `json:"key_since,omitzero"`
 
 	// ControllerKeys are the pinned plan signing keys. KeysFromConfig is
 	// true when they came from the operator's configuration instead of the
@@ -237,22 +243,26 @@ func readLimited(path string) ([]byte, error) {
 // os.ErrNotExist when there is none. The second result reports that the file
 // was readable by others and its mode was tightened to 0600.
 func (s *Store) LoadIdentity() (*Identity, bool, error) {
-	path := filepath.Join(s.dir, identityFile)
+	return s.loadKey(identityFile)
+}
+
+func (s *Store) loadKey(name string) (*Identity, bool, error) {
+	path := filepath.Join(s.dir, name)
 	data, err := readLimited(path)
 	if err != nil {
 		return nil, false, err
 	}
 	block, _ := pem.Decode(data)
 	if block == nil || block.Type != "PRIVATE KEY" {
-		return nil, false, fmt.Errorf("state: %s is not a PEM private key", identityFile)
+		return nil, false, fmt.Errorf("state: %s is not a PEM private key", name)
 	}
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
-		return nil, false, fmt.Errorf("state: %s: %w", identityFile, err)
+		return nil, false, fmt.Errorf("state: %s: %w", name, err)
 	}
 	priv, ok := key.(ed25519.PrivateKey)
 	if !ok {
-		return nil, false, fmt.Errorf("state: %s does not hold an Ed25519 key", identityFile)
+		return nil, false, fmt.Errorf("state: %s does not hold an Ed25519 key", name)
 	}
 	fixed := false
 	if runtime.GOOS != "windows" {
@@ -277,19 +287,101 @@ func (s *Store) LoadOrCreateIdentity() (id *Identity, created, permsFixed bool, 
 	if !errors.Is(err, os.ErrNotExist) {
 		return nil, false, false, err
 	}
+	id, err = s.createKey(identityFile)
+	if err != nil {
+		return nil, false, false, err
+	}
+	return id, true, false, nil
+}
+
+// createKey generates a key pair and writes it to the named file.
+func (s *Store) createKey(name string) (*Identity, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return nil, false, false, fmt.Errorf("state: generate key: %w", err)
+		return nil, fmt.Errorf("state: generate key: %w", err)
 	}
+	if err := s.writeKey(name, priv); err != nil {
+		return nil, err
+	}
+	return &Identity{Private: priv, Public: pub}, nil
+}
+
+func (s *Store) writeKey(name string, priv ed25519.PrivateKey) error {
 	der, err := x509.MarshalPKCS8PrivateKey(priv)
 	if err != nil {
-		return nil, false, false, fmt.Errorf("state: encode key: %w", err)
+		return fmt.Errorf("state: encode key: %w", err)
 	}
 	data := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	if err := WriteFileAtomic(filepath.Join(s.dir, identityFile), data, 0o600); err != nil {
-		return nil, false, false, fmt.Errorf("state: write key: %w", err)
+	if err := WriteFileAtomic(filepath.Join(s.dir, name), data, 0o600); err != nil {
+		return fmt.Errorf("state: write key: %w", err)
 	}
-	return &Identity{Private: priv, Public: pub}, true, false, nil
+	return nil
+}
+
+// Key rotation. The new key is written to its own file before the controller
+// is asked, so that a crash or a lost answer never leaves the node with a key
+// the controller has but the host has not. Only when the controller confirmed
+// the new key does it replace identity.pem; the old private key is then gone.
+
+// PendingIdentity returns the key a rotation moves to, or nil when no
+// rotation is under way. A pending key that already is the node key is the
+// trace of a promotion cut short and is removed.
+func (s *Store) PendingIdentity() (*Identity, error) {
+	id, _, err := s.loadKey(pendingFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cur, _, err := s.LoadIdentity(); err == nil && cur.Public.Equal(id.Public) {
+		if s.lock != nil {
+			if err := s.DiscardPendingIdentity(); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	}
+	return id, nil
+}
+
+// PendingOrNewIdentity returns the pending key and creates one when there is
+// none. A pending key is reused: the controller may already hold it.
+func (s *Store) PendingOrNewIdentity() (*Identity, error) {
+	if id, err := s.PendingIdentity(); id != nil || err != nil {
+		return id, err
+	}
+	return s.createKey(pendingFile)
+}
+
+// PromotePendingIdentity makes the pending key the node key. A crash between
+// the two steps leaves both files with the new key, which PendingIdentity
+// cleans up.
+func (s *Store) PromotePendingIdentity() (*Identity, error) {
+	id, err := s.PendingIdentity()
+	if err != nil {
+		return nil, err
+	}
+	if id == nil {
+		return nil, errors.New("state: no pending key")
+	}
+	if err := s.writeKey(identityFile, id.Private); err != nil {
+		return nil, err
+	}
+	if err := s.DiscardPendingIdentity(); err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+// DiscardPendingIdentity removes the pending key.
+func (s *Store) DiscardPendingIdentity() error {
+	err := os.Remove(filepath.Join(s.dir, pendingFile))
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		syncDir(s.dir)
+		return nil
+	}
+	return fmt.Errorf("state: %w", err)
 }
 
 // LoadState reads state.json. A missing file yields an empty state.

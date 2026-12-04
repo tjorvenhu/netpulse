@@ -269,3 +269,76 @@ func TestWriteFileAtomicReplaces(t *testing.T) {
 		t.Error("write into a missing directory succeeded")
 	}
 }
+
+func TestPendingIdentityRotation(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	cur, _, _, err := s.LoadOrCreateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.PendingIdentity(); p != nil || err != nil {
+		t.Fatalf("pending before a rotation: %v %v", p, err)
+	}
+	next, err := s.PendingOrNewIdentity()
+	if err != nil || next.Public.Equal(cur.Public) {
+		t.Fatalf("new pending key: %v", err)
+	}
+	// Asked again, for instance after a lost answer: the same key.
+	again, err := s.PendingOrNewIdentity()
+	if err != nil || !again.Public.Equal(next.Public) {
+		t.Fatal("a second call made another pending key")
+	}
+	if runtime.GOOS != "windows" {
+		if st, err := os.Stat(filepath.Join(dir, pendingFile)); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("pending key file mode = %v (%v)", st.Mode().Perm(), err)
+		}
+	}
+	// Until it is promoted, the node key stays.
+	if id, _, _ := s.LoadIdentity(); !id.Public.Equal(cur.Public) {
+		t.Fatal("the node key changed before the promotion")
+	}
+	promoted, err := s.PromotePendingIdentity()
+	if err != nil || !promoted.Public.Equal(next.Public) {
+		t.Fatalf("promote: %v", err)
+	}
+	if id, _, _ := s.LoadIdentity(); !id.Public.Equal(next.Public) {
+		t.Fatal("the node key is not the promoted one")
+	}
+	if _, err := os.Stat(filepath.Join(dir, pendingFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pending file left behind: %v", err)
+	}
+	if _, err := s.PromotePendingIdentity(); err == nil {
+		t.Fatal("promotion without a pending key")
+	}
+
+	// A promotion cut short between its two steps: both files hold the
+	// new key. The leftover is recognized and removed.
+	data, err := os.ReadFile(filepath.Join(dir, identityFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, pendingFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.PendingIdentity(); p != nil || err != nil {
+		t.Fatalf("leftover reported as pending: %v %v", p, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, pendingFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("leftover not removed")
+	}
+
+	// A discarded rotation leaves the node key alone.
+	if _, err := s.PendingOrNewIdentity(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DiscardPendingIdentity(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.PendingIdentity(); p != nil {
+		t.Fatal("pending key after discard")
+	}
+	if id, _, _ := s.LoadIdentity(); !id.Public.Equal(next.Public) {
+		t.Fatal("discard touched the node key")
+	}
+}

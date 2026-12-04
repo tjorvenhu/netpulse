@@ -1,19 +1,22 @@
 // Package testcontroller is a controller for tests and benchmarks. It
 // implements the agent protocol the way a real controller must: enrollment
 // with proof of possession, signature, timestamp and nonce checks on every
-// signed request, signed plans, idempotent result intake. It keeps everything
-// in memory and offers knobs to misbehave on purpose.
+// signed request, signed plans, signed answers, key rotation, idempotent
+// result intake. It keeps everything in memory and offers knobs to misbehave
+// on purpose.
 //
 // It is not a production controller and is never linked into the agent.
 package testcontroller
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -37,12 +40,29 @@ const (
 	FailGarbage              // 502 with an HTML body, like a broken proxy
 )
 
+// Forgery makes the controller's answers look like those of a party on the
+// path between agent and controller. The answer itself is the controller's;
+// only its signature is broken in the chosen way.
+type Forgery int
+
+const (
+	ForgeNone       Forgery = iota
+	ForgeUnsigned           // no signature headers
+	ForgeForeignKey         // signed with a key nobody pinned, under the controller's key ID
+	ForgeOtherNonce         // validly signed, but for another request: a replayed answer
+	ForgeOtherNode          // validly signed for another node
+	ForgeTampered           // validly signed, body changed afterwards
+	ForgeStatus             // validly signed for another status code
+)
+
 // Node is what the controller knows about one enrolled node.
 type Node struct {
 	ID        string
 	Name      string
 	PublicKey string
 	Revoked   bool
+	// OldKeys are the keys rotations replaced, oldest first.
+	OldKeys []string
 
 	Enrollments int
 	Enroll      protocol.EnrollRequest // the latest
@@ -57,6 +77,7 @@ type Node struct {
 	ReleaseFetches int
 
 	pub         ed25519.PublicKey
+	oldPubs     []ed25519.PublicKey
 	seen        map[string]struct{}
 	nonces      map[string]struct{}
 	planVersion string
@@ -78,6 +99,12 @@ type Controller struct {
 	nodes   map[string]*Node // by node id
 	byKey   map[string]*Node
 	nextNum int
+	// replaced maps keys that rotations replaced to their node.
+	replaced map[string]*Node
+	// signers sign every answer, the controller's own key first.
+	signers    []signer
+	forgery    Forgery
+	dropRotate int
 
 	enrollNonces map[string]struct{}
 
@@ -120,6 +147,7 @@ func New() *Controller {
 	c := &Controller{
 		KeyID: "test-key-1", priv: priv, pub: pub,
 		nodes: map[string]*Node{}, byKey: map[string]*Node{}, enrollNonces: map[string]struct{}{},
+		replaced: map[string]*Node{}, signers: []signer{{"test-key-1", priv}},
 		heartbeatSec: 30, flushSec: 10,
 		requests: map[string]int{}, refused: map[string]int{},
 	}
@@ -130,6 +158,7 @@ func New() *Controller {
 	mux.HandleFunc("GET "+protocol.PathControllerKey, c.signed(c.handleControllerKeys))
 	mux.HandleFunc("POST "+protocol.PathResults, c.signed(c.handleResults))
 	mux.HandleFunc("GET "+protocol.PathRelease, c.signed(c.handleRelease))
+	mux.HandleFunc("POST "+protocol.PathRotateKey, c.signed(c.handleRotateKey))
 	c.Server = httptest.NewServer(c.gate(mux))
 	c.URL = c.Server.URL
 	return c
@@ -290,6 +319,51 @@ func (c *Controller) Revoke(id string) {
 	c.mu.Unlock()
 }
 
+// Unrevoke lifts Revoke, for tests in which the revocation was only shown
+// in a forged answer.
+func (c *Controller) Unrevoke(id string) {
+	c.mu.Lock()
+	if n, ok := c.nodes[id]; ok {
+		n.Revoked = false
+	}
+	c.mu.Unlock()
+}
+
+// SetForgery breaks the signature of every answer from now on.
+func (c *Controller) SetForgery(f Forgery) {
+	c.mu.Lock()
+	c.forgery = f
+	c.mu.Unlock()
+}
+
+// AddResponseKey makes the controller sign its answers with another key as
+// well, as a real controller does with every valid key during a rotation.
+func (c *Controller) AddResponseKey(keyID string, priv ed25519.PrivateKey) {
+	c.mu.Lock()
+	c.signers = append(c.signers, signer{keyID, priv})
+	c.mu.Unlock()
+}
+
+// SetResponseKeys replaces the keys answers are signed with. With none,
+// answers carry no signature, like a controller before signed answers.
+func (c *Controller) SetResponseKeys(keys map[string]ed25519.PrivateKey) {
+	c.mu.Lock()
+	c.signers = nil
+	for id, priv := range keys {
+		c.signers = append(c.signers, signer{id, priv})
+	}
+	c.mu.Unlock()
+}
+
+// DropRotateAnswers makes the controller apply the next n key rotations and
+// then cut the connection without answering, as a connection that breaks at
+// the wrong moment does.
+func (c *Controller) DropRotateAnswers(n int) {
+	c.mu.Lock()
+	c.dropRotate = n
+	c.mu.Unlock()
+}
+
 // Forget deletes a node, as a controller restored from an old backup would.
 func (c *Controller) Forget(id string) {
 	c.mu.Lock()
@@ -371,6 +445,88 @@ func (c *Controller) writeError(w http.ResponseWriter, status int, code, msg str
 	json.NewEncoder(w).Encode(protocol.ErrorResponse{Code: code, Message: msg, ServerTime: now, RetryAfter: retryAfter})
 }
 
+type signer struct {
+	id   string
+	priv ed25519.PrivateKey
+}
+
+// signingWriter holds an answer until gate has signed it.
+type signingWriter struct {
+	w        http.ResponseWriter
+	status   int
+	buf      bytes.Buffer
+	hijacked bool
+}
+
+func (s *signingWriter) Header() http.Header { return s.w.Header() }
+
+func (s *signingWriter) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+}
+
+func (s *signingWriter) Write(p []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.buf.Write(p)
+}
+
+func (s *signingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hj, ok := s.w.(http.Hijacker)
+	if !ok {
+		return nil, nil, http.ErrNotSupported
+	}
+	s.hijacked = true
+	return hj.Hijack()
+}
+
+// sign sends the held answer with the signature headers, broken as the
+// forgery mode says.
+func (c *Controller) sign(sw *signingWriter, r *http.Request) {
+	if sw.hijacked {
+		return
+	}
+	if sw.status == 0 {
+		sw.status = http.StatusOK
+	}
+	c.mu.Lock()
+	forgery, signers, ts := c.forgery, append([]signer(nil), c.signers...), c.told().UnixMilli()
+	c.mu.Unlock()
+	body := sw.buf.Bytes()
+	status, node, nonce := sw.status, r.Header.Get(protocol.HeaderNode), r.Header.Get(protocol.HeaderNonce)
+	switch forgery {
+	case ForgeOtherNonce:
+		nonce = "an-earlier-request"
+	case ForgeOtherNode:
+		node = "0192f0c0-0000-7000-8000-999999999999"
+	case ForgeStatus:
+		if status == http.StatusOK {
+			status = http.StatusForbidden
+		} else {
+			status = http.StatusOK
+		}
+	case ForgeForeignKey:
+		_, foreign, _ := ed25519.GenerateKey(rand.Reader)
+		signers = []signer{{c.KeyID, foreign}}
+	}
+	msg := protocol.ResponseSigningMessage(status, r.Method, r.URL.RequestURI(), node, nonce, ts, body)
+	if forgery != ForgeUnsigned && len(signers) > 0 {
+		sigs := make([]protocol.KeySignature, 0, len(signers))
+		for _, s := range signers {
+			sigs = append(sigs, protocol.KeySignature{KeyID: s.id, Signature: protocol.Sign(s.priv, msg)})
+		}
+		sw.w.Header().Set(protocol.HeaderResponseTimestamp, strconv.FormatInt(ts, 10))
+		sw.w.Header().Set(protocol.HeaderResponseSignature, protocol.FormatResponseSignatures(sigs))
+	}
+	if forgery == ForgeTampered {
+		body = append(bytes.Clone(body), ' ')
+	}
+	sw.w.WriteHeader(sw.status)
+	sw.w.Write(body)
+}
+
 // discard swallows a response so that the connection can be cut instead.
 type discard struct{ http.ResponseWriter }
 
@@ -392,7 +548,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 // gate counts requests and applies the failure mode and the protocol version
-// check before any handler runs.
+// check before any handler runs. Every answer of the controller itself is
+// signed; the failure modes that stand for a broken connection or a proxy
+// are not.
 func (c *Controller) gate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock()
@@ -408,24 +566,28 @@ func (c *Controller) gate(next http.Handler) http.Handler {
 				}
 			}
 			panic(http.ErrAbortHandler)
-		case FailUnavailable:
-			c.writeError(w, http.StatusServiceUnavailable, "unavailable", "controller is down for the test", 0)
-			return
-		case FailRateLimited:
-			c.writeError(w, http.StatusTooManyRequests, "rate_limited", "slow down", retry)
-			return
 		case FailGarbage:
 			w.Header().Set("Content-Type", "text/html")
 			w.WriteHeader(http.StatusBadGateway)
 			io.WriteString(w, "<html><body>502 Bad Gateway</body></html>")
 			return
 		}
-		v, err := strconv.Atoi(r.Header.Get(protocol.HeaderProtocol))
-		if err != nil || v < protocol.MinSupportedVersion || v > protocol.Version {
-			c.writeError(w, http.StatusBadRequest, "unsupported_protocol", "protocol version not supported", 0)
+		sw := &signingWriter{w: w}
+		defer c.sign(sw, r)
+		switch fail {
+		case FailUnavailable:
+			c.writeError(sw, http.StatusServiceUnavailable, "unavailable", "controller is down for the test", 0)
+			return
+		case FailRateLimited:
+			c.writeError(sw, http.StatusTooManyRequests, "rate_limited", "slow down", retry)
 			return
 		}
-		next.ServeHTTP(w, r)
+		v, err := strconv.Atoi(r.Header.Get(protocol.HeaderProtocol))
+		if err != nil || v < protocol.MinSupportedVersion || v > protocol.Version {
+			c.writeError(sw, http.StatusBadRequest, "unsupported_protocol", "protocol version not supported", 0)
+			return
+		}
+		next.ServeHTTP(sw, r)
 	})
 }
 
@@ -509,6 +671,8 @@ func (c *Controller) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		c.writeError(w, http.StatusUnauthorized, code, "nonce was used before", 0)
 	case "revoked":
 		c.writeError(w, http.StatusForbidden, code, "identity revoked", 0)
+	case protocol.CodeKeyReplaced:
+		c.writeError(w, http.StatusUnauthorized, code, "this key was replaced by a key rotation", 0)
 	default:
 		writeJSON(w, resp)
 	}
@@ -521,6 +685,9 @@ func (c *Controller) enroll(req protocol.EnrollRequest, pub ed25519.PublicKey, h
 		return protocol.EnrollResponse{}, "replay"
 	}
 	c.enrollNonces[req.Nonce] = struct{}{}
+	if _, gone := c.replaced[req.PublicKey]; gone {
+		return protocol.EnrollResponse{}, protocol.CodeKeyReplaced
+	}
 	n, known := c.byKey[req.PublicKey]
 	if known && n.Revoked {
 		return protocol.EnrollResponse{}, "revoked"
@@ -560,9 +727,10 @@ func (c *Controller) signed(next func(w http.ResponseWriter, r *http.Request, n 
 		n, known := c.nodes[nodeID]
 		now, lying := c.now(), c.lie != 0
 		var pub ed25519.PublicKey
+		var old []ed25519.PublicKey
 		revoked := false
 		if known {
-			pub, revoked = n.pub, n.Revoked
+			pub, revoked, old = n.pub, n.Revoked, append(old, n.oldPubs...)
 		}
 		c.mu.Unlock()
 
@@ -578,6 +746,12 @@ func (c *Controller) signed(next func(w http.ResponseWriter, r *http.Request, n 
 		// node, so that nobody but the key holder learns its status.
 		msg := protocol.RequestSigningMessage(r.Method, r.URL.RequestURI(), nodeID, ts, nonce, wire)
 		if protocol.Verify(pub, msg, r.Header.Get(protocol.HeaderSignature)) != nil {
+			for _, k := range old {
+				if protocol.Verify(k, msg, r.Header.Get(protocol.HeaderSignature)) == nil {
+					c.writeError(w, http.StatusUnauthorized, protocol.CodeKeyReplaced, "this key was replaced by a key rotation", 0)
+					return
+				}
+			}
 			c.writeError(w, http.StatusUnauthorized, "bad_signature", "signature does not verify", 0)
 			return
 		}
@@ -737,4 +911,56 @@ func (c *Controller) handleResults(w http.ResponseWriter, r *http.Request, n *No
 		ack.Accepted++
 	}
 	writeJSON(w, ack)
+}
+
+func (c *Controller) handleRotateKey(w http.ResponseWriter, r *http.Request, n *Node, body []byte) {
+	var req protocol.RotateKeyRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "malformed rotation", 0)
+		return
+	}
+	newPub, err := protocol.DecodePublicKey(req.NewPublicKey)
+	if err != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "new_public_key is not an Ed25519 key", 0)
+		return
+	}
+	ts, _ := strconv.ParseInt(r.Header.Get(protocol.HeaderTimestamp), 10, 64)
+	c.mu.Lock()
+	oldKey := n.PublicKey
+	c.mu.Unlock()
+	proof := protocol.RotateKeyProofMessage(strings.ToLower(r.Host), n.ID, oldKey, req.NewPublicKey, ts, r.Header.Get(protocol.HeaderNonce))
+	if protocol.Verify(newPub, proof, req.Proof) != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "proof of possession of the new key does not verify", 0)
+		return
+	}
+	c.mu.Lock()
+	_, inUse := c.byKey[req.NewPublicKey]
+	_, wasUsed := c.replaced[req.NewPublicKey]
+	if inUse || wasUsed {
+		c.mu.Unlock()
+		c.writeError(w, http.StatusConflict, protocol.CodeKeyReused, "the new key is or was in use", 0)
+		return
+	}
+	delete(c.byKey, oldKey)
+	c.replaced[oldKey] = n
+	n.OldKeys = append(n.OldKeys, oldKey)
+	n.oldPubs = append(n.oldPubs, n.pub)
+	n.PublicKey, n.pub = req.NewPublicKey, newPub
+	c.byKey[req.NewPublicKey] = n
+	drop := c.dropRotate > 0
+	if drop {
+		c.dropRotate--
+	}
+	resp := protocol.RotateKeyResponse{NodeID: n.ID, KeyFingerprint: protocol.KeyFingerprint(newPub), RotatedAt: c.now(), ServerTime: c.told()}
+	c.mu.Unlock()
+	if drop {
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				conn.Close()
+				return
+			}
+		}
+		panic(http.ErrAbortHandler)
+	}
+	writeJSON(w, resp)
 }
