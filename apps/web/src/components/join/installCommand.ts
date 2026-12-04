@@ -68,3 +68,34 @@ export function oneLineCommand(scriptUrl: string, options: InstallOptions): stri
 export function dryRunCommand(options: InstallOptions): string {
   return joined(['sudo sh', SCRIPT_FILE, '--dry-run', ...installArguments(options)]);
 }
+
+export const POWERSHELL_FILE = 'netpulse-install.ps1';
+
+/** The options as parameters of install.ps1 (backend/internal/installer/install.ps1.tmpl). */
+export function powershellArguments(options: InstallOptions): string[] {
+  const args: string[] = [];
+  const token = options.token.trim();
+  if (token !== '' && TOKEN.test(token)) args.push('-Token', token);
+  if (options.profile !== DEFAULT_OPTIONS.profile) args.push('-Profile', options.profile);
+  if (options.channel !== DEFAULT_OPTIONS.channel) args.push('-Channel', options.channel);
+  if (options.paused) args.push('-Paused');
+  return args;
+}
+
+/** Single quotes in PowerShell: a quote inside is doubled. */
+export function powershellQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+/** Download, read, then run in a PowerShell window opened as administrator. */
+export function windowsCommand(scriptUrl: string, options: InstallOptions): string {
+  return [
+    `Invoke-WebRequest -UseBasicParsing ${powershellQuote(scriptUrl)} -OutFile ${POWERSHELL_FILE}`,
+    `notepad ${POWERSHELL_FILE}`,
+    joined([
+      'powershell -NoProfile -ExecutionPolicy Bypass -File',
+      `.\\${POWERSHELL_FILE}`,
+      ...powershellArguments(options),
+    ]),
+  ].join('\n');
+}

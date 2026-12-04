@@ -67,6 +67,9 @@ export const join = {
     readFirstHint: 'Recommended. The script is short. Read it before you run it as root.',
     oneLine: 'In one line',
     dryRun: 'See the steps without changing anything',
+    windows: 'Windows',
+    windowsHint:
+      'In a PowerShell window opened with "Run as administrator". The agent then runs as a Windows service without administrator rights. Traceroute works over ICMP only.',
     tokenInCommand: 'The token is part of the command. It ends up in the shell history.',
   },
   script: {

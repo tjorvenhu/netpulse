@@ -2544,6 +2544,7 @@ export interface Setting {
 export interface SiteAgent {
   channels: string[];
   image: string;
+  install_ps1_url: string;
   install_script_url: string;
   latest_version: string | null;
 }

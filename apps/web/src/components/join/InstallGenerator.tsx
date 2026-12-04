@@ -17,17 +17,20 @@ import {
   type InstallChannel,
   type InstallOptions,
   type InstallProfile,
+  windowsCommand,
 } from './installCommand';
 import styles from './join.module.css';
 
 export interface InstallGeneratorProps {
   scriptUrl: string;
+  /** install.ps1. Without it the Windows command is not shown. */
+  powershellUrl?: string;
   /** Channels the installation publishes. Unknown names are left out. */
   channels: string[];
 }
 
 /** Builds the install command from the options of install.sh. Nothing is sent anywhere. */
-export function InstallGenerator({ scriptUrl, channels }: InstallGeneratorProps) {
+export function InstallGenerator({ scriptUrl, powershellUrl, channels }: InstallGeneratorProps) {
   const t = useT();
   const [options, setOptions] = useState<InstallOptions>(DEFAULT_OPTIONS);
   const set = <K extends keyof InstallOptions>(key: K, value: InstallOptions[K]) =>
@@ -99,6 +102,13 @@ export function InstallGenerator({ scriptUrl, channels }: InstallGeneratorProps)
           <h3 className={styles.subhead}>{t('join.generator.dryRun')}</h3>
           <CodeBlock code={dryRunCommand(options)} language="sh" wrap />
         </div>
+        {powershellUrl ? (
+          <div className={styles.field}>
+            <h3 className={styles.subhead}>{t('join.generator.windows')}</h3>
+            <p className={styles.hint}>{t('join.generator.windowsHint')}</p>
+            <CodeBlock code={windowsCommand(powershellUrl, options)} language="powershell" />
+          </div>
+        ) : null}
         {hasToken ? <Banner tone="warn">{t('join.generator.tokenInCommand')}</Banner> : null}
       </div>
     </div>

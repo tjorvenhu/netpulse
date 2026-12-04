@@ -80,6 +80,7 @@ export function siteMeta(): Reply<SiteMeta> {
         latest_version: AGENT_VERSIONS[0]?.version ?? null,
         image: 'registry.netpulse.example/netpulse-agent',
         install_script_url: 'https://agent.netpulse.example/install.sh',
+        install_ps1_url: 'https://agent.netpulse.example/install.ps1',
         channels: ['stable', 'beta'],
       },
       features: { public_registration: true, accounts: true, demo_mode: true },

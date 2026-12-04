@@ -8,6 +8,7 @@ import {
   oneLineCommand,
   readFirstCommand,
   shellQuote,
+  windowsCommand,
 } from './installCommand';
 
 const URL = 'https://netpulse.example/install.sh';
@@ -57,6 +58,29 @@ describe('install command', () => {
     expect(shellQuote(URL)).toBe(URL);
     expect(shellQuote("https://a.example/x?y=1&z='2'")).toBe(
       `'https://a.example/x?y=1&z='\\''2'\\'''`,
+    );
+  });
+
+  it('builds the Windows command with PowerShell parameters', () => {
+    const ps1 = "https://netpulse.example/it's/install.ps1";
+    expect(windowsCommand(ps1, DEFAULT_OPTIONS)).toBe(
+      [
+        "Invoke-WebRequest -UseBasicParsing 'https://netpulse.example/it''s/install.ps1' -OutFile netpulse-install.ps1",
+        'notepad netpulse-install.ps1',
+        'powershell -NoProfile -ExecutionPolicy Bypass -File .\\netpulse-install.ps1',
+      ].join('\n'),
+    );
+    const all = {
+      profile: 'anchor' as const,
+      channel: 'beta' as const,
+      token: 'tok_1.A-b',
+      paused: true,
+    };
+    expect(windowsCommand(ps1, all).split('\n')[2]).toBe(
+      'powershell -NoProfile -ExecutionPolicy Bypass -File .\\netpulse-install.ps1 -Token tok_1.A-b -Profile anchor -Channel beta -Paused',
+    );
+    expect(windowsCommand(ps1, { ...DEFAULT_OPTIONS, token: 'bad token;' })).not.toContain(
+      '-Token',
     );
   });
 });

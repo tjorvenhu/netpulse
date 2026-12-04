@@ -28,6 +28,7 @@ func (a *API) siteMeta(ctx context.Context, _ *http.Request) (httpx.Result, erro
 	}
 	if o.AgentURL != "" {
 		sm.Agent.InstallScriptURL = strings.TrimRight(o.AgentURL, "/") + "/install.sh"
+		sm.Agent.InstallPowerShellURL = strings.TrimRight(o.AgentURL, "/") + "/install.ps1"
 	}
 	var version string
 	err := a.d.Pool.QueryRow(ctx, `SELECT version FROM agent_releases WHERE status = 'available' AND channel = 'stable'

@@ -7740,6 +7740,8 @@ components:
           type: array
         image:
           type: string
+        install_ps1_url:
+          type: string
         install_script_url:
           type: string
         latest_version:
@@ -7749,6 +7751,7 @@ components:
       required:
         - channels
         - image
+        - install_ps1_url
         - install_script_url
         - latest_version
       type: object

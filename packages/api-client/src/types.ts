@@ -145,6 +145,8 @@ export interface SiteMeta {
     latest_version: string | null;
     image: string;                 // e.g. ghcr.io/org/netpulse-agent
     install_script_url: string;
+    /** Windows install script (PowerShell). Empty without an agent URL. */
+    install_ps1_url: string;
     channels: string[];
   };
   features: {

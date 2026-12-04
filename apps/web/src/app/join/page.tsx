@@ -106,6 +106,7 @@ export default async function JoinPage() {
         {meta ? (
           <InstallGenerator
             scriptUrl={meta.agent.install_script_url}
+            powershellUrl={meta.agent.install_ps1_url || undefined}
             channels={meta.agent.channels}
           />
         ) : (

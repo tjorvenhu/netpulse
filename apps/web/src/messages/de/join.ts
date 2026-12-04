@@ -68,6 +68,9 @@ export const join: typeof en = {
     readFirstHint: 'Empfohlen. Das Skript ist kurz. Lesen Sie es, bevor Sie es als root ausführen.',
     oneLine: 'In einer Zeile',
     dryRun: 'Schritte ansehen, ohne etwas zu ändern',
+    windows: 'Windows',
+    windowsHint:
+      'In einem PowerShell-Fenster, das mit „Als Administrator ausführen“ geöffnet wurde. Der Agent läuft danach als Windows-Dienst ohne Administratorrechte. Traceroute geht nur über ICMP.',
     tokenInCommand: 'Der Token ist Teil des Befehls. Er landet im Verlauf der Shell.',
   },
   script: {

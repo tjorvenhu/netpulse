@@ -816,6 +816,7 @@
     "agent",
     "agent.channels",
     "agent.image",
+    "agent.install_ps1_url",
     "agent.install_script_url",
     "agent.latest_version",
     "attributions",
