@@ -24,8 +24,10 @@ import type {
   User,
   UserDetail,
 } from '../types-admin-ops';
+import type { AccountDeletionExecuted, PendingAccountDeletion } from '../types-additions';
 import { storedRetention } from './admin-platform';
 import { DEMO_LOGIN_EMAIL } from './contract';
+import { DEMO_DELETION_GRACE_DAYS, queueNodeErasure } from './data-rights';
 import {
   bodyObject,
   conflict,
@@ -302,6 +304,10 @@ const SETTING_DEFS: SettingDef[] = [
 interface StoredUser extends User {
   active_sessions: number;
   owned_nodes: number;
+  /** Set with deletion_scheduled_at: the account asked to be deleted. */
+  deletion_requested_at?: string;
+  deletion_erase?: boolean;
+  nodes_paused?: number;
 }
 
 type StoredKey = AdminAPIKey;
@@ -373,6 +379,7 @@ function buildUsers(world: World, actorId: string): StoredUser[] {
     last_login_at: at(20 * MINUTE),
     created_at: at(420 * DAY),
     updated_at: at(30 * DAY),
+    deletion_scheduled_at: null,
     active_sessions: 1,
     owned_nodes: 0,
   });
@@ -396,6 +403,7 @@ function buildUsers(world: World, actorId: string): StoredUser[] {
       last_login_at: invited ? null : at(index * 9 * HOUR + rng.int(0, 50) * MINUTE),
       created_at: invited ? at(2 * DAY) : at(created),
       updated_at: at(rng.int(1, 30) * DAY),
+      deletion_scheduled_at: null,
       active_sessions: invited || disabled ? 0 : rng.int(0, 2),
       owned_nodes: 0,
     });
@@ -418,13 +426,41 @@ function buildUsers(world: World, actorId: string): StoredUser[] {
       last_login_at: unverified ? null : at(rng.int(1, 400) * HOUR),
       created_at: contributor.joined_at,
       updated_at: contributor.joined_at,
+      deletion_scheduled_at: null,
       active_sessions: unverified ? 0 : rng.int(0, 1),
       owned_nodes: contributor.nodes.length,
+      ...pendingDeletion(world, contributor.user_id, contributor.nodes, index),
     });
   });
   return users.sort((a, b) =>
     a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0,
   );
+}
+
+/** Contributors 4 and 10 of the list asked to delete their accounts, 3 and 10 days ago. */
+const PENDING_DELETIONS: Record<number, number> = { 4: 3, 10: 10 };
+
+function pendingDeletion(
+  world: World,
+  userId: string,
+  nodes: number[],
+  index: number,
+): Partial<StoredUser> {
+  const daysAgo = PENDING_DELETIONS[index];
+  if (daysAgo === undefined || userId === world.community.me.user_id) return {};
+  const requested = world.dayStart - daysAgo * DAY - (index + 2) * HOUR;
+  const paused = nodes.filter((entry) => {
+    const status = world.nodes[entry]?.status;
+    return status !== undefined && status !== 'retired' && status !== 'revoked';
+  }).length;
+  return {
+    status: 'active',
+    active_sessions: 0,
+    deletion_requested_at: iso(requested),
+    deletion_scheduled_at: iso(requested + DEMO_DELETION_GRACE_DAYS * DAY),
+    deletion_erase: index === 4,
+    nodes_paused: paused,
+  };
 }
 
 function randomBase32(rng: Rng, length: number): string {
@@ -887,7 +923,14 @@ function has(body: Record<string, unknown>, field: string): boolean {
 }
 
 function publicUser(user: StoredUser): User {
-  const { active_sessions: _sessions, owned_nodes: _nodes, ...rest } = user;
+  const {
+    active_sessions: _sessions,
+    owned_nodes: _nodes,
+    deletion_requested_at: _requested,
+    deletion_erase: _erase,
+    nodes_paused: _paused,
+    ...rest
+  } = user;
   return rest;
 }
 
@@ -1004,6 +1047,7 @@ function inviteUser(ctx: Ctx): Reply<User> {
     last_login_at: null,
     created_at: now,
     updated_at: now,
+    deletion_scheduled_at: null,
     active_sessions: 0,
     owned_nodes: 0,
   };
@@ -1127,6 +1171,71 @@ function deleteUser(ctx: Ctx): Reply<undefined> {
       for (const row of s.audit) if (row.actor_id === user.id) row.actor_label = 'deleted user';
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Scheduled account deletions (manage/datarights.go)
+// ---------------------------------------------------------------------------
+
+function pendingUser(s: AccountState, id: string): StoredUser {
+  const user = UUID.test(id) ? s.users.find((entry) => entry.id === id) : undefined;
+  if (!user || user.deletion_scheduled_at === null || user.deletion_requested_at === undefined) {
+    throw notFound('Account deletion not found.');
+  }
+  return user;
+}
+
+function listDeletions(ctx: Ctx): Reply<PendingAccountDeletion[]> {
+  const rows = stateOf(ctx.world)
+    .users.filter((user) => user.deletion_scheduled_at !== null && user.deletion_requested_at !== undefined)
+    .map((user) => ({
+      user_id: user.id,
+      email: user.email,
+      display_name: user.display_name,
+      requested_at: user.deletion_requested_at ?? '',
+      scheduled_at: user.deletion_scheduled_at ?? '',
+      erase_measurements: user.deletion_erase === true,
+      nodes_paused: user.nodes_paused ?? 0,
+      owned_nodes: user.owned_nodes,
+    }))
+    .sort((a, b) => (a.scheduled_at < b.scheduled_at ? -1 : a.scheduled_at > b.scheduled_at ? 1 : 0));
+  return { data: rows };
+}
+
+/** The paused nodes measure again and the user gets a mail. */
+function cancelDeletion(ctx: Ctx): Reply<undefined> {
+  const s = stateOf(ctx.world);
+  const user = pendingUser(s, param(ctx, 'id'));
+  user.deletion_scheduled_at = null;
+  delete user.deletion_requested_at;
+  delete user.deletion_erase;
+  delete user.nodes_paused;
+  user.updated_at = iso(ctx.now);
+  audit(ctx, s, 'account.deletion_cancelled', 'user', user.id, { by: 'admin' });
+  return { data: undefined };
+}
+
+/** DeleteAccount now: organizations released, nodes retired, the audit rows lose the address. */
+function executeDeletion(ctx: Ctx): Reply<AccountDeletionExecuted> {
+  const s = stateOf(ctx.world);
+  const user = pendingUser(s, param(ctx, 'id'));
+  const owned = ctx.world.nodes.filter((node) => node.owner?.id === user.id);
+  const retired = user.nodes_paused ?? 0;
+  const erasures = user.deletion_erase === true
+    ? owned.map((node) => queueNodeErasure(ctx, node, 'account_deletion', null)).length
+    : 0;
+  s.users = s.users.filter((entry) => entry.id !== user.id);
+  for (const row of s.audit) if (row.actor_id === user.id) row.actor_label = 'deleted user';
+  audit(ctx, s, 'account.delete', 'user', user.id, { by: 'admin', erase_measurements: user.deletion_erase === true });
+  return {
+    data: {
+      nodes_detached: Math.max(0, user.owned_nodes - retired),
+      nodes_retired: retired,
+      organizations_deleted: 0,
+      enrollments_revoked: 0,
+      measurement_erasures: erasures,
+    },
+  };
 }
 
 function listRoles(): Reply<RoleInfo[]> {
@@ -1836,6 +1945,9 @@ export const ACCOUNT_ROUTES: DemoRoute[] = [
   ['POST', `${ADMIN}/users/:id/revoke-sessions`, revokeSessions],
   ['POST', `${ADMIN}/users/:id/send-password-reset`, sendReset],
   ['GET', `${ADMIN}/roles`, listRoles],
+  ['GET', `${ADMIN}/account-deletions`, listDeletions],
+  ['POST', `${ADMIN}/account-deletions/:id/cancel`, cancelDeletion],
+  ['POST', `${ADMIN}/account-deletions/:id/execute`, executeDeletion],
   ['GET', `${ADMIN}/api-keys`, listKeys],
   ['POST', `${ADMIN}/api-keys`, createKey],
   ['POST', `${ADMIN}/api-keys/:id/rotate`, rotateKey],
