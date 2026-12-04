@@ -272,7 +272,8 @@ func parseInstatus(body []byte, _ formatInput) ([]statusIncident, error) {
 	}
 	var doc struct {
 		Page *struct {
-			URL string `json:"url"`
+			URL    string `json:"url"`
+			Status string `json:"status"`
 		} `json:"page"`
 		Active       *[]item         `json:"activeIncidents"`
 		Resolved     *[]item         `json:"recentlyResolvedIncidents"`
@@ -281,8 +282,9 @@ func parseInstatus(body []byte, _ formatInput) ([]statusIncident, error) {
 	if err := decodeJSON(body, &doc); err != nil {
 		return nil, err
 	}
-	// The lists are left out when empty, but a summary always has one of them.
-	if doc.Page == nil || (doc.Active == nil && doc.Resolved == nil && doc.Maintenances == nil) {
+	// The lists are left out when empty. A page without incidents sends only
+	// the page with its status (UP), which a Statuspage summary never has.
+	if doc.Page == nil || (doc.Active == nil && doc.Resolved == nil && doc.Maintenances == nil && doc.Page.Status == "") {
 		return nil, malformed("instatus summary without page or incident lists")
 	}
 	var active, resolved []item

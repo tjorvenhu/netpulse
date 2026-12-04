@@ -57,6 +57,7 @@ func TestStatusFormatParsers(t *testing.T) {
 			"01H0QJ89CRW5BKTY9N89MSDT5S|Login failing for some users|identified|partial_outage|https://status.openai.com/incidents/01H0QJ89CRW5BKTY9N89MSDT5S|-|open|Login"},
 		{"instatus resolved (real)", KindInstatus, "https://status.gcore.com", fixture(t, "statusformats/instatus-summary.json"), dec3,
 			"cmx7i68jm0pj90wpfp8au1e87|Customer Portal | Global Incident Details|resolved|partialoutage|https://status.gcore.com/cmx7i68jm0pj90wpfp8au1e87|2026-12-03T12:00:14Z|resolved 2026-12-03T12:19:04Z|"},
+		{"instatus without incidents (real)", KindInstatus, "https://status.cdnetworks.com", fixture(t, "statusformats/instatus-summary-up.json"), dec3, ""},
 		{"instatus active", KindInstatus, "https://status.gcore.com", fixture(t, "statusformats/instatus-summary-active.json"), dec3,
 			"cmx7i68jm0pj90wpfp8au1e87|Customer Portal | Global Incident Details|investigating|partialoutage|https://status.gcore.com/cmx7i68jm0pj90wpfp8au1e87|2026-12-03T12:00:14Z|open|"},
 		{"better stack (real)", KindBetterStack, "https://status.betterstack.com", fixture(t, "statusformats/betterstack-index.json"), dec3,
