@@ -1,0 +1,19 @@
+.text {
+  color: var(--np-text-2);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-space-2);
+  margin-top: var(--np-space-3);
+  color: var(--np-crit);
+}
+
+.error :global(svg) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  stroke-width: 1.75;
+}

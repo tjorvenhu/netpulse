@@ -1,0 +1,24 @@
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-xs);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  line-height: 1;
+  color: var(--np-text-2);
+  white-space: nowrap;
+}
+
+.sequence {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}

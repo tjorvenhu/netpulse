@@ -1,0 +1,24 @@
+.popover {
+  max-width: calc(100vw - var(--np-space-4));
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-md);
+  box-shadow: var(--np-shadow-pop);
+  transition: opacity var(--np-dur-fast) var(--np-ease);
+}
+
+.popover[data-entering],
+.popover[data-exiting] {
+  opacity: 0;
+}
+
+.dialog {
+  max-height: inherit;
+  overflow: auto;
+  outline: none;
+  font-size: var(--np-text-sm);
+  color: var(--np-text);
+}
+
+.padded {
+  padding: var(--np-space-3);
+}

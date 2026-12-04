@@ -1,11 +1,11 @@
 'use client';
 
 import { useFormatters } from '@netpulse/i18n/react';
-import type { JSX, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components';
 
 import { cx } from '../../utils/cx';
-import { RouterLink } from '../Link/LinkProvider';
+import { renderLinkOrDiv } from '../Menu/linkRender';
 import styles from './Tabs.module.css';
 
 export interface TabItem<K extends string = string> {
@@ -55,17 +55,7 @@ export function Tabs<K extends string = string>({
             id={item.id}
             isDisabled={item.disabled ?? false}
             className={styles.tab}
-            {...(item.href !== undefined
-              ? {
-                  href: item.href,
-                  render: (domProps) =>
-                    'href' in domProps && typeof domProps.href === 'string' ? (
-                      <RouterLink {...domProps} href={domProps.href} />
-                    ) : (
-                      <div {...(domProps as JSX.IntrinsicElements['div'])} />
-                    ),
-                }
-              : {})}
+            {...(item.href !== undefined ? { href: item.href, render: renderLinkOrDiv } : {})}
           >
             <span className={styles.label}>
               {item.label}
