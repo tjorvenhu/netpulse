@@ -325,7 +325,7 @@ export function evaluateContributor(world: World, contributor: DemoContributor, 
   const awards: AchievementAward[] = [];
   const joined = Date.parse(contributor.joined_at);
   const award = (key: string, grade: number, afterDays: number, context: AchievementAward['context']) => {
-    const at = Math.min(world.dayStart - HOUR, joined + afterDays * DAY);
+    const at = Math.min(world.dayStart - HOUR, joined + Math.min(afterDays, contributor.joinedDaysAgo * 0.8) * DAY);
     awards.push({ key, grade, awarded_at: iso(at), context });
   };
   const member = contributor.profile.member_number ?? Number.MAX_SAFE_INTEGER;
@@ -575,7 +575,7 @@ function buildNeeds(world: World, rng: Rng): CoverageNeed[] {
   empty
     .map((country) => ({ country, order: rng.next() - (large.has(country.code) ? 1 : 0) }))
     .sort((a, b) => a.order - b.order)
-    .slice(0, 13)
+    .slice(0, 9)
     .forEach(({ country }) => add(country, 'country', 'no_nodes', large.has(country.code) ? 'critical' : 'high', 0, large.has(country.code) ? 5 : 3));
 
   const covered = world.countries.filter((country) => country.weight > 0);
@@ -590,11 +590,11 @@ function buildNeeds(world: World, rng: Rng): CoverageNeed[] {
     .forEach((country) => add(country, 'country', 'single_network', 'medium', view(country).nodes, view(country).nodes + 3));
   covered
     .filter((country) => view(country).nodes >= 3 && !view(country).types.has('RES'))
-    .slice(0, 5)
+    .slice(0, 4)
     .forEach((country) => add(country, 'access_type', 'no_residential', 'medium', 0, 3, { network_type: 'RES' }));
   covered
     .filter((country) => view(country).nodes >= 5 && !view(country).types.has('MOB'))
-    .slice(0, 5)
+    .slice(0, 4)
     .forEach((country) => add(country, 'access_type', 'no_mobile', 'low', 0, 2, { network_type: 'MOB' }));
   covered
     .filter((country) => view(country).nodes >= 2 && view(country).v6 <= 1)
@@ -616,7 +616,7 @@ function buildNeeds(world: World, rng: Rng): CoverageNeed[] {
     .flatMap((country) => country.locations.slice(1).map((location) => ({ country, location })))
     .map((entry) => ({ ...entry, nodes: perRegion.get(`${entry.country.code}-${entry.location.code}`) ?? 0 }))
     .sort((a, b) => a.nodes - b.nodes || (a.location.code < b.location.code ? -1 : 1))
-    .slice(0, 5)
+    .slice(0, 4)
     .forEach(({ country, location, nodes }) =>
       add(country, 'region', 'too_few_nodes', 'low', nodes, nodes + 4, { region_name: location.city, lat: location.lat, lon: location.lon }),
     );
@@ -696,6 +696,7 @@ export function buildCommunity(world: World): CommunityWorld {
     byHandle: new Map(contributors.map((contributor) => [contributor.profile.handle, contributor])),
     byUserId: new Map(contributors.map((contributor) => [contributor.user_id, contributor])),
     me,
+    profileRemoved: false,
     needs,
     needById: new Map(needs.map((need) => [need.id, need])),
     pledges,

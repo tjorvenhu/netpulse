@@ -1,29 +1,187 @@
-import { ApiError } from '../errors';
-import type { Transport } from '../transport';
-import type { AdminStreamEvent } from '../types';
-import type { DemoOptions } from './contract';
+/**
+ * The demo fixture provider: a Transport that answers every path of the typed client from a
+ * synthetic world instead of the network. Every envelope carries meta.demo = true.
+ */
+
+import type { ApiRequest, HttpMethod, Transport } from '../transport';
+import type { Envelope, Meta } from '../types';
+import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
+import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
+import { DEFAULT_SEED, iso } from './rng';
+import * as community from './routes-community';
+import * as pub from './routes-public';
+import * as session from './session';
+import { getWorld, syncWorld } from './world';
 
 export * from './contract';
+export { openDemoStream } from './stream';
 
-// Placeholder until the fixture provider lands: every request answers 503.
-export function createDemoTransport(_options: DemoOptions = {}): Transport {
-  const fail = () =>
-    Promise.reject(
-      new ApiError({
-        type: 'about:blank',
-        title: 'Unavailable',
-        status: 503,
-        code: 'unavailable',
-        detail: 'The demo fixture provider is not built yet.',
-      }),
-    );
-  return { request: fail, text: fail };
+const PUBLIC = '/api/v1';
+const ADMIN = '/api/admin/v1';
+
+interface Route<H> {
+  method: HttpMethod;
+  segments: string[];
+  handler: H;
 }
 
-export function openDemoStream(
-  _path: string,
-  _onEvent: (event: AdminStreamEvent) => void,
-  _options: DemoOptions = {},
-): () => void {
-  return () => {};
+const routes: Route<Handler>[] = [];
+const textRoutes: Route<TextHandler>[] = [];
+
+function split(path: string): string[] {
+  return path.split('/').filter((segment) => segment !== '');
+}
+
+function route(method: HttpMethod, pattern: string, handler: Handler): void {
+  routes.push({ method, segments: split(pattern), handler });
+}
+
+function textRoute(method: HttpMethod, pattern: string, handler: TextHandler): void {
+  textRoutes.push({ method, segments: split(pattern), handler });
+}
+
+// Public API. A fixed segment must stand before a pattern that would also match it.
+route('GET', `${PUBLIC}/meta`, pub.siteMeta);
+route('GET', `${PUBLIC}/status`, pub.status);
+route('GET', `${PUBLIC}/overview`, pub.overview);
+route('GET', `${PUBLIC}/globe`, pub.globe);
+route('GET', `${PUBLIC}/replay`, pub.replay);
+route('GET', `${PUBLIC}/timeseries/:metric`, pub.timeseries);
+route('GET', `${PUBLIC}/incidents`, pub.incidents);
+route('GET', `${PUBLIC}/incidents/:id`, pub.incident);
+route('GET', `${PUBLIC}/countries`, pub.countries);
+route('GET', `${PUBLIC}/countries/:code`, pub.country);
+route('GET', `${PUBLIC}/networks`, pub.networks);
+route('GET', `${PUBLIC}/networks/:asn`, pub.network);
+route('GET', `${PUBLIC}/dns`, pub.dnsList);
+route('GET', `${PUBLIC}/dns/:slug`, pub.dnsDetail);
+route('GET', `${PUBLIC}/cloud`, pub.cloudList);
+route('GET', `${PUBLIC}/services`, pub.serviceList);
+route('GET', `${PUBLIC}/targets/:slug`, pub.publicTarget);
+route('GET', `${PUBLIC}/ixps`, pub.ixpList);
+route('GET', `${PUBLIC}/ixps/:slug`, pub.ixpDetail);
+route('GET', `${PUBLIC}/coverage`, pub.coverage);
+route('GET', `${PUBLIC}/probes`, pub.probes);
+route('GET', `${PUBLIC}/anchors`, pub.anchors);
+route('GET', `${PUBLIC}/routing/events`, pub.routingEventList);
+route('GET', `${PUBLIC}/routing/stats`, pub.routingStats);
+route('GET', `${PUBLIC}/latency-matrix`, pub.latencyMatrix);
+textRoute('GET', `${PUBLIC}/incidents.rss`, pub.incidentsRss);
+
+// Public API: accounts.
+route('POST', `${PUBLIC}/auth/login`, session.webLogin);
+route('POST', `${PUBLIC}/auth/register`, session.webRegister);
+route('POST', `${PUBLIC}/auth/mfa/verify`, session.webMfaVerify);
+route('POST', `${PUBLIC}/auth/logout`, session.webLogout);
+route('GET', `${PUBLIC}/me`, session.webSession);
+
+// Public API: community.
+route('GET', `${PUBLIC}/community`, community.communityOverview);
+route('GET', `${PUBLIC}/community/leaderboard`, community.leaderboard);
+route('GET', `${PUBLIC}/community/contributors/:handle`, community.publicContributor);
+route('GET', `${PUBLIC}/community/achievements`, community.achievements);
+route('GET', `${PUBLIC}/community/coverage-map`, community.coverageMap);
+route('GET', `${PUBLIC}/community/needs`, community.needs);
+route('GET', `${PUBLIC}/community/needs/:id`, community.need);
+
+// Public API: the signed-in contributor.
+route('GET', `${PUBLIC}/me/contributor`, community.dashboard);
+route('PUT', `${PUBLIC}/me/contributor/profile`, community.saveProfile);
+route('DELETE', `${PUBLIC}/me/contributor/profile`, community.deleteProfile);
+route('GET', `${PUBLIC}/me/contributor/export`, community.exportMine);
+route('GET', `${PUBLIC}/me/contributor/nodes`, community.myNodeList);
+route('POST', `${PUBLIC}/me/contributor/nodes/claim`, community.claimNode);
+route('GET', `${PUBLIC}/me/contributor/nodes/:id`, community.myNode);
+route('PATCH', `${PUBLIC}/me/contributor/nodes/:id`, community.updateMyNode);
+route('DELETE', `${PUBLIC}/me/contributor/nodes/:id`, community.retireMyNode);
+route('POST', `${PUBLIC}/me/contributor/pledges`, community.createPledge);
+route('DELETE', `${PUBLIC}/me/contributor/pledges/:need_id`, community.withdrawPledge);
+
+/** Admin paths that work without a verified session: they create, read or end it. */
+const ADMIN_OPEN = new Set([
+  `${ADMIN}/auth/login`,
+  `${ADMIN}/auth/mfa/verify`,
+  `${ADMIN}/auth/logout`,
+  `${ADMIN}/session`,
+]);
+
+function guard(path: string, options: DemoOptions): void {
+  if (path.startsWith(`${ADMIN}/`)) {
+    if (!ADMIN_OPEN.has(path)) session.requireAdmin(options);
+  } else if (path === `${PUBLIC}/me` || path.startsWith(`${PUBLIC}/me/`)) {
+    session.requireWeb(options);
+  }
+}
+
+function match<H>(table: Route<H>[], method: HttpMethod, path: string): { handler: H; params: Record<string, string> } | null {
+  const segments = split(path);
+  for (const entry of table) {
+    if (entry.method !== method || entry.segments.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    let fits = true;
+    for (let i = 0; i < segments.length && fits; i += 1) {
+      const pattern = entry.segments[i] ?? '';
+      const value = segments[i] ?? '';
+      if (pattern.startsWith(':')) {
+        try {
+          params[pattern.slice(1)] = decodeURIComponent(value);
+        } catch {
+          params[pattern.slice(1)] = value;
+        }
+      } else if (pattern !== value) fits = false;
+    }
+    if (fits) return { handler: entry.handler, params };
+  }
+  return null;
+}
+
+function abortError(): Error {
+  return typeof DOMException === 'undefined'
+    ? Object.assign(new Error('The request was aborted.'), { name: 'AbortError' })
+    : new DOMException('The request was aborted.', 'AbortError');
+}
+
+export function createDemoTransport(options: DemoOptions = {}): Transport {
+  const clock = options.now ?? Date.now;
+  const seed = options.seed ?? DEFAULT_SEED;
+  const latency = options.latencyMs ?? 0;
+
+  async function run<H, R>(table: Route<H>[], request: ApiRequest, call: (handler: H, ctx: Ctx) => R): Promise<R> {
+    if (latency > 0) await new Promise((resolve) => setTimeout(resolve, latency));
+    if (request.signal?.aborted) throw abortError();
+    const now = clock();
+    guard(request.path, options);
+    const found = match(table, request.method, request.path);
+    if (!found) throw unknownRoute(request.method, request.path);
+    const world = getWorld(seed, now);
+    syncWorld(world, now);
+    return call(found.handler, {
+      world,
+      now,
+      method: request.method,
+      path: request.path,
+      params: found.params,
+      query: new QueryReader(request.query),
+      body: request.body,
+      options,
+      signedIn: session.readSession(options, DEMO_WEB_COOKIE) === 'ok',
+    });
+  }
+
+  return {
+    request<T>(request: ApiRequest): Promise<Envelope<T>> {
+      return run(routes, request, (handler, ctx) => {
+        const reply = handler(ctx);
+        const meta: Meta = { generated_at: iso(ctx.now), ...reply.meta, demo: true };
+        // The round trip through JSON gives the caller its own copy, as a response body would.
+        const data = reply.data === undefined ? undefined : (JSON.parse(JSON.stringify(reply.data)) as unknown);
+        const envelope: Envelope<T> = { data: data as T, meta };
+        if (reply.page) envelope.page = reply.page;
+        return envelope;
+      });
+    },
+    text(request: ApiRequest): Promise<string> {
+      return run(textRoutes, request, (handler, ctx) => handler(ctx));
+    },
+  };
 }

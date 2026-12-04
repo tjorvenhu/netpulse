@@ -103,6 +103,8 @@ export interface CommunityWorld {
   byUserId: Map<string, DemoContributor>;
   /** The contributor behind the demo web session. */
   me: DemoContributor;
+  /** True after the demo user deleted the profile. The account and its nodes stay. */
+  profileRemoved: boolean;
   needs: CoverageNeed[];
   needById: Map<string, CoverageNeed>;
   /** Need ids the demo user pledged to, with the time of the pledge. */

@@ -203,7 +203,7 @@ function scopeCoverage(world: World, filters: TimeseriesFilters): CoverageSummar
 function specsFor(metric: Metric, scale: number, nodes: number): SeriesSpec[] {
   switch (metric) {
     case 'availability':
-      return [{ key: 'availability', label: 'Successful measurements', unit: 'percent', base: 99.3, daily: 0.0006, jitter: 0.0009, effect: -1.6, min: 0, max: 100, digits: 2 }];
+      return [{ key: 'availability', label: 'Successful measurements', unit: 'percent', base: 99.3, daily: 0.0006, jitter: 0.0009, effect: -0.55, min: 0, max: 100, digits: 2 }];
     case 'latency':
       return [
         { key: 'median', label: 'Median latency', unit: 'ms', base: 38 * scale, daily: 0.06, jitter: 0.03, effect: 9, min: 1, max: 5000, digits: 1 },

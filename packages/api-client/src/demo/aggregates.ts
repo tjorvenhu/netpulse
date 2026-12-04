@@ -39,6 +39,8 @@ export interface Derived {
   ipv6Online: number;
   residentialOnline: number;
   mobileOnline: number;
+  /** Sum of the measurement rates of all online nodes. */
+  perMin: number;
   asnsOnline: number;
   countriesCovered: number;
   versions: { version: string; nodes: number }[];
@@ -110,6 +112,7 @@ export function derive(world: World): Derived {
   let ipv6Online = 0;
   let residentialOnline = 0;
   let mobileOnline = 0;
+  let perMin = 0;
 
   for (const node of world.nodes) {
     status[node.status] += 1;
@@ -127,6 +130,7 @@ export function derive(world: World): Derived {
       if (node.network_type === 'RES') residentialOnline += 1;
       if (node.network_type === 'MOB') mobileOnline += 1;
       if (node.asn !== null) asnsOnline.add(node.asn);
+      perMin += node.live.measurements_per_min ?? 0;
     }
     if (node.asn !== null) {
       const entry = perAsn.get(node.asn) ?? { nodes: 0, online: 0 };
@@ -299,6 +303,7 @@ export function derive(world: World): Derived {
     ipv6Online,
     residentialOnline,
     mobileOnline,
+    perMin,
     asnsOnline: asnsOnline.size,
     countriesCovered,
     versions: [...versions.entries()]
