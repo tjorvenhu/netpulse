@@ -6,6 +6,7 @@ import { contrib as deContrib } from './de/contrib';
 import { controls as deControls } from './de/controls';
 import { state as deState } from './de/state';
 import { table as deTable } from './de/table';
+import { texts as deTexts } from './de/texts';
 import { ui as deUi } from './de/ui';
 import { charts as enCharts } from './en/charts';
 import { common as enCommon } from './en/common';
@@ -13,6 +14,7 @@ import { contrib as enContrib } from './en/contrib';
 import { controls as enControls } from './en/controls';
 import { state as enState } from './en/state';
 import { table as enTable } from './en/table';
+import { texts as enTexts } from './en/texts';
 import { ui as enUi } from './en/ui';
 
 /**
@@ -27,6 +29,7 @@ const en = {
   table: enTable,
   charts: enCharts,
   contrib: enContrib,
+  texts: enTexts,
 };
 
 export type SharedMessages = Shape<typeof en>;
@@ -39,6 +42,7 @@ const de: SharedMessages = {
   table: deTable,
   charts: deCharts,
   contrib: deContrib,
+  texts: deTexts,
 };
 
 export const sharedMessages: Record<Locale, SharedMessages> = { en, de };

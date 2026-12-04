@@ -26,3 +26,10 @@ export {
   type ValueParts,
 } from './format';
 export { sharedMessages, type SharedMessages } from './messages';
+export {
+  renderText,
+  tryRenderText,
+  type TextParamValue,
+  type TextTranslator,
+  type TextValue,
+} from './texts';
