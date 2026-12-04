@@ -9,11 +9,14 @@ import styles from './Distinction.module.css';
 
 export type DistinctionSize = 'sm' | 'md' | 'lg';
 
+/** A category of the API, or 'milestone': the neutral mark for a key the catalog does not know. */
+export type DistinctionCategory = AchievementCategory | 'milestone';
+
 export interface DistinctionProps {
   /** Name of the distinction, already translated by the app. */
   name: string;
   /** Picks the line mark. */
-  category: AchievementCategory;
+  category: DistinctionCategory;
   /** 1 to 3 for graded distinctions (shown as I, II, III). 0 or undefined for single-grade ones. */
   grade?: number;
   /** Limited distinctions (founding, early adopter) get a double outline. Same color. */
@@ -31,7 +34,7 @@ export interface DistinctionProps {
 const ROMAN = ['', 'I', 'II', 'III'] as const;
 
 /** Line marks on a 24 x 24 grid, stroke only. One per category. */
-function CategoryMark({ category }: { category: AchievementCategory }) {
+function CategoryMark({ category }: { category: DistinctionCategory }) {
   switch (category) {
     case 'founding':
       // A survey benchmark: the fixed point everything else is measured from.
@@ -95,7 +98,7 @@ const SHIELD = 'M24 2.5 42.5 8.5V23c0 10.6-7.6 18.2-18.5 22.5C13.1 41.2 5.5 33.6
 const SHIELD_INNER = 'M24 6.2 39 11v12c0 8.8-6.1 15.1-15 18.8C15.1 38.1 9 31.8 9 23V11Z';
 
 interface InsigniaProps {
-  category: AchievementCategory;
+  category: DistinctionCategory;
   grade: number;
   limited: boolean;
   locked: boolean;
