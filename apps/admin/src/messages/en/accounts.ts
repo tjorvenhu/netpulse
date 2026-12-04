@@ -292,7 +292,8 @@ export const accounts = {
       url: 'URL',
       urlHint: 'Only https. The address is stored encrypted and never shown again.',
       secret: 'Signing secret',
-      secretHint: 'Optional. Signs each request with HMAC SHA-256.',
+      secretHint:
+        '16 to 256 characters. Signs each request with HMAC SHA-256. When changing, leave empty to keep it.',
       homeserver: 'Homeserver',
       roomId: 'Room ID',
       roomIdHint: 'Of the form !id:server.',
@@ -416,7 +417,8 @@ export const accounts = {
   },
 
   settings: {
-    intro: 'Settings of the whole installation. Each value is saved on its own. The server checks it before it applies.',
+    intro:
+      'Settings of the whole installation. Each value is saved on its own. The server checks it before it applies.',
     saved: 'Settings saved',
     failed: 'The settings were not saved',
     plansTitle: 'Save and send new plans?',

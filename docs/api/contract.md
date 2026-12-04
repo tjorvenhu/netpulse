@@ -73,6 +73,7 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET `/me/nodes`, GET/PATCH/DELETE `/me/nodes/{id}`, POST `/me/nodes/claim` | contributor view of own nodes | claim with one-time code |
 | GET/POST/DELETE `/me/api-keys` | | |
 | GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
+| POST `/me/notifications/channels/{id}/verify`, POST `/me/notifications/channels/{id}/confirm` | `VerifyChannelResult`, `Channel` | own channels only. 10 attempts per hour and account. `503` without the role `notify` in the process |
 | GET `/me/export`, DELETE `/me` | data export and account deletion | |
 | POST `/reports` | opt-out and abuse reports | rate limited |
 | GET `/install.sh`, `/install/manifest.json` | install script generated from configuration; newest available release of `?channel=` (stable, beta, canary) | `?format=text&os=&arch=` returns `version`, `url`, `sha256`, `size` as `key=value` lines for the script. 404 `no_release` without a release. Only https artifacts with a valid SHA-256 are listed |
@@ -213,6 +214,18 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
   report, never contact or message (`docs/architecture/notifications.md`). The API checks the form of event names as
   before; the event list is not a type in `packages/api-client`, so no shape changed. The rules of users
   (`/api/v1/me/notifications/rules`) keep their two events.
+- Own notification channels: `POST /me/notifications/channels/{id}/verify` answers `VerifyChannelResult`
+  (`{method, sent, error, channel}`). `method: "code"` for an email channel: a code was mailed, it is confirmed with
+  `POST .../{id}/confirm` and `{code}` (wrong or expired: `400` with the field `code`). `method: "test"` for every
+  other kind: a test message was sent and the channel is verified when it accepted it. A refused message is
+  `sent: false` with the reason, not an error status. Before this, the API had no way to verify a user's channel,
+  so no rule of a user could ever send.
+- Channel configuration, user and admin API: the `secret` of a webhook is required, 16 to 256 characters on one
+  line, the same rule the notifier applies when it sends. A `PATCH` with a `config` replaces the stored one, but an
+  empty `secret` (webhook) or `access_token` (Matrix) keeps the stored value, so a URL can change without
+  entering the secret again. Configurations are sealed with the key of the notifier (`platform.Sealer`), and the
+  address of an email channel is stored under `to`; channels created through the API before this change cannot be
+  opened by the notifier and have to be entered again.
 - Admin overview: `pipeline.rejected_1h` and `pipeline.duplicates_1h` are `null` instead of `0`,
   like in `GET /pipeline`: no table records what the ingest refused or dropped as a duplicate.
 - `POST /users` invites: the account is created without a password and a link to set one is mailed.

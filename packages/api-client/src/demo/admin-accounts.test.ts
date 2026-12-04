@@ -243,7 +243,7 @@ describe('notifications', () => {
       await channels.create({
         name: 'Ops hook',
         kind: 'webhook',
-        config: { url: 'https://hooks.example.org/in/abc' },
+        config: { url: 'https://hooks.example.org/in/abc', secret: 'abc-signing-secret-01' },
         enabled: null,
       })
     ).data;

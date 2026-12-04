@@ -21,6 +21,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
 )
 
@@ -74,8 +75,15 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 
 	broker := sse.NewBroker(sse.Options{Logger: a.logger.With("module", "sse"), Clock: a.clock.Now})
 
+	// Only a process with the role notify has the engine: elsewhere the
+	// routes that confirm channels answer 503.
+	var verifier account.ChannelVerifier
+	if a.notify != nil {
+		verifier = a.notify
+	}
 	pub := publicapi.New(publicapi.Deps{
 		Pool: a.pool, CH: a.ch, Logger: a.logger.With("module", "publicapi"), Clock: a.clock.Now, Auth: svc, Broker: broker,
+		ChannelVerifier: verifier,
 		Options: publicapi.Options{
 			PublicURL: publicURL, AdminURL: adminURL, APIURL: urlString(a.cfg.APIURL), AgentURL: urlString(a.cfg.AgentURL),
 			RepositoryURL: a.cfg.RepositoryURL, DocsURL: strings.TrimSpace(getenv("NETPULSE_DOCS_URL")),

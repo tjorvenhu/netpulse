@@ -37,6 +37,9 @@ type Deps struct {
 	// SecretKey encrypts the configuration of notification channels.
 	SecretKey []byte
 	DemoMode  bool
+	// Verifier confirms own notification channels. nil: the verify and
+	// confirm routes answer 503.
+	Verifier ChannelVerifier
 }
 
 // API holds the handlers.

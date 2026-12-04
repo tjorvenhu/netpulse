@@ -19,9 +19,10 @@ does not enforce.
   a page that explains the project and names the contact for opt-out. The site is a setting of
   the installation, so the exact string differs per installation. The agent builds the link from
   the address of its controller and the path `/about/measurements`, unless its operator set
-  another link (`NETPULSE_INFO_URL`). The website in this repository (`apps/web`) has no page at
-  that path yet. Until it has, the operator of an installation has to serve one there, or
-  redirect the path to a page with the contact (`../operations/deployment.md`).
+  another link (`NETPULSE_INFO_URL`). The website in this repository (`apps/web`) serves that
+  page: what is measured, with which limits, and how to stop it, with a link to the report form.
+  An installation without the website has to serve its own page there, or redirect the path to a
+  page with the contact (`../operations/deployment.md`).
 - The requests come from many different networks, because the agents run on contributors'
   machines. There is no fixed list of source addresses, and the platform does not publish the
   addresses of its nodes.
@@ -37,8 +38,8 @@ does not match the list above, it is not a NetPulse measurement.
 Use either way:
 
 1. `POST /api/v1/reports` on the public API of the installation, with the kind `opt_out`
-   (JSON fields `kind`, `contact`, `subject`, `message`). The website in this repository has
-   no form for it yet.
+   (JSON fields `kind`, `contact`, `subject`, `message`). The website sends the same request
+   from its form at `/about/measurements/report`.
 2. The contact address the installation publishes.
 
 Say what should not be measured. Any of these is accepted:

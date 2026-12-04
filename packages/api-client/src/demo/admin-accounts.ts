@@ -488,7 +488,7 @@ const CHANNEL_SEEDS: [
   [
     'On-call webhook',
     'webhook',
-    { url: 'https://hooks.example.org/in/oncall', secret: 'demo-secret' },
+    { url: 'https://hooks.example.org/in/oncall', secret: 'demo-signing-secret-0001' },
     true,
     true,
     '',
@@ -1367,7 +1367,8 @@ function httpsUrl(
 }
 
 /** ValidateChannelConfig of backend/internal/auth. */
-function channelConfig(kind: string, value: unknown): ChannelConfig {
+/** keep: the stored config of a changed channel. An empty secret or token keeps its value. */
+function channelConfig(kind: string, value: unknown, keep?: ChannelConfig): ChannelConfig {
   if (!CHANNEL_KINDS.includes(kind)) {
     throw validation(
       [{ field: 'kind', message: `Must be one of ${CHANNEL_KINDS.join(', ')}.` }],
@@ -1393,6 +1394,7 @@ function channelConfig(kind: string, value: unknown): ChannelConfig {
       });
     }
     out.access_token = typeof config.access_token === 'string' ? config.access_token.trim() : '';
+    if (out.access_token === '' && keep?.access_token) out.access_token = keep.access_token;
     if (
       out.access_token === '' ||
       out.access_token.length > 2000 ||
@@ -1403,11 +1405,12 @@ function channelConfig(kind: string, value: unknown): ChannelConfig {
   } else {
     out.url = httpsUrl('config.url', config.url, fields);
     if (kind === 'webhook') {
-      const secret = typeof config.secret === 'string' ? config.secret : '';
-      if (secret.length > 500 || /[\r\n]/.test(secret)) {
+      let secret = typeof config.secret === 'string' ? config.secret : '';
+      if (secret === '' && keep?.secret) secret = keep.secret;
+      if (secret.length < 16 || secret.length > 256 || /[\r\n]/.test(secret)) {
         fields.push({
           field: 'config.secret',
-          message: 'Must be at most 500 characters on one line.',
+          message: 'Must have 16 to 256 characters on one line.',
         });
       }
       out.secret = secret;
@@ -1474,7 +1477,9 @@ function patchChannel(ctx: Ctx): Reply<ManageChannel> {
     throw validation([], 'Nothing to change.');
   const details: Record<string, unknown> = {};
   const name = has(body, 'name') ? text(body, 'name', 1, 80) : channel.name;
-  const config = has(body, 'config') ? channelConfig(channel.kind, body.config) : null;
+  const config = has(body, 'config')
+    ? channelConfig(channel.kind, body.config, channel.config)
+    : null;
   if (has(body, 'enabled') && typeof body.enabled !== 'boolean') {
     throw validation([{ field: 'enabled', message: 'must be true or false' }]);
   }

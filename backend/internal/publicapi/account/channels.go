@@ -66,6 +66,7 @@ func (a *API) mountChannels(me *httpx.Router) {
 		Auth: httpx.AuthUser, Body: UpdateChannelRequest{}, Response: Channel{}, Needs: needs})
 	me.Delete("/me/notifications/channels/{id}", a.deleteChannel, httpx.Doc{Summary: "Delete an own notification channel and its rules", Tag: tagAccount,
 		Auth: httpx.AuthUser, Status: http.StatusNoContent, Needs: needs})
+	a.mountChannelVerify(me)
 }
 
 func (a *API) channelsReady() error {

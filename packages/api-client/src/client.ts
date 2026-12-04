@@ -59,6 +59,8 @@ import type {
   NotificationChannel,
   NotificationChannelCreate,
   NotificationChannelUpdate,
+  NotificationChannelConfirm,
+  NotificationChannelVerifyResult,
   NotificationRule,
   NotificationRuleCreate,
   NotificationRuleUpdate,
@@ -500,6 +502,22 @@ export function createApiClient(transport: Transport) {
           /** The rules of the channel are deleted with it. */
           remove: (id: string, o?: RequestOptions) =>
             del(`${PUBLIC}/me/notifications/channels/${seg(id)}`, o),
+          /**
+           * Sends a test message (method "test": verified when accepted) or, for an email
+           * channel, a code (method "code": then call confirm). 503 where no notifier runs.
+           */
+          verify: (id: string, o?: RequestOptions) =>
+            post<NotificationChannelVerifyResult>(
+              `${PUBLIC}/me/notifications/channels/${seg(id)}/verify`,
+              undefined,
+              o,
+            ),
+          confirm: (id: string, body: NotificationChannelConfirm, o?: RequestOptions) =>
+            post<NotificationChannel>(
+              `${PUBLIC}/me/notifications/channels/${seg(id)}/confirm`,
+              body,
+              o,
+            ),
         },
         rules: {
           list: (o?: RequestOptions) =>

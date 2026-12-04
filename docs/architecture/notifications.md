@@ -150,6 +150,10 @@ A new or changed channel is not used until it is verified. Rules on it do not fi
 
 `UpdateChannelConfig` clears the verification.
 
+Users start both steps on the website (account, notifications: "Confirm", and for email "Enter code") through
+`POST /api/v1/me/notifications/channels/{id}/verify` and `.../confirm`. Platform channels are verified with the test
+message of the operations center.
+
 ### Address guard for outbound requests
 
 Webhook, Discord, Slack and Matrix URLs are written by users. Every request to them goes through `notify/safedial`:

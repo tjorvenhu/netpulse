@@ -74,7 +74,7 @@ describe('own notification channels and rules', () => {
     const created = await client.public.me.notifications.channels.create({
       name: 'Pager',
       kind: 'webhook',
-      config: { url: 'https://hooks.example.org/secret-path', secret: 'top-secret' },
+      config: { url: 'https://hooks.example.org/secret-path', secret: 'top-secret-signing-key' },
     });
     expect(created.data.config_summary).toBe('hooks.example.org');
     expect(created.data.verified_at).toBeNull();

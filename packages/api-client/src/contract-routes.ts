@@ -79,6 +79,8 @@ export const OPENAPI_ROUTES = {
   'public.me.notifications.channels.create': 'POST /api/v1/me/notifications/channels',
   'public.me.notifications.channels.update': 'PATCH /api/v1/me/notifications/channels/{id}',
   'public.me.notifications.channels.remove': 'DELETE /api/v1/me/notifications/channels/{id}',
+  'public.me.notifications.channels.verify': 'POST /api/v1/me/notifications/channels/{id}/verify',
+  'public.me.notifications.channels.confirm': 'POST /api/v1/me/notifications/channels/{id}/confirm',
   'public.me.notifications.rules.list': 'GET /api/v1/me/notifications/rules',
   'public.me.notifications.rules.create': 'POST /api/v1/me/notifications/rules',
   'public.me.notifications.rules.update': 'PATCH /api/v1/me/notifications/rules/{id}',

@@ -120,9 +120,11 @@ export type AdminRecord = { id: string } & Record<string, unknown>;
 export type {
   APIKey as ApiKey,
   Channel as NotificationChannel,
+  ConfirmChannelRequest as NotificationChannelConfirm,
   ReportReceipt,
   Rule as NotificationRule,
   RuleFilter as NotificationRuleFilter,
+  VerifyChannelResult as NotificationChannelVerifyResult,
 } from './types-public';
 
 /** abuse_reports.kind (account.ReportKinds). */

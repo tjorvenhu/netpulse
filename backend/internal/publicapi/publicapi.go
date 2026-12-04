@@ -86,7 +86,10 @@ type Deps struct {
 	Broker *sse.Broker
 	// Coverage may be nil: GET /coverage then answers 503 "unavailable".
 	Coverage CoverageScorer
-	Options  Options
+	// ChannelVerifier confirms own notification channels. nil: those
+	// routes answer 503.
+	ChannelVerifier account.ChannelVerifier
+	Options         Options
 }
 
 // API is the public API. Create it with New, then call Mount once.
@@ -133,7 +136,7 @@ func (a *API) Mount(mux *http.ServeMux) {
 	a.d.Auth.Handlers(auth.ScopeWeb).Mount(rt)
 	a.mount(rt)
 	account.New(account.Deps{Pool: a.d.Pool, Logger: a.d.Logger, Clock: a.d.Clock, Auth: a.d.Auth,
-		SecretKey: a.d.Options.SecretKey, DemoMode: a.d.Options.DemoMode}).Mount(rt)
+		SecretKey: a.d.Options.SecretKey, DemoMode: a.d.Options.DemoMode, Verifier: a.d.ChannelVerifier}).Mount(rt)
 	rt.Fallback()
 }
 

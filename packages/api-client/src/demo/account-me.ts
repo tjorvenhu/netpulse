@@ -9,7 +9,7 @@
  */
 
 import { ApiError } from '../errors';
-import type { CreatedAPIKey, ChannelConfig } from '../types-public';
+import type { CreatedAPIKey, ChannelConfig, VerifyChannelResult } from '../types-public';
 import type {
   ApiKey,
   NotificationChannel,
@@ -162,7 +162,7 @@ function build(world: World): MeState {
     id: rng.uuid(),
     name: 'Demo webhook',
     kind: 'webhook',
-    config: { url: 'https://hooks.example.org/demo/netpulse', secret: 'demo-secret' },
+    config: { url: 'https://hooks.example.org/demo/netpulse', secret: 'demo-signing-secret-0001' },
     config_summary: 'hooks.example.org',
     enabled: true,
     verified_at: null,
@@ -386,7 +386,11 @@ function httpsUrl(field: string, value: unknown, fields: Field[]): string {
 }
 
 /** ValidateChannelConfig of backend/internal/auth: the config fields of the kind, problems as config.<field>. */
-function channelConfig(kind: string, value: unknown): { config: ChannelConfig; fields: Field[] } {
+function channelConfig(
+  kind: string,
+  value: unknown,
+  keep?: ChannelConfig,
+): { config: ChannelConfig; fields: Field[] } {
   const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const fields: Field[] = [];
   const config: ChannelConfig = {};
@@ -409,6 +413,7 @@ function channelConfig(kind: string, value: unknown): { config: ChannelConfig; f
       });
     }
     config.access_token = typeof raw.access_token === 'string' ? raw.access_token.trim() : '';
+    if (config.access_token === '') config.access_token = keep?.access_token ?? '';
     if (
       config.access_token === '' ||
       config.access_token.length > 2000 ||
@@ -419,11 +424,13 @@ function channelConfig(kind: string, value: unknown): { config: ChannelConfig; f
   } else {
     config.url = httpsUrl('config.url', raw.url, fields);
     if (kind === 'webhook') {
-      const secret = typeof raw.secret === 'string' ? raw.secret : '';
-      if (secret.length > 500 || /[\r\n]/.test(secret)) {
+      // auth.KeepChannelSecrets: an empty secret in a change keeps the stored one.
+      const given = typeof raw.secret === 'string' ? raw.secret : '';
+      const secret = given === '' ? (keep?.secret ?? '') : given;
+      if (secret.length < 16 || secret.length > 256 || /[\r\n]/.test(secret)) {
         fields.push({
           field: 'config.secret',
-          message: 'Must be at most 500 characters on one line.',
+          message: 'Must have 16 to 256 characters on one line.',
         });
       }
       config.secret = secret;
@@ -514,7 +521,9 @@ function updateChannel(ctx: Ctx): Reply<NotificationChannel> {
   if (has(body, 'kind') && body.kind !== channel.kind) {
     problems.push({ field: 'kind', message: 'cannot be changed; create a new channel instead' });
   }
-  const next = has(body, 'config') ? channelConfig(channel.kind, body.config) : null;
+  const next = has(body, 'config')
+    ? channelConfig(channel.kind, body.config, channel.config)
+    : null;
   if (next) problems.push(...next.fields);
   if (problems.length > 0) throw validation(problems, 'The channel is not valid.');
   if (name) channel.name = name.value;
@@ -527,6 +536,47 @@ function updateChannel(ctx: Ctx): Reply<NotificationChannel> {
     channel.last_error = '';
   }
   channel.updated_at = iso(ctx.now);
+  return { data: publicChannel(channel) };
+}
+
+/** The code the demo "mails" for an email channel. The page says it is a demo. */
+export const DEMO_CHANNEL_CODE = '12345678';
+
+/**
+ * account.verifyChannel: the demo sends nothing. A test message counts as accepted, an email
+ * channel waits for DEMO_CHANNEL_CODE.
+ */
+function verifyChannel(ctx: Ctx): Reply<VerifyChannelResult> {
+  const s = stateOf(ctx.world);
+  const channel = findChannel(s, param(ctx, 'id'));
+  const at = iso(ctx.now);
+  if (channel.kind === 'email') {
+    return { data: { method: 'code', sent: true, error: '', channel: publicChannel(channel) } };
+  }
+  channel.verified_at ??= at;
+  channel.last_success_at = at;
+  channel.last_error = '';
+  return { data: { method: 'test', sent: true, error: '', channel: publicChannel(channel) } };
+}
+
+function confirmChannel(ctx: Ctx): Reply<NotificationChannel> {
+  const s = stateOf(ctx.world);
+  const channel = findChannel(s, param(ctx, 'id'));
+  const body = bodyObject(ctx);
+  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  if (code === '' || code.length > 32) {
+    throw validation(
+      [{ field: 'code', message: 'Enter the code from the mail.' }],
+      'The code is not valid.',
+    );
+  }
+  if (code !== DEMO_CHANNEL_CODE) {
+    throw validation(
+      [{ field: 'code', message: 'The code is wrong or expired. Request a new one.' }],
+      'The code is wrong or expired.',
+    );
+  }
+  channel.verified_at ??= iso(ctx.now);
   return { data: publicChannel(channel) };
 }
 
@@ -804,6 +854,8 @@ export const ME_ACCOUNT_ROUTES: DemoRoute[] = [
   ['POST', `${PUBLIC}/me/notifications/channels`, createChannel],
   ['PATCH', `${PUBLIC}/me/notifications/channels/:id`, updateChannel],
   ['DELETE', `${PUBLIC}/me/notifications/channels/:id`, deleteChannel],
+  ['POST', `${PUBLIC}/me/notifications/channels/:id/verify`, verifyChannel],
+  ['POST', `${PUBLIC}/me/notifications/channels/:id/confirm`, confirmChannel],
   ['GET', `${PUBLIC}/me/notifications/rules`, listRules],
   ['POST', `${PUBLIC}/me/notifications/rules`, createRule],
   ['PATCH', `${PUBLIC}/me/notifications/rules/:id`, updateRule],

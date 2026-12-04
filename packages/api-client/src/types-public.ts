@@ -66,6 +66,10 @@ export interface CodeRequest {
   code: string;
 }
 
+export interface ConfirmChannelRequest {
+  code: string;
+}
+
 export interface CountryProvider {
   asn: number;
   loss_pct: number | null;
@@ -621,4 +625,11 @@ export interface UpdateRuleRequest {
   enabled: boolean | null;
   filter: RuleFilter | null;
   name: string | null;
+}
+
+export interface VerifyChannelResult {
+  channel: Channel;
+  error: string;
+  method: string;
+  sent: boolean;
 }

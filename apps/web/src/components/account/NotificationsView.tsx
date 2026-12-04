@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { toApiError } from '@netpulse/api-client';
 import type {
   ApiError,
   IncidentCategory,
@@ -17,7 +18,7 @@ import type {
   NotificationRuleEvent,
   Severity,
 } from '@netpulse/api-client';
-import { useMutation } from '@netpulse/api-client/react';
+import { useApiClient, useMutation } from '@netpulse/api-client/react';
 import {
   Banner,
   Button,
@@ -128,6 +129,7 @@ export function NotificationsView() {
             <ChannelList
               channels={channels.data}
               rules={rules.data ?? []}
+              demo={demo === true}
               onEdit={setChannelForm}
               onChange={reloadAll}
             />
@@ -227,17 +229,47 @@ export function NotificationsView() {
 function ChannelList({
   channels,
   rules,
+  demo,
   onEdit,
   onChange,
 }: {
   channels: NotificationChannel[];
   rules: NotificationRule[];
+  demo: boolean;
   onEdit: (channel: NotificationChannel) => void;
   onChange: () => void;
 }) {
   const t = useT();
+  const api = useApiClient();
   const confirm = useConfirm();
   const remove = useMutation((api, id: string) => api.public.me.notifications.channels.remove(id));
+  const [verifying, setVerifying] = useState<string | null>(null);
+  const [codeFor, setCodeFor] = useState<NotificationChannel | null>(null);
+
+  const verify = async (channel: NotificationChannel) => {
+    setVerifying(channel.id);
+    try {
+      const { data } = await api.public.me.notifications.channels.verify(channel.id);
+      if (!data.sent) {
+        toast.error(
+          data.method === 'code'
+            ? t('notify.channels.codeFailed')
+            : t('notify.channels.testFailed'),
+          data.error || undefined,
+        );
+      } else if (data.method === 'code') {
+        toast.ok(t('notify.channels.codeSent'));
+        setCodeFor(channel);
+      } else {
+        toast.ok(t('notify.channels.testSent'));
+      }
+      onChange();
+    } catch (cause) {
+      toast.error(t('notify.channels.verifyFailed'), toApiError(cause).problem.detail);
+    } finally {
+      setVerifying(null);
+    }
+  };
 
   if (channels.length === 0) {
     return (
@@ -271,64 +303,172 @@ function ChannelList({
   };
 
   return (
-    <ul className={styles.list} aria-label={t('notify.channels.label')}>
-      {channels.map((channel) => (
-        <li key={channel.id}>
-          <div className={styles.listMain}>
-            <span className={styles.flags}>
-              <span>{channel.name}</span>
-              <Tag size="sm">
-                {isKind(channel.kind) ? t(`notify.channels.kinds.${channel.kind}`) : channel.kind}
-              </Tag>
-              <Tag size="sm" tone={channel.enabled ? 'accent' : 'neutral'}>
-                {channel.enabled
-                  ? t('notify.channels.enabledTag')
-                  : t('notify.channels.disabledTag')}
-              </Tag>
-              <Tag size="sm" tone={channel.verified_at ? 'accent' : 'warn'}>
-                {channel.verified_at
-                  ? t('notify.channels.verified')
-                  : t('notify.channels.unverified')}
-              </Tag>
-            </span>
-            <span className={styles.listDetail}>
-              {channel.config_summary !== null ? (
-                <span className="np-mono">{channel.config_summary}</span>
-              ) : (
-                t('notify.channels.noSummary')
-              )}
-            </span>
-            <span className={styles.listDetail}>
-              {channel.last_success_at ? (
-                <>
-                  {t('notify.channels.lastSuccess')} <TimeAgo at={channel.last_success_at} />
-                </>
-              ) : (
-                t('notify.channels.noSuccess')
-              )}
-            </span>
-            {channel.last_error ? (
-              <span className={styles.error}>
-                {t('notify.channels.lastError', { error: channel.last_error })}
+    <>
+      <ul className={styles.list} aria-label={t('notify.channels.label')}>
+        {channels.map((channel) => (
+          <li key={channel.id}>
+            <div className={styles.listMain}>
+              <span className={styles.flags}>
+                <span>{channel.name}</span>
+                <Tag size="sm">
+                  {isKind(channel.kind) ? t(`notify.channels.kinds.${channel.kind}`) : channel.kind}
+                </Tag>
+                <Tag size="sm" tone={channel.enabled ? 'accent' : 'neutral'}>
+                  {channel.enabled
+                    ? t('notify.channels.enabledTag')
+                    : t('notify.channels.disabledTag')}
+                </Tag>
+                <Tag size="sm" tone={channel.verified_at ? 'accent' : 'warn'}>
+                  {channel.verified_at
+                    ? t('notify.channels.verified')
+                    : t('notify.channels.unverified')}
+                </Tag>
               </span>
-            ) : null}
-          </div>
-          <div className={styles.actions}>
-            <Button size="sm" variant="ghost" onPress={() => onEdit(channel)}>
-              {t('notify.channels.edit')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onPress={() => void drop(channel)}
-              isDisabled={remove.isPending}
-            >
-              {t('notify.channels.delete')}
-            </Button>
-          </div>
-        </li>
-      ))}
-    </ul>
+              <span className={styles.listDetail}>
+                {channel.config_summary !== null ? (
+                  <span className="np-mono">{channel.config_summary}</span>
+                ) : (
+                  t('notify.channels.noSummary')
+                )}
+              </span>
+              <span className={styles.listDetail}>
+                {channel.last_success_at ? (
+                  <>
+                    {t('notify.channels.lastSuccess')} <TimeAgo at={channel.last_success_at} />
+                  </>
+                ) : (
+                  t('notify.channels.noSuccess')
+                )}
+              </span>
+              {channel.last_error ? (
+                <span className={styles.error}>
+                  {t('notify.channels.lastError', { error: channel.last_error })}
+                </span>
+              ) : null}
+            </div>
+            <div className={styles.actions}>
+              {channel.verified_at === null ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => void verify(channel)}
+                  loading={verifying === channel.id}
+                  isDisabled={verifying !== null}
+                >
+                  {t('notify.channels.verify')}
+                </Button>
+              ) : null}
+              {channel.verified_at === null && channel.kind === 'email' ? (
+                <Button size="sm" variant="ghost" onPress={() => setCodeFor(channel)}>
+                  {t('notify.channels.enterCode')}
+                </Button>
+              ) : null}
+              <Button size="sm" variant="ghost" onPress={() => onEdit(channel)}>
+                {t('notify.channels.edit')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => void drop(channel)}
+                isDisabled={remove.isPending}
+              >
+                {t('notify.channels.delete')}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Dialog
+        title={t('notify.channels.codeTitle')}
+        isOpen={codeFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setCodeFor(null);
+        }}
+        isDismissable={false}
+        size="sm"
+      >
+        {(close) =>
+          codeFor ? (
+            <CodeForm
+              channel={codeFor}
+              demo={demo}
+              onCancel={close}
+              onConfirmed={() => {
+                close();
+                onChange();
+              }}
+            />
+          ) : null
+        }
+      </Dialog>
+    </>
+  );
+}
+
+/** The code an email channel received after "Confirm". */
+function CodeForm({
+  channel,
+  demo,
+  onCancel,
+  onConfirmed,
+}: {
+  channel: NotificationChannel;
+  demo: boolean;
+  onCancel: () => void;
+  onConfirmed: () => void;
+}) {
+  const t = useT();
+  const [code, setCode] = useState('');
+  const confirmCode = useMutation((api, value: string) =>
+    api.public.me.notifications.channels.confirm(channel.id, { code: value }),
+  );
+  const error = confirmCode.error;
+  const general = generalMessage(error, ['code'], t('ui.error.generic'));
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (confirmCode.isPending) return;
+    const result = await confirmCode.run(code.trim());
+    if (result) {
+      toast.ok(t('notify.channels.confirmed', { name: channel.name }));
+      onConfirmed();
+    }
+  };
+
+  return (
+    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
+      {general ? <Banner tone="crit">{general}</Banner> : null}
+      <p className={styles.hint}>
+        {t('notify.channels.codeText', { summary: channel.config_summary ?? channel.name })}
+      </p>
+      {demo ? (
+        <p className={styles.hint}>{t('notify.channels.codeDemo', { code: '12345678' })}</p>
+      ) : null}
+      <Input
+        label={t('notify.channels.code')}
+        value={code}
+        onChange={setCode}
+        maxLength={32}
+        isRequired
+        autoFocus
+        autoComplete="one-time-code"
+        mono
+        errorMessage={error?.fieldErrors.code ? t('notify.channels.codeWrong') : undefined}
+      />
+      <div className={styles.dialogActions}>
+        <Button variant="ghost" onPress={onCancel}>
+          {t('notify.channels.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={confirmCode.isPending}
+          isDisabled={code.trim() === ''}
+        >
+          {t('notify.channels.confirm')}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -474,8 +614,8 @@ function ChannelForm({
       ) : null}
       {replace
         ? fields.map((field) => {
-            const hint = configHint(kind, field);
             const secret = field === 'secret' || field === 'access_token';
+            const hint = channel && secret ? 'notify.channels.keepSecret' : configHint(kind, field);
             return (
               <Input
                 key={field}
@@ -486,8 +626,8 @@ function ChannelForm({
                 type={field === 'address' ? 'email' : secret ? 'password' : 'text'}
                 autoComplete={field === 'address' ? 'email' : 'off'}
                 mono={field !== 'address'}
-                isRequired={field !== 'secret'}
-                maxLength={field === 'secret' ? 500 : 2000}
+                isRequired={!secret || channel === null}
+                maxLength={field === 'secret' ? 256 : 2000}
                 errorMessage={fieldMessage(error, `config.${field}`)}
               />
             );

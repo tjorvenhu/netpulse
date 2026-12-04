@@ -671,6 +671,10 @@ export interface Concentration {
   share: number;
 }
 
+export interface ConfirmChannelRequest {
+  code: string;
+}
+
 export interface Correlation {
   activity: CorrelationActivity;
   incidents_by_status: Record<string, number>;
@@ -2835,6 +2839,13 @@ export interface UserPatch {
   status: string | null;
 }
 
+export interface VerifyChannelResult {
+  channel: Channel;
+  error: string;
+  method: string;
+  sent: boolean;
+}
+
 export interface WatchlistCreate {
   expected_origins: number[];
   label: string;
@@ -3055,6 +3066,8 @@ export interface OperationResponses {
   "POST /api/v1/me/notifications/channels": Channel;
   "DELETE /api/v1/me/notifications/channels/{id}": void;
   "PATCH /api/v1/me/notifications/channels/{id}": Channel;
+  "POST /api/v1/me/notifications/channels/{id}/confirm": Channel;
+  "POST /api/v1/me/notifications/channels/{id}/verify": VerifyChannelResult;
   "GET /api/v1/me/notifications/rules": Rule[];
   "POST /api/v1/me/notifications/rules": Rule;
   "DELETE /api/v1/me/notifications/rules/{id}": void;
@@ -3144,6 +3157,7 @@ export interface OperationBodies {
   "POST /api/v1/me/api-keys": CreateKeyRequest;
   "POST /api/v1/me/notifications/channels": CreateChannelRequest;
   "PATCH /api/v1/me/notifications/channels/{id}": UpdateChannelRequest;
+  "POST /api/v1/me/notifications/channels/{id}/confirm": ConfirmChannelRequest;
   "POST /api/v1/me/notifications/rules": CreateRuleRequest;
   "PATCH /api/v1/me/notifications/rules/{id}": UpdateRuleRequest;
   "POST /api/v1/reports": ReportRequest;
@@ -3345,6 +3359,8 @@ export interface OperationQueries {
   "POST /api/v1/me/notifications/channels": never;
   "DELETE /api/v1/me/notifications/channels/{id}": never;
   "PATCH /api/v1/me/notifications/channels/{id}": never;
+  "POST /api/v1/me/notifications/channels/{id}/confirm": never;
+  "POST /api/v1/me/notifications/channels/{id}/verify": never;
   "GET /api/v1/me/notifications/rules": never;
   "POST /api/v1/me/notifications/rules": never;
   "DELETE /api/v1/me/notifications/rules/{id}": never;

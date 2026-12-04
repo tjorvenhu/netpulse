@@ -625,7 +625,8 @@ function ChannelDialog({ isOpen, onOpenChange, channel, onDone }: ChannelDialogP
                     value={config.secret ?? ''}
                     onChange={set('secret')}
                     autoComplete="off"
-                    maxLength={500}
+                    isRequired={channel === null}
+                    maxLength={256}
                     errorMessage={errors['config.secret']}
                   />
                 ) : null}
