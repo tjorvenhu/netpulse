@@ -1,0 +1,224 @@
+/* Overall state in words on the left, version and run time on the right. */
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  align-items: start;
+  gap: var(--np-space-8);
+}
+
+.stateLine {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+.stateWord {
+  display: inline-block;
+  font-family: var(--np-font-display);
+  font-size: var(--np-text-2xl);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-tight);
+  line-height: var(--np-leading-tight);
+}
+
+.stateWord::first-letter {
+  text-transform: uppercase;
+}
+
+.facts {
+  min-width: 0;
+}
+
+/* The components that are not operational, named under the overall state. */
+.attention {
+  display: grid;
+  gap: var(--np-space-1);
+  margin: var(--np-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--np-text-sm);
+}
+
+.attention li {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+.attentionName {
+  min-width: 140px;
+  color: var(--np-text);
+}
+
+/* Components table. Detail and metrics wrap, so a row grows instead of cutting text. */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--np-text-sm);
+}
+
+.table th,
+.table td {
+  height: 36px;
+  padding: var(--np-space-2) var(--np-space-4);
+  border-bottom: 1px solid var(--np-line-faint);
+  text-align: left;
+  vertical-align: top;
+  font-weight: var(--np-weight-regular);
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table thead th {
+  height: 32px;
+  padding-block: 0;
+  vertical-align: middle;
+  border-bottom-color: var(--np-line);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.stateCol {
+  width: 150px;
+  white-space: nowrap;
+}
+
+.name {
+  width: 180px;
+  color: var(--np-text);
+  white-space: nowrap;
+}
+
+.detail {
+  min-width: 180px;
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+}
+
+.metricsCell {
+  width: 38%;
+}
+
+.table .end {
+  width: 120px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--np-space-4);
+  margin: 0;
+}
+
+.metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--np-space-2);
+  white-space: nowrap;
+}
+
+.metric dt {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.metric dd {
+  margin: 0;
+  color: var(--np-text);
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--np-space-6);
+}
+
+@media (max-width: 899.98px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--np-space-4);
+  }
+
+  /* Rows become blocks: state and name on the first line, then detail, metrics, check time. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--np-space-1) var(--np-space-3);
+    padding: var(--np-space-3) var(--np-space-4);
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .table tbody th {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .table tbody .stateCol {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .table tbody .detail,
+  .table tbody .metricsCell {
+    grid-column: 1 / -1;
+  }
+
+  .table tbody .end {
+    grid-column: 1 / -1;
+    text-align: left;
+    font-size: var(--np-text-xs);
+    color: var(--np-text-3);
+  }
+
+  .table tbody .metricsCell::before,
+  .table tbody .end::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--np-text-2xs);
+    letter-spacing: var(--np-tracking-label);
+    text-transform: uppercase;
+    color: var(--np-text-3);
+  }
+
+  .table tbody .end::before {
+    display: inline;
+    margin-right: var(--np-space-2);
+  }
+}

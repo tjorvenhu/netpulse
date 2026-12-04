@@ -1,0 +1,126 @@
+.root {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--np-space-4);
+}
+
+.headLabel {
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.total {
+  font-family: var(--np-font-display);
+  font-size: var(--np-text-2xl);
+  font-weight: var(--np-weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--np-tracking-tight);
+  line-height: var(--np-leading-tight);
+  color: var(--np-text);
+}
+
+.totalMax {
+  margin-left: 0.5em;
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-regular);
+  letter-spacing: 0;
+  color: var(--np-text-3);
+}
+
+.reason {
+  margin-top: var(--np-space-1);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+/* The summary bar: segments as wide as their maximum, filled to their points. */
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: var(--np-space-3) 0 var(--np-space-4);
+}
+
+.segment,
+.track {
+  position: relative;
+  display: block;
+  background: var(--np-chart-grid);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--np-chart-1);
+  transition: width var(--np-dur-slow) var(--np-ease-out);
+}
+
+.root[data-eligible="false"] .fill {
+  background: var(--np-text-3);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: var(--np-space-2) 0;
+  border-top: 1px solid var(--np-line-faint);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(60px, 1.2fr) auto;
+  align-items: center;
+  gap: var(--np-space-4);
+}
+
+.label {
+  font-size: var(--np-text-sm);
+  color: var(--np-text);
+}
+
+.track {
+  height: 4px;
+}
+
+.points {
+  min-width: 9ch;
+  font-size: var(--np-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--np-text);
+  white-space: nowrap;
+}
+
+.pointsMax {
+  color: var(--np-text-3);
+}
+
+.explanation {
+  margin-top: 2px;
+  max-width: 68ch;
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .track {
+    display: none;
+  }
+}

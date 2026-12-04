@@ -1,0 +1,158 @@
+/* Pieces every chart shares: axis text, units, the series key, the legend row, the tooltip. */
+
+.axisText {
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--np-chart-axis);
+  white-space: nowrap;
+}
+
+/* Units are set smaller and dimmer than the value they belong to. */
+.unit {
+  margin-left: 0.25em;
+  font-size: 0.85em;
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}
+
+/* "No data": the neutral hatch over the no-data fill. Never a state color, never empty. */
+.hatch {
+  background-color: var(--np-chart-nodata);
+  background-image: var(--np-hatch);
+}
+
+/* The short line sample that ties a name to its series. Text never takes the series color. */
+.key {
+  flex: none;
+  width: 14px;
+  height: 8px;
+  overflow: visible;
+  color: var(--np-chart-axis);
+}
+
+.key[data-color="1"] {
+  color: var(--np-chart-1);
+}
+
+.key[data-color="2"] {
+  color: var(--np-chart-2);
+}
+
+.key[data-color="3"] {
+  color: var(--np-chart-3);
+}
+
+.key[data-color="4"] {
+  color: var(--np-chart-4);
+}
+
+.key[data-color="5"] {
+  color: var(--np-chart-5);
+}
+
+.key[data-color="6"] {
+  color: var(--np-chart-6);
+}
+
+.key[data-color="7"] {
+  color: var(--np-chart-7);
+}
+
+.key[data-color="8"] {
+  color: var(--np-chart-8);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1) var(--np-space-4);
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: var(--np-z-tooltip);
+  min-width: 120px;
+  max-width: 300px;
+  padding: var(--np-space-2) var(--np-space-3);
+  border-radius: var(--np-radius-sm);
+  background: var(--np-surface-3);
+  box-shadow: var(--np-shadow-pop);
+  font-family: var(--np-font-sans);
+  font-size: var(--np-text-xs);
+  font-weight: var(--np-weight-regular);
+  line-height: var(--np-leading-snug);
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  color: var(--np-text-2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltipTitle {
+  margin-bottom: var(--np-space-1);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  color: var(--np-text-3);
+}
+
+.tooltipRows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--np-space-2);
+  row-gap: 2px;
+}
+
+/* Rows without a series key. */
+.tooltipRows[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.tooltipLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--np-text-2);
+}
+
+/* In the tooltip the value leads: the reader has the series and wants the number. */
+.tooltipValue {
+  justify-self: end;
+  padding-left: var(--np-space-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text);
+}
+
+.tooltipRow {
+  display: contents;
+}
+
+.tooltipNote {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--np-line-strong);
+  white-space: normal;
+  color: var(--np-text);
+}
+
+/* The words "no data" where a value would stand. Last in the file: it overrides value styles. */
+.noData {
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}

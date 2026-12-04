@@ -1,0 +1,80 @@
+.root {
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--np-space-3);
+  row-gap: 5px;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--np-text);
+}
+
+.link {
+  color: inherit;
+  text-decoration-color: var(--np-line-strong);
+}
+
+.detail {
+  margin-left: var(--np-space-2);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--np-weight-medium);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--np-text);
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--np-chart-grid);
+}
+
+.bar {
+  display: block;
+  min-width: 1px;
+  height: 100%;
+  border-radius: 0 1px 1px 0;
+  background: var(--np-chart-1);
+}
+
+/* No data: the hatch in place of the bar and the words in place of the number. */
+.row[data-nodata] .track {
+  background-color: var(--np-chart-nodata);
+  background-image: var(--np-hatch);
+}
+
+.row[data-nodata] .value {
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}
+
+.more {
+  margin-top: var(--np-space-3);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}

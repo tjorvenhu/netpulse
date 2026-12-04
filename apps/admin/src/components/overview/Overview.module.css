@@ -1,0 +1,359 @@
+/*
+ * The admin overview is one composition, not a grid of cards. Sections open with the hairline
+ * rule and sit on the page. Only the feeds table and the version list are panels.
+ * Wide: alerts as two columns, then fleet | map | incidents and coverage, then the four parts
+ * of the machinery side by side, then two panels.
+ * Under 1200 px: the right column moves below fleet and map, the machinery takes two columns.
+ * Under 900 px: everything is one column.
+ */
+
+/* Alerts: "is it us" left, "is it the Internet" right, a hairline between. */
+
+.alerts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.alertColumn:first-child {
+  padding-right: var(--np-space-8);
+}
+
+.alertColumn + .alertColumn {
+  padding-left: var(--np-space-8);
+  border-left: 1px solid var(--np-line);
+}
+
+.none {
+  padding: var(--np-space-2) 0;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.alertList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--np-space-3);
+  padding: var(--np-space-3) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.alert:first-child {
+  padding-top: var(--np-space-1);
+}
+
+.alert:last-child {
+  border-bottom: 0;
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: var(--np-space-2);
+  min-height: 20px;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+.levelIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--np-info);
+}
+
+.alert[data-level="warning"] .levelIcon {
+  color: var(--np-warn);
+}
+
+.alert[data-level="critical"] .levelIcon {
+  color: var(--np-crit);
+}
+
+.alertText {
+  min-width: 0;
+}
+
+.alertTitle {
+  display: block;
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+}
+
+.alertDetail {
+  margin-top: 2px;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+}
+
+/* Fleet, map slot, incidents and coverage. */
+
+.field {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 320px;
+  grid-template-areas: "fleet map side";
+  gap: var(--np-space-8);
+  align-items: stretch;
+}
+
+.fleet {
+  grid-area: fleet;
+  min-width: 0;
+}
+
+.mapColumn {
+  grid-area: map;
+  display: flex;
+  min-width: 0;
+}
+
+.side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-8);
+  min-width: 0;
+}
+
+.subhead {
+  margin: var(--np-space-5) 0 var(--np-space-1);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.statusList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--np-space-4);
+  min-height: 30px;
+  font-size: var(--np-text-sm);
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.statusList .statusRow:last-child {
+  border-bottom: 0;
+}
+
+.side .statusList {
+  margin-top: var(--np-space-2);
+}
+
+/* The map is not part of this build. The slot says so instead of showing a picture. */
+
+.mapSection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.mapSlot {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 320px;
+  padding: var(--np-space-6);
+  border: 1px dashed var(--np-line);
+  border-radius: var(--np-radius-sm);
+}
+
+.mapText {
+  max-width: 40ch;
+  font-size: var(--np-text-sm);
+  text-align: center;
+  color: var(--np-text-3);
+}
+
+/* Measurements, scheduler, pipeline, storage. */
+
+.machinery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--np-space-8);
+}
+
+/* Feeds and agent versions. */
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--np-space-6);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--np-text-sm);
+}
+
+.table th,
+.table td {
+  height: 36px;
+  padding: 0 var(--np-space-4);
+  border-bottom: 1px solid var(--np-line-faint);
+  text-align: left;
+  font-weight: var(--np-weight-regular);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table thead th {
+  height: 32px;
+  border-bottom-color: var(--np-line);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.table .end {
+  text-align: right;
+}
+
+.name {
+  color: var(--np-text);
+}
+
+.feedState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--np-space-6);
+}
+
+@media (max-width: 1199.98px) {
+  .field {
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-areas:
+      "fleet map"
+      "side side";
+  }
+
+  .side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .machinery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .alerts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--np-space-8);
+  }
+
+  .alertColumn:first-child {
+    padding-right: 0;
+  }
+
+  .alertColumn + .alertColumn {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "fleet"
+      "side"
+      "map";
+  }
+
+  .side,
+  .machinery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mapSlot {
+    min-height: 160px;
+  }
+}
+
+@media (max-width: 640px) {
+  .alert {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--np-space-1);
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: space-between;
+    gap: 2px var(--np-space-3);
+    padding: var(--np-space-2) var(--np-space-4);
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .table tbody th {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .table tbody td {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+
+  .table tbody td::before {
+    content: attr(data-label);
+    font-size: var(--np-text-2xs);
+    letter-spacing: var(--np-tracking-label);
+    text-transform: uppercase;
+    color: var(--np-text-3);
+  }
+}

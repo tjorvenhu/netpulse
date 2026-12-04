@@ -1,0 +1,54 @@
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--np-space-4) var(--np-space-6);
+  flex-wrap: wrap;
+  /* The stack gap of the page separates the header from what follows. */
+  padding-bottom: 0;
+}
+
+.text {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  font-size: var(--np-text-xl);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-tight);
+  line-height: var(--np-leading-tight);
+  color: var(--np-text);
+}
+
+.demo {
+  letter-spacing: var(--np-tracking-label);
+}
+
+.description {
+  margin-top: var(--np-space-1);
+  max-width: 80ch;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-1) var(--np-space-4);
+  margin-top: var(--np-space-2);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--np-space-2);
+  flex: none;
+}

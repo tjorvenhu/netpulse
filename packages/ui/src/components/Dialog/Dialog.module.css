@@ -1,0 +1,117 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--np-z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--np-space-6);
+  background: var(--np-overlay);
+  transition: opacity var(--np-dur) var(--np-ease);
+}
+
+.overlay[data-entering],
+.overlay[data-exiting] {
+  opacity: 0;
+}
+
+.modal {
+  display: flex;
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  background: var(--np-surface);
+  border-radius: var(--np-radius-md);
+  box-shadow: var(--np-shadow-dialog);
+  outline: none;
+  transition: transform var(--np-dur) var(--np-ease-out);
+}
+
+.modal[data-entering] {
+  transform: translateY(6px);
+}
+
+.sm {
+  max-width: 400px;
+}
+
+.lg {
+  max-width: 800px;
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  color: var(--np-text);
+}
+
+/* The dialog takes focus when it opens. Its edge is the surface, not a ring. */
+.dialog:focus-visible {
+  box-shadow: none;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-space-3);
+  padding: var(--np-space-4) var(--np-space-4) var(--np-space-3) var(--np-space-5);
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.title {
+  font-size: var(--np-text-lg);
+  font-weight: var(--np-weight-medium);
+  line-height: var(--np-leading-snug);
+  letter-spacing: 0;
+  color: var(--np-text);
+}
+
+.description {
+  margin-top: var(--np-space-1);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+.close {
+  flex: none;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--np-space-1) var(--np-space-5) var(--np-space-5);
+  overflow-y: auto;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--np-space-2);
+  padding: var(--np-space-3) var(--np-space-5);
+  border-top: 1px solid var(--np-line);
+}
+
+@media (max-width: 640px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--np-space-3);
+  }
+
+  .modal {
+    max-width: none;
+  }
+}

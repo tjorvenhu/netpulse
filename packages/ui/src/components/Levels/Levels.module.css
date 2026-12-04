@@ -1,0 +1,70 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  white-space: nowrap;
+}
+
+/* Severity: rising bars. */
+
+.bars {
+  width: 17px;
+  height: 10px;
+  flex: none;
+}
+
+.off {
+  fill: var(--np-line-strong);
+}
+
+.root[data-severity="informational"] .on {
+  fill: var(--np-sev-informational);
+}
+
+.root[data-severity="minor"] .on {
+  fill: var(--np-sev-minor);
+}
+
+.root[data-severity="moderate"] .on {
+  fill: var(--np-sev-moderate);
+}
+
+.root[data-severity="major"] .on {
+  fill: var(--np-sev-major);
+}
+
+.root[data-severity="critical"] .on {
+  fill: var(--np-sev-critical);
+}
+
+/* Need level: squares, monochrome. */
+
+.squares {
+  width: 27px;
+  height: 6px;
+  flex: none;
+}
+
+.squareOn {
+  fill: var(--np-text-2);
+  stroke: var(--np-text-2);
+  stroke-width: 1;
+}
+
+.squareOff {
+  fill: none;
+  stroke: var(--np-line-strong);
+  stroke-width: 1;
+}
+
+.root[data-need="critical"] .squareOn {
+  fill: var(--np-text);
+  stroke: var(--np-text);
+}
+
+.root[data-need="none"] {
+  color: var(--np-text-2);
+}

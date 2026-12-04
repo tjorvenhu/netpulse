@@ -1,0 +1,7 @@
+/* Frame of the operations center. Everything else lives in CSS Modules next to its component. */
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}

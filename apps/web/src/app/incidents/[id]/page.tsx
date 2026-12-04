@@ -1,0 +1,195 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import { settle } from '@netpulse/api-client';
+import {
+  CoverageLine,
+  DefinitionList,
+  ErrorState,
+  Link,
+  PageHeader,
+  Section,
+  SeverityTag,
+  Tag,
+  TimeAgo,
+  Value,
+} from '@netpulse/ui';
+
+import { getI18n } from '@/i18n/server';
+import { getApi } from '@/lib/api';
+
+import styles from './incident.module.css';
+
+interface Props {
+  params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  return { title: decodeURIComponent(id) };
+}
+
+/** One incident: what was measured, what might explain it, and how it developed. */
+export default async function IncidentPage({ params }: Props) {
+  const { id } = await params;
+  const { t, fmt } = await getI18n();
+  const api = await getApi();
+  const result = await settle(api.public.incidents.get(decodeURIComponent(id)));
+
+  if (!result.ok) {
+    if (result.problem.status === 404) notFound();
+    return (
+      <div className="np-page">
+        <ErrorState problem={result.problem} />
+      </div>
+    );
+  }
+
+  const incident = result.envelope.data;
+  const { analysis } = incident;
+
+  return (
+    <div className="np-page np-stack">
+      <PageHeader
+        title={incident.title}
+        description={incident.summary}
+        demo={result.envelope.meta.demo}
+        actions={
+          <Link href="/incidents" variant="quiet">
+            {t('incidents.detail.back')}
+          </Link>
+        }
+        meta={
+          <span className={styles.meta}>
+            <span className="np-mono">{incident.public_id}</span>
+            <SeverityTag severity={incident.severity} />
+            <Tag>{t(`state.incident.${incident.status}`)}</Tag>
+            <span>{t(`state.category.${incident.category}`)}</span>
+          </span>
+        }
+      />
+
+      <div className={styles.columns}>
+        <div className="np-stack">
+          <Section title={t('incidents.detail.observations')} description={t('incidents.detail.observationsHint')}>
+            {analysis.observations.length > 0 ? (
+              <ul className={styles.statements}>
+                {analysis.observations.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.quiet}>{t('incidents.detail.noObservations')}</p>
+            )}
+          </Section>
+
+          {analysis.confirmed_cause ? (
+            <Section title={t('incidents.detail.cause')}>
+              <p>{analysis.confirmed_cause}</p>
+            </Section>
+          ) : null}
+
+          {analysis.hypotheses.length > 0 ? (
+            <Section title={t('incidents.detail.hypotheses')} description={t('incidents.detail.hypothesesHint')}>
+              <ul className={styles.statements} data-kind="hypothesis">
+                {analysis.hypotheses.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+
+          {analysis.explanation.length > 0 ? (
+            <Section title={t('incidents.detail.explanation')}>
+              <ol className={styles.statements}>
+                {analysis.explanation.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ol>
+            </Section>
+          ) : null}
+
+          <Section title={t('incidents.detail.timeline')}>
+            {incident.timeline.length > 0 ? (
+              <ol className={styles.timeline}>
+                {incident.timeline.map((event) => (
+                  <li key={event.id}>
+                    <time dateTime={event.at} className="np-mono">
+                      {fmt.stamp(event.at)}
+                    </time>
+                    <span>{event.message}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={styles.quiet}>{t('incidents.detail.noTimeline')}</p>
+            )}
+          </Section>
+        </div>
+
+        <aside className="np-stack">
+          <Section title={t('incidents.detail.facts')}>
+            <DefinitionList
+              variant="rows"
+              items={[
+                { term: t('incidents.columns.impact'), value: t(`state.impact.${incident.impact}`) },
+                { term: t('incidents.columns.started'), value: <TimeAgo at={incident.started_at} /> },
+                { term: t('incidents.detail.detected'), value: <TimeAgo at={incident.detected_at} /> },
+                {
+                  term: t('incidents.detail.confirmed'),
+                  value: incident.confirmed_at ? (
+                    <TimeAgo at={incident.confirmed_at} />
+                  ) : (
+                    t('incidents.detail.notConfirmed')
+                  ),
+                },
+                {
+                  term: t('incidents.columns.resolved'),
+                  value: incident.resolved_at ? <TimeAgo at={incident.resolved_at} /> : t('incidents.open'),
+                },
+                {
+                  term: t('incidents.columns.nodes'),
+                  value: t('incidents.nodesOf', {
+                    affected: fmt.integer(incident.nodes_affected),
+                    observing: fmt.integer(incident.nodes_observing),
+                  }),
+                },
+                { term: t('incidents.columns.networks'), value: fmt.integer(incident.asns_affected) },
+                { term: t('incidents.columns.confidence'), value: <Value value={incident.confidence} unit="ratio" /> },
+              ]}
+            />
+            <CoverageLine coverage={result.envelope.meta.coverage} />
+          </Section>
+
+          {incident.entities.length > 0 ? (
+            <Section title={t('incidents.detail.entities')}>
+              <ul className={styles.entities}>
+                {incident.entities.map((entity) => (
+                  <li key={`${entity.type}-${entity.id}`}>
+                    <span>{entity.label}</span>
+                    <span className={styles.quiet}>{t(`incidents.detail.role.${entity.role}`)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+
+          {incident.external_status.length > 0 ? (
+            <Section title={t('incidents.detail.external')}>
+              <ul className={styles.entities}>
+                {incident.external_status.map((entry) => (
+                  <li key={entry.url}>
+                    <Link href={entry.url}>
+                      {entry.provider}: {entry.title}
+                    </Link>
+                    <span className={styles.quiet}>{entry.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}

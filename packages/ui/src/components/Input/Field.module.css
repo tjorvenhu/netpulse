@@ -1,0 +1,34 @@
+/* The frame of a form field: label above, control, then description and error. Shared by
+   Input, Textarea, Select, Combobox and RadioGroup. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-1);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+  cursor: default;
+}
+
+.required {
+  margin-left: 0.25em;
+  color: var(--np-text-3);
+}
+
+.description {
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-3);
+}
+
+.error {
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-crit);
+}

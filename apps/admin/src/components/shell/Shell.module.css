@@ -1,0 +1,153 @@
+.frame {
+  display: grid;
+  grid-template-columns: var(--np-sidebar-width) minmax(0, 1fr);
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.frame[data-collapsed] {
+  grid-template-columns: var(--np-sidebar-collapsed) minmax(0, 1fr);
+}
+
+/* The sidebar stays in view while the page scrolls. */
+.side {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  z-index: var(--np-z-nav);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: var(--np-z-sticky);
+}
+
+.content {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.menuButton {
+  display: none;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  width: 100%;
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-2) 0 var(--np-space-3);
+  font: inherit;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+  background: var(--np-surface);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--np-dur-fast) var(--np-ease),
+    color var(--np-dur-fast) var(--np-ease);
+}
+
+.search:hover {
+  border-color: var(--np-line-strong);
+  color: var(--np-text-2);
+}
+
+.search:focus-visible {
+  outline: none;
+  box-shadow: var(--np-focus-ring);
+}
+
+.searchIcon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.searchText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: var(--np-radius-sm);
+}
+
+a.platform:hover {
+  color: var(--np-text);
+  background: var(--np-surface);
+  text-decoration: none;
+}
+
+.platformText {
+  color: var(--np-text-3);
+}
+
+.platformWord::first-letter {
+  text-transform: uppercase;
+}
+
+.drawerSidebar {
+  width: 100%;
+  border-right: 0;
+  background: transparent;
+}
+
+@media (max-width: 899.98px) {
+  .frame,
+  .frame[data-collapsed] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .platformText,
+  .platformWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .kbd,
+  .searchText {
+    display: none;
+  }
+
+  .search {
+    justify-content: center;
+    width: var(--np-control-height);
+    padding: 0;
+  }
+}

@@ -1,0 +1,95 @@
+/* A message that belongs to a page or a section. Hairline border and a tinted background.
+   The tone is carried by the icon outline and its color, never by a side stripe. */
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--np-space-3);
+  padding: var(--np-space-3) var(--np-space-3) var(--np-space-3) var(--np-space-4);
+  background: var(--np-surface);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  stroke-width: 1.75;
+  color: var(--np-text-3);
+}
+
+.info {
+  background: var(--np-info-bg);
+}
+
+.info .icon {
+  color: var(--np-info);
+}
+
+.ok {
+  background: var(--np-ok-bg);
+}
+
+.ok .icon {
+  color: var(--np-ok);
+}
+
+.warn {
+  background: var(--np-warn-bg);
+}
+
+.warn .icon {
+  color: var(--np-warn);
+}
+
+.crit {
+  background: var(--np-crit-bg);
+}
+
+.crit .icon {
+  color: var(--np-crit);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.banner .dismiss {
+  flex: none;
+  margin: -2px 0;
+}
+
+@media (max-width: 640px) {
+  .banner {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: calc(100% - 16px - var(--np-space-3) - var(--np-control-height-sm) - var(--np-space-3));
+  }
+
+  .actions {
+    order: 1;
+    flex-basis: 100%;
+    padding-left: calc(16px + var(--np-space-3));
+  }
+}

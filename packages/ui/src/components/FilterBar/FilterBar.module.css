@@ -1,0 +1,99 @@
+/* FilterBar: search, chips, "Add filter", "Clear all" on one line that wraps. */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.search {
+  width: 220px;
+  max-width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+/* A chip is a rectangle with a hairline, in two parts: the value (opens the menu) and remove. */
+
+.chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 320px;
+  height: var(--np-control-height-sm);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  background: var(--np-surface-2);
+}
+
+.chipLabel {
+  min-width: 0;
+  padding: 0 var(--np-space-2);
+  overflow: hidden;
+  border-radius: calc(var(--np-radius-sm) - 1px) 0 0 calc(var(--np-radius-sm) - 1px);
+  font-size: var(--np-text-xs);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--np-text);
+  cursor: pointer;
+  transition: background-color var(--np-dur-fast) var(--np-ease);
+}
+
+.chipLabel[data-hovered],
+.chipLabel[data-pressed],
+.chipLabel[aria-expanded='true'] {
+  background: var(--np-surface-3);
+}
+
+.chipLabel[data-focus-visible] {
+  position: relative;
+  box-shadow: var(--np-focus-ring);
+}
+
+.chip .chipRemove {
+  width: 22px;
+  height: auto;
+  border: 0;
+  border-left: 1px solid var(--np-line-strong);
+  border-radius: 0 calc(var(--np-radius-sm) - 1px) calc(var(--np-radius-sm) - 1px) 0;
+  color: var(--np-text-3);
+}
+
+.chip .chipRemove[data-hovered] {
+  background: var(--np-surface-3);
+  color: var(--np-text);
+}
+
+.chip .chipRemove[data-focus-visible] {
+  position: relative;
+}
+
+.chip .chipRemove :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+@media (max-width: 640px) {
+  .search {
+    width: 100%;
+  }
+
+  .chip {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .search {
+    flex: 1 1 100%;
+    width: auto;
+  }
+}

@@ -1,0 +1,263 @@
+/*
+ * Global stylesheet of the NetPulse design system. Import once in the root layout of an app:
+ *
+ *   import '@netpulse/ui/styles.css';
+ *
+ * Fonts are self-hosted (IBM Plex Sans variable, IBM Plex Mono 400 and 500, SIL Open Font
+ * License). All font files ship with the app. No request goes to a font host.
+ */
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "./tokens.css";
+@import "uplot/dist/uPlot.min.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--np-bg);
+  color: var(--np-text);
+  font-family: var(--np-font-sans);
+  font-size: 100%;
+  line-height: var(--np-leading-normal);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scrollbar-color: var(--np-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--np-bg);
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-regular);
+  /* Tabular figures everywhere: numbers in this interface are compared, not read as prose. */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "ss01" 0, "zero" 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+figure,
+blockquote,
+dl,
+dd,
+ol,
+ul {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--np-font-display);
+  font-weight: var(--np-weight-medium);
+  line-height: var(--np-leading-tight);
+  letter-spacing: var(--np-tracking-tight);
+  text-wrap: balance;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg,
+canvas,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: var(--np-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--np-accent-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: color var(--np-dur-fast) var(--np-ease),
+    text-decoration-color var(--np-dur-fast) var(--np-ease);
+}
+
+a:hover {
+  color: var(--np-accent-strong);
+  text-decoration-color: currentColor;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--np-font-mono);
+  font-size: 0.95em;
+}
+
+table {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--np-line);
+  margin: 0;
+}
+
+::selection {
+  background: var(--np-accent-dim);
+  color: var(--np-text);
+}
+
+/* One focus ring for everything. Components that draw their own ring reset this. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--np-focus-ring);
+  border-radius: var(--np-radius-xs);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--np-line-strong);
+  border: 2px solid var(--np-bg);
+  border-radius: var(--np-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--np-text-3);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Utility classes shared by components and pages. Kept to the few that carry a rule of the concept. */
+
+/* Technical values: addresses, ASNs, prefixes, hashes, versions. */
+.np-mono {
+  font-family: var(--np-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 1;
+}
+
+/* Small uppercase label: column heads and axis labels. Not an eyebrow above headings. */
+.np-label {
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.np-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* First focusable element of a page: jumps over the navigation. Visible only with focus. */
+.np-skip-link {
+  position: absolute;
+  top: var(--np-space-2);
+  left: var(--np-space-2);
+  z-index: var(--np-z-tooltip);
+  padding: var(--np-space-2) var(--np-space-3);
+  border-radius: var(--np-radius-sm);
+  background: var(--np-surface-3);
+  color: var(--np-text);
+  font-size: var(--np-text-sm);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.np-skip-link:focus-visible {
+  transform: none;
+  box-shadow: var(--np-focus-ring);
+  outline: none;
+}
+
+/* Page container: the gutter and the maximum width of the content. */
+.np-page {
+  width: 100%;
+  max-width: var(--np-content-max);
+  margin-inline: auto;
+  padding: var(--np-space-6) var(--np-page-gutter) var(--np-space-12);
+}
+
+.np-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-8);
+}
+
+@media (max-width: 640px) {
+  .np-page {
+    padding-inline: var(--np-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

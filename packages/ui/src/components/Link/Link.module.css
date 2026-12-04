@@ -1,0 +1,28 @@
+.link {
+  border-radius: var(--np-radius-xs);
+}
+
+.inline {
+  color: var(--np-accent);
+}
+
+.quiet {
+  color: var(--np-text);
+  text-decoration-color: transparent;
+}
+
+.quiet:hover {
+  color: var(--np-text);
+  text-decoration-color: var(--np-text-3);
+}
+
+.plain,
+.plain:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+  font-feature-settings: "zero" 1;
+}

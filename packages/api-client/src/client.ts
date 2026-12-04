@@ -1,0 +1,565 @@
+import type { ApiRequest, Query, Transport } from './transport';
+import type {
+  AdminNode,
+  AdminNodeDetail,
+  AdminOverview,
+  AdminTarget,
+  CountryDetail,
+  CountrySummary,
+  CoverageReport,
+  Envelope,
+  GlobeData,
+  GlobePoint,
+  IncidentCategory,
+  IncidentDetail,
+  IncidentStatus,
+  IncidentSummary,
+  MeasurementPlan,
+  MeasurementRow,
+  MeasurementType,
+  NetworkDetail,
+  NetworkSummary,
+  NetworkType,
+  NodeAction,
+  NodeAssignment,
+  NodeEvent,
+  NodeHealth,
+  NodeStatus,
+  Overview,
+  Ownership,
+  PlanSimulation,
+  ProbeCell,
+  Range,
+  RoutingEventSummary,
+  SchedulerStatus,
+  Series,
+  SessionInfo,
+  Severity,
+  SiteMeta,
+  SystemHealth,
+  TargetCategory,
+  TargetDetail,
+  TargetStats,
+  TargetStatus,
+  TimeseriesResponse,
+  TrustLevel,
+} from './types';
+import type {
+  AdminRecord,
+  BulkNodeRequest,
+  BulkNodeResult,
+  CloudProviderStats,
+  LatencyMatrix,
+  LoginRequest,
+  MfaVerifyRequest,
+  PlatformStatus,
+  SavedView,
+  SavedViewInput,
+  SearchResult,
+} from './types-additions';
+import type {
+  AchievementAward,
+  AchievementDefinition,
+  AdminAchievementAction,
+  AdminContributor,
+  CommunityOverview,
+  CommunitySettings,
+  ContributorDashboard,
+  ContributorNode,
+  ContributorNodePatch,
+  ContributorProfileSettings,
+  CoverageMap,
+  CoverageNeed,
+  Leaderboard,
+  LeaderboardBoard,
+  LeaderboardPeriod,
+  NeedLevel,
+  PublicContributor,
+} from './types-community';
+
+const PUBLIC = '/api/v1';
+const ADMIN = '/api/admin/v1';
+
+export interface RequestOptions {
+  signal?: AbortSignal | undefined;
+}
+
+/** Parameters every list endpoint understands (docs/api/contract.md, "Lists"). */
+export interface ListParams {
+  /** Default 50, at most 200. */
+  limit?: number | undefined;
+  cursor?: string | null | undefined;
+  /** "field" or "-field". */
+  sort?: string | undefined;
+}
+
+type Many<T> = T | readonly T[] | undefined;
+
+export interface IncidentListParams extends ListParams {
+  status?: Many<IncidentStatus>;
+  severity?: Many<Severity>;
+  category?: Many<IncidentCategory>;
+  country?: Many<string>;
+  asn?: Many<number>;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+export type TimeseriesMetric =
+  | 'availability'
+  | 'latency'
+  | 'loss'
+  | 'measurements'
+  | 'nodes'
+  | 'dns_latency';
+
+export interface TimeseriesParams {
+  range?: Range | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  target?: string | undefined;
+  category?: TargetCategory | undefined;
+  country?: string | undefined;
+  asn?: number | undefined;
+  ip_version?: 4 | 6 | undefined;
+  type?: MeasurementType | undefined;
+}
+
+export type GlobeLayer =
+  | 'nodes'
+  | 'anchors'
+  | 'incidents'
+  | 'links'
+  | 'facilities'
+  | 'countries'
+  | 'bgp';
+
+export interface AdminNodeListParams extends ListParams {
+  q?: string | undefined;
+  status?: Many<NodeStatus>;
+  health?: Many<NodeHealth>;
+  country?: Many<string>;
+  asn?: Many<number>;
+  network_type?: Many<NetworkType>;
+  ownership?: Many<Ownership>;
+  role?: Many<'probe' | 'anchor'>;
+  trust_level?: Many<TrustLevel>;
+  tag?: Many<string>;
+  version?: Many<string>;
+  group?: Many<string>;
+  ipv6?: boolean | undefined;
+}
+
+export interface AdminTargetListParams extends ListParams {
+  q?: string | undefined;
+  status?: Many<TargetStatus>;
+  category?: Many<TargetCategory>;
+  country?: Many<string>;
+}
+
+export interface AdminMeasurementListParams extends ListParams {
+  node?: string | undefined;
+  target?: string | undefined;
+  type?: Many<MeasurementType>;
+  success?: boolean | undefined;
+}
+
+export interface NeedListParams extends ListParams {
+  country?: Many<string>;
+  scope_type?: Many<CoverageNeed['scope_type']>;
+  level?: Many<Exclude<NeedLevel, 'none'>>;
+}
+
+/**
+ * Admin lists whose row shape the contract does not define yet. They are served as AdminRecord
+ * and rendered generically. Give an endpoint a type in the contract, then move it out of here
+ * into a typed function.
+ */
+export type AdminRecordResource =
+  | 'node-groups'
+  | 'policies'
+  | 'enrollment-tokens'
+  | 'regions'
+  | 'networks'
+  | 'jobs'
+  | 'campaigns'
+  | 'assignments'
+  | 'providers'
+  | 'entities'
+  | 'blocklist'
+  | 'discovery/sources'
+  | 'discovery/runs'
+  | 'anomalies'
+  | 'routing/watchlist'
+  | 'external-status'
+  | 'releases'
+  | 'rollouts'
+  | 'queues'
+  | 'logs'
+  | 'registrations'
+  | 'reports'
+  | 'users'
+  | 'roles'
+  | 'api-keys'
+  | 'audit-logs'
+  | 'notifications/channels'
+  | 'notifications/rules';
+
+/** Admin endpoints that return one object whose shape the contract does not define yet. */
+export type AdminDocumentResource =
+  | 'correlation'
+  | 'pipeline'
+  | 'storage'
+  | 'settings'
+  | 'trust'
+  | 'community/stats';
+
+export type ModerationAction =
+  | 'hide'
+  | 'unhide'
+  | 'reset_handle'
+  | 'exclude_from_leaderboard'
+  | 'include';
+
+function seg(value: string | number): string {
+  return encodeURIComponent(String(value));
+}
+
+/**
+ * The typed client. One function per endpoint of docs/api/contract.md and
+ * docs/api/contract-community.md. Every function resolves with the Envelope and rejects with an
+ * ApiError.
+ *
+ * Adding an endpoint is one line: pick get/post/patch/put/del, the path and the type.
+ */
+export function createApiClient(transport: Transport) {
+  const call = <T>(
+    method: ApiRequest['method'],
+    path: string,
+    query?: object,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<Envelope<T>> =>
+    transport.request<T>({ method, path, query: query as Query | undefined, body, signal: options?.signal });
+
+  const get = <T>(path: string, query?: object, options?: RequestOptions) =>
+    call<T>('GET', path, query, undefined, options);
+  const post = <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    call<T>('POST', path, undefined, body, options);
+  const put = <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    call<T>('PUT', path, undefined, body, options);
+  const patch = <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    call<T>('PATCH', path, undefined, body, options);
+  const del = (path: string, options?: RequestOptions) =>
+    call<void>('DELETE', path, undefined, undefined, options);
+
+  const publicApi = {
+    meta: (o?: RequestOptions) => get<SiteMeta>(`${PUBLIC}/meta`, undefined, o),
+    status: (o?: RequestOptions) => get<PlatformStatus>(`${PUBLIC}/status`, undefined, o),
+    overview: (o?: RequestOptions) => get<Overview>(`${PUBLIC}/overview`, undefined, o),
+    globe: (layers?: readonly GlobeLayer[], o?: RequestOptions) =>
+      get<GlobeData>(`${PUBLIC}/globe`, { layers }, o),
+    replay: (at: string, o?: RequestOptions) =>
+      get<GlobeData & { stats: Overview['stats'] }>(`${PUBLIC}/replay`, { at }, o),
+    timeseries: (metric: TimeseriesMetric, params?: TimeseriesParams, o?: RequestOptions) =>
+      get<TimeseriesResponse>(`${PUBLIC}/timeseries/${seg(metric)}`, params, o),
+
+    incidents: {
+      list: (params?: IncidentListParams, o?: RequestOptions) =>
+        get<IncidentSummary[]>(`${PUBLIC}/incidents`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<IncidentDetail>(`${PUBLIC}/incidents/${seg(id)}`, undefined, o),
+    },
+    countries: {
+      list: (params?: ListParams, o?: RequestOptions) =>
+        get<CountrySummary[]>(`${PUBLIC}/countries`, params, o),
+      get: (code: string, o?: RequestOptions) =>
+        get<CountryDetail>(`${PUBLIC}/countries/${seg(code)}`, undefined, o),
+    },
+    networks: {
+      list: (params?: ListParams & { q?: string | undefined }, o?: RequestOptions) =>
+        get<NetworkSummary[]>(`${PUBLIC}/networks`, params, o),
+      get: (asn: number, o?: RequestOptions) =>
+        get<NetworkDetail>(`${PUBLIC}/networks/${seg(asn)}`, undefined, o),
+    },
+    dns: {
+      list: (params?: ListParams, o?: RequestOptions) =>
+        get<TargetStats[]>(`${PUBLIC}/dns`, params, o),
+      get: (slug: string, o?: RequestOptions) =>
+        get<TargetDetail>(`${PUBLIC}/dns/${seg(slug)}`, undefined, o),
+    },
+    cloud: {
+      list: (o?: RequestOptions) => get<CloudProviderStats[]>(`${PUBLIC}/cloud`, undefined, o),
+    },
+    services: {
+      list: (params?: ListParams, o?: RequestOptions) =>
+        get<TargetStats[]>(`${PUBLIC}/services`, params, o),
+    },
+    targets: {
+      get: (slug: string, o?: RequestOptions) =>
+        get<TargetDetail>(`${PUBLIC}/targets/${seg(slug)}`, undefined, o),
+    },
+    coverage: (o?: RequestOptions) => get<CoverageReport>(`${PUBLIC}/coverage`, undefined, o),
+    probes: (o?: RequestOptions) => get<ProbeCell[]>(`${PUBLIC}/probes`, undefined, o),
+    anchors: (o?: RequestOptions) => get<GlobePoint[]>(`${PUBLIC}/anchors`, undefined, o),
+    routing: {
+      events: (params?: ListParams, o?: RequestOptions) =>
+        get<RoutingEventSummary[]>(`${PUBLIC}/routing/events`, params, o),
+      stats: (params?: { range?: Range | undefined }, o?: RequestOptions) =>
+        get<TimeseriesResponse>(`${PUBLIC}/routing/stats`, params, o),
+    },
+    latencyMatrix: (o?: RequestOptions) =>
+      get<LatencyMatrix>(`${PUBLIC}/latency-matrix`, undefined, o),
+
+    auth: {
+      login: (body: LoginRequest, o?: RequestOptions) =>
+        post<SessionInfo>(`${PUBLIC}/auth/login`, body, o),
+      register: (body: LoginRequest & { display_name: string }, o?: RequestOptions) =>
+        post<SessionInfo>(`${PUBLIC}/auth/register`, body, o),
+      mfaVerify: (body: MfaVerifyRequest, o?: RequestOptions) =>
+        post<SessionInfo>(`${PUBLIC}/auth/mfa/verify`, body, o),
+      logout: (o?: RequestOptions) => post<void>(`${PUBLIC}/auth/logout`, undefined, o),
+    },
+    me: {
+      session: (o?: RequestOptions) => get<SessionInfo>(`${PUBLIC}/me`, undefined, o),
+    },
+
+    community: {
+      overview: (o?: RequestOptions) =>
+        get<CommunityOverview>(`${PUBLIC}/community`, undefined, o),
+      leaderboard: (
+        params?: {
+          board?: LeaderboardBoard | undefined;
+          period?: LeaderboardPeriod | undefined;
+          limit?: number | undefined;
+        },
+        o?: RequestOptions,
+      ) => get<Leaderboard>(`${PUBLIC}/community/leaderboard`, params, o),
+      contributor: (handle: string, o?: RequestOptions) =>
+        get<PublicContributor>(
+          `${PUBLIC}/community/contributors/${seg(handle)}`,
+          undefined,
+          o,
+        ),
+      achievements: (o?: RequestOptions) =>
+        get<AchievementDefinition[]>(`${PUBLIC}/community/achievements`, undefined, o),
+      coverageMap: (o?: RequestOptions) =>
+        get<CoverageMap>(`${PUBLIC}/community/coverage-map`, undefined, o),
+      needs: {
+        list: (params?: NeedListParams, o?: RequestOptions) =>
+          get<CoverageNeed[]>(`${PUBLIC}/community/needs`, params, o),
+        get: (id: string, o?: RequestOptions) =>
+          get<CoverageNeed>(`${PUBLIC}/community/needs/${seg(id)}`, undefined, o),
+      },
+    },
+
+    /** The signed-in contributor (docs/api/contract-community.md, "Signed in"). */
+    contributor: {
+      dashboard: (o?: RequestOptions) =>
+        get<ContributorDashboard>(`${PUBLIC}/me/contributor`, undefined, o),
+      saveProfile: (
+        body: Pick<
+          ContributorProfileSettings,
+          | 'handle'
+          | 'display_name'
+          | 'bio'
+          | 'website'
+          | 'is_public'
+          | 'on_leaderboard'
+          | 'show_countries'
+          | 'show_networks'
+          | 'show_since'
+        >,
+        o?: RequestOptions,
+      ) => put<ContributorProfileSettings>(`${PUBLIC}/me/contributor/profile`, body, o),
+      deleteProfile: (o?: RequestOptions) => del(`${PUBLIC}/me/contributor/profile`, o),
+      nodes: {
+        list: (o?: RequestOptions) =>
+          get<ContributorNode[]>(`${PUBLIC}/me/contributor/nodes`, undefined, o),
+        get: (id: string, o?: RequestOptions) =>
+          get<ContributorNode & { history: Series[] }>(
+            `${PUBLIC}/me/contributor/nodes/${seg(id)}`,
+            undefined,
+            o,
+          ),
+        update: (id: string, body: ContributorNodePatch, o?: RequestOptions) =>
+          patch<ContributorNode>(`${PUBLIC}/me/contributor/nodes/${seg(id)}`, body, o),
+        retire: (id: string, o?: RequestOptions) =>
+          del(`${PUBLIC}/me/contributor/nodes/${seg(id)}`, o),
+        claim: (code: string, o?: RequestOptions) =>
+          post<ContributorNode>(`${PUBLIC}/me/contributor/nodes/claim`, { code }, o),
+      },
+      pledges: {
+        create: (needId: string, o?: RequestOptions) =>
+          post<{ need: CoverageNeed; created_at: string; status: string }>(
+            `${PUBLIC}/me/contributor/pledges`,
+            { need_id: needId },
+            o,
+          ),
+        withdraw: (needId: string, o?: RequestOptions) =>
+          del(`${PUBLIC}/me/contributor/pledges/${seg(needId)}`, o),
+      },
+    },
+  };
+
+  const adminApi = {
+    auth: {
+      login: (body: LoginRequest, o?: RequestOptions) =>
+        post<SessionInfo>(`${ADMIN}/auth/login`, body, o),
+      mfaVerify: (body: MfaVerifyRequest, o?: RequestOptions) =>
+        post<SessionInfo>(`${ADMIN}/auth/mfa/verify`, body, o),
+      logout: (o?: RequestOptions) => post<void>(`${ADMIN}/auth/logout`, undefined, o),
+      session: (o?: RequestOptions) => get<SessionInfo>(`${ADMIN}/session`, undefined, o),
+    },
+    overview: (o?: RequestOptions) => get<AdminOverview>(`${ADMIN}/overview`, undefined, o),
+    health: (o?: RequestOptions) => get<SystemHealth>(`${ADMIN}/system/health`, undefined, o),
+    search: (q: string, o?: RequestOptions) => get<SearchResult[]>(`${ADMIN}/search`, { q }, o),
+
+    nodes: {
+      list: (params?: AdminNodeListParams, o?: RequestOptions) =>
+        get<AdminNode[]>(`${ADMIN}/nodes`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<AdminNodeDetail>(`${ADMIN}/nodes/${seg(id)}`, undefined, o),
+      action: (id: string, action: NodeAction, o?: RequestOptions) =>
+        post<AdminNode>(`${ADMIN}/nodes/${seg(id)}/actions`, action, o),
+      bulk: (body: BulkNodeRequest, o?: RequestOptions) =>
+        post<BulkNodeResult>(`${ADMIN}/nodes/bulk`, body, o),
+      events: (id: string, params?: ListParams, o?: RequestOptions) =>
+        get<NodeEvent[]>(`${ADMIN}/nodes/${seg(id)}/events`, params, o),
+      assignments: (id: string, params?: ListParams, o?: RequestOptions) =>
+        get<NodeAssignment[]>(`${ADMIN}/nodes/${seg(id)}/assignments`, params, o),
+      measurements: (id: string, params?: ListParams, o?: RequestOptions) =>
+        get<MeasurementRow[]>(`${ADMIN}/nodes/${seg(id)}/measurements`, params, o),
+      metrics: (id: string, params?: { range?: Range | undefined }, o?: RequestOptions) =>
+        get<Series[]>(`${ADMIN}/nodes/${seg(id)}/metrics`, params, o),
+      /** CSV with the same filters as the list. */
+      exportCsv: (params?: Omit<AdminNodeListParams, 'limit' | 'cursor'>, o?: RequestOptions) =>
+        transport.text({
+          method: 'GET',
+          path: `${ADMIN}/nodes/export.csv`,
+          query: params as Query | undefined,
+          signal: o?.signal,
+        }),
+    },
+
+    coverage: (o?: RequestOptions) => get<CoverageReport>(`${ADMIN}/coverage`, undefined, o),
+
+    measurements: {
+      list: (params?: AdminMeasurementListParams, o?: RequestOptions) =>
+        get<MeasurementRow[]>(`${ADMIN}/measurements`, params, o),
+    },
+    plans: {
+      list: (params?: ListParams, o?: RequestOptions) =>
+        get<MeasurementPlan[]>(`${ADMIN}/plans`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, undefined, o),
+      simulate: (body: Partial<MeasurementPlan>, o?: RequestOptions) =>
+        post<PlanSimulation>(`${ADMIN}/plans/simulate`, body, o),
+      activate: (id: string, o?: RequestOptions) =>
+        post<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}/activate`, undefined, o),
+      pause: (id: string, o?: RequestOptions) =>
+        post<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}/pause`, undefined, o),
+    },
+    scheduler: {
+      status: (o?: RequestOptions) => get<SchedulerStatus>(`${ADMIN}/scheduler`, undefined, o),
+      run: (o?: RequestOptions) => post<void>(`${ADMIN}/scheduler/run`, undefined, o),
+      emergencyStop: (o?: RequestOptions) =>
+        post<void>(`${ADMIN}/scheduler/emergency-stop`, undefined, o),
+      resume: (o?: RequestOptions) => post<void>(`${ADMIN}/scheduler/resume`, undefined, o),
+    },
+
+    targets: {
+      list: (params?: AdminTargetListParams, o?: RequestOptions) =>
+        get<AdminTarget[]>(`${ADMIN}/targets`, params, o),
+      pending: (params?: ListParams, o?: RequestOptions) =>
+        get<AdminTarget[]>(`${ADMIN}/targets/pending`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<AdminTarget>(`${ADMIN}/targets/${seg(id)}`, undefined, o),
+      review: (
+        id: string,
+        body: { action: 'approve' | 'reject'; note: string },
+        o?: RequestOptions,
+      ) => post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/review`, body, o),
+      validate: (id: string, o?: RequestOptions) =>
+        post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/validate`, undefined, o),
+    },
+
+    incidents: {
+      list: (params?: IncidentListParams, o?: RequestOptions) =>
+        get<IncidentSummary[]>(`${ADMIN}/incidents`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<IncidentDetail>(`${ADMIN}/incidents/${seg(id)}`, undefined, o),
+    },
+    routing: {
+      events: (params?: ListParams, o?: RequestOptions) =>
+        get<RoutingEventSummary[]>(`${ADMIN}/routing/events`, params, o),
+    },
+
+    savedViews: {
+      list: (resource: string, o?: RequestOptions) =>
+        get<SavedView[]>(`${ADMIN}/saved-views`, { resource }, o),
+      create: (body: SavedViewInput, o?: RequestOptions) =>
+        post<SavedView>(`${ADMIN}/saved-views`, body, o),
+      update: (id: string, body: Partial<SavedViewInput>, o?: RequestOptions) =>
+        patch<SavedView>(`${ADMIN}/saved-views/${seg(id)}`, body, o),
+      remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/saved-views/${seg(id)}`, o),
+    },
+
+    community: {
+      contributors: {
+        list: (
+          params?: ListParams & { q?: string | undefined; flag?: string | undefined },
+          o?: RequestOptions,
+        ) => get<AdminContributor[]>(`${ADMIN}/community/contributors`, params, o),
+        get: (userId: string, o?: RequestOptions) =>
+          get<AdminContributor>(`${ADMIN}/community/contributors/${seg(userId)}`, undefined, o),
+        achievement: (userId: string, body: AdminAchievementAction, o?: RequestOptions) =>
+          post<AchievementAward[]>(
+            `${ADMIN}/community/contributors/${seg(userId)}/achievements`,
+            body,
+            o,
+          ),
+        moderate: (
+          userId: string,
+          body: { action: ModerationAction; reason: string },
+          o?: RequestOptions,
+        ) =>
+          post<AdminContributor>(
+            `${ADMIN}/community/contributors/${seg(userId)}/moderation`,
+            body,
+            o,
+          ),
+      },
+      achievements: (o?: RequestOptions) =>
+        get<(AchievementDefinition & { holders?: number })[]>(
+          `${ADMIN}/community/achievements`,
+          undefined,
+          o,
+        ),
+      settings: {
+        get: (o?: RequestOptions) =>
+          get<CommunitySettings>(`${ADMIN}/community/settings`, undefined, o),
+        update: (body: Partial<CommunitySettings>, o?: RequestOptions) =>
+          patch<CommunitySettings>(`${ADMIN}/community/settings`, body, o),
+      },
+      needs: (params?: NeedListParams, o?: RequestOptions) =>
+        get<CoverageNeed[]>(`${ADMIN}/community/needs`, params, o),
+      recompute: (o?: RequestOptions) =>
+        post<{ run_id: string }>(`${ADMIN}/community/recompute`, undefined, o),
+    },
+
+    /** Lists without a typed row shape in the contract. See AdminRecordResource. */
+    records: (
+      resource: AdminRecordResource,
+      params?: ListParams & { q?: string | undefined },
+      o?: RequestOptions,
+    ) => get<AdminRecord[]>(`${ADMIN}/${resource}`, params, o),
+    /** Single objects without a typed shape in the contract. See AdminDocumentResource. */
+    document: (resource: AdminDocumentResource, o?: RequestOptions) =>
+      get<Record<string, unknown>>(`${ADMIN}/${resource}`, undefined, o),
+  };
+
+  return { public: publicApi, admin: adminApi, transport };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

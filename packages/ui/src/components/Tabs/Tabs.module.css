@@ -1,0 +1,103 @@
+/* Plain text tabs on a hairline. The selected tab carries a 2 px accent underline. */
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bar {
+  border-bottom: 1px solid var(--np-line);
+}
+
+/* The list scrolls sideways on narrow screens. The side padding keeps the focus ring of the
+   first and last tab inside the scroll box, the bottom margin lays the underline of the
+   selected tab over the hairline. */
+.list {
+  display: flex;
+  gap: var(--np-space-5);
+  margin: 0 -4px -1px;
+  padding: 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  outline: none;
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: 1;
+  color: var(--np-text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: default;
+  transition: color var(--np-dur-fast) var(--np-ease);
+}
+
+.tab::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: transparent;
+}
+
+.tab[data-hovered] {
+  color: var(--np-text);
+}
+
+.tab[data-selected] {
+  color: var(--np-text);
+}
+
+.tab[data-selected]::after {
+  background: var(--np-accent);
+}
+
+.tab:focus-visible {
+  box-shadow: none;
+}
+
+.tab[data-focus-visible] .label {
+  border-radius: var(--np-radius-xs);
+  box-shadow: var(--np-focus-ring);
+}
+
+.tab[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.tab[href] {
+  cursor: pointer;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.count {
+  font-size: var(--np-text-xs);
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}
+
+.panel {
+  padding-top: var(--np-space-4);
+  outline: none;
+}
+
+.panel[data-focus-visible] {
+  border-radius: var(--np-radius-xs);
+  box-shadow: var(--np-focus-ring);
+}

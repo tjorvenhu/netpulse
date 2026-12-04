@@ -1,0 +1,100 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--np-text-sm);
+}
+
+.table th,
+.table td {
+  height: 36px;
+  padding: 0 var(--np-space-4);
+  border-bottom: 1px solid var(--np-line-faint);
+  text-align: left;
+  font-weight: var(--np-weight-regular);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table thead th {
+  height: 32px;
+  border-bottom-color: var(--np-line);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.table .num {
+  text-align: right;
+}
+
+.name {
+  color: var(--np-text);
+}
+
+.host {
+  margin-left: var(--np-space-3);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--np-space-3);
+  padding: var(--np-space-4);
+}
+
+/* Phone: two-line rows. Line one is name and address, line two the values with their labels. */
+@media (max-width: 640px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    gap: 2px var(--np-space-3);
+    padding: var(--np-space-2) var(--np-space-4);
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .table tbody td {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+
+  .table tbody td::before {
+    content: attr(data-label);
+    font-size: var(--np-text-2xs);
+    letter-spacing: var(--np-tracking-label);
+    text-transform: uppercase;
+    color: var(--np-text-3);
+  }
+}

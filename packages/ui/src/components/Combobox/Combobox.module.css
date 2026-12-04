@@ -1,0 +1,43 @@
+.combobox {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--np-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fullWidth {
+  display: flex;
+}
+
+.control {
+  min-width: 180px;
+}
+
+.control .toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: -2px;
+  border-radius: var(--np-radius-xs);
+  color: var(--np-text-3);
+  cursor: default;
+}
+
+.control .toggle[data-hovered],
+.control .toggle[data-pressed] {
+  color: var(--np-text);
+}
+
+.control .toggle[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.toggle :global(svg) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
+}

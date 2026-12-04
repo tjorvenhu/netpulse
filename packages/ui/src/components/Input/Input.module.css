@@ -1,0 +1,134 @@
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-2);
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  color: var(--np-text);
+  font-size: var(--np-text-sm);
+  transition: border-color var(--np-dur-fast) var(--np-ease);
+}
+
+.control:hover {
+  border-color: var(--np-text-3);
+}
+
+.control:has(.input[data-focused]) {
+  box-shadow: var(--np-focus-ring);
+}
+
+.sm {
+  height: var(--np-control-height-sm);
+  padding: 0 6px;
+  gap: 6px;
+  font-size: var(--np-text-xs);
+}
+
+.lg {
+  height: var(--np-control-height-lg);
+  padding: 0 var(--np-space-3);
+  font-size: var(--np-text-md);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: inherit;
+  line-height: var(--np-leading-snug);
+  color: inherit;
+}
+
+/* The ring is drawn by the frame, not by the input inside it. */
+.input:focus-visible {
+  box-shadow: none;
+}
+
+.input::placeholder {
+  color: var(--np-text-3);
+  opacity: 1;
+}
+
+.input[type="search"]::-webkit-search-cancel-button,
+.input[type="search"]::-webkit-search-decoration {
+  appearance: none;
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+  font-feature-settings: "zero" 1;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--np-text-3);
+}
+
+.icon :global(svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+}
+
+.sm .icon :global(svg) {
+  width: 13px;
+  height: 13px;
+}
+
+.suffix {
+  flex: none;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.control .adornButton {
+  width: 22px;
+  height: 22px;
+  margin-right: -3px;
+}
+
+.control .adornButton :global(svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.sm .adornButton {
+  width: 18px;
+  height: 18px;
+  margin-right: -2px;
+}
+
+.sm .adornButton :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+.field[data-invalid] .control {
+  border-color: var(--np-crit);
+}
+
+.field[data-readonly] .control {
+  background: transparent;
+  border-color: var(--np-line);
+}
+
+.field[data-disabled] .control {
+  background: transparent;
+  border-color: var(--np-line);
+  color: var(--np-text-disabled);
+}
+
+.field[data-disabled] .input::placeholder,
+.field[data-disabled] .icon,
+.field[data-disabled] .suffix {
+  color: var(--np-text-disabled);
+}

@@ -1,0 +1,91 @@
+.field {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  cursor: default;
+}
+
+.box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-xs);
+  color: var(--np-text-inverse);
+  transition:
+    background-color var(--np-dur-fast) var(--np-ease),
+    border-color var(--np-dur-fast) var(--np-ease);
+}
+
+.box :global(svg) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.sm {
+  font-size: var(--np-text-xs);
+  gap: 6px;
+}
+
+.sm .box {
+  width: 12px;
+  height: 12px;
+}
+
+.sm .box :global(svg) {
+  width: 10px;
+  height: 10px;
+}
+
+.checkbox[data-hovered] .box {
+  border-color: var(--np-text-3);
+}
+
+.checkbox[data-selected] .box,
+.checkbox[data-indeterminate] .box {
+  background: var(--np-accent);
+  border-color: var(--np-accent);
+}
+
+.checkbox[data-selected][data-hovered] .box,
+.checkbox[data-indeterminate][data-hovered] .box {
+  background: var(--np-accent-strong);
+  border-color: var(--np-accent-strong);
+}
+
+.checkbox[data-focus-visible] .box {
+  box-shadow: var(--np-focus-ring);
+}
+
+.checkbox[data-invalid] .box {
+  border-color: var(--np-crit);
+}
+
+.checkbox[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.checkbox[data-disabled] .box {
+  background: transparent;
+  border-color: var(--np-line);
+  color: var(--np-text-disabled);
+}
+
+.checkbox[data-disabled][data-selected] .box,
+.checkbox[data-disabled][data-indeterminate] .box {
+  background: var(--np-surface-3);
+  border-color: var(--np-surface-3);
+}

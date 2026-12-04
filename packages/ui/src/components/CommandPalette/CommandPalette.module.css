@@ -1,0 +1,202 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--np-z-dialog);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--np-space-4) var(--np-space-4);
+  background: var(--np-overlay);
+  transition: opacity var(--np-dur-fast) var(--np-ease);
+}
+
+.overlay[data-entering],
+.overlay[data-exiting] {
+  opacity: 0;
+}
+
+.modal {
+  display: flex;
+  width: 100%;
+  max-width: 640px;
+  max-height: min(520px, 100%);
+  background: var(--np-surface);
+  border-radius: var(--np-radius-md);
+  box-shadow: var(--np-shadow-dialog);
+  outline: none;
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  color: var(--np-text);
+}
+
+.dialog:focus-visible,
+.list:focus-visible {
+  box-shadow: none;
+}
+
+.search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--np-space-3);
+  height: 46px;
+  padding: 0 var(--np-space-4);
+  border-bottom: 1px solid var(--np-line);
+}
+
+.searchIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  color: var(--np-text-3);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: var(--np-text-md);
+  color: var(--np-text);
+}
+
+/* The palette is a single field. Its caret shows where the focus is. */
+.input:focus-visible {
+  box-shadow: none;
+}
+
+.input::placeholder {
+  color: var(--np-text-3);
+  opacity: 1;
+}
+
+.loading {
+  flex: none;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--np-space-1);
+  overflow-y: auto;
+  outline: none;
+}
+
+.section + .section {
+  margin-top: var(--np-space-1);
+  padding-top: var(--np-space-1);
+  border-top: 1px solid var(--np-line);
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--np-space-3);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  min-height: 30px;
+  padding: 3px var(--np-space-3);
+  border-radius: var(--np-radius-sm);
+  outline: none;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  cursor: default;
+}
+
+.item[data-hovered],
+.item[data-focused] {
+  background: var(--np-surface-3);
+}
+
+.item:focus-visible {
+  box-shadow: none;
+}
+
+.itemIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--np-text-3);
+}
+
+.itemIcon :global(svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemDetail {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: var(--np-space-5) var(--np-space-3);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-4);
+  padding: var(--np-space-2) var(--np-space-4);
+  border-top: 1px solid var(--np-line);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint :global(svg) {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2;
+}
+
+@media (max-width: 640px) {
+  .overlay {
+    padding: var(--np-space-3);
+  }
+
+  .footer {
+    display: none;
+  }
+}

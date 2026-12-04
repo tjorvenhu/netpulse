@@ -1,0 +1,75 @@
+.root {
+  min-width: 0;
+}
+
+.bars {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  overflow: visible;
+}
+
+/* A density, so the bars take a middle step of the sequential ramp: a calm mass, not a signal. */
+.bar {
+  fill: var(--np-seq-4);
+}
+
+/* The bin under the pointer or with focus lifts one step. */
+.barActive {
+  fill: var(--np-seq-5);
+}
+
+.markerRule {
+  stroke: var(--np-text-2);
+  stroke-width: 1;
+}
+
+.root .markerLabel {
+  position: absolute;
+  padding: 0 4px;
+  color: var(--np-text-2);
+  pointer-events: none;
+}
+
+.root .markerLabel[data-flip] {
+  transform: translateX(-100%);
+}
+
+/* One invisible button per bin, as tall as the plot: the target is larger than the bar. */
+.hits {
+  position: absolute;
+  inset: 0;
+}
+
+.hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0;
+  cursor: default;
+}
+
+.tooltip {
+  top: 0;
+  transform: translateX(8px);
+}
+
+.tooltip[data-flip] {
+  transform: translateX(calc(-100% - 8px));
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.emptyMark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--np-radius-xs);
+}

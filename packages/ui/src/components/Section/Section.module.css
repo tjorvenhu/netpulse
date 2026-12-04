@@ -1,0 +1,63 @@
+.section {
+  min-width: 0;
+}
+
+/* The signature rule: hairline, with a short brighter tick at the left end. */
+.rule {
+  position: relative;
+  height: 1px;
+  background: var(--np-line);
+}
+
+.rule::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--np-section-tick);
+  height: 1px;
+  background: var(--np-text-2);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--np-space-4);
+  padding: var(--np-space-3) 0 var(--np-space-3);
+  min-height: 44px;
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: 0;
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+}
+
+.count {
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}
+
+.aside {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  flex: none;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.description {
+  margin: calc(var(--np-space-2) * -1) 0 var(--np-space-3);
+  max-width: 72ch;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}

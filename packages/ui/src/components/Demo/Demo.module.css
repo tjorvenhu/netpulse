@@ -1,0 +1,54 @@
+/* Demo marking uses the informational color and the hatch: clearly "not a measurement". */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border: 1px dashed var(--np-info);
+  border-radius: var(--np-radius-xs);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--np-info);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.banner {
+  display: flex;
+  align-items: stretch;
+  min-height: 28px;
+  background: var(--np-info-bg);
+  border-bottom: 1px solid var(--np-line-strong);
+  color: var(--np-text);
+}
+
+.bannerHatch {
+  flex: none;
+  width: var(--np-space-8);
+  background: var(--np-hatch);
+  border-right: 1px solid var(--np-line-strong);
+}
+
+.bannerText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--np-space-3);
+  padding: 5px var(--np-space-4);
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+}
+
+.bannerTitle {
+  font-family: var(--np-font-mono);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-info);
+}

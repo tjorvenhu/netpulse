@@ -1,0 +1,175 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--np-space-3);
+  min-width: 0;
+}
+
+/* Cells are separated by a gap in the surface color, not by borders. */
+.grid {
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+}
+
+.row {
+  display: contents;
+}
+
+.corner {
+  min-width: 0;
+}
+
+.columnHead {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  padding-bottom: 2px;
+  overflow: visible;
+}
+
+.rowHead {
+  display: flex;
+  align-items: center;
+  padding-right: var(--np-space-2);
+  font-size: var(--np-text-xs);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--np-text-2);
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1px;
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: default;
+}
+
+.cell:hover,
+.cell:focus-visible {
+  z-index: 1;
+  outline: 1px solid var(--np-text-2);
+  outline-offset: 1px;
+}
+
+/* The sequential ramp, dark to bright. Printed values keep AA contrast on every step. */
+.cell[data-step="1"],
+.swatch[data-step="1"] {
+  background: var(--np-seq-1);
+  color: var(--np-text);
+}
+
+.cell[data-step="2"],
+.swatch[data-step="2"] {
+  background: var(--np-seq-2);
+  color: var(--np-text);
+}
+
+.cell[data-step="3"],
+.swatch[data-step="3"] {
+  background: var(--np-seq-3);
+  color: var(--np-text);
+}
+
+.cell[data-step="4"],
+.swatch[data-step="4"] {
+  background: var(--np-seq-4);
+  color: var(--np-text-inverse);
+}
+
+.cell[data-step="5"],
+.swatch[data-step="5"] {
+  background: var(--np-seq-5);
+  color: var(--np-text-inverse);
+}
+
+.cell[data-step="6"],
+.swatch[data-step="6"] {
+  background: var(--np-seq-6);
+  color: var(--np-text-inverse);
+}
+
+/* No data: the hatch over the no-data fill. Not a step of the ramp. */
+.cell[data-nodata],
+.swatch[data-nodata] {
+  background-color: var(--np-chart-nodata);
+  background-image: var(--np-hatch);
+}
+
+.tooltip {
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: block;
+  transform: translateX(-50%);
+}
+
+.tooltip[data-below] {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.tooltip[data-edge="start"] {
+  left: 0;
+  transform: none;
+}
+
+.tooltip[data-edge="end"] {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.tooltipLine {
+  display: block;
+}
+
+.tooltipValue {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text);
+}
+
+.tooltipValue[data-nodata] {
+  font-weight: var(--np-weight-regular);
+  color: var(--np-text-3);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-1) var(--np-space-4);
+  font-size: var(--np-text-xs);
+  line-height: 1;
+  color: var(--np-text-2);
+}
+
+.legendScale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendEnd {
+  font-variant-numeric: tabular-nums;
+}
+
+.ramp {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.swatch {
+  display: block;
+  width: 14px;
+  height: 8px;
+  border-radius: 1px;
+}

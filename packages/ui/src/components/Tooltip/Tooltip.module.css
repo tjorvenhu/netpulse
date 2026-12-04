@@ -1,0 +1,17 @@
+.tooltip {
+  max-width: 280px;
+  padding: var(--np-space-1) var(--np-space-2);
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-md);
+  box-shadow: var(--np-shadow-pop);
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  overflow-wrap: anywhere;
+  transition: opacity var(--np-dur-fast) var(--np-ease);
+}
+
+.tooltip[data-entering],
+.tooltip[data-exiting] {
+  opacity: 0;
+}

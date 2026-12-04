@@ -1,0 +1,5 @@
+.form {
+  display: grid;
+  gap: var(--np-space-4);
+  width: 100%;
+}

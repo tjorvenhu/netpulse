@@ -1,0 +1,27 @@
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+  white-space: nowrap;
+}
+
+.note {
+  margin: 0;
+  padding: var(--np-space-2) var(--np-space-3);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.document {
+  display: grid;
+  gap: var(--np-space-8);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--np-space-8) var(--np-space-10);
+  align-items: start;
+}

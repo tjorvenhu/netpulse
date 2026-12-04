@@ -1,0 +1,357 @@
+/* Layout of /dev/ui: contents on the left, examples on the right. Tokens only. */
+
+.layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: var(--np-space-10);
+  align-items: start;
+}
+
+/* Contents. */
+
+.toc {
+  position: sticky;
+  top: var(--np-space-6);
+  max-height: calc(100dvh - var(--np-space-12));
+  overflow-y: auto;
+  padding-right: var(--np-space-2);
+  font-size: var(--np-text-sm);
+}
+
+.tocTitle {
+  margin-bottom: var(--np-space-3);
+}
+
+.tocList {
+  display: grid;
+  gap: var(--np-space-3);
+}
+
+.tocLink,
+.tocSubLink {
+  display: block;
+  color: var(--np-text-2);
+  text-decoration: none;
+}
+
+.tocLink {
+  padding: 2px 0;
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text);
+}
+
+.tocSub {
+  display: grid;
+  margin-top: 2px;
+  padding-left: var(--np-space-3);
+  border-left: 1px solid var(--np-line);
+}
+
+.tocSubLink {
+  padding: 1px 0;
+  font-size: var(--np-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tocLink:hover,
+.tocSubLink:hover {
+  color: var(--np-accent-strong);
+}
+
+/* Content. */
+
+.content {
+  min-width: 0;
+}
+
+.header {
+  scroll-margin-top: var(--np-space-6);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+.intro {
+  max-width: 80ch;
+}
+
+.section {
+  scroll-margin-top: var(--np-space-4);
+}
+
+.example {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: var(--np-space-4) var(--np-space-6);
+  padding: var(--np-space-5) 0;
+  border-top: 1px solid var(--np-line-faint);
+  scroll-margin-top: var(--np-space-4);
+}
+
+.example:first-of-type {
+  padding-top: var(--np-space-2);
+  border-top: 0;
+}
+
+.exampleHead {
+  display: grid;
+  gap: var(--np-space-1);
+  align-content: start;
+  min-width: 0;
+}
+
+.exampleTitle {
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: 0;
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  overflow-wrap: anywhere;
+}
+
+.exampleEntry {
+  font-size: var(--np-text-2xs);
+  color: var(--np-text-2);
+  overflow-wrap: anywhere;
+}
+
+.stage {
+  display: grid;
+  gap: var(--np-space-5);
+  min-width: 0;
+}
+
+/* One state: label, then the rendering. */
+
+.variant {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: var(--np-space-2) var(--np-space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.variantLabel {
+  padding-top: 2px;
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-2);
+  overflow-wrap: anywhere;
+}
+
+.row,
+.rowStart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3) var(--np-space-5);
+  min-width: 0;
+}
+
+.rowStart {
+  align-items: flex-start;
+}
+
+.stack {
+  display: grid;
+  gap: var(--np-space-3);
+  justify-items: start;
+  min-width: 0;
+}
+
+.block {
+  display: grid;
+  gap: var(--np-space-3);
+  min-width: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--np-space-5) var(--np-space-6);
+  align-items: start;
+  min-width: 0;
+}
+
+.sample {
+  display: inline-grid;
+  gap: var(--np-space-1);
+  justify-items: start;
+}
+
+.sampleBody {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+}
+
+.sampleCaption {
+  font-size: var(--np-text-2xs);
+  color: var(--np-text-2);
+}
+
+.field {
+  width: min(320px, 100%);
+}
+
+.fieldWide {
+  width: min(480px, 100%);
+}
+
+.readout {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+.frame {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  overflow: hidden;
+}
+
+.frameTall {
+  height: 420px;
+}
+
+.frameFill {
+  flex: 1;
+  min-width: 0;
+}
+
+.popoverList {
+  padding: 0 var(--np-space-3);
+}
+
+.chart {
+  min-width: 0;
+  max-width: 880px;
+}
+
+/* Foundations. */
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--np-space-3) var(--np-space-4);
+}
+
+.swatch {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--np-space-3);
+  align-items: center;
+}
+
+.swatchColor {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+}
+
+.tokenName,
+.tokenValue {
+  display: block;
+  font-size: var(--np-text-2xs);
+  line-height: var(--np-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.tokenName {
+  color: var(--np-text);
+}
+
+.tokenValue {
+  min-height: 1.35em;
+  color: var(--np-text-2);
+}
+
+.scale {
+  display: grid;
+  gap: var(--np-space-2);
+}
+
+.scaleRow {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: var(--np-space-4);
+  align-items: center;
+}
+
+.typeSample {
+  min-width: 0;
+  line-height: var(--np-leading-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spaceBar {
+  height: var(--np-space-3);
+  background: var(--np-accent-dim);
+  border-radius: var(--np-radius-xs);
+}
+
+.box {
+  width: 56px;
+  height: 56px;
+  background: var(--np-surface-2);
+  border: 1px solid var(--np-line-strong);
+}
+
+.shadowBox {
+  width: 120px;
+  height: 56px;
+  margin: var(--np-space-2) var(--np-space-3) var(--np-space-3) var(--np-space-1);
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-md);
+}
+
+@media (max-width: 899.98px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--np-space-6);
+  }
+
+  .toc {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding: 0 0 var(--np-space-4);
+    border-bottom: 1px solid var(--np-line);
+  }
+
+  .tocList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--np-space-1) var(--np-space-4);
+  }
+
+  /* Above the content only the sections are listed. */
+  .tocSub {
+    display: none;
+  }
+
+  .example {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .variant,
+  .scaleRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .variantLabel {
+    padding-top: 0;
+  }
+}

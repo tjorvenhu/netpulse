@@ -2,3 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
   - "tests/*"
+
+minimumReleaseAgeExclude:
+  - '@tanstack/react-virtual@3.14.32'
+  - '@tanstack/virtual-core@3.19.17'
+  - lucide-react@1.87.0
+  - prettier@3.10.2
+
+# Packages that may run install scripts. Everything else is blocked.
+onlyBuiltDependencies:
+  - sharp
+  - esbuild

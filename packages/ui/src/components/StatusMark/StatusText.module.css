@@ -1,0 +1,26 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--np-text);
+  white-space: nowrap;
+  line-height: var(--np-leading-snug);
+}
+
+.sm {
+  font-size: var(--np-text-xs);
+  gap: 0.45em;
+}
+
+.md {
+  font-size: var(--np-text-sm);
+}
+
+.lg {
+  font-size: var(--np-text-lg);
+  gap: 0.55em;
+}
+
+.quiet {
+  color: var(--np-text-2);
+}

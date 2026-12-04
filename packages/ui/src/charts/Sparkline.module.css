@@ -1,0 +1,44 @@
+.sparkline {
+  display: inline-block;
+  flex: none;
+  max-width: none;
+  vertical-align: middle;
+}
+
+.neutral {
+  color: var(--np-text-2);
+}
+
+.accent {
+  color: var(--np-chart-1);
+}
+
+.warn {
+  color: var(--np-warn);
+}
+
+.crit {
+  color: var(--np-crit);
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: currentColor;
+}
+
+.nodata {
+  fill: var(--np-chart-nodata);
+}
+
+.hatch {
+  fill: none;
+  stroke: var(--np-hatch-line);
+  stroke-width: 1;
+}
