@@ -85,10 +85,11 @@ func New(cfg Config, d Deps) (*Handler, error) {
 	}
 	var b strings.Builder
 	err := tmpl.Execute(&b, map[string]string{
-		"Brand":       cfg.Brand,
-		"PublicURL":   strings.TrimRight(cfg.PublicURL, "/"),
-		"AgentURL":    strings.TrimRight(cfg.AgentURL, "/"),
-		"ScriptURL":   base + "/install.sh",
+		"Brand":     cfg.Brand,
+		"PublicURL": strings.TrimRight(cfg.PublicURL, "/"),
+		"AgentURL":  strings.TrimRight(cfg.AgentURL, "/"),
+		// The address the website shows (install_script_url in /api/v1/meta).
+		"ScriptURL":   strings.TrimRight(cfg.AgentURL, "/") + "/install.sh",
 		"ManifestURL": base + "/install/manifest.json",
 		"Unit":        unit,
 		"ReleaseKeys": strings.Join(keys, " "),

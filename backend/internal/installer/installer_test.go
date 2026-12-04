@@ -55,6 +55,7 @@ func TestScriptQuotesConfiguration(t *testing.T) {
 	for _, want := range []string{
 		"CONTROLLER='https://agent.netpulse.example'",
 		"MANIFEST_URL='https://netpulse.example/install/manifest.json'",
+		"curl -fsSL https://agent.netpulse.example/install.sh -o netpulse-install.sh",
 		"ExecStart=/usr/local/bin/netpulse-agent run",
 	} {
 		if !strings.Contains(script, want) {
