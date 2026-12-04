@@ -104,6 +104,10 @@ Key variables: `NETPULSE_BRAND_NAME`, `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL
 `NETPULSE_TRUSTED_PROXIES` (CIDRs whose `X-Forwarded-For` is believed), `NETPULSE_PUBLIC_ENROLLMENT`
 (`true`/`false`), `NETPULSE_DEMO_MODE`, `NETPULSE_AGENT_IMAGE`, `NETPULSE_REPOSITORY_URL`.
 
+The built-in node of the compose stack adds `NETPULSE_AGENT_INTERNAL_LISTEN` (a second listener
+for the agent API inside the stack, never published), `NETPULSE_AGENT_INTERNAL_PUBLIC_IP` and
+`NETPULSE_LOCAL_NODE_TOKEN` (`../operations/deployment.md`, "Built-in node").
+
 ## Repository layout
 
 ```

@@ -32,6 +32,7 @@ the document of their topic:
 | `postgres/0020_ops_monitoring.sql` | `platform_problems`, platform problems with a beginning and an end (silent processes, mass offline, trust stop) | `../operations/monitoring.md`, `notifications.md` |
 | `postgres/0022_trust_agent_starts.sql` | `node_agent_starts` (trust indicator I5) | `../trust.md` |
 | `postgres/0024_routing_archive_positions.sql` | `routing_archive_positions`, the last RouteViews archive file read per collector | `routing.md` |
+| `postgres/0026_local_node_token.sql` | `enrollment_tokens.purpose`: `local_node` marks the token of the built-in node, accepted on the internal agent listener only | `../security/security-concept.md`, `../operations/deployment.md` |
 | `clickhouse/0002_core.sql` | `agg_node_target_1m` | this document, section ClickHouse |
 | `clickhouse/0005_intelligence.sql` | `agg_perspective_1m` | this document, `intelligence.md` |
 | `clickhouse/0006_routing.sql` | AS_SET flag, `routing_stats_in` | `routing.md` |

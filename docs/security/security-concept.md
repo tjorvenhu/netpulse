@@ -48,6 +48,23 @@ The agent in turn authenticates the controller in two ways: TLS for the connecti
 plan signature for the content. The controller's plan signing keys are pinned at enrollment, or
 set in the agent configuration before enrollment.
 
+### Built-in node
+
+The compose stack runs one agent next to the server (`../operations/deployment.md`, "Built-in
+node"). It uses the same protocol, keys and checks as every other agent. What differs:
+
+| Aspect | Rule | Where |
+|---|---|---|
+| Path | a second listener of the server (`NETPULSE_AGENT_INTERNAL_LISTEN`, `:8081` in compose). It serves the agent routes and nothing else: no health, metrics, public or admin API. It has no host port and is reached only over the compose network `localnode`, which only `server` and `agent` join | `agentapi.API.InternalHandler`, `infrastructure/docker/compose.yml` |
+| Transport | plain HTTP on that network (`NETPULSE_ALLOW_INSECURE_CONTROLLER=1` in the agent service). Requests, answers and plans are signed as everywhere, so a party on the network can read but not forge. Nothing else is on the network | `agent/internal/client` |
+| Audience | the agent signs its enrollment and key rotation proofs for the public agent host (`NETPULSE_CONTROLLER_AUDIENCE`), not for `server:8081`. The server keeps its single audience. A proof made for the internal address is refused with `bad_signature`, so external agents are not weakened | `agent/internal/config`, `TestBuiltInNodeServer` |
+| Token | `NETPULSE_LOCAL_NODE_TOKEN` from `.env`. The server stores only its SHA-256 as an enrollment token with the purpose `local_node`: ownership platform, approved at once, not an anchor. It is refused on the public listener like an unknown token, and admits one active node at a time (409 while one is active). A token revoked in the operations center stays revoked across restarts; only a new value replaces it, and the server revokes the old one then. Every creation and replacement is in the audit log as a system action | `backend/internal/localnode`, `enrollment_tokens.purpose` |
+| Client address | on the internal listener `X-Forwarded-For` is ignored and the peer is the compose network. For location and network the server uses the public address of the host (RIPEstat `whats-my-ip`, or `NETPULSE_AGENT_INTERNAL_PUBLIC_IP`), accepted only when it is a public address. It is stored like the address of any node and never published | `localnode.Egress`, `agentapi` |
+| Container | as in "Containers" below: read only, user 65532, all capabilities dropped except `NET_RAW`, `no-new-privileges`, resource limits, one volume | `infrastructure/docker/compose.yml` |
+
+Not an anchor: the node shares the host and its outages with the controller, and nothing
+reaches it from outside.
+
 ### People
 
 | Topic | Design | Status |
