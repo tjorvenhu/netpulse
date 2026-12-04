@@ -62,6 +62,11 @@ type app struct {
 	scheduler    *scheduler.Service
 	registry     *registry.Service
 	coverage     *coverage.Service
+
+	// agentInternal serves the internal agent listener
+	// (NETPULSE_AGENT_INTERNAL_LISTEN). Nil when there is none or this
+	// process does not run the api role.
+	agentInternal http.Handler
 }
 
 // module is one part of the server: an HTTP surface, background work, or both.
@@ -175,9 +180,10 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 
 	// The security headers of the API go on every response of this listener:
 	// agent routes, install script, health, metrics and unknown paths as well.
+	httpMetrics := observability.NewHTTPMetrics(a.metrics)
 	server := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           observability.Middleware(logger, observability.NewHTTPMetrics(a.metrics), cfg.TrustedProxies)(httpx.SecurityHeaders()(mux)),
+		Handler:           observability.Middleware(logger, httpMetrics, cfg.TrustedProxies)(httpx.SecurityHeaders()(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -191,6 +197,25 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 
 	if onListen != nil {
 		onListen(listener.Addr())
+	}
+
+	// The internal agent listener carries the agent routes only, for the
+	// node built into the stack. No proxy stands in front of it.
+	var internal *http.Server
+	var internalListener net.Listener
+	if a.agentInternal != nil {
+		internal = &http.Server{
+			Handler:           observability.Middleware(logger, httpMetrics, platform.TrustedProxies{})(httpx.SecurityHeaders()(a.agentInternal)),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       60 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+		}
+		if internalListener, err = net.Listen("tcp", cfg.AgentInternalListen); err != nil {
+			listener.Close()
+			return fmt.Errorf("listen on %s (NETPULSE_AGENT_INTERNAL_LISTEN): %w", cfg.AgentInternalListen, err)
+		}
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
@@ -213,11 +238,23 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 		}
 		return nil
 	})
+	if internal != nil {
+		g.Go(func() error {
+			logger.Info("internal agent listener", "addr", internalListener.Addr().String())
+			if err := internal.Serve(internalListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		})
+	}
 	g.Go(func() error {
 		<-gctx.Done()
 		logger.Info("shutting down")
 		c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		if internal != nil {
+			_ = internal.Shutdown(c)
+		}
 		return server.Shutdown(c)
 	})
 	return g.Wait()

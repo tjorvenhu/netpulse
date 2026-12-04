@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -61,7 +62,21 @@ type Config struct {
 	// long is announced as a platform problem (observability/healthboard).
 	InstanceSilentAfter time.Duration
 
-	Listen        string
+	Listen string
+	// AgentInternalListen is the address of the internal agent listener
+	// (NETPULSE_AGENT_INTERNAL_LISTEN), empty when there is none. It serves
+	// the agent routes only, for the node built into the server stack
+	// (agentapi.API.InternalHandler). Never publish it on the host.
+	AgentInternalListen string
+	// AgentInternalPublicIP is the public address of this host as the
+	// operator set it (NETPULSE_AGENT_INTERNAL_PUBLIC_IP). Invalid when not
+	// set: the server asks RIPEstat (localnode.Egress).
+	AgentInternalPublicIP netip.Addr
+	// LocalNodeToken is the enrollment token of the built-in node
+	// (NETPULSE_LOCAL_NODE_TOKEN). The server stores its hash at start
+	// (localnode.EnsureToken). Empty: no built-in node.
+	LocalNodeToken string
+
 	DatabaseURL   string
 	ClickHouseURL string
 	NATSURL       string
@@ -273,6 +288,28 @@ func Load(getenv func(string) string) (*Config, error) {
 
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		l.fail("NETPULSE_LISTEN", "must be host:port or :port, got %q", c.Listen)
+	}
+	c.AgentInternalListen = l.str("NETPULSE_AGENT_INTERNAL_LISTEN", "")
+	if c.AgentInternalListen != "" {
+		_, port, err := net.SplitHostPort(c.AgentInternalListen)
+		_, mainPort, _ := net.SplitHostPort(c.Listen)
+		switch {
+		case err != nil:
+			l.fail("NETPULSE_AGENT_INTERNAL_LISTEN", "must be host:port or :port, got %q", c.AgentInternalListen)
+		case port == mainPort && port != "0":
+			l.fail("NETPULSE_AGENT_INTERNAL_LISTEN", "must use another port than NETPULSE_LISTEN")
+		}
+	}
+	if raw := l.str("NETPULSE_AGENT_INTERNAL_PUBLIC_IP", ""); raw != "" {
+		if a, err := netip.ParseAddr(raw); err != nil || !geoip.IsPublic(a) {
+			l.fail("NETPULSE_AGENT_INTERNAL_PUBLIC_IP", "must be a public IP address, got %q", raw)
+		} else {
+			c.AgentInternalPublicIP = a.Unmap()
+		}
+	}
+	c.LocalNodeToken = strings.TrimSpace(getenv("NETPULSE_LOCAL_NODE_TOKEN"))
+	if n := len(c.LocalNodeToken); n > 0 && (n < 32 || n > 512) {
+		l.fail("NETPULSE_LOCAL_NODE_TOKEN", "must have 32 to 512 characters (generate with: openssl rand -hex 32)")
 	}
 	if raw := getenv("NETPULSE_SECRET_KEY"); strings.TrimSpace(raw) == "" {
 		l.fail("NETPULSE_SECRET_KEY", "is required (32 random bytes, base64; generate with: openssl rand -base64 32)")

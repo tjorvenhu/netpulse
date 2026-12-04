@@ -78,6 +78,10 @@ type Observation struct {
 	// Initial marks the observation at enrollment: history rows are written
 	// but no change events, and nothing is renamed.
 	Initial bool
+	// Recheck applies GeoIP again to an unchanged address while the node
+	// has no country. The built-in node enrolls before the location
+	// databases of a new installation are loaded and keeps its address.
+	Recheck bool
 }
 
 // ObservationResult says what Observe changed.
@@ -144,16 +148,19 @@ func (t *Tracker) Observe(ctx context.Context, tx pgx.Tx, out *Outbox, nodeID uu
 		ipCol, prefixCol, hasCol, version = "ipv4", "prefix_v4", "has_ipv4", 4
 	}
 	primary := is4 || cur.ipv4 == nil
-	if curIP != nil && *curIP == ip {
+	sameIP := curIP != nil && *curIP == ip
+	if sameIP && !(obs.Recheck && cur.country == nil) {
 		return res, t.renameIfDue(ctx, tx, out, nodeID, &cur, &res, obs.Initial, now)
 	}
-	res.IPChanged = true
 
 	var u update
-	u.set(ipCol, ip)
-	u.set(hasCol, true)
-	if !obs.Initial && curIP != nil {
-		u.set("last_ip_change_at", now)
+	if !sameIP {
+		res.IPChanged = true
+		u.set(ipCol, ip)
+		u.set(hasCol, true)
+		if !obs.Initial && curIP != nil {
+			u.set("last_ip_change_at", now)
+		}
 	}
 
 	if obs.Found {

@@ -32,6 +32,18 @@ const maxOpenClaims = 5
 
 var errTokenInvalid = errors.New("enrollment token is not valid")
 
+// errLocalNodeActive: the token of the built-in node was presented while a
+// node enrolled with such a token is still active.
+var errLocalNodeActive = errors.New("a built-in node is enrolled already")
+
+// purposeLocalNode is enrollment_tokens.purpose of the token of the built-in
+// node (localnode.Purpose).
+const purposeLocalNode = "local_node"
+
+// localNodeLockKey serializes enrollments with the token of the built-in node,
+// so that two at once cannot both find no active node.
+const localNodeLockKey = 0x4e505f4c4e4f4445 // "NP_LNODE"
+
 type enrollToken struct {
 	id             uuid.UUID
 	organizationID *uuid.UUID
@@ -48,7 +60,8 @@ func (a *API) publicEnrollmentEnabled() bool {
 
 func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	now := a.clock.Now()
-	ip := platform.ClientIP(r, a.cfg.TrustedProxies)
+	ip := a.clientIP(r)
+	internal := isInternal(r)
 	if !ip.IsValid() {
 		a.writeError(w, http.StatusBadRequest, CodeInvalid, "source address could not be determined", 0)
 		return
@@ -150,8 +163,12 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	info, geoFound := a.lookup(r.Context(), ip)
-	resp, err = a.enrollNew(r.Context(), pub, &req, ip, info, geoFound, now)
+	seen := a.observedIP(r.Context(), ip, internal)
+	info, geoFound := geoip.Info{IP: seen, NetworkType: protocol.NetUnknown}, false
+	if seen.IsValid() {
+		info, geoFound = a.lookup(r.Context(), seen)
+	}
+	resp, err = a.enrollNew(r.Context(), pub, &req, seen, internal, info, geoFound, now)
 	switch {
 	case err == nil:
 		outcome := "public"
@@ -163,6 +180,11 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errTokenInvalid):
 		a.m.enrollments.WithLabelValues("denied").Inc()
 		a.writeError(w, http.StatusForbidden, CodeInvalid, "enrollment token is unknown, expired, revoked or used up", 0)
+	case errors.Is(err, errLocalNodeActive):
+		a.m.enrollments.WithLabelValues("denied").Inc()
+		a.logger.WarnContext(r.Context(), "built-in node refused: another node enrolled with its token is still active, retire it to enroll this one")
+		a.writeError(w, http.StatusConflict, CodeInvalid,
+			"a built-in node is enrolled already: retire it in the operations center to enroll this one", 0)
 	case nodes.IsUniqueViolation(err, "node_identities_public_key_key"):
 		// The same key enrolled concurrently and the other request won.
 		if refundable {
@@ -292,20 +314,40 @@ func issueClaim(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, now time.Time)
 }
 
 // consumeToken checks an enrollment token and counts one use, atomically.
-func consumeToken(ctx context.Context, tx pgx.Tx, token string, now time.Time) (*enrollToken, error) {
-	var t enrollToken
+// The token of the built-in node counts only on the internal listener, and
+// only while no node enrolled with such a token is active (not revoked, not
+// retired): it enrolls one node, and another one again once an operator
+// retired that. The caller holds localNodeLockKey for internal requests.
+func consumeToken(ctx context.Context, tx pgx.Tx, token string, internal bool, now time.Time) (*enrollToken, error) {
+	var (
+		t       enrollToken
+		purpose string
+	)
 	err := tx.QueryRow(ctx, `
 		UPDATE enrollment_tokens SET uses = uses + 1
 		WHERE token_hash = $1 AND revoked_at IS NULL
 		  AND (expires_at IS NULL OR expires_at > $2)
 		  AND (max_uses IS NULL OR uses < max_uses)
-		RETURNING id, organization_id, owner_user_id, ownership, auto_approve, is_anchor, default_tags`,
-		platform.HashToken(token), now).Scan(&t.id, &t.organizationID, &t.ownerUserID, &t.ownership, &t.autoApprove, &t.isAnchor, &t.tags)
+		  AND (purpose = '' OR (purpose = $4 AND $3))
+		RETURNING id, organization_id, owner_user_id, ownership, auto_approve, is_anchor, default_tags, purpose`,
+		platform.HashToken(token), now, internal, purposeLocalNode).Scan(
+		&t.id, &t.organizationID, &t.ownerUserID, &t.ownership, &t.autoApprove, &t.isAnchor, &t.tags, &purpose)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errTokenInvalid
 	}
 	if err != nil {
 		return nil, fmt.Errorf("consume token: %w", err)
+	}
+	if purpose == purposeLocalNode {
+		var active bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM nodes n JOIN enrollment_tokens t ON t.id = n.enrollment_token_id
+			               WHERE t.purpose = $1 AND n.status NOT IN ('revoked', 'retired'))`, purposeLocalNode).Scan(&active); err != nil {
+			return nil, fmt.Errorf("consume token: active built-in node: %w", err)
+		}
+		if active {
+			return nil, errLocalNodeActive
+		}
 	}
 	return &t, nil
 }
@@ -313,7 +355,7 @@ func consumeToken(ctx context.Context, tx pgx.Tx, token string, now time.Time) (
 // enrollNew creates the node, its identity and its history rows in one
 // transaction. A failure leaves nothing behind, including the running number
 // of the name and the use of the token.
-func (a *API) enrollNew(ctx context.Context, pub ed25519.PublicKey, req *protocol.EnrollRequest, ip netip.Addr, info geoip.Info, geoFound bool, now time.Time) (*protocol.EnrollResponse, error) {
+func (a *API) enrollNew(ctx context.Context, pub ed25519.PublicKey, req *protocol.EnrollRequest, ip netip.Addr, internal bool, info geoip.Info, geoFound bool, now time.Time) (*protocol.EnrollResponse, error) {
 	var (
 		out  nodes.Outbox
 		resp *protocol.EnrollResponse
@@ -326,7 +368,12 @@ func (a *API) enrollNew(ctx context.Context, pub ed25519.PublicKey, req *protoco
 			tags: []string{},
 		}
 		if req.EnrollmentToken != "" {
-			t, err := consumeToken(ctx, tx, req.EnrollmentToken, now)
+			if internal {
+				if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(localNodeLockKey)); err != nil {
+					return fmt.Errorf("lock built-in node enrollment: %w", err)
+				}
+			}
+			t, err := consumeToken(ctx, tx, req.EnrollmentToken, internal, now)
 			if err != nil {
 				return err
 			}

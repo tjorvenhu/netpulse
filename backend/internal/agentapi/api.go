@@ -10,7 +10,9 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -120,7 +122,13 @@ type Deps struct {
 	// shared by the API processes. Optional: without it, or when it is not
 	// shared, each process counts on its own.
 	Limiter *httpx.Limiter
-	Config  Config
+	// InternalEgress returns the public address of this host
+	// (localnode.Egress). A node that reaches the internal listener
+	// (InternalHandler) from a private address runs on this host, and this
+	// address stands in for its source address in GeoIP. Optional: without
+	// it such a node gets no location.
+	InternalEgress func(ctx context.Context) (netip.Addr, bool)
+	Config         Config
 }
 
 // API serves /agent/v1.
@@ -142,6 +150,10 @@ type API struct {
 
 	backlog       atomic.Uint64
 	backlogFailed atomic.Bool
+
+	// rechecks holds, per node on the internal listener without a
+	// location, when GeoIP was last asked again (recheckDue).
+	rechecks sync.Map
 
 	// loadNodeFn looks up the node of a signed request. It is a field so the
 	// request authentication can be tested without a database.
@@ -249,6 +261,80 @@ func (a *API) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+protocol.PathDeregister, a.signResponses(a.signed(a.handleDeregister)))
 	mux.HandleFunc("GET "+protocol.PathRelease, a.signResponses(a.signed(a.handleRelease)))
 	mux.HandleFunc("POST "+protocol.PathRotateKey, a.signResponses(a.signed(a.handleRotateKey)))
+}
+
+// internalKey marks a request that arrived on the internal listener.
+type internalKey struct{}
+
+// InternalHandler serves the agent routes for the internal listener
+// (NETPULSE_AGENT_INTERNAL_LISTEN): a port inside the compose network that is
+// not published on the host and not routed by the reverse proxy. It is the
+// path of the built-in node (docs/operations/deployment.md). Requests on it
+// are checked exactly like those on the public listener, with three
+// differences:
+//
+//   - X-Forwarded-For is never read: no proxy stands in front.
+//   - Enrollment tokens of the built-in node (localnode.Purpose) are
+//     accepted here and nowhere else.
+//   - A private source address is replaced by the public address of this
+//     host (Deps.InternalEgress) for location and network of the node.
+func (a *API) InternalHandler() http.Handler {
+	mux := http.NewServeMux()
+	a.Mount(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		marked := r.WithContext(context.WithValue(r.Context(), internalKey{}, true))
+		mux.ServeHTTP(w, marked)
+		// The access log and metrics of the caller read the route from r.
+		r.Pattern = marked.Pattern
+	})
+}
+
+func isInternal(r *http.Request) bool {
+	v, _ := r.Context().Value(internalKey{}).(bool)
+	return v
+}
+
+// clientIP is the source address of a request: the peer on the internal
+// listener, the address X-Forwarded-For names through trusted proxies on the
+// public one.
+func (a *API) clientIP(r *http.Request) netip.Addr {
+	if isInternal(r) {
+		return platform.ClientIPFrom(r.RemoteAddr, nil, platform.TrustedProxies{})
+	}
+	return platform.ClientIP(r, a.cfg.TrustedProxies)
+}
+
+// observedIP is the address GeoIP is asked about for a node that connects
+// from ip. On the internal listener a private address stands for this host:
+// its public address is used, or none while that is unknown.
+func (a *API) observedIP(ctx context.Context, ip netip.Addr, internal bool) netip.Addr {
+	if !internal || geoip.IsPublic(ip) {
+		return ip
+	}
+	if a.d.InternalEgress == nil {
+		return netip.Addr{}
+	}
+	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if addr, ok := a.d.InternalEgress(c); ok {
+		return addr
+	}
+	return netip.Addr{}
+}
+
+// locationRecheck is how often a node on the internal listener without a
+// country is looked up again at an unchanged address.
+const locationRecheck = 5 * time.Minute
+
+// recheckDue reports whether GeoIP may be asked again for the node, and if
+// so, notes the time. Only nodes of this host get here, so the map stays
+// small.
+func (a *API) recheckDue(id uuid.UUID, now time.Time) bool {
+	if last, ok := a.rechecks.Load(id); ok && now.Sub(last.(time.Time)) < locationRecheck {
+		return false
+	}
+	a.rechecks.Store(id, now)
+	return true
 }
 
 // Run does the background work of the API until ctx ends: flushing node

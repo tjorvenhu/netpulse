@@ -231,3 +231,40 @@ func TestAudience(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltInNodeSettings(t *testing.T) {
+	c, err := Load(getenv(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentInternalListen != "" || c.AgentInternalPublicIP.IsValid() || c.LocalNodeToken != "" {
+		t.Errorf("built-in node settings must be off by default: %q %v %q", c.AgentInternalListen, c.AgentInternalPublicIP, c.LocalNodeToken)
+	}
+
+	env := validEnv()
+	env["NETPULSE_AGENT_INTERNAL_LISTEN"] = ":8081"
+	env["NETPULSE_AGENT_INTERNAL_PUBLIC_IP"] = " 1.2.3.4 "
+	env["NETPULSE_LOCAL_NODE_TOKEN"] = strings.Repeat("f", 64)
+	c, err = Load(getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentInternalListen != ":8081" || c.AgentInternalPublicIP.String() != "1.2.3.4" || len(c.LocalNodeToken) != 64 {
+		t.Errorf("parsed: %q %v %d", c.AgentInternalListen, c.AgentInternalPublicIP, len(c.LocalNodeToken))
+	}
+
+	for name, bad := range map[string]map[string]string{
+		"listen without port": {"NETPULSE_AGENT_INTERNAL_LISTEN": "8081"},
+		"same port":           {"NETPULSE_AGENT_INTERNAL_LISTEN": "127.0.0.1:8080"},
+		"private address":     {"NETPULSE_AGENT_INTERNAL_PUBLIC_IP": "172.18.0.1"},
+		"short token":         {"NETPULSE_LOCAL_NODE_TOKEN": "too-short"},
+	} {
+		env := validEnv()
+		for k, v := range bad {
+			env[k] = v
+		}
+		if _, err := Load(getenv(env)); err == nil {
+			t.Errorf("%s: accepted %v", name, bad)
+		}
+	}
+}
