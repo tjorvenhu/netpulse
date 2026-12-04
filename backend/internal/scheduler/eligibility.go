@@ -30,6 +30,7 @@ const (
 	VerdictTooFar              = "too_far"
 	VerdictNodeBudget          = "node_budget_exhausted"
 	VerdictTargetBudget        = "target_budget_exhausted"
+	VerdictNotSampled          = "not_in_sample"
 	VerdictSameNetwork         = "same_network_already_observing"
 	VerdictBetterPerspectives  = "better_perspectives"
 )

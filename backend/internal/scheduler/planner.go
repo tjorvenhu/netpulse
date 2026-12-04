@@ -47,6 +47,15 @@ const (
 
 	refreshScoreDelta = 0.05 // score change that rewrites an otherwise unchanged row
 	spatialCellDeg    = 5.0
+
+	// A target that wants a global spread could be observed by every eligible
+	// node. Above sampleMinEligible nodes the planner examines a fixed sample
+	// per continent instead of all of them. The sample of a (plan, target)
+	// pair is drawn by hash, so it is the same on every run and a node joins
+	// or leaves it only when the size of its continent changes a lot.
+	sampleMinEligible  = 4096
+	samplePerContinent = 384
+	sampleSalt         = 0x51ed270b0f3a9d17
 )
 
 const (
@@ -73,6 +82,8 @@ type nodeInfo struct {
 	hash                              uint64
 	latR, lonR, cosLat                float64
 	catDenied                         uint64 // bit per category id
+	fam4, fam6, famAny, hasV6         bool
+	minInterval                       int
 
 	limit     [nBuckets][3]float64
 	total     [3]float64
@@ -103,6 +114,7 @@ type planInfo struct {
 	baseErr  error
 	planOK   []bool             // per node: selector, trust, operator type rules
 	elig     map[string][]int32 // per capability variant: active nodes that may run the plan
+	sample   map[string][]uint64
 	ipv4     bool
 	ipv6     bool
 	shortASN int
@@ -167,6 +179,8 @@ type planner struct {
 	catIDs    map[string]int32
 	capOK     map[string][]bool // capability variant -> per node
 	active    []int32           // nodes that may get new assignments
+	nodeHash  []uint64          // compact copies for the sampling scan
+	nodeCont  []int32
 	cells     map[[2]int16][]int32
 	unlocated []int32
 
@@ -344,6 +358,9 @@ func (p *planner) prepareNodes() {
 			ni.asn = id
 		}
 		ni.cont, ni.country, ni.ntype, ni.subnet = conts.id(n.Continent), countries.id(n.Country), types.id(n.NetworkType), subnets.id(n.Subnet)
+		ni.fam4, ni.fam6 = n.HasIPv4 && n.Capabilities.IPv4, n.HasIPv6 && n.Capabilities.IPv6
+		ni.famAny, ni.hasV6, ni.minInterval = n.HasIPv4 || n.HasIPv6, n.HasIPv6, n.MinIntervalSec
+		p.nodeHash, p.nodeCont = append(p.nodeHash, ni.hash), append(p.nodeCont, ni.cont)
 		if n.HasLocation && geo.ValidCoordinates(n.Lat, n.Lon) {
 			ni.latR, ni.lonR = n.Lat*math.Pi/180, n.Lon*math.Pi/180
 			ni.cosLat = math.Cos(ni.latR)
@@ -534,7 +551,7 @@ func (p *planner) preparePlans() {
 			p.warnf("Plan %q: nodes_per_target is %d, plan ignored.", pl.Name, pl.NodesPerTarget)
 			continue
 		}
-		pi := planInfo{p: pl, bucket: b, elig: map[string][]int32{}}
+		pi := planInfo{p: pl, bucket: b, elig: map[string][]int32{}, sample: map[string][]uint64{}}
 		pi.baseRaw, pi.baseErr = params.Merge(pl.Params, nil)
 		pi.ipv4 = len(pl.IPVersions) == 0 || slices.Contains(pl.IPVersions, 4)
 		pi.ipv6 = len(pl.IPVersions) == 0 || slices.Contains(pl.IPVersions, 6)
@@ -562,6 +579,31 @@ func (p *planner) eligible(pi *planInfo, pr *pairInfo) []int32 {
 	}
 	pi.elig[pr.variant] = list
 	return list
+}
+
+// sampleThresholds returns, per continent id, the hash value up to which a
+// node belongs to the sample of a pair. Nil means: examine every node.
+func (p *planner) sampleThresholds(pi *planInfo, pr *pairInfo, elig []int32) []uint64 {
+	if !pr.spread || len(elig) <= sampleMinEligible {
+		return nil
+	}
+	if thr, ok := pi.sample[pr.variant]; ok {
+		return thr
+	}
+	counts := make([]int, len(p.contStamp))
+	for _, nIdx := range elig {
+		counts[p.nodeCont[nIdx]]++
+	}
+	thr := make([]uint64, len(counts))
+	for c, n := range counts {
+		if n <= samplePerContinent {
+			thr[c] = math.MaxUint64
+			continue
+		}
+		thr[c] = uint64(float64(samplePerContinent) / float64(n) * float64(math.MaxUint64))
+	}
+	pi.sample[pr.variant] = thr
+	return thr
 }
 
 // pairFor decides whether a plan applies to a target and with which task
@@ -761,11 +803,11 @@ func carriedState(n *Node) string {
 func (p *planner) familyOK(ni *nodeInfo, ti *targetInfo) bool {
 	switch ti.t.IPVersion {
 	case 4:
-		return ni.n.HasIPv4 && ni.n.Capabilities.IPv4
+		return ni.fam4
 	case 6:
-		return ni.n.HasIPv6 && ni.n.Capabilities.IPv6
+		return ni.fam6
 	}
-	return ni.n.HasIPv4 || ni.n.HasIPv6
+	return ni.famAny
 }
 
 func (p *planner) categoryOK(ni *nodeInfo, ti *targetInfo) bool {
@@ -799,12 +841,19 @@ func (p *planner) room(ni *nodeInfo, bucket, pass int, rpm, bytes float64) (ok b
 		}
 		ratio := (used[dimAssign] + 1) / lim[dimAssign]
 		if lim[dimRPM] > 0 {
-			ratio = math.Max(ratio, (used[dimRPM]+r)/lim[dimRPM])
+			if v := (used[dimRPM] + r) / lim[dimRPM]; v > ratio {
+				ratio = v
+			}
 		}
 		if lim[dimBytes] > 0 {
-			ratio = math.Max(ratio, (used[dimBytes]+b)/lim[dimBytes])
+			if v := (used[dimBytes] + b) / lim[dimBytes]; v > ratio {
+				ratio = v
+			}
 		}
-		return true, s, math.Max(0, 1-ratio), 0
+		if ratio > 1 {
+			ratio = 1
+		}
+		return true, s, 1 - ratio, 0
 	}
 	return false, 0, 0, dim
 }
@@ -901,7 +950,7 @@ func (p *planner) candidate(pr *pairInfo, pi *planInfo, ti *targetInfo, nIdx int
 			}
 		}
 	}
-	interval := max(pr.interval, ni.n.MinIntervalSec)
+	interval := max(pr.interval, ni.minInterval)
 	ok, stretch, headroom, dim := p.room(ni, pi.bucket, pass, pr.cost.PerMinute(interval), float64(pr.cost.PerDay(interval)))
 	if !ok {
 		if pass == 2 {
@@ -919,7 +968,7 @@ func (p *planner) candidate(pr *pairInfo, pi *planInfo, ti *targetInfo, nIdx int
 	c.stretch, c.headroom, c.interval = stretch, headroom, interval*stretch
 	c.existing = p.existStamp[nIdx] == ep
 	c.base = weightReliability*ni.rel + weightHeadroom*headroom + weightPriority*float64(ti.t.Priority)/100
-	if ti.wantsV6 && ni.n.HasIPv6 {
+	if ti.wantsV6 && ni.hasV6 {
 		c.base += weightIPv6
 	}
 	if c.existing {
@@ -978,7 +1027,19 @@ func (p *planner) gather(pr *pairInfo, pi *planInfo, ti *targetInfo, pass int, e
 		}
 		p.cands = p.cands[:0]
 	}
+	thr := p.sampleThresholds(pi, pr, elig)
 	for _, nIdx := range elig {
+		// Today's observers of the pair and of the target are always
+		// examined, sample or not.
+		if thr != nil && p.existStamp[nIdx] != ep && p.nodeStamp[nIdx] != ep &&
+			mix(p.nodeHash[nIdx], pr.hash^sampleSalt) > thr[p.nodeCont[nIdx]] {
+			if p.trace != nil && p.trace.node == nIdx && p.trace.target == pr.target {
+				p.trace.reject(pr.plan, pass, verdict{VerdictNotSampled, fmt.Sprintf(
+					"The plan has %d eligible nodes and examines a fixed sample of about %d per continent for each target. This node is not in the sample for this target.",
+					len(elig), samplePerContinent)})
+			}
+			continue
+		}
 		if c, ok := p.candidate(pr, pi, ti, nIdx, pass, ep); ok {
 			p.cands = append(p.cands, c)
 		}
