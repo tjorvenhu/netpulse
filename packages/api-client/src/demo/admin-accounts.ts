@@ -858,12 +858,11 @@ function audit(
 function text(body: Record<string, unknown>, field: string, min: number, max: number): string {
   const value = body[field];
   const trimmed = typeof value === 'string' ? value.trim() : '';
-  // eslint-disable-next-line no-control-regex
   if (
     (value !== undefined && typeof value !== 'string') ||
     trimmed.length < min ||
     trimmed.length > max ||
-    /[\u0000-\u001f]/.test(trimmed)
+    [...trimmed].some((char) => char.charCodeAt(0) < 0x20)
   ) {
     throw validation(
       [{ field, message: `must have ${min} to ${max} characters` }],
