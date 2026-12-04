@@ -48,7 +48,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx, cfg, logger); err != nil && !errors.Is(err, context.Canceled) {
+	if err := run(ctx, cfg, logger, nil); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("server stopped with an error", "error", err)
 		os.Exit(1)
 	}

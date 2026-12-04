@@ -49,7 +49,9 @@ type module struct {
 	run   func(ctx context.Context) error
 }
 
-func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
+// run starts the server and blocks until ctx ends or a part fails. onListen,
+// when not nil, is called with the bound address once the listener is open.
+func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen func(net.Addr)) error {
 	logger.Info("starting", "version", version, "roles", cfg.RoleList(), "listen", cfg.Listen)
 
 	shutdownTracing, err := observability.SetupTracing(ctx, cfg.OTLPEndpoint, "netpulse-server", version)
@@ -157,6 +159,10 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Listen, err)
+	}
+
+	if onListen != nil {
+		onListen(listener.Addr())
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
