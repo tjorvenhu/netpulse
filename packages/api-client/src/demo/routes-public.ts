@@ -60,7 +60,7 @@ export function aggregateMeta(ctx: Ctx, coverage = derive(ctx.world).coverage): 
   return { freshness: freshness(ctx), coverage };
 }
 
-export function siteMeta(ctx: Ctx): Reply<SiteMeta> {
+export function siteMeta(): Reply<SiteMeta> {
   const config = readServerConfig(typeof process === 'undefined' ? {} : process.env);
   return {
     data: {

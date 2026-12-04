@@ -40,6 +40,9 @@ export interface NodeClock {
   phase: number;
   /** Live values while the node reports. Restored when it comes back. */
   live: AdminNode['live'];
+  /** Times in ms behind last_heartbeat_at and last_result_at, so a sync formats only what moved. */
+  beat?: number | undefined;
+  result?: number | undefined;
 }
 
 export interface DemoTarget {

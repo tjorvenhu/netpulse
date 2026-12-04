@@ -1383,13 +1383,8 @@ const LEVEL_RANK = { critical: 0, warning: 1, info: 2 };
 
 function alerts(world: World): AdminOverview['alerts'] {
   const derived = derive(world);
-  const out: AdminOverview['alerts'] = openIncidents(world).map(({ summary }) => ({
-    level: alertLevel(summary.severity),
-    scope: 'internet',
-    title: summary.title,
-    detail: `${summary.public_id}: ${summary.nodes_affected} of ${summary.nodes_observing} observing nodes are affected. Status: ${summary.status}.`,
-    href: `/incidents/${summary.public_id}`,
-  }));
+  const out: AdminOverview['alerts'] = [];
+  // A problem of the platform stands before an incident of the same level: it may explain the incident.
   if (world.scheduler.emergency_stop) {
     out.push({
       level: 'critical',
@@ -1397,6 +1392,15 @@ function alerts(world: World): AdminOverview['alerts'] {
       title: 'The emergency stop is active',
       detail: 'Agents receive empty plans until the scheduler is resumed.',
       href: '/scheduler',
+    });
+  }
+  for (const { summary } of openIncidents(world)) {
+    out.push({
+      level: alertLevel(summary.severity),
+      scope: 'internet',
+      title: summary.title,
+      detail: `${summary.public_id}: ${summary.nodes_affected} of ${summary.nodes_observing} observing nodes are affected. Status: ${summary.status}.`,
+      href: `/incidents/${summary.public_id}`,
     });
   }
   out.push({ level: 'warning', scope: 'platform', title: 'Discovery source fails', detail: DISCOVERY_DETAIL, href: '/discovery' });

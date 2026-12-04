@@ -13,7 +13,7 @@ import type {
 } from '../types-community';
 import { HANDLE_FIRST, HANDLE_SECOND } from './catalog';
 import { DEMO_LOGIN_EMAIL } from './contract';
-import { countryByCode, countryName, type GeoCountry } from './geo';
+import { countryByCode, type GeoCountry } from './geo';
 import type { CommunityWorld, DemoContributor, World } from './model';
 import { clamp, DAY, HOUR, iso, MINUTE, rngFor, round, type Rng } from './rng';
 

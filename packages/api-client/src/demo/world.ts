@@ -112,10 +112,23 @@ export function syncWorld(world: World, now: number): void {
   for (let i = 0; i < world.nodes.length; i += 1) {
     const node = world.nodes[i];
     const clock = world.clocks[i];
-    if (!node || !clock || !isReporting(node.status)) continue;
-    node.last_heartbeat_at = iso(now - positiveMod(now - clock.phase, clock.interval));
-    if (node.live.measurements_per_min !== null) {
-      node.last_result_at = iso(now - positiveMod(now - clock.phase * 3, 15_000));
+    if (!node || !clock) continue;
+    if (!isReporting(node.status)) {
+      clock.beat = undefined;
+      clock.result = undefined;
+      continue;
+    }
+    // Formatting 10,000 timestamps per request is what costs time here. Most have not moved.
+    const beat = now - positiveMod(now - clock.phase, clock.interval);
+    if (beat !== clock.beat) {
+      clock.beat = beat;
+      node.last_heartbeat_at = iso(beat);
+    }
+    if (node.live.measurements_per_min === null) continue;
+    const result = now - positiveMod(now - clock.phase * 3, 15_000);
+    if (result !== clock.result) {
+      clock.result = result;
+      node.last_result_at = iso(result);
     }
   }
 }
