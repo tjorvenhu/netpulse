@@ -3,7 +3,9 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -183,6 +185,49 @@ func MustIdentity(r *http.Request) *Identity {
 		panic("auth: handler used without a Require middleware")
 	}
 	return id
+}
+
+// RouterOptions configure the standard middleware chain of an API prefix.
+type RouterOptions struct {
+	Logger *slog.Logger
+	Clock  func() time.Time
+	// TrustedProxies are the CIDRs whose X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix
+	// AnyOriginRead lets foreign origins read GET responses without
+	// credentials (public API). The admin API leaves it false.
+	AnyOriginRead bool
+	// APIKeys resolves "Authorization: Bearer np_..." (public API).
+	APIKeys bool
+}
+
+// Router returns a router for prefix with the middleware every API route
+// gets, outermost first: request ID, client address, panic recovery, access
+// log, security headers, CORS, CSRF for mutating requests, session of the
+// given scope and, if asked for, API keys. Routes then add RequireSession,
+// RequireUser or Require(permission) through Router.With.
+//
+// A nil Service gives a router without session handling, which is enough to
+// list routes for the OpenAPI document.
+func (s *Service) Router(mux *http.ServeMux, prefix, scope string, o RouterOptions) *httpx.Router {
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	mw := []httpx.Middleware{httpx.RequestID(), httpx.RealIP(o.TrustedProxies), httpx.Recover(o.Logger),
+		httpx.AccessLog(o.Logger, o.Clock), httpx.SecurityHeaders()}
+	if s != nil {
+		origins := s.AllowedOrigins()
+		if scope == ScopeAdmin {
+			origins = httpx.Origins(s.opt.AdminURL)
+		}
+		mw = append(mw, httpx.CORS(httpx.CORSOptions{Origins: origins, AnyOriginRead: o.AnyOriginRead}), httpx.CSRF(origins...), s.Sessions(scope))
+		if o.APIKeys {
+			mw = append(mw, s.APIKeys())
+		}
+	}
+	return httpx.NewRouter(mux, prefix, mw...)
 }
 
 // ---------------------------------------------------------------------------
