@@ -248,7 +248,7 @@ func New(o Options) (*Engine, error) {
 	e.budget = limits.NewBudget(e.clock.Local, e.st.Traffic)
 	e.sampler = sysinfo.NewSampler(o.Now, e.started)
 	e.info = sysinfo.AgentInfo(o.Version, o.Commit, e.local.Profile, cfg.Channel, cfg.AutoUpdate, e.started)
-	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now})
+	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now, DNSReferenceZones: cfg.DNSReferenceZones})
 	e.ex = executor.New(executor.Deps{
 		Logger: e.log, NodeID: id.Fingerprint(),
 		Offset: func() time.Duration { off, _ := e.clock.Offset(); return off },

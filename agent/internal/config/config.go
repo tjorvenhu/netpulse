@@ -76,6 +76,7 @@ var Keys = []Key{
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
 	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},
 	{Name: "PAUSED", Help: "start paused: heartbeat only, no measurements (0/1)"},
+	{Name: "DNS_REFERENCE_ZONES", Help: "zones whose name servers DNS measurements may ask with a random label in front of the name (cache busting), comma separated (default: none, off)"},
 	{Name: "MAX_CLOCK_OFFSET", Help: "largest correction of the system clock taken from the controller, e.g. 10m (default 10m, at most 24h)"},
 	{Name: "INFO_URL", Help: "URL named in the User-Agent of HTTP measurements"},
 	{Name: "LOG_LEVEL", Help: "debug, info, warn or error"},
@@ -112,6 +113,11 @@ type Config struct {
 	// MaxClockOffset bounds the offset to the controller's clock. Zero
 	// selects the agent's default.
 	MaxClockOffset time.Duration
+
+	// DNSReferenceZones are the zones in which a DNS measurement may put a
+	// random label in front of the query name. Lower case, without dots at
+	// either end.
+	DNSReferenceZones []string
 
 	// File is the configuration file that was read, empty if none.
 	File string
@@ -372,6 +378,13 @@ func Load(in Input) (*Config, error) {
 		}
 		c.MaxClockOffset = d
 	}
+	for _, z := range splitList(strings.ToLower(values["DNS_REFERENCE_ZONES"])) {
+		z = strings.Trim(z, ".")
+		if !referenceZone(z) {
+			return fail("DNS_REFERENCE_ZONES", fmt.Errorf("%q is not a DNS name with at least two labels", z))
+		}
+		c.DNSReferenceZones = append(c.DNSReferenceZones, z)
+	}
 	if raw := strings.TrimSpace(values["INFO_URL"]); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
@@ -467,4 +480,29 @@ func (c *Config) UserAgent(version string) string {
 		return "NetPulse-Agent/" + version
 	}
 	return "NetPulse-Agent/" + version + " (+" + info + ")"
+}
+
+// referenceZone accepts a DNS name of at least two labels. The root and top
+// level domains are refused: a random label below them loads name servers
+// that nobody running a node operates.
+func referenceZone(z string) bool {
+	if len(z) > 200 {
+		return false
+	}
+	labels := strings.Split(z, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			ch := l[i]
+			if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+				return false
+			}
+		}
+	}
+	return true
 }

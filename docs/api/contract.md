@@ -166,3 +166,6 @@ The shapes are in `protocol/`. These are additive: an older agent ignores or tol
     per AS and 4096 per plan, nothing shorter than /8 (IPv4) or /16 (IPv6).
   - The agent also checks the query name of DNS measurements against the hostnames and suffixes;
     the controller leaves DNS tasks and jobs with a blocked query name out of the plan.
+- `DNSParams.random_prefix` runs only for query names in a zone the node operator listed in
+  `NETPULSE_DNS_REFERENCE_ZONES`, otherwise the result is `blocked_by_policy`. The controller
+  accepts it only for names in its reference zones, an anchor target is no longer enough.

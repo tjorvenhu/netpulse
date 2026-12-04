@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,7 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_INFO_URL=https://example.org/about",
 		"NETPULSE_LOG_FORMAT=text",
 		"NETPULSE_MAX_CLOCK_OFFSET=2h",
+		"NETPULSE_DNS_REFERENCE_ZONES=Ref.Example.ORG., probe.example.net",
 	}
 	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
 	if err != nil {
@@ -133,6 +135,9 @@ func TestAllKeys(t *testing.T) {
 	}
 	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" || c.MaxClockOffset != 2*time.Hour {
 		t.Errorf("%+v", c)
+	}
+	if !slices.Equal(c.DNSReferenceZones, []string{"ref.example.org", "probe.example.net"}) {
+		t.Errorf("dns reference zones = %q", c.DNSReferenceZones)
 	}
 	if len(c.ControllerKeys) != 1 || c.ControllerKeys[0] != key {
 		t.Errorf("controller keys = %v", c.ControllerKeys)
@@ -226,6 +231,10 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_MAX_CLOCK_OFFSET=30s",
 		"NETPULSE_MAX_CLOCK_OFFSET=720h",
 		"NETPULSE_MAX_CLOCK_OFFSET=-1h",
+		"NETPULSE_DNS_REFERENCE_ZONES=.",   // the root
+		"NETPULSE_DNS_REFERENCE_ZONES=org", // a top level domain
+		"NETPULSE_DNS_REFERENCE_ZONES=ref.example.org,bad name.example",
+		"NETPULSE_DNS_REFERENCE_ZONES=ref..example.org",
 		"NETPULSE_ENROLLMENT_TOKEN=" + strings.Repeat("x", 600),
 	}
 	for _, kv := range cases {

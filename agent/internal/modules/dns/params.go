@@ -211,6 +211,21 @@ func checkQName(qname string, randomPrefix bool) (string, error) {
 	return name + ".", nil
 }
 
+// inZone reports whether the lower-case FQDN name is one of zones or below
+// one of them. Zones are lower case without dots at either end.
+func inZone(name string, zones []string) bool {
+	name = strings.TrimSuffix(name, ".")
+	if name == "" {
+		return false
+	}
+	for _, z := range zones {
+		if z != "" && (name == z || strings.HasSuffix(name, "."+z)) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkReverseName refuses reverse lookups for address space the agent would
 // not measure: a PTR query for 10.1.2.3 asks a public resolver about
 // somebody's internal network.

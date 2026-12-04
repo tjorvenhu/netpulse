@@ -139,6 +139,13 @@ func (m *Module) Run(ctx context.Context, env *measure.Env, req measure.Request)
 		modutil.Fail(&res, protocol.ErrBlockedByPolicy, "qname: "+err.Error())
 		return res
 	}
+	// A random label makes the resolver ask the zone's name servers every
+	// time. Only the operator names zones where that is wanted, the
+	// controller cannot.
+	if cfg.randomPrefix && !inZone(cfg.qname, env.DNSReferenceZones) {
+		modutil.Fail(&res, protocol.ErrBlockedByPolicy, "random_prefix: qname is not in a reference zone of this node (NETPULSE_DNS_REFERENCE_ZONES)")
+		return res
+	}
 
 	deadline := modutil.Budget(ctx, req.Timeout, defaultTimeout)
 	ctx, cancel := context.WithDeadline(ctx, deadline)

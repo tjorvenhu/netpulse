@@ -86,6 +86,7 @@ file.
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
 | `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
 | `NETPULSE_PAUSED` | `0` | `1` starts paused: heartbeat only, no measurements. The controller cannot lift it. |
+| `NETPULSE_DNS_REFERENCE_ZONES` | empty | Zones whose name servers DNS measurements may ask with a random label in front of the name (`random_prefix`, cache busting), comma separated, at least two labels each. Empty: the agent refuses every such measurement with `blocked_by_policy`. The controller cannot widen this. |
 | `NETPULSE_MAX_CLOCK_OFFSET` | `10m` | Largest correction of the system clock the agent takes from the controller, `1m` to `24h`. See "Time". |
 | `NETPULSE_INFO_URL` | controller URL + `/about/measurements` | URL named in the User-Agent of HTTP measurements. |
 | `NETPULSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |

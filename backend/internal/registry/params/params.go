@@ -49,11 +49,46 @@ func strictDecode(raw json.RawMessage, dst any) error {
 	return nil
 }
 
+// Options are what Validate needs to know beyond the params.
+type Options struct {
+	// Anchor is true when the target is a NetPulse-operated endpoint: only
+	// then are throughput measurements allowed.
+	Anchor bool
+	// ReferenceZones are the DNS zones the platform operates itself. A
+	// random label in front of the query name (DNSParams.RandomPrefix)
+	// defeats the resolver's cache and makes it ask the zone's name servers
+	// every time, so it is allowed only for names in these zones. Empty
+	// means the feature is off. Whether the target is an anchor does not
+	// matter: the load lands on the zone, not on the target.
+	ReferenceZones []string
+}
+
 // Validate checks the params of one measurement type against the hard
-// limits of the protocol. Unknown fields are rejected. anchor is true when the
-// target is a NetPulse-operated endpoint: only then are throughput
-// measurements and cache-busting DNS prefixes allowed.
+// limits of the protocol with no reference zones. See ValidateWith.
 func Validate(t protocol.MeasurementType, raw json.RawMessage, anchor bool) error {
+	return ValidateWith(t, raw, Options{Anchor: anchor})
+}
+
+// InZone reports whether name is one of zones or below one of them. Case and
+// a trailing dot do not matter.
+func InZone(name string, zones []string) bool {
+	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	if name == "" {
+		return false
+	}
+	for _, z := range zones {
+		z = strings.ToLower(strings.Trim(strings.TrimSpace(z), "."))
+		if z != "" && (name == z || strings.HasSuffix(name, "."+z)) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateWith checks the params of one measurement type against the hard
+// limits of the protocol. Unknown fields are rejected.
+func ValidateWith(t protocol.MeasurementType, raw json.RawMessage, o Options) error {
+	anchor := o.Anchor
 	switch t {
 	case protocol.TypePing:
 		var p protocol.PingParams
@@ -92,8 +127,8 @@ func Validate(t protocol.MeasurementType, raw json.RawMessage, anchor bool) erro
 		if p.TLSServerName != "" && !ValidHostname(p.TLSServerName, false) {
 			return paramErr("dns tls_server_name %q is not a valid hostname", p.TLSServerName)
 		}
-		if p.RandomPrefix && !anchor {
-			return paramErr("dns random_prefix is only allowed for NetPulse reference zones")
+		if p.RandomPrefix && !InZone(p.QName, o.ReferenceZones) {
+			return paramErr("dns random_prefix is only allowed for names in a NetPulse reference zone")
 		}
 		if !slices.Contains(dnsRCodes, p.ExpectRCode) {
 			return paramErr("dns expect_rcode %q unknown", p.ExpectRCode)
