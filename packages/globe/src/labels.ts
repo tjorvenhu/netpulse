@@ -13,6 +13,7 @@ export interface GlobeLabels {
   scrollHint: string;
   fallbackNote: string;
 
+  position: string;
   utc: string;
   replayTime: string;
   dataAge: string;
@@ -79,6 +80,8 @@ export interface GlobeLabels {
 
   estimateNote: string;
   estimatedPosition: string;
+  estimatedShort: string;
+  legendIncident: string;
   noValue: string;
   unitMs: string;
   unitPercent: string;
@@ -110,6 +113,7 @@ export const DEFAULT_LABELS: GlobeLabels = {
   scrollHint: "Click the globe to zoom with the wheel",
   fallbackNote: "3D view is not available on this device. Showing the 2D map.",
 
+  position: "Centre of the view",
   utc: "UTC",
   replayTime: "Replay",
   dataAge: "Data age",
@@ -219,6 +223,8 @@ export const DEFAULT_LABELS: GlobeLabels = {
 
   estimateNote: "Estimated path, not a measured route.",
   estimatedPosition: "Position estimated from the registration country of the origin AS.",
+  estimatedShort: "estimated position",
+  legendIncident: "Ring: affected area",
   noValue: "no data",
   unitMs: "ms",
   unitPercent: "%",

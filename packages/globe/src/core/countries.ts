@@ -213,12 +213,19 @@ export function linesToSegments(lines: readonly (readonly (readonly number[])[])
       const lat0 = line[i]![1]!;
       const lon1 = line[i + 1]![0]!;
       const lat1 = line[i + 1]![1]!;
-      const span = Math.max(Math.abs(lat1 - lat0), Math.abs(lon1 - lon0) * Math.max(0.15, Math.cos(((lat0 + lat1) / 2) * DEG)));
+      // Natural Earth cuts polygons at the antimeridian and closes Antarctica
+      // along the south pole. Those edges are artefacts of the flat data,
+      // not coastlines.
+      if ((Math.abs(lon0) > 179.999 && Math.abs(lon1) > 179.999) || (lat0 < -89.99 && lat1 < -89.99)) continue;
+      let dLon = lon1 - lon0;
+      if (dLon > 180) dLon -= 360;
+      else if (dLon < -180) dLon += 360;
+      const span = Math.max(Math.abs(lat1 - lat0), Math.abs(dLon) * Math.max(0.15, Math.cos(((lat0 + lat1) / 2) * DEG)));
       const steps = Math.max(1, Math.ceil(span / maxStepDeg));
       latLonToVec3(lat0, lon0, a);
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
-        latLonToVec3(lat0 + (lat1 - lat0) * t, lon0 + (lon1 - lon0) * t, b);
+        latLonToVec3(lat0 + (lat1 - lat0) * t, lon0 + dLon * t, b);
         out.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!);
         a[0] = b[0]!;
         a[1] = b[1]!;

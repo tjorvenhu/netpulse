@@ -101,6 +101,8 @@ export interface Scene {
   /** Countries affected by a visible incident, with the highest severity. */
   incidentCountries: Map<string, Severity>;
   entities: Map<string, GlobeEntity>;
+  /** For cells that are merged into a cluster: cell id to the key of the cluster mark. */
+  cellOwner: Map<string, string>;
   counts: SceneCounts;
   /** True when data was passed but contains nothing. */
   empty: boolean;
@@ -197,6 +199,7 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
   const cables: SceneCable[] = [];
   const entities = new Map<string, GlobeEntity>();
   const incidentCountries = new Map<string, Severity>();
+  const cellOwner = new Map<string, string>();
   const v = [0, 0, 0];
 
   const cells = data?.cells ?? [];
@@ -256,7 +259,8 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
           continue;
         }
         const ref: EntityRef = { type: "cluster", id: cluster.id };
-        const { members: _members, ...info } = cluster;
+        const { members, ...info } = cluster;
+        for (const member of members) cellOwner.set(cells[member]!.id, `cluster:${cluster.id}`);
         entities.set(entityKey(ref), { type: "cluster", id: cluster.id, lat: cluster.lat, lon: cluster.lon, cluster: info });
         pushMark({
           key: `cluster:${cluster.id}`,
@@ -417,7 +421,7 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
     bgp.length === 0 &&
     (data.countries?.length ?? 0) === 0;
 
-  return { marks, rings, arcs, cables, incidentCountries, entities, counts, empty };
+  return { marks, rings, arcs, cables, incidentCountries, entities, cellOwner, counts, empty };
 }
 
 export function markColor(theme: GlobeTheme, mark: SceneMark): Rgba {

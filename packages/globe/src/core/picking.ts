@@ -18,6 +18,12 @@ export interface Projector {
   unproject(sx: number, sy: number, out: LatLon): boolean;
   /** Factor applied to mark radii at the current zoom. */
   markScale(): number;
+  /**
+   * Longest plausible distance in pixels between two neighbouring samples of
+   * a line. On a flat map a line that crosses the edge jumps to the other
+   * side; such a jump is not part of the line.
+   */
+  readonly segmentLimit?: number;
 }
 
 export interface PickOptions {
@@ -91,6 +97,7 @@ export function pickScene(scene: Scene, projector: Projector, sx: number, sy: nu
   if (best) return best;
 
   const lineReach = (2.5 + options.tolerance) ** 2;
+  const jump = projector.segmentLimit ?? Infinity;
   const arcCount = Math.min(scene.arcs.length, options.arcLimit);
   for (let i = 0; i < arcCount; i++) {
     const arc = scene.arcs[i]!;
@@ -102,7 +109,7 @@ export function pickScene(scene: Scene, projector: Projector, sx: number, sy: nu
     for (let s = 0; s <= ARC_SAMPLES; s++) {
       arcPoint(arc, s / ARC_SAMPLES, from, to, point);
       const visible = projector.project(point[0]!, point[1]!, point[2]!, point[3]!, screen);
-      if (visible && previousVisible) {
+      if (visible && previousVisible && Math.abs(screen[0]! - px) < jump) {
         const d = distanceToSegmentSq(sx, sy, px, py, screen[0]!, screen[1]!);
         if (d < lineReach && d < bestScore) {
           bestScore = d;
@@ -121,7 +128,7 @@ export function pickScene(scene: Scene, projector: Projector, sx: number, sy: nu
     for (const [lon, lat] of cable.path) {
       latLonToVec3(lat, lon, from);
       const visible = projector.project(from[0]!, from[1]!, from[2]!, 0, screen);
-      if (visible && previousVisible) {
+      if (visible && previousVisible && Math.abs(screen[0]! - px) < jump) {
         const d = distanceToSegmentSq(sx, sy, px, py, screen[0]!, screen[1]!);
         if (d < lineReach && d < bestScore) {
           bestScore = d;
