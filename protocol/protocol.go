@@ -227,6 +227,10 @@ type LocalLimits struct {
 	AllowNodeToNode   bool              `json:"allow_node_to_node"`
 	AllowThroughput   bool              `json:"allow_throughput"`
 	PublicVisibility  string            `json:"public_visibility,omitempty"` // aggregate (default), hidden
+	// PolicyOverrides lists the CIDRs the operator exempted from the agent's
+	// address policy (private measurement networks, tests). Empty on a
+	// regular node. A node that reports any must be kept out of public data.
+	PolicyOverrides []string `json:"policy_overrides,omitempty"`
 }
 
 // ---------------------------------------------------------------------------

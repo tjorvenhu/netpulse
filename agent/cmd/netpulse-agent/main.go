@@ -1,0 +1,312 @@
+// Command netpulse-agent is the NetPulse measurement agent.
+//
+//	netpulse-agent [run]      operate the node (default)
+//	netpulse-agent enroll     register the node and print the claim code
+//	netpulse-agent status     print the local state
+//	netpulse-agent selftest   check configuration, permissions and reachability
+//	netpulse-agent version    print the build
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"runtime"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/tjorvenhu/netpulse/agent/internal/config"
+	"github.com/tjorvenhu/netpulse/agent/internal/engine"
+	"github.com/tjorvenhu/netpulse/agent/internal/limits"
+	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/all"
+	"github.com/tjorvenhu/netpulse/agent/internal/privs"
+	"github.com/tjorvenhu/netpulse/agent/internal/state"
+	"github.com/tjorvenhu/netpulse/protocol"
+)
+
+// Set at build time: -ldflags "-X main.version=1.2.3 -X main.commit=abc1234".
+var (
+	version = "dev"
+	commit  = ""
+)
+
+const (
+	exitOK      = 0
+	exitFailure = 1
+	exitUsage   = 2
+)
+
+type app struct {
+	stdout  io.Writer
+	stderr  io.Writer
+	environ []string
+	// knobs shorten the timing in tests. Zero in the real binary.
+	knobs engine.TestKnobs
+
+	netRawRaised bool
+	netRawErr    error
+}
+
+type invocation struct {
+	flags  map[string]string
+	config string
+	json   bool
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ()}
+	a.knobs = buildKnobs(a.environ)
+	a.netRawRaised, a.netRawErr = privs.RaiseNetRaw()
+	code := a.main(ctx, os.Args[1:])
+	stop()
+	os.Exit(code)
+}
+
+func (a *app) main(ctx context.Context, args []string) int {
+	cmd := "run"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		cmd, args = args[0], args[1:]
+	} else if len(args) > 0 && (args[0] == "--version" || args[0] == "-version") {
+		cmd, args = "version", args[1:]
+	}
+	switch cmd {
+	case "run", "enroll", "status", "selftest", "version":
+	case "help":
+		a.usage(a.stdout)
+		return exitOK
+	default:
+		fmt.Fprintf(a.stderr, "netpulse-agent: unknown command %q\n\n", cmd)
+		a.usage(a.stderr)
+		return exitUsage
+	}
+	inv, err := parseFlags(cmd, args)
+	if errors.Is(err, flag.ErrHelp) {
+		a.usage(a.stdout)
+		return exitOK
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: %v\nRun \"netpulse-agent help\" for the list of commands and settings.\n", err)
+		return exitUsage
+	}
+	if cmd == "version" {
+		return a.version(inv)
+	}
+	cfg, err := config.Load(config.Input{Flags: inv.flags, Environ: a.environ, File: inv.config})
+	if err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: configuration: %v\n", err)
+		return exitUsage
+	}
+	switch cmd {
+	case "enroll":
+		return a.enroll(ctx, cfg, inv)
+	case "status":
+		return a.status(cfg, inv)
+	case "selftest":
+		return a.selftest(ctx, cfg, inv)
+	}
+	return a.run(ctx, cfg)
+}
+
+// parseFlags accepts one flag per configuration key plus --config and --json.
+func parseFlags(cmd string, args []string) (*invocation, error) {
+	fs := flag.NewFlagSet("netpulse-agent "+cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	names := map[string]string{}
+	for _, k := range config.Keys {
+		fs.String(k.Flag(), "", k.Help)
+		names[k.Flag()] = k.Name
+	}
+	inv := &invocation{flags: map[string]string{}}
+	fs.StringVar(&inv.config, "config", "", "configuration file")
+	fs.BoolVar(&inv.json, "json", false, "machine readable output")
+	if err := fs.Parse(args); err != nil {
+		return nil, err
+	}
+	if fs.NArg() > 0 {
+		return nil, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	fs.Visit(func(f *flag.Flag) {
+		if name, ok := names[f.Name]; ok {
+			inv.flags[name] = f.Value.String()
+		}
+	})
+	return inv, nil
+}
+
+func (a *app) usage(w io.Writer) {
+	fmt.Fprint(w, `NetPulse measurement agent
+
+Usage: netpulse-agent [command] [flags]
+
+Commands:
+  run        operate the node: heartbeat, plan, measurements, uploads (default)
+  enroll     register the node with the controller and print the claim code
+  status     print the local state: identity, node, plan, counters (--json)
+  selftest   check configuration, permissions and reachability (--json)
+  version    print the build (--json)
+  help       print this text
+
+Settings come from three places. A flag wins over the environment, the
+environment wins over the file.
+
+  --config FILE   env-style file with KEY=value lines (default `+config.DefaultFile+`, optional)
+
+`)
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "  Environment\tFlag\t")
+	for _, k := range config.Keys {
+		fmt.Fprintf(tw, "  %s\t--%s\t%s\n", k.Env(), k.Flag(), k.Help)
+	}
+	tw.Flush()
+	fmt.Fprint(w, `
+Switches take a value: --paused=1. Keep the enrollment token out of the command
+line where other users of the host can read it: use the file or the environment.
+`)
+}
+
+func (a *app) printJSON(v any) int {
+	enc := json.NewEncoder(a.stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
+		return exitFailure
+	}
+	return exitOK
+}
+
+func (a *app) version(inv *invocation) int {
+	if inv.json {
+		return a.printJSON(map[string]any{
+			"version": version, "commit": commit, "protocol": protocol.Version,
+			"go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH,
+		})
+	}
+	line := "netpulse-agent " + version
+	if commit != "" {
+		line += " (" + commit + ")"
+	}
+	fmt.Fprintf(a.stdout, "%s protocol %d %s %s/%s\n", line, protocol.Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	return exitOK
+}
+
+func (a *app) logger(cfg *config.Config) *slog.Logger {
+	opts := &slog.HandlerOptions{Level: cfg.LogLevel, ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		// Nodes run in every time zone; their logs are read side by side.
+		if a.Key == slog.TimeKey && len(groups) == 0 {
+			a.Value = slog.TimeValue(a.Value.Time().UTC())
+		}
+		return a
+	}}
+	if cfg.LogFormat == "text" {
+		return slog.New(slog.NewTextHandler(a.stderr, opts))
+	}
+	return slog.New(slog.NewJSONHandler(a.stderr, opts))
+}
+
+func (a *app) openEngine(cfg *config.Config, log *slog.Logger) (*engine.Engine, int) {
+	if err := cfg.RequireController(); err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
+		return nil, exitUsage
+	}
+	eng, err := engine.New(engine.Options{Config: cfg, Version: version, Commit: commit, Logger: log, Test: a.knobs})
+	if errors.Is(err, state.ErrLocked) {
+		fmt.Fprintf(a.stderr, "netpulse-agent: the state directory %s is in use: another agent process is running on it\n", cfg.StateDir)
+		return nil, exitFailure
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
+		return nil, exitFailure
+	}
+	return eng, exitOK
+}
+
+func (a *app) run(ctx context.Context, cfg *config.Config) int {
+	log := a.logger(cfg)
+	eng, code := a.openEngine(cfg, log)
+	if eng == nil {
+		return code
+	}
+	local := limits.Resolve(cfg.Profile, cfg.Limits).Report()
+	log.Info("netpulse-agent starting", "version", version, "commit", commit, "protocol", protocol.Version,
+		"go", runtime.Version(), "os", runtime.GOOS, "arch", runtime.GOARCH,
+		"controller", cfg.Controller.String(), "state_dir", cfg.StateDir, "config_file", cfg.File,
+		"profile", string(cfg.Profile), "max_concurrent", local.MaxConcurrent, "max_rps", local.MaxRequestsPerSec,
+		"key_fingerprint", eng.Identity().Fingerprint())
+	switch {
+	case a.netRawErr != nil:
+		log.Warn("CAP_NET_RAW is permitted but could not be made effective, raw ICMP sockets stay unavailable", "error", a.netRawErr.Error())
+	case a.netRawRaised:
+		log.Info("CAP_NET_RAW made effective for raw ICMP sockets")
+	}
+	if cfg.AllowInsecureController && cfg.Controller.Scheme == "http" {
+		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. For local tests only.")
+	}
+	err := eng.Run(ctx)
+	if cerr := eng.Close(); cerr != nil {
+		log.Error("closing the state directory", "error", cerr.Error())
+	}
+	if err != nil {
+		log.Error("netpulse-agent stopped", "error", err.Error())
+		return exitFailure
+	}
+	log.Info("netpulse-agent stopped")
+	return exitOK
+}
+
+type enrollReport struct {
+	NodeID         string              `json:"node_id"`
+	Name           string              `json:"name"`
+	PublicID       string              `json:"public_id"`
+	Status         protocol.NodeStatus `json:"status"`
+	ClaimCode      string              `json:"claim_code,omitempty"`
+	ClaimURL       string              `json:"claim_url,omitempty"`
+	KeyFingerprint string              `json:"key_fingerprint"`
+	Controller     string              `json:"controller"`
+}
+
+func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation) int {
+	eng, code := a.openEngine(cfg, a.logger(cfg))
+	if eng == nil {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	st, err := eng.Enroll(ctx)
+	cancel()
+	if cerr := eng.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: enrollment failed: %v\n", err)
+		return exitFailure
+	}
+	rep := enrollReport{
+		NodeID: st.NodeID, Name: st.Name, PublicID: st.PublicID, Status: st.Status,
+		ClaimCode: st.ClaimCode, ClaimURL: st.ClaimURL,
+		KeyFingerprint: eng.Identity().Fingerprint(), Controller: st.Controller,
+	}
+	if inv.json {
+		return a.printJSON(rep)
+	}
+	tw := tabwriter.NewWriter(a.stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintf(tw, "Node\t%s\n", rep.Name)
+	fmt.Fprintf(tw, "Node ID\t%s\n", rep.NodeID)
+	fmt.Fprintf(tw, "Status\t%s\n", rep.Status)
+	fmt.Fprintf(tw, "Key fingerprint\t%s\n", rep.KeyFingerprint)
+	if rep.ClaimCode != "" {
+		fmt.Fprintf(tw, "Claim code\t%s\n", rep.ClaimCode)
+	}
+	if rep.ClaimURL != "" {
+		fmt.Fprintf(tw, "Claim URL\t%s\n", rep.ClaimURL)
+	}
+	tw.Flush()
+	return exitOK
+}
