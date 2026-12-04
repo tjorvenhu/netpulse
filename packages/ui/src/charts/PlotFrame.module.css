@@ -1,0 +1,78 @@
+.frame {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 6px;
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.yUnit {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+  padding-bottom: var(--np-space-2);
+}
+
+.yAxis {
+  position: relative;
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.plot {
+  position: relative;
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.xAxis {
+  position: relative;
+  grid-row: 3;
+  grid-column: 2;
+  height: 20px;
+}
+
+/* Gives the y axis column the width of its longest label. The labels themselves are positioned. */
+.sizer {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.scale {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.yTick {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+}
+
+.gridLine {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 1px solid var(--np-chart-grid);
+  pointer-events: none;
+}
+
+.xTick {
+  position: absolute;
+  top: 7px;
+  transform: translateX(-50%);
+}
+
+.xTick[data-edge="start"] {
+  transform: none;
+}
+
+.xTick[data-edge="end"] {
+  transform: translateX(-100%);
+}

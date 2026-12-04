@@ -1,0 +1,97 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  overflow: visible;
+}
+
+.band {
+  fill: var(--np-chart-band);
+}
+
+.stem {
+  fill: none;
+  stroke: var(--np-chart-band);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.median {
+  fill: none;
+  stroke: var(--np-chart-1);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A zero-length line with round caps: a dot that keeps its shape in the stretched drawing. */
+.medianDot {
+  fill: none;
+  stroke: var(--np-chart-1);
+  stroke-width: 4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.surface {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--np-line-strong);
+  pointer-events: none;
+}
+
+.point {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: var(--np-radius-full);
+  background: var(--np-chart-1);
+  box-shadow: 0 0 0 2px var(--np-bg);
+  pointer-events: none;
+}
+
+.tooltip {
+  top: var(--np-space-2);
+  transform: translateX(12px);
+}
+
+.tooltip[data-flip] {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.bandKey {
+  flex: none;
+  width: 14px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--np-chart-band);
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+  pointer-events: none;
+}

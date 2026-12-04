@@ -207,9 +207,15 @@ export function maxAbsValue(columns: readonly (readonly (number | null)[])[]): n
   return max;
 }
 
+const MINUTE = 60;
+const HOUR = 3600;
+const DAY = 86_400;
+// Consecutive steps are at most 2.5 times apart, so a range never drops from many ticks to one.
 const TIME_STEPS = [
-  1, 5, 10, 15, 30, 60, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800,
-  604_800, 1_209_600, 2_592_000, 7_776_000, 15_552_000, 31_536_000,
+  ...[1, 2, 5, 10, 15, 30],
+  ...[1, 2, 5, 10, 15, 30].map((n) => n * MINUTE),
+  ...[1, 2, 3, 6, 12].map((n) => n * HOUR),
+  ...[1, 2, 4, 7, 14, 30, 60, 90, 180, 365].map((n) => n * DAY),
 ];
 
 /**
@@ -225,7 +231,7 @@ export function timeTicks(
 ): { ticks: number[]; step: number } {
   const span = to - from;
   if (!(span > 0) || maxCount < 1) return { ticks: Number.isFinite(from) ? [from] : [], step: 0 };
-  let step = TIME_STEPS[TIME_STEPS.length - 1] ?? 31_536_000;
+  let step = TIME_STEPS[TIME_STEPS.length - 1] ?? 365 * DAY;
   for (const candidate of TIME_STEPS) {
     if (Math.floor(span / candidate) + 1 <= maxCount) {
       step = candidate;

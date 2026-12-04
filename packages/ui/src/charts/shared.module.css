@@ -116,6 +116,11 @@
   row-gap: 2px;
 }
 
+/* Rows without a series key. */
+.tooltipRows[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .tooltipLabel {
   overflow: hidden;
   text-overflow: ellipsis;
