@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
@@ -46,6 +47,7 @@ func (a *app) wirePlanner(deps *adminapi.Deps) {
 	deps.Scheduler = schedulerRunner{sched}
 	deps.Coverage = coverageScorer{cov}
 	deps.Validator = targetValidator{reg}
+	deps.Explainer = schedulerExplainer{sched}
 }
 
 func convertJSON(from, to any) error {
@@ -101,6 +103,42 @@ func (r schedulerRunner) RunNow(ctx context.Context, trigger string) (uuid.UUID,
 		return uuid.Nil, fmt.Errorf("scheduler run id %q: %w", res.RunID, err)
 	}
 	return id, nil
+}
+
+type schedulerExplainer struct{ s *scheduler.Service }
+
+// Explain converts the explanation of the scheduler. Plans are named with
+// the names the verdicts carry; a plan without a verdict keeps its ID only.
+func (e schedulerExplainer) Explain(ctx context.Context, nodeID, targetID uuid.UUID) (adminapi.NodeExplanation, error) {
+	ex, err := e.s.Explain(ctx, nodeID.String(), targetID.String())
+	if err != nil {
+		return adminapi.NodeExplanation{}, err
+	}
+	out := adminapi.NodeExplanation{NodeID: ex.NodeID, TargetID: ex.TargetID, Assigned: ex.Assigned, Summary: ex.Summary,
+		Assignments: make([]core.ExplainedAssignment, 0, len(ex.Assignments)), Verdicts: make([]core.PlanVerdict, 0, len(ex.Verdicts))}
+	names := map[string]string{}
+	for _, v := range ex.Verdicts {
+		pv := core.PlanVerdict{Assigned: v.Assigned, Code: v.Code, Text: v.Text}
+		if v.PlanID != "" {
+			pv.Plan = &contract.IDName{ID: v.PlanID, Name: v.PlanName}
+			names[v.PlanID] = v.PlanName
+		}
+		out.Verdicts = append(out.Verdicts, pv)
+	}
+	for _, a := range ex.Assignments {
+		ea := core.ExplainedAssignment{Plan: contract.IDName{ID: a.PlanID, Name: names[a.PlanID]}, MeasurementType: string(a.MeasurementType),
+			IPVersion: a.IPVersion, Port: a.Port, IntervalSec: a.IntervalSec, Bucket: a.Bucket, Priority: a.Priority, Score: a.Score,
+			Reasons: make([]contract.AssignmentReason, 0, len(a.Reasons))}
+		if a.DistanceKm != nil {
+			d := int64(*a.DistanceKm)
+			ea.DistanceKm = &d
+		}
+		for _, r := range a.Reasons {
+			ea.Reasons = append(ea.Reasons, contract.AssignmentReason{Code: r.Code, Text: r.Text, Weight: r.Weight})
+		}
+		out.Assignments = append(out.Assignments, ea)
+	}
+	return out, nil
 }
 
 type coverageScorer struct{ c *coverage.Service }

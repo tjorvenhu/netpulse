@@ -602,6 +602,19 @@ export interface Entity {
   website: string;
 }
 
+export interface ExplainedAssignment {
+  bucket: string;
+  distance_km: number | null;
+  interval_sec: number;
+  ip_version: number;
+  measurement_type: string;
+  plan: IDName;
+  port: number;
+  priority: number;
+  reasons: AssignmentReason[];
+  score: number;
+}
+
 export interface ExternalStatusEvent {
   external_id: string;
   id: string;
@@ -800,6 +813,15 @@ export interface NodeBulkResult {
   node_ids: string[];
 }
 
+export interface NodeExplanation {
+  assigned: boolean;
+  assignments: ExplainedAssignment[];
+  node_id: string;
+  summary: string;
+  target_id: string;
+  verdicts: PlanVerdict[];
+}
+
 export interface NodeGroup {
   created_at: string;
   description: string;
@@ -993,6 +1015,13 @@ export interface PlanLive {
   nodes: number;
   requests_per_min: number;
   targets: number;
+}
+
+export interface PlanVerdict {
+  assigned: boolean;
+  code: string;
+  plan: IDName | null;
+  text: string;
 }
 
 export interface PolicyTraceItem {

@@ -279,7 +279,9 @@ Every assignment stores why it was made: an ordered list of reasons with code, s
 target. It plans the current state with a trace on that pair and returns one verdict per plan, with
 the codes of the tables above and `target_budget_exhausted`, `node_budget_exhausted`,
 `same_network_already_observing`, `better_perspectives`, `plan_does_not_select_target`,
-`plan_not_active`, `target_not_measurable`, `emergency_stop`.
+`plan_not_active`, `target_not_measurable`, `emergency_stop`. The admin API serves it as
+`GET /api/admin/v1/nodes/{id}/explain?target=` (permission `nodes.read`, like the assignments of
+a node). It answers 404 for a node or target that does not exist.
 
 ## Diagnostic campaigns
 
@@ -311,7 +313,7 @@ campaign per measurement type with one-off jobs.
 - `Status`, `Simulate`, `Explain`, `RunOnce` and `RequestDiagnostics` are described above.
 
 The server connects them in `cmd/netpulse-server/planner_seams.go`: the admin API's `Simulator`,
-`SchedulerRunner`, `CoverageScorer` and `TargetValidator`, and the incident engine's `Diagnostics`
+`SchedulerRunner`, `CoverageScorer`, `TargetValidator` and `Explainer`, and the incident engine's `Diagnostics`
 (one scheduler request per target, affected targets first, comparison targets after, until
 `MaxJobs` is used up). A process without the scheduler role builds the services for these calls
 without starting the loop.
