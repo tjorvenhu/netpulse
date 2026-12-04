@@ -156,7 +156,8 @@ export interface World {
 
   incidents: DemoIncident[];
   plans: MeasurementPlan[];
-  scheduler: { enabled: boolean; emergency_stop: boolean };
+  /** `manual` holds the times of runs an operator started in this session, newest first. */
+  scheduler: { enabled: boolean; emergency_stop: boolean; stopped_at: number | null; manual: number[] };
   savedViews: SavedView[];
   community: CommunityWorld;
   records: Map<string, AdminRecord[]>;

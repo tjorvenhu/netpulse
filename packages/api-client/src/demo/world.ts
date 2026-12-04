@@ -296,7 +296,7 @@ interface NodeDraft {
   clock: NodeClock;
 }
 
-function buildLive(rng: Rng, status: NodeStatus, profile: string): AdminNode['live'] {
+export function buildLive(rng: Rng, status: NodeStatus, profile: string): AdminNode['live'] {
   if (!isReporting(status)) return emptyLive();
   const uptime = Math.round(600 + rng.next() ** 2 * 60 * 86_400);
   const cpuBase = profile === 'anchor' ? rng.float(4, 28) : rng.float(0.4, 14);
@@ -1046,7 +1046,7 @@ export function buildWorld(seed: number, day: number): World {
     targetBySlug: new Map(targets.map((target) => [target.admin.slug, target])),
     incidents: [],
     plans: buildPlans(seed, dayStart, targets),
-    scheduler: { enabled: true, emergency_stop: false },
+    scheduler: { enabled: true, emergency_stop: false, stopped_at: null, manual: [] },
     savedViews: buildSavedViews(seed, dayStart),
     community: undefined as unknown as World['community'],
     records: new Map(),

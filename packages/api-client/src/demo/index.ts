@@ -7,7 +7,9 @@ import type { ApiRequest, HttpMethod, Transport } from '../transport';
 import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
+import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
 import { DEFAULT_SEED, iso } from './rng';
+import * as admin from './routes-admin';
 import * as community from './routes-community';
 import * as pub from './routes-public';
 import * as session from './session';
@@ -96,6 +98,67 @@ route('PATCH', `${PUBLIC}/me/contributor/nodes/:id`, community.updateMyNode);
 route('DELETE', `${PUBLIC}/me/contributor/nodes/:id`, community.retireMyNode);
 route('POST', `${PUBLIC}/me/contributor/pledges`, community.createPledge);
 route('DELETE', `${PUBLIC}/me/contributor/pledges/:need_id`, community.withdrawPledge);
+
+// Admin API: session.
+route('POST', `${ADMIN}/auth/login`, session.adminLogin);
+route('POST', `${ADMIN}/auth/mfa/verify`, session.adminMfaVerify);
+route('POST', `${ADMIN}/auth/logout`, session.adminLogout);
+route('GET', `${ADMIN}/session`, session.adminSession);
+
+// Admin API: overview, fleet, measurements.
+route('GET', `${ADMIN}/overview`, admin.overview);
+route('GET', `${ADMIN}/system/health`, admin.health);
+route('GET', `${ADMIN}/search`, admin.search);
+route('GET', `${ADMIN}/nodes`, admin.nodes);
+textRoute('GET', `${ADMIN}/nodes/export.csv`, admin.nodesCsv);
+route('POST', `${ADMIN}/nodes/bulk`, admin.nodesBulk);
+route('GET', `${ADMIN}/nodes/:id`, admin.node);
+route('POST', `${ADMIN}/nodes/:id/actions`, admin.nodeAction);
+route('GET', `${ADMIN}/nodes/:id/events`, admin.nodeEvents);
+route('GET', `${ADMIN}/nodes/:id/assignments`, admin.nodeAssignments);
+route('GET', `${ADMIN}/nodes/:id/measurements`, admin.nodeMeasurementList);
+route('GET', `${ADMIN}/nodes/:id/metrics`, admin.nodeMetricSeries);
+route('GET', `${ADMIN}/coverage`, admin.coverage);
+route('GET', `${ADMIN}/measurements`, admin.measurements);
+route('GET', `${ADMIN}/plans`, admin.plans);
+route('POST', `${ADMIN}/plans/simulate`, admin.simulatePlan);
+route('GET', `${ADMIN}/plans/:id`, admin.plan);
+route('POST', `${ADMIN}/plans/:id/activate`, admin.activatePlan);
+route('POST', `${ADMIN}/plans/:id/pause`, admin.pausePlan);
+route('GET', `${ADMIN}/scheduler`, admin.scheduler);
+route('POST', `${ADMIN}/scheduler/run`, admin.schedulerRun);
+route('POST', `${ADMIN}/scheduler/emergency-stop`, admin.schedulerStop);
+route('POST', `${ADMIN}/scheduler/resume`, admin.schedulerResume);
+
+// Admin API: registry, incidents, routing, saved views.
+route('GET', `${ADMIN}/targets`, admin.targets);
+route('GET', `${ADMIN}/targets/pending`, admin.pendingTargets);
+route('GET', `${ADMIN}/targets/:id`, admin.target);
+route('POST', `${ADMIN}/targets/:id/review`, admin.reviewTarget);
+route('POST', `${ADMIN}/targets/:id/validate`, admin.validateTarget);
+route('GET', `${ADMIN}/incidents`, admin.incidents);
+route('GET', `${ADMIN}/incidents/:id`, admin.incident);
+route('GET', `${ADMIN}/routing/events`, pub.routingEventList);
+route('GET', `${ADMIN}/saved-views`, admin.savedViews);
+route('POST', `${ADMIN}/saved-views`, admin.createSavedView);
+route('PATCH', `${ADMIN}/saved-views/:id`, admin.updateSavedView);
+route('DELETE', `${ADMIN}/saved-views/:id`, admin.deleteSavedView);
+
+// Admin API: community.
+route('GET', `${ADMIN}/community/contributors`, community.adminContributors);
+route('GET', `${ADMIN}/community/contributors/:user_id`, community.adminContributorDetail);
+route('POST', `${ADMIN}/community/contributors/:user_id/achievements`, community.adminAchievementAction);
+route('POST', `${ADMIN}/community/contributors/:user_id/moderation`, community.adminModeration);
+route('GET', `${ADMIN}/community/achievements`, community.adminAchievements);
+route('GET', `${ADMIN}/community/settings`, community.adminSettings);
+route('PATCH', `${ADMIN}/community/settings`, community.updateAdminSettings);
+route('GET', `${ADMIN}/community/needs`, community.adminNeeds);
+route('POST', `${ADMIN}/community/recompute`, community.recompute);
+route('GET', `${ADMIN}/community/stats`, community.communityStats);
+
+// Admin API: lists and documents without a typed shape in the contract (records.ts).
+for (const resource of RECORD_RESOURCES) route('GET', `${ADMIN}/${resource}`, records(resource));
+for (const resource of DOCUMENT_RESOURCES) route('GET', `${ADMIN}/${resource}`, document(resource));
 
 /** Admin paths that work without a verified session: they create, read or end it. */
 const ADMIN_OPEN = new Set([
