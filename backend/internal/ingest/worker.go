@@ -39,7 +39,7 @@ type Config struct {
 	BatchSize     int           // messages per ClickHouse insert, default 5000
 	FlushInterval time.Duration // longest wait for a batch to fill, default 1 s
 	MaxDeliver    int           // deliveries before a poison message is dead-lettered, default 5
-	SampleRate    float64       // share of results published on np.events.measurement, default 0.02
+	SampleRate    float64       // share of results published on np.events.measurement, 0 disables sampling
 	SampleMaxPerS int           // cap of sampled events per second, default 50
 	CacheRefresh  time.Duration // reload of nodes and targets, default 60 s
 	NodeTouch     time.Duration // how often last_result_at is written, default 5 s
