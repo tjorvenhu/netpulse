@@ -13,6 +13,7 @@ import {
 import { login as adminLoginDe } from '../../apps/admin/src/messages/de/app';
 import { login as adminLoginEn, shell as adminShellEn } from '../../apps/admin/src/messages/en/app';
 import { security as adminSecurityEn } from '../../apps/admin/src/messages/en/security';
+import { setup as adminSetupEn } from '../../apps/admin/src/messages/en/setup';
 import { account as accountDe, auth as authDe } from '../../apps/web/src/messages/de/account';
 import { account as accountEn, auth as authEn } from '../../apps/web/src/messages/en/account';
 import { ui as uiDe } from '../../packages/i18n/src/messages/de/ui';
@@ -52,6 +53,7 @@ export const texts = {
     loginDe: adminLoginDe,
     shell: adminShellEn,
     security: adminSecurityEn,
+    setup: adminSetupEn,
   },
 };
 

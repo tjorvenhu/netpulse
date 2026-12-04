@@ -24,7 +24,7 @@ import {
 test.describe.configure({ mode: 'serial' });
 
 const ui = texts.en.ui;
-const { login, shell, security } = texts.admin;
+const { login, shell, security, setup } = texts.admin;
 const PASSKEY = 'Staff laptop';
 
 let context: BrowserContext;
@@ -64,13 +64,15 @@ test('staff adds a passkey in the operations center and signs in with it alone',
   await page.goto(`${stack.adminUrl()}/login`);
   await expect(page.locator('[data-demo-banner="true"]')).toHaveCount(0);
   await signInWithPassword(page, { ui }, stack.staff());
-  await inConsole();
-
-  await page.goto(`${stack.adminUrl()}/security`);
-  await expect(
-    page.getByText(fill(security.passkeys.siteText, { site: 'localhost' })),
-  ).toBeVisible();
-  await page.getByRole('button', { name: security.passkeys.add }).click();
+  // The administrator has a new password (set through the API in the setup) but no second
+  // factor yet: the role requires one, so the first sign-in ends on /setup.
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByRole('heading', { name: setup.factor.title })).toBeVisible();
+  await page
+    .getByRole('radio', { name: setup.factor.passkey })
+    .or(page.getByRole('button', { name: setup.factor.passkey, exact: true }))
+    .click();
+  await page.getByRole('button', { name: setup.factor.passkeyStart }).click();
   const dialog = page.getByRole('dialog', { name: security.passkeys.addTitle });
   await dialog.getByRole('textbox', { name: security.passkeys.name, exact: true }).fill(PASSKEY);
   await dialog
@@ -78,9 +80,14 @@ test('staff adds a passkey in the operations center and signs in with it alone',
     .fill(stack.staff().password);
   await dialog.getByRole('button', { name: security.passkeys.addSubmit }).click();
 
-  const codes = page.getByRole('dialog', { name: security.codes.title });
-  await expect(codes).toBeVisible();
-  await codes.getByRole('button', { name: security.codes.done }).click();
+  await expect(page.getByRole('heading', { name: setup.codes.title })).toBeVisible();
+  await page.getByRole('button', { name: setup.codes.done }).click();
+  await inConsole();
+
+  await page.goto(`${stack.adminUrl()}/security`);
+  await expect(
+    page.getByText(fill(security.passkeys.siteText, { site: 'localhost' })),
+  ).toBeVisible();
 
   const row = page.getByRole('row').filter({ hasText: PASSKEY });
   await expect(row).toContainText('localhost');

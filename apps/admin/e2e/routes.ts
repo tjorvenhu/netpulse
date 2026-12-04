@@ -39,3 +39,9 @@ export const ADMIN_ROUTES: readonly AppRoute[] = [
 
 /** Routes of the app directory that are no page of their own. */
 export const REDIRECT_ONLY = new Set(['/community/contributors/[id]']);
+
+/**
+ * Pages the route loop cannot reach with the demo operator: /setup sends a finished account to
+ * the console. a11y.e2e.ts checks it with the first sign-in of the demo.
+ */
+export const OWN_TEST = new Set(['/setup']);
