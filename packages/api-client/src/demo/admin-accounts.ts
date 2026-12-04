@@ -580,7 +580,7 @@ const RULE_SEEDS: [
   [
     'Platform problems',
     'On-call webhook',
-    { events: ['platform.problem', 'node.quarantined'] },
+    { events: ['platform.problem', 'platform.problem.resolved', 'node.quarantined'] },
     1800,
     'immediate',
     true,

@@ -45,6 +45,8 @@ func sampleMessages(lang, audience string) map[string]Message {
 	if audience == AudiencePlatform {
 		events[EventPlatformProblem] = Event{ID: "p1", Type: EventPlatformProblem, At: resolvedAt,
 			Problem: &Problem{Title: "Ingest queue is growing", Detail: "The queue holds 120000 results.", Severity: "major"}}
+		events[EventPlatformResolved] = Event{ID: "p1r", Type: EventPlatformResolved, At: resolvedAt,
+			Problem: &Problem{Title: "Server component ingest works again", Detail: "Its health check reports ok.", Severity: "major"}}
 		events[EventRoutingAnomaly] = Event{ID: "r1", Type: EventRoutingAnomaly, At: resolvedAt,
 			Problem: &Problem{Title: "bgp_origin_change", Category: "bgp_origin_change", Detail: "prefix 192.0.2.0/24", Severity: "moderate", ASNs: []int64{64500}}}
 		events[EventReportCreated] = reportEvent("opt_out", "203.0.113.0/24")
@@ -199,6 +201,28 @@ func TestNodeMessagesKeepInternalDataInside(t *testing.T) {
 	// A platform problem has no view for the owner audience at all.
 	if v := viewEngine().view(Event{Type: EventPlatformProblem, Problem: &Problem{Title: "secret"}}, AudienceOwner); v.Problem != nil {
 		t.Error("problem view for an owner")
+	}
+}
+
+func TestPlatformResolvedMessage(t *testing.T) {
+	for lang, want := range map[string]string{
+		"en": "Platform problem resolved: Server component ingest works again\n\nTime: 2026-12-03 13:00 UTC\nSeverity: major\n\nIts health check reports ok.\n",
+		"de": "Plattformproblem behoben: Server component ingest works again\n\nZeit: 2026-12-03 13:00 UTC\nSchweregrad: hoch\n\nIts health check reports ok.\n",
+	} {
+		r := render(testOptions(), sampleMessages(lang, AudiencePlatform)[EventPlatformResolved])
+		if !strings.HasPrefix(r.Text, want) {
+			t.Errorf("%s text:\n%s\nwant prefix:\n%s", lang, r.Text, want)
+		}
+	}
+	// The end of a platform problem has no view for the owner audience either.
+	if v := viewEngine().view(Event{Type: EventPlatformResolved, Problem: &Problem{Title: "secret"}}, AudienceOwner); v.Problem != nil {
+		t.Error("resolved problem view for an owner")
+	}
+	if polled(EventPlatformResolved) {
+		t.Error("platform.problem.resolved has no table and must not be polled")
+	}
+	if err := (Event{Type: EventPlatformResolved}).validate(); err == nil {
+		t.Error("a resolved platform problem without problem data passed validation")
 	}
 }
 

@@ -19,6 +19,8 @@ func TestParseFilterEvents(t *testing.T) {
 		{"report.created", []string{"report.created"}, true},
 		{"report with incidents", []string{"report.created", "incident.created", "platform.problem"}, true},
 		{"no dot", []string{"reportcreated"}, false},
+		{"three parts", []string{"platform.problem.resolved"}, true},
+		{"four parts", []string{"a.b.c.d"}, false},
 		{"upper case", []string{"Report.Created"}, false},
 		{"empty", []string{""}, false},
 	}

@@ -22,18 +22,19 @@ type Rendered struct {
 
 var catalog = map[string]map[string]string{
 	"en": {
-		"incident.created":  "New incident %s: %s",
-		"incident.updated":  "Incident %s updated: %s",
-		"incident.resolved": "Incident %s resolved: %s",
-		"incident.false":    "Incident %s closed as false positive: %s",
-		"node.offline":      "Node %s is offline",
-		"node.online":       "Node %s is online again",
-		"node.quarantined":  "Node %s was quarantined",
-		"platform.problem":  "Platform problem: %s",
-		"routing.anomaly":   "Routing anomaly: %s",
-		"agent.release":     "Agent release %s is available",
-		"report.created":    "New report, %s: %s",
-		"report.untargeted": "New report, %s",
+		"incident.created":          "New incident %s: %s",
+		"incident.updated":          "Incident %s updated: %s",
+		"incident.resolved":         "Incident %s resolved: %s",
+		"incident.false":            "Incident %s closed as false positive: %s",
+		"node.offline":              "Node %s is offline",
+		"node.online":               "Node %s is online again",
+		"node.quarantined":          "Node %s was quarantined",
+		"platform.problem":          "Platform problem: %s",
+		"platform.problem.resolved": "Platform problem resolved: %s",
+		"routing.anomaly":           "Routing anomaly: %s",
+		"agent.release":             "Agent release %s is available",
+		"report.created":            "New report, %s: %s",
+		"report.untargeted":         "New report, %s",
 
 		"category": "Category", "severity": "Severity", "status": "Status", "impact": "Impact", "started": "Started",
 		"resolved": "Resolved", "countries": "Countries", "networks": "Networks", "providers": "Providers",
@@ -66,18 +67,19 @@ var catalog = map[string]map[string]string{
 		"verify.ignore": "If you did not add it, ignore this message. Nothing is sent to an unconfirmed address.",
 	},
 	"de": {
-		"incident.created":  "Neue Störung %s: %s",
-		"incident.updated":  "Störung %s aktualisiert: %s",
-		"incident.resolved": "Störung %s behoben: %s",
-		"incident.false":    "Störung %s als Fehlalarm geschlossen: %s",
-		"node.offline":      "Node %s ist offline",
-		"node.online":       "Node %s ist wieder online",
-		"node.quarantined":  "Node %s wurde unter Quarantäne gestellt",
-		"platform.problem":  "Plattformproblem: %s",
-		"routing.anomaly":   "Routing-Anomalie: %s",
-		"agent.release":     "Agent-Version %s ist verfügbar",
-		"report.created":    "Neue Meldung, %s: %s",
-		"report.untargeted": "Neue Meldung, %s",
+		"incident.created":          "Neue Störung %s: %s",
+		"incident.updated":          "Störung %s aktualisiert: %s",
+		"incident.resolved":         "Störung %s behoben: %s",
+		"incident.false":            "Störung %s als Fehlalarm geschlossen: %s",
+		"node.offline":              "Node %s ist offline",
+		"node.online":               "Node %s ist wieder online",
+		"node.quarantined":          "Node %s wurde unter Quarantäne gestellt",
+		"platform.problem":          "Plattformproblem: %s",
+		"platform.problem.resolved": "Plattformproblem behoben: %s",
+		"routing.anomaly":           "Routing-Anomalie: %s",
+		"agent.release":             "Agent-Version %s ist verfügbar",
+		"report.created":            "Neue Meldung, %s: %s",
+		"report.untargeted":         "Neue Meldung, %s",
 
 		"category": "Kategorie", "severity": "Schweregrad", "status": "Status", "impact": "Auswirkung", "started": "Beginn",
 		"resolved": "Behoben", "countries": "Länder", "networks": "Netze", "providers": "Anbieter",
@@ -301,7 +303,7 @@ func eventDoc(t translator, v EventView) doc {
 		p := v.Problem
 		add("time", stamp(v.At))
 		add("severity", t.value(p.Severity))
-		if v.Type == EventPlatformProblem {
+		if v.Type == EventPlatformProblem || v.Type == EventPlatformResolved {
 			if s := strings.TrimSpace(p.Detail); s != "" {
 				d.Paras = append(d.Paras, oneLine(s, 600))
 			}
