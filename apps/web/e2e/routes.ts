@@ -47,6 +47,7 @@ export const WEB_ROUTES: readonly AppRoute[] = [
   { pattern: '/account/forgot-password' },
   { pattern: '/account/reset-password' },
   { pattern: '/account/verify-email' },
+  { pattern: '/account/cancel-deletion' },
   { pattern: '/account', signedIn: true },
   { pattern: '/account/profile', signedIn: true },
   { pattern: '/account/security', signedIn: true },

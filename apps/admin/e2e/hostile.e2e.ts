@@ -57,9 +57,14 @@ test('target names', async ({ page, problems }) => {
     const host = `hostile-${index}.example.net`;
     await dialog.getByRole('textbox', { name: en.opsTargets.form.host, exact: true }).fill(host);
     await dialog.getByRole('button', { name: en.opsTargets.form.create }).click();
-    // Saving opens the page of the new target. That page is rendered on the server, and the
-    // demo keeps the new target in the browser only, so the list is where it shows.
+    // Saving opens the page of the new target. The demo keeps it in the browser only, so the
+    // page loads it there (DemoDetail) after the server answered 404.
     await page.waitForURL(/\/targets\/[^/?]+$/);
+    await settle(page);
+    await test.step(`${kind}, detail page`, async () => {
+      await expect(page.getByText(host).first()).toBeVisible();
+      await expectSafe(page, value);
+    });
     await page.goBack();
     await page.waitForURL(/\/targets(\?.*)?$/);
     await settle(page);

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 
-import { settle } from '@netpulse/api-client';
+import { isDemoMode, settle } from '@netpulse/api-client';
 import { ErrorState, PageHeader } from '@netpulse/ui';
 
+import { DemoDetail } from '@/components/records/DemoDetail';
 import { Forbidden, routeAllowed } from '@/components/records/guard';
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
@@ -26,8 +27,8 @@ export default async function ProviderPage({ params }: ProviderPageProps) {
   const [{ t }, api, { id }] = await Promise.all([getI18n(), getApi(), params]);
   const provider = await settle(api.admin.providers.get(id));
   if (!provider.ok) {
-    return (
-      <div className="np-page np-stack">
+    const failed = (
+      <>
         <PageHeader title={t('routes.providers.title')} />
         <ErrorState
           problem={provider.problem}
@@ -35,6 +36,15 @@ export default async function ProviderPage({ params }: ProviderPageProps) {
             provider.problem.status === 404 ? t('opsTargets.providers.notFound') : undefined
           }
         />
+      </>
+    );
+    return (
+      <div className="np-page np-stack">
+        {isDemoMode && provider.problem.status === 404 ? (
+          <DemoDetail kind="provider" id={id} fallback={failed} />
+        ) : (
+          failed
+        )}
       </div>
     );
   }

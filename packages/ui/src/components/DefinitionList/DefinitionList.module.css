@@ -13,6 +13,8 @@
   font-size: var(--np-text-sm);
   color: var(--np-text);
   min-width: 0;
+  /* Values are often data (names, hosts, IDs): a long word must not widen the page. */
+  overflow-wrap: anywhere;
 }
 
 .note {

@@ -31,6 +31,8 @@ const keys = messageKeys(dictionaries.en);
 const ALLOW: Record<string, readonly RegExp[]> = {
   // Plan names of the demo ("Cloud region baseline").
   '/plans': [/^Cloud region$/],
+  // Plan descriptions are written by operators ("TCP connections between platform anchors").
+  '/plans/[id]': [/^TCP connections$/],
   // Source names and the subjects of their last signals.
   '/sources': [/^DNS resolution( time)?$/, /^Packet loss to$/],
   // Server notes are English free text and name the missing fields ("rejected_1h is null").
