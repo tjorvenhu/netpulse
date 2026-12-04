@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, Eye, Plus, Trash2, X } from 'lucide-react';
+import { ClipboardPaste, Ellipsis, Eye, Plus, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import type {
@@ -42,22 +42,12 @@ import workStyles from '@/components/work/work.module.css';
 import { useT } from '@/i18n/client';
 
 import { StateLabel } from './parts';
+import { parseReleaseFile, type ArtifactDraft } from './releaseFile';
 import styles from './platform.module.css';
 
 const CHANNELS = ['stable', 'beta', 'canary'] as const;
 const STATUSES = ['available', 'withdrawn'] as const;
 
-interface ArtifactDraft {
-  key: number;
-  os: string;
-  arch: string;
-  url: string;
-  sha256: string;
-  size: string;
-  manifest: string;
-  signature: string;
-  keyId: string;
-}
 
 const EMPTY_ARTIFACT: Omit<ArtifactDraft, 'key'> = {
   os: 'linux',
@@ -453,8 +443,23 @@ function RegisterDialog({
   const [artifacts, setArtifacts] = useState<ArtifactDraft[]>([]);
   const [nextKey, setNextKey] = useState(1);
   const [local, setLocal] = useState<FieldErrors>({});
+  const [releaseFile, setReleaseFile] = useState('');
+
+  const importFile = () => {
+    const parsed = parseReleaseFile(releaseFile);
+    if (!parsed) {
+      setLocal({ release_file: t('platform.releases.fields.importInvalid') });
+      return;
+    }
+    setVersion(parsed.version);
+    setArtifacts(parsed.artifacts.map((artifact, index) => ({ key: nextKey + index, ...artifact })));
+    setNextKey((key) => key + parsed.artifacts.length);
+    setReleaseFile('');
+    setLocal({});
+  };
 
   const reset = () => {
+    setReleaseFile('');
     setVersion('');
     setChannel('stable');
     setMinProtocol('');
@@ -521,6 +526,21 @@ function RegisterDialog({
         const errors = { ...server, ...local };
         return (
           <>
+            <div className={workStyles.form}>
+              <Textarea
+                label={t('platform.releases.fields.importFile')}
+                description={t('platform.releases.fields.importHint')}
+                value={releaseFile}
+                onChange={setReleaseFile}
+                errorMessage={errors.release_file}
+                rows={3}
+              />
+              <div className={workStyles.actions}>
+                <Button size="sm" iconStart={<ClipboardPaste />} onPress={importFile} isDisabled={releaseFile.trim() === ''}>
+                  {t('platform.releases.fields.importApply')}
+                </Button>
+              </div>
+            </div>
             <div className={workStyles.row}>
               <Input
                 label={t('platform.releases.fields.version')}
