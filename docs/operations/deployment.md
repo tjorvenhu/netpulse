@@ -334,6 +334,12 @@ The server learns the public address of a node from the connection. Behind a pro
 proxy's address, unless the server believes `X-Forwarded-For`. It believes the header only when
 the direct peer is inside `NETPULSE_TRUSTED_PROXIES`.
 
+Requests that pass through the website or the operations center (their `/api` rewrite, used
+when the proxy sends a whole host to an application) reach the server from the Docker network
+of the stack. Name that network as well, otherwise those requests carry the container's address
+(`docker network inspect netpulse_default` shows the subnet; `infrastructure/install-server.sh`
+adds it by itself).
+
 | Setting | Effect |
 |---|---|
 | empty, behind a proxy | every node and every visitor appears to come from the proxy. All nodes share one enrollment limit, and all nodes get the proxy's location |

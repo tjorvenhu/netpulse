@@ -494,6 +494,21 @@ for svc in web admin; do
   ok "$svc" "$svc"
 done
 
+# Requests that reach the server through the web or admin container come
+# from the network of the stack. Trusting it lets the server read the client
+# address those containers pass on in X-Forwarded-For.
+trusted="$(get_env NETPULSE_TRUSTED_PROXIES)"
+trusted_before=$trusted
+for subnet in $(docker network inspect netpulse_default -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null || true); do
+  case ",$trusted," in *",$subnet,"*) ;; *) trusted="${trusted:+$trusted,}$subnet" ;; esac
+done
+if [ "$trusted" != "$trusted_before" ]; then
+  set_env NETPULSE_TRUSTED_PROXIES "$trusted"
+  dc up -d server web admin >"$up_log" 2>&1 || true
+  for svc in server web admin; do wait_healthy "$svc"; done
+  ok "Trusted proxies: $trusted" "Vertrauenswürdige Proxys: $trusted"
+fi
+
 http_bind="$(get_env NETPULSE_HTTP_BIND)"; http_bind="${http_bind:-127.0.0.1:8080}"
 case "$http_bind" in 0.0.0.0:*) http_bind="127.0.0.1:${http_bind##*:}" ;; esac
 if curl -fsS --max-time 10 "http://$http_bind/readyz" >/dev/null 2>&1; then
