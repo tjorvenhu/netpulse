@@ -250,7 +250,11 @@ export interface GlobeData {
   cells: ProbeCell[];
   anchors: GlobePoint[];
   incidents: GlobeIncident[];
-  /** Measured relationships only (node cell to target location). Never invented. */
+  /**
+   * Measured relationships only (node cell to target location). Never invented. `from` sits
+   * exactly on a published marker of the measuring country (its anchor or probe cell with the
+   * most online nodes), the country centre only when the country has no marker.
+   */
   links: GlobeLink[];
   facilities: GlobePoint[];        // data centers, IXPs (registry entities)
   countries: CountryState[];

@@ -262,6 +262,7 @@ func testMetaAndOverview(t *testing.T, e *env) {
 			t.Errorf("link = %+v: only measured relations may be listed", l)
 		}
 	}
+	assertLinksOnMarkers(t, g)
 	only, _ := get[contract.GlobeData](t, plain, path("/globe?layers=anchors"))
 	if len(only.Anchors) != 2 || len(only.Cells) != 0 || len(only.Countries) != 0 {
 		t.Errorf("layers=anchors returned other layers")

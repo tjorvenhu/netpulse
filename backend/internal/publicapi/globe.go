@@ -43,12 +43,71 @@ func globeIncidents(open []contract.IncidentSummary) []contract.GlobeIncident {
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
+// linkOrigin is where the node end of the links of one country is drawn.
+type linkOrigin struct {
+	Lat, Lon float64
+	weight   int
+	anchor   bool
+	id       string
+}
+
+// better reports whether o is a better marker for the node end than b: more
+// online nodes, then an anchor before a cell (anchors are never merged into
+// clusters by the globe), then the smaller ID, so the choice is stable.
+func (o linkOrigin) better(b linkOrigin) bool {
+	if o.weight != b.weight {
+		return o.weight > b.weight
+	}
+	if o.anchor != b.anchor {
+		return o.anchor
+	}
+	return o.id < b.id
+}
+
+// linkOrigins picks, per country, the published marker the node end of its
+// links starts at: the anchor or probe cell of that country with the most
+// online nodes. The rollups know only the country of a measurement, so the
+// end stands for all nodes of the country. Drawn at the centre of the
+// country it would float next to the markers, hundreds of kilometres away.
+// Only positions the globe publishes anyway are used (anchors at city
+// precision, cells after the privacy merge), so no node becomes more exact.
+// A cell shared by several countries belongs to none of them.
+func linkOrigins(cells []contract.ProbeCell, anchors []contract.GlobePoint) map[string]linkOrigin {
+	out := map[string]linkOrigin{}
+	offer := func(country string, o linkOrigin) {
+		if country == "" {
+			return
+		}
+		if cur, ok := out[country]; !ok || o.better(cur) {
+			out[country] = o
+		}
+	}
+	for _, p := range anchors {
+		if p.Country == nil {
+			continue
+		}
+		o := linkOrigin{Lat: p.Lat, Lon: p.Lon, anchor: true, id: p.ID}
+		if p.State == contract.StateOperational || p.State == contract.StateDegraded {
+			o.weight = 1
+		}
+		offer(*p.Country, o)
+	}
+	for _, c := range cells {
+		if c.Country == nil {
+			continue
+		}
+		offer(*c.Country, linkOrigin{Lat: c.Lat, Lon: c.Lon, weight: c.Online, id: c.ID})
+	}
+	return out
+}
+
 // globeLinks returns measured relations between the nodes of a country and a
-// target with a known location, over [from, to). The node end is the centre
-// of the country: the rollups know no finer origin, and a finer one would
-// point at nodes. A link of a country the gate withholds, or one measured by
-// fewer than k nodes, is left out; the second result counts those.
-func (a *API) globeLinks(ctx context.Context, now, from, to time.Time, gate *privacy.Gate) ([]contract.GlobeLink, int, error) {
+// target with a known location, over [from, to). The node end is the marker
+// linkOrigins picks for the country from the published cells and anchors,
+// and the centre of the country for a country without a marker of its own.
+// A link of a country the gate withholds, or one measured by fewer than k
+// nodes, is left out; the second result counts those.
+func (a *API) globeLinks(ctx context.Context, now, from, to time.Time, gate *privacy.Gate, origins map[string]linkOrigin) ([]contract.GlobeLink, int, error) {
 	targets, err := a.loadTargets(ctx, "t.latitude IS NOT NULL AND t.longitude IS NOT NULL AND NOT t.anycast", "t.priority DESC, t.id", 500)
 	if err != nil {
 		return nil, 0, err
@@ -78,9 +137,13 @@ func (a *API) globeLinks(ctx context.Context, now, from, to time.Time, gate *pri
 			withheld++
 			continue
 		}
+		lat, lon := c.Lat, c.Lon
+		if o, ok := origins[r.Country]; ok {
+			lat, lon = o.Lat, o.Lon
+		}
 		n := numbersOf(r, false)
 		out = append(out, contract.GlobeLink{
-			From: contract.GlobeLinkEnd{Lat: c.Lat, Lon: c.Lon, Label: c.Name},
+			From: contract.GlobeLinkEnd{Lat: lat, Lon: lon, Label: c.Name},
 			To:   contract.GlobeLinkEnd{Lat: round2(*t.Lat), Lon: round2(*t.Lon), Label: t.Name},
 			Kind: "measurement", MedianLatencyMs: n.P50, LossPct: n.Loss, State: n.State, Samples: int64(r.Total)})
 	}
@@ -196,7 +259,7 @@ func (a *API) globe(ctx context.Context, r *http.Request) (httpx.Result, error) 
 	}
 	if want["links"] {
 		var withheld int
-		if g.Links, withheld, err = a.globeLinks(ctx, now, now.Add(-nowWindow), now, view.Gate); err != nil {
+		if g.Links, withheld, err = a.globeLinks(ctx, now, now.Add(-nowWindow), now, view.Gate, linkOrigins(view.Cells, view.Anchors)); err != nil {
 			return httpx.Result{}, err
 		}
 		note.Add(withheld)
