@@ -4,12 +4,15 @@ package config
 
 import (
 	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,10 +34,18 @@ const (
 	RoleRouting      Role = "routing"
 	RoleDiscovery    Role = "discovery"
 	RoleNotify       Role = "notify"
+	// RoleThroughput serves the far end of throughput measurements
+	// (docs/architecture/throughput.md). It moves volume, so it is never
+	// part of "all" and has to be named.
+	RoleThroughput Role = "throughput"
 )
 
-// AllRoles lists every role in the order they are documented.
+// AllRoles lists every role that "all" selects, in the order they are
+// documented.
 var AllRoles = []Role{RoleAPI, RoleScheduler, RoleIngest, RoleIntelligence, RoleRouting, RoleDiscovery, RoleNotify}
+
+// OptInRoles are roles that only run when NETPULSE_ROLES names them.
+var OptInRoles = []Role{RoleThroughput}
 
 // Config is the validated configuration of one server process.
 type Config struct {
@@ -75,6 +86,7 @@ type Config struct {
 	Enrollment EnrollmentLimits
 	Nodes      NodeTuning
 	Ingest     IngestTuning
+	Throughput ThroughputTuning
 
 	// GeoIP holds the NETPULSE_GEOIP_*, NETPULSE_MAXMIND_*, NETPULSE_IPINFO_*,
 	// NETPULSE_RIPESTAT_* and NETPULSE_PEERINGDB_API_KEY settings.
@@ -135,13 +147,27 @@ type IngestTuning struct {
 	StreamMaxBytes      int64
 }
 
+// ThroughputTuning configures the throughput endpoint and the tokens the agent
+// API mints for it (docs/architecture/throughput.md).
+type ThroughputTuning struct {
+	// TokenKey signs and verifies throughput tokens:
+	// NETPULSE_THROUGHPUT_TOKEN_KEY, or derived from the secret key.
+	TokenKey   []byte
+	MaxStreams int // transfers at once in this process
+	NodeMBDay  int // MiB one node may move per UTC day
+}
+
+// throughputKeyLabel separates the derived token key from every other use of
+// the secret key.
+const throughputKeyLabel = "netpulse throughput token key v1"
+
 // Has reports whether the process runs role r.
 func (c *Config) Has(r Role) bool { return c.Roles[r] }
 
 // RoleList returns the enabled roles in documentation order.
 func (c *Config) RoleList() []string {
 	var out []string
-	for _, r := range AllRoles {
+	for _, r := range append(slices.Clone(AllRoles), OptInRoles...) {
 		if c.Roles[r] {
 			out = append(out, string(r))
 		}
@@ -211,6 +237,10 @@ func Load(getenv func(string) string) (*Config, error) {
 			MassOfflineShare:   l.float("NETPULSE_NODE_MASS_OFFLINE_SHARE", 0.3, 0.01, 1),
 			MassOfflineMinimum: l.integer("NETPULSE_NODE_MASS_OFFLINE_MINIMUM", 5, 1, 1_000_000),
 		},
+		Throughput: ThroughputTuning{
+			MaxStreams: l.integer("NETPULSE_THROUGHPUT_MAX_STREAMS", 16, 1, 1024),
+			NodeMBDay:  l.integer("NETPULSE_THROUGHPUT_NODE_MB_DAY", 1024, 1, 1<<20),
+		},
 		Ingest: IngestTuning{
 			BatchSize:           l.integer("NETPULSE_INGEST_BATCH_SIZE", 5000, 1, 100_000),
 			FlushInterval:       l.duration("NETPULSE_INGEST_FLUSH_INTERVAL", time.Second, 10*time.Millisecond, time.Minute),
@@ -239,6 +269,17 @@ func Load(getenv func(string) string) (*Config, error) {
 		l.fail("NETPULSE_SECRET_KEY", "%v", err)
 	} else {
 		c.SecretKey = key
+	}
+	if raw := getenv("NETPULSE_THROUGHPUT_TOKEN_KEY"); strings.TrimSpace(raw) != "" {
+		if key, err := platform.ParseSecretKey(raw); err != nil {
+			l.fail("NETPULSE_THROUGHPUT_TOKEN_KEY", "%v", err)
+		} else {
+			c.Throughput.TokenKey = key
+		}
+	} else if c.SecretKey != nil {
+		mac := hmac.New(sha256.New, c.SecretKey)
+		mac.Write([]byte(throughputKeyLabel))
+		c.Throughput.TokenKey = mac.Sum(nil)
 	}
 	if keys, err := platform.ParseSecretKeyList(getenv("NETPULSE_SECRET_KEY_PREVIOUS")); err != nil {
 		l.fail("NETPULSE_SECRET_KEY_PREVIOUS", "%v", err)
@@ -306,27 +347,30 @@ func Load(getenv func(string) string) (*Config, error) {
 	return c, nil
 }
 
-// ParseRoles parses NETPULSE_ROLES. Empty or "all" selects every role.
+// ParseRoles parses NETPULSE_ROLES. Empty or "all" selects every role of
+// AllRoles; an opt-in role is added by name, as in "all,throughput".
 func ParseRoles(s string) (map[Role]bool, error) {
 	roles := map[Role]bool{}
 	s = strings.TrimSpace(s)
-	if s == "" || strings.EqualFold(s, "all") {
-		for _, r := range AllRoles {
-			roles[r] = true
-		}
-		return roles, nil
+	if s == "" {
+		s = "all"
 	}
 	known := map[Role]bool{}
-	for _, r := range AllRoles {
+	for _, r := range append(slices.Clone(AllRoles), OptInRoles...) {
 		known[r] = true
 	}
 	for _, part := range strings.Split(s, ",") {
 		r := Role(strings.ToLower(strings.TrimSpace(part)))
-		if r == "" {
+		switch {
+		case r == "":
 			continue
-		}
-		if !known[r] {
-			return nil, fmt.Errorf("unknown role %q (known: api, scheduler, ingest, intelligence, routing, discovery, notify)", r)
+		case r == "all":
+			for _, a := range AllRoles {
+				roles[a] = true
+			}
+			continue
+		case !known[r]:
+			return nil, fmt.Errorf("unknown role %q (known: all, api, scheduler, ingest, intelligence, routing, discovery, notify, throughput)", r)
 		}
 		roles[r] = true
 	}

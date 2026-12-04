@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -154,6 +155,9 @@ func TestParseRoles(t *testing.T) {
 		{"all", AllRoles, false},
 		{"api", []Role{RoleAPI}, false},
 		{" API , ingest ,", []Role{RoleAPI, RoleIngest}, false},
+		{"throughput", []Role{RoleThroughput}, false},
+		{"all,throughput", append(append([]Role{}, AllRoles...), RoleThroughput), false},
+		{"ALL", AllRoles, false},
 		{"api,unknown", nil, true},
 		{",", nil, true},
 	}
@@ -166,6 +170,9 @@ func TestParseRoles(t *testing.T) {
 		if err != nil {
 			continue
 		}
+		if got[RoleThroughput] && !slices.Contains(tc.want, RoleThroughput) {
+			t.Errorf("ParseRoles(%q) switched throughput on without naming it", tc.in)
+		}
 		if len(got) != len(tc.want) {
 			t.Errorf("ParseRoles(%q) = %v", tc.in, got)
 		}
@@ -174,6 +181,33 @@ func TestParseRoles(t *testing.T) {
 				t.Errorf("ParseRoles(%q) misses %s", tc.in, r)
 			}
 		}
+	}
+}
+
+func TestThroughputTokenKey(t *testing.T) {
+	env := validEnv()
+	derived, err := Load(getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(derived.Throughput.TokenKey) != 32 || bytes.Equal(derived.Throughput.TokenKey, derived.SecretKey) {
+		t.Fatalf("derived token key = %x", derived.Throughput.TokenKey)
+	}
+	if derived.Throughput.MaxStreams != 16 || derived.Throughput.NodeMBDay != 1024 {
+		t.Errorf("throughput defaults = %+v", derived.Throughput)
+	}
+	own := bytes.Repeat([]byte{7}, 32)
+	env["NETPULSE_THROUGHPUT_TOKEN_KEY"] = base64.StdEncoding.EncodeToString(own)
+	c, err := Load(getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(c.Throughput.TokenKey, own) {
+		t.Errorf("token key = %x, want the configured one", c.Throughput.TokenKey)
+	}
+	env["NETPULSE_THROUGHPUT_TOKEN_KEY"] = "short"
+	if _, err := Load(getenv(env)); err == nil || !strings.Contains(err.Error(), "NETPULSE_THROUGHPUT_TOKEN_KEY") {
+		t.Errorf("a bad token key was accepted: %v", err)
 	}
 }
 

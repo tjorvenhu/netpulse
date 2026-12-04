@@ -32,6 +32,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
+	"github.com/tjorvenhu/netpulse/backend/internal/throughput"
 	"github.com/tjorvenhu/netpulse/backend/internal/trust"
 )
 
@@ -48,6 +49,7 @@ import (
 //	routing       routing
 //	discovery     discovery
 //	notify        notifications
+//	throughput    far end of throughput measurements (opt-in, never in "all")
 //
 // Seams those packages replace or use:
 //
@@ -246,6 +248,17 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			return nil, err
 		}
 		mods = append(mods, apiMods...)
+	}
+
+	if a.cfg.Has(config.RoleThroughput) {
+		tp, err := throughput.New(throughput.Config{
+			TokenKey: a.cfg.Throughput.TokenKey, MaxStreams: a.cfg.Throughput.MaxStreams,
+			NodeBytesDay: int64(a.cfg.Throughput.NodeMBDay) << 20, TrustedProxies: a.cfg.TrustedProxies,
+		}, throughput.Deps{Logger: a.logger.With("module", "throughput"), Now: a.clock.Now, Metrics: a.metrics})
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, module{name: "throughput", mount: tp.Mount})
 	}
 
 	if a.cfg.Has(config.RoleIngest) {
