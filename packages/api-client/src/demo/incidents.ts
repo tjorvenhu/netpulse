@@ -21,6 +21,32 @@ import { DEGRADED_RESOLVER_SLUG } from './catalog';
 import { countryByCode, countryName } from './geo';
 import type { DemoIncident, DemoNetwork, DemoTarget, World } from './model';
 import { clamp, DAY, HOUR, iso, MINUTE, noise, pad, rngFor, round, type Rng } from './rng';
+import {
+  availability,
+  availabilityNodes,
+  divergence,
+  dropoutWithin,
+  errorClasses,
+  externalStatus,
+  hypothesis,
+  incidentSummary,
+  instability,
+  latencyTo,
+  leakSuspected,
+  limitedToAsn,
+  lossRose,
+  massWithdrawalOrigin,
+  networksHypothesis,
+  newPrefix,
+  originChange,
+  originChanged,
+  pathChange,
+  type Phrase,
+  routingObservation,
+  rpkiInvalid,
+  title,
+  visibilityLost,
+} from './texts';
 
 export const OUTAGE_STARTED_BEFORE_DAY_MS = 190 * MINUTE;
 const DNS_STARTED_BEFORE_DAY_MS = 105 * MINUTE;
@@ -76,10 +102,23 @@ function ispOutage(world: World): DemoIncident {
   const observingAsns = new Set(others.map((node) => node.asn)).size;
   const place = countryByCode(country);
   const rng = rngFor(world.seed, 'incident', 'isp-outage');
+  const label = `AS${network.asn} ${network.name}`;
+  const heading = title('isp_inside', label);
+  const observations = [
+    dropoutWithin(affected.length, total, label, 2),
+    errorClasses([
+      ['timeout', others.length * 14],
+      ['network_unreachable', others.length * 3],
+    ]),
+    externalStatus(network.name, 'Fiber cut on the backbone', 'investigating'),
+  ];
+  const hypotheses = [limitedToAsn(label), hypothesis('dropout_only')];
+  const lead = incidentSummary(observations[0]!, { status: 'confirmed_at', at: startMs + 40 * MINUTE });
   const summary: IncidentSummary = {
     id: rng.uuid(),
     public_id: publicId(world.dayStart, 0),
-    title: `Outage at ${network.name} in ${countryName(country)}`,
+    title: heading.en,
+    title_text: heading.text,
     category: 'isp_outage',
     status: 'confirmed',
     severity: 'major',
@@ -107,17 +146,7 @@ function ispOutage(world: World): DemoIncident {
     startMs,
     endMs: null,
     text: {
-      summary: `${affected.length} of ${total} nodes in AS${network.asn} (${network.name}) stopped reporting at ${utcTime(startMs)}. Probes from ${others.length} nodes in ${observingAsns} other networks in ${countryName(country)} do not reach addresses of the network.`,
-      observations: [
-        `${affected.length} of ${total} nodes in AS${network.asn} sent their last heartbeat between ${utcTime(startMs - MINUTE)} and ${utcTime(startMs)}.`,
-        `Ping and TCP probes to addresses in AS${network.asn} fail from ${others.length} nodes in ${observingAsns} other networks.`,
-        `${total - affected.length} nodes of the network still report. Their paths leave through a second uplink.`,
-        `Route collectors see ${Math.max(4, Math.round(network.prefixes_v4 * 0.7))} of ${network.prefixes_v4} IPv4 prefixes of AS${network.asn} withdrawn.`,
-      ],
-      hypotheses: [
-        'A fault on the backbone of the operator separates a large part of the customers from the upstream.',
-        'A failed configuration change on the border routers would explain the withdrawn prefixes.',
-      ],
+      ...phrases(lead, observations, hypotheses),
       confirmed_cause: `The operator reports a fiber cut on its backbone on its status page (entry from ${utcTime(startMs + 42 * MINUTE)}).`,
       explanation: [
         `Rule "node loss in one network": more than 60 % of the nodes of AS${network.asn} went silent within 2 minutes.`,
@@ -134,10 +163,24 @@ function dnsDegradation(world: World): DemoIncident {
   const rng = rngFor(world.seed, 'incident', 'dns-degradation');
   const name = target?.admin.name ?? 'Meridian DNS';
   const observing = target?.nodes ?? 31;
+  const lastBad = world.dayStart - 35 * MINUTE;
+  const peak = { affected: 14, observing, networks: 6 };
+  const heading = title('resolver_elevated', name);
+  const observations = [
+    latencyTo(name, 22, 66, startMs, lastBad, peak),
+    availability('dns', name, 8.8, 14 * 165, { from: startMs, to: lastBad }, peak),
+    errorClasses([
+      ['dns_timeout', 203],
+      ['dns_servfail', 9],
+    ]),
+  ];
+  const hypotheses = [networksHypothesis(name, 6, 19, 3), hypothesis('dns_timeouts')];
+  const lead = incidentSummary(observations[0]!, { status: 'not_confirmed' });
   const summary: IncidentSummary = {
     id: rng.uuid(),
     public_id: publicId(world.dayStart, 1),
-    title: `Slow answers from ${name}`,
+    title: heading.en,
+    title_text: heading.text,
     category: 'dns_resolver_outage',
     status: 'investigating',
     severity: 'moderate',
@@ -165,15 +208,7 @@ function dnsDegradation(world: World): DemoIncident {
     startMs,
     endMs: null,
     text: {
-      summary: `Resolution time is 3 times the normal value from 14 of ${observing} nodes in 6 networks. The other ${observing - 14} nodes measure normal values.`,
-      observations: [
-        `Median resolution time rose from 22 ms to 66 ms for 14 of ${observing} nodes in 6 networks since ${utcTime(startMs)}.`,
-        '8.8 % of the queries from the affected nodes time out after 5 seconds. Before the change it was 0.3 %.',
-        'All 14 affected nodes are in Germany, the Netherlands and France. Nodes in 9 other countries are not affected.',
-      ],
-      hypotheses: [
-        'One anycast site of the resolver in Western Europe is overloaded or withdrawn, and queries travel to a site further away.',
-      ],
+      ...phrases(lead, observations, hypotheses),
       confirmed_cause: null,
       explanation: [
         'Rule "latency against baseline": resolution time is above 2.5 times the 7 day baseline for 10 minutes.',
@@ -184,14 +219,24 @@ function dnsDegradation(world: World): DemoIncident {
   };
 }
 
+/** The routing event behind the open routing incident. */
+function pinnedOriginChange(prefix: string): Phrase {
+  return originChange(64511, prefix, 64500, 18, 3, 'invalid');
+}
+
 function routingAnomaly(world: World): DemoIncident {
   const startMs = world.dayStart - ROUTING_STARTED_BEFORE_DAY_MS;
   const rng = rngFor(world.seed, 'incident', 'routing-anomaly');
   const prefix = '203.0.113.0/24';
+  const heading = title('routing_change', prefix);
+  const observations = [routingObservation(prefix, pinnedOriginChange(prefix), 64511, 64500, 18)];
+  const hypotheses = [originChanged(prefix, 64500, 64511)];
+  const lead = incidentSummary(observations[0]!, { status: 'not_confirmed' });
   const summary: IncidentSummary = {
     id: rng.uuid(),
     public_id: publicId(world.dayStart, 2),
-    title: `Possible origin change for ${prefix}`,
+    title: heading.en,
+    title_text: heading.text,
     category: 'routing_anomaly',
     status: 'suspected',
     severity: 'minor',
@@ -219,22 +264,25 @@ function routingAnomaly(world: World): DemoIncident {
     startMs,
     endMs: null,
     text: {
-      summary: `18 of ${COLLECTOR_PEERS} route collector peers see ${prefix} announced by AS64511 instead of AS64500 since ${utcTime(startMs)}. No measurement node reports a failure toward the prefix.`,
-      observations: [
-        `18 of ${COLLECTOR_PEERS} collector peers see AS64511 as origin of ${prefix}. The other 24 still see AS64500.`,
-        `The published route origin authorization for ${prefix} names AS64500.`,
-        'No node measures loss or added latency toward addresses in the prefix.',
-      ],
-      hypotheses: [
-        'AS64511 announces the prefix by mistake.',
-        'The holder moves the prefix to AS64511 and has not updated the authorization yet.',
-      ],
+      ...phrases(lead, observations, hypotheses),
       confirmed_cause: null,
       explanation: [
         'Rule "origin change": a prefix on the watchlist is seen with a new origin by more than 10 collector peers.',
         'The incident stays "suspected" because routing data alone does not show an effect on reachability.',
       ],
     },
+  };
+}
+
+/** The generated texts of an incident in English and as keys. */
+function phrases(lead: Phrase, observations: Phrase[], hypotheses: Phrase[]) {
+  return {
+    summary: lead.en,
+    summary_text: lead.text,
+    observations: observations.map((p) => p.en),
+    observations_text: observations.map((p) => p.text),
+    hypotheses: hypotheses.map((p) => p.en),
+    hypotheses_text: hypotheses.map((p) => p.text),
   };
 }
 
@@ -245,7 +293,11 @@ function routingAnomaly(world: World): DemoIncident {
 interface Template {
   category: IncidentCategory;
   weight: number;
-  build: (rng: Rng, world: World, counts: Counts) => Draft | null;
+  /**
+   * `rng` draws what the incident is about. Numbers that only appear in the generated texts come
+   * from `extra`, so the incidents stay what they were before the texts had keys.
+   */
+  build: (rng: Rng, world: World, counts: Counts, extra: Rng) => Draft | null;
 }
 
 interface Counts {
@@ -254,8 +306,13 @@ interface Counts {
   asns: number;
 }
 
+interface Window {
+  from: number;
+  to: number;
+}
+
 interface Draft {
-  title: string;
+  title: Phrase;
   impact: IncidentSummary['impact'];
   countries: string[];
   asns: number[];
@@ -264,8 +321,8 @@ interface Draft {
   prefix: string | null;
   lat: number | null;
   lon: number | null;
-  observation: string;
-  hypothesis: string;
+  observations: (window: Window) => Phrase[];
+  hypotheses: Phrase[];
   rule: string;
 }
 
@@ -289,15 +346,29 @@ function docPrefix(rng: Rng): string {
   return `${base}.${rng.int(0, 256 / step - 1) * step}/${length}`;
 }
 
+function peakOf(counts: Counts) {
+  return { affected: counts.affected, observing: counts.observing, networks: counts.asns };
+}
+
+/** The hypothesis on independent networks, with an invented number of observing networks. */
+function spread(label: string, counts: Counts, extra: Rng): Phrase {
+  return networksHypothesis(label, counts.asns, counts.asns + extra.int(0, counts.asns * 2), extra.int(1, 6));
+}
+
 const TEMPLATES: Template[] = [
   {
     category: 'isp_outage',
     weight: 20,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const network = rng.pick(syntheticNetworks(world));
       const place = countryByCode(network.country);
+      const label = `AS${network.asn} ${network.name}`;
+      const share = extra.int(55, 95);
+      const total = extra.int(400, 3000);
+      const targets = extra.int(4, 12);
+      const targetNetworks = extra.int(3, targets);
       return {
-        title: `Outage at ${network.name} in ${countryName(network.country)}`,
+        title: title('isp_inside', label),
         impact: 'outage',
         countries: [network.country],
         asns: [network.asn],
@@ -306,8 +377,10 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: place?.lat ?? null,
         lon: place?.lon ?? null,
-        observation: `${counts.affected} nodes in AS${network.asn} stopped reporting, and probes from ${counts.observing} nodes in ${counts.asns} other networks did not reach the network.`,
-        hypothesis: 'A fault inside the network of the operator separated its customers from the upstream.',
+        observations: (w) => [
+          availabilityNodes(label, share, total, targets, targetNetworks, w, { ...peakOf(counts), networks: 1 }),
+        ],
+        hypotheses: [limitedToAsn(label)],
         rule: `Rule "node loss in one network": the majority of the nodes of AS${network.asn} went silent within 2 minutes.`,
       };
     },
@@ -315,14 +388,16 @@ const TEMPLATES: Template[] = [
   {
     category: 'elevated_latency',
     weight: 18,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const target = pickTarget(rng, world, ['cloud', 'ixp', 'anchor']);
       if (!target) return null;
       const country = pickCountry(rng, world);
       const before = rng.int(18, 60);
       const place = countryByCode(country);
+      const after = Math.round(before * rng.float(2.2, 3.6));
+      const label = target.admin.name;
       return {
-        title: `Higher latency from ${countryName(country)} to ${target.admin.name}`,
+        title: title('latency', label),
         impact: 'degraded',
         countries: [country],
         asns: [],
@@ -331,8 +406,8 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: place?.lat ?? null,
         lon: place?.lon ?? null,
-        observation: `Median latency rose from ${before} ms to ${Math.round(before * rng.float(2.2, 3.6))} ms for ${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks.`,
-        hypothesis: 'Traffic took a longer path while a link on the usual path was out of service.',
+        observations: (w) => [latencyTo(label, before, after, w.from, w.to, peakOf(counts))],
+        hypotheses: [spread(label, counts, extra), hypothesis('latency_without_loss')],
         rule: 'Rule "latency against baseline": latency stayed above 2 times the 7 day baseline for 10 minutes.',
       };
     },
@@ -340,13 +415,16 @@ const TEMPLATES: Template[] = [
   {
     category: 'packet_loss',
     weight: 14,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const target = pickTarget(rng, world, ['cloud', 'ixp', 'cdn']);
       if (!target) return null;
       const country = pickCountry(rng, world);
       const place = countryByCode(country);
+      const loss = rng.int(6, 28);
+      const label = target.admin.name;
+      const before = round(extra.float(0.1, 0.9), 1);
       return {
-        title: `Packet loss from ${countryName(country)} to ${target.admin.name}`,
+        title: title('loss', label),
         impact: 'degraded',
         countries: [country],
         asns: [],
@@ -355,8 +433,8 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: place?.lat ?? null,
         lon: place?.lon ?? null,
-        observation: `Packet loss was ${rng.int(6, 28)} % for ${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks. The normal value is below 1 %.`,
-        hypothesis: 'A congested or faulty link between the networks of the nodes and the target dropped packets.',
+        observations: (w) => [lossRose(label, before, loss, w.from, w.to, peakOf(counts))],
+        hypotheses: [spread(label, counts, extra)],
         rule: 'Rule "loss against baseline": loss stayed above 5 % for 5 minutes in at least 3 networks.',
       };
     },
@@ -364,12 +442,17 @@ const TEMPLATES: Template[] = [
   {
     category: 'dns_resolver_outage',
     weight: 10,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const pool = world.targets.filter((target) => target.admin.host.endsWith('.example') && target.admin.category === 'dns_resolver');
       if (pool.length === 0) return null;
       const target = rng.pick(pool);
+      const share = rng.int(12, 60);
+      const label = target.admin.name;
+      const total = extra.int(600, 4000);
+      const failed = Math.round((total * share) / 100);
+      const servfail = Math.round(failed * extra.float(0.65, 0.9));
       return {
-        title: `Failed queries at ${target.admin.name}`,
+        title: title('resolver_elevated', label),
         impact: 'degraded',
         countries: [],
         asns: target.admin.asn ? [target.admin.asn] : [],
@@ -378,8 +461,14 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: null,
         lon: null,
-        observation: `${rng.int(12, 60)} % of the queries from ${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks ended in SERVFAIL or a timeout.`,
-        hypothesis: 'A part of the resolver fleet answered with errors after a software rollout.',
+        observations: (w) => [
+          availability('dns', label, share, total, w, peakOf(counts)),
+          errorClasses([
+            ['dns_servfail', servfail],
+            ['dns_timeout', failed - servfail],
+          ]),
+        ],
+        hypotheses: [spread(label, counts, extra), hypothesis('dns_servfail')],
         rule: 'Rule "error share": more than 10 % failed queries for 5 minutes in at least 3 networks.',
       };
     },
@@ -387,11 +476,14 @@ const TEMPLATES: Template[] = [
   {
     category: 'cloud_region_outage',
     weight: 10,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const target = pickTarget(rng, world, ['cloud']);
       if (!target) return null;
+      const label = target.admin.name;
+      const share = extra.int(55, 95);
+      const total = extra.int(400, 3000);
       return {
-        title: `Connection failures to ${target.admin.name}`,
+        title: title('unreachable', label),
         impact: 'outage',
         countries: target.admin.country ? [target.admin.country] : [],
         asns: target.admin.asn ? [target.admin.asn] : [],
@@ -400,8 +492,8 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: target.admin.latitude,
         lon: target.admin.longitude,
-        observation: `TCP connections to the regional endpoint failed from ${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks.`,
-        hypothesis: 'The regional endpoint was unreachable from outside while the region itself kept running.',
+        observations: (w) => [availability('tcp', label, share, total, w, peakOf(counts))],
+        hypotheses: [spread(label, counts, extra)],
         rule: 'Rule "target unreachable": more than half of the observing nodes failed for 3 minutes.',
       };
     },
@@ -413,9 +505,12 @@ const TEMPLATES: Template[] = [
       const prefix = docPrefix(rng);
       const networks = syntheticNetworks(world);
       const from = rng.pick(networks);
-      const to = rng.pick(networks);
+      const picked = rng.pick(networks);
+      const to = picked.asn !== from.asn ? picked : (networks.find((network) => network.asn !== from.asn) ?? picked);
+      const peers = rng.int(11, 36);
+      const event = originChange(to.asn, prefix, from.asn, peers, 1 + (peers % 4), 'not_found');
       return {
-        title: `Origin change for ${prefix}`,
+        title: title('routing_change', prefix),
         impact: 'unknown',
         countries: [],
         asns: [from.asn, to.asn],
@@ -424,8 +519,8 @@ const TEMPLATES: Template[] = [
         prefix,
         lat: null,
         lon: null,
-        observation: `${rng.int(11, 36)} of ${COLLECTOR_PEERS} collector peers saw ${prefix} announced by AS${to.asn} instead of AS${from.asn}.`,
-        hypothesis: `AS${to.asn} announced the prefix by mistake.`,
+        observations: () => [routingObservation(prefix, event, to.asn, from.asn, peers)],
+        hypotheses: [originChanged(prefix, from.asn, to.asn)],
         rule: 'Rule "origin change": a watched prefix was seen with a new origin by more than 10 collector peers.',
       };
     },
@@ -433,11 +528,14 @@ const TEMPLATES: Template[] = [
   {
     category: 'ipv6_connectivity',
     weight: 8,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const network = rng.pick(syntheticNetworks(world));
       const place = countryByCode(network.country);
+      const label = `AS${network.asn} ${network.name}`;
+      const share = extra.int(40, 90);
+      const total = extra.int(300, 2000);
       return {
-        title: `IPv6 failures in ${network.name}`,
+        title: title('ipv6', label),
         impact: 'degraded',
         countries: [network.country],
         asns: [network.asn],
@@ -446,8 +544,8 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: place?.lat ?? null,
         lon: place?.lon ?? null,
-        observation: `IPv6 measurements failed from ${counts.affected} of ${counts.observing} nodes, while IPv4 measurements from the same nodes succeeded.`,
-        hypothesis: 'The IPv6 routes of the network were withdrawn or filtered at an upstream.',
+        observations: (w) => [divergence('ping', label, 6, share, total, w)],
+        hypotheses: [limitedToAsn(label), hypothesis('ipv6_only')],
         rule: 'Rule "IPv6 against IPv4": the success rate over IPv6 fell 30 points below IPv4 for 10 minutes.',
       };
     },
@@ -455,13 +553,16 @@ const TEMPLATES: Template[] = [
   {
     category: 'cdn_degradation',
     weight: 5,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const target = pickTarget(rng, world, ['cdn']);
       if (!target) return null;
       const country = pickCountry(rng, world);
       const place = countryByCode(country);
+      const total = rng.int(400, 1800);
+      const label = target.admin.name;
+      const share = extra.int(12, 45);
       return {
-        title: `Slow responses from ${target.admin.name} in ${countryName(country)}`,
+        title: title('elevated', label),
         impact: 'degraded',
         countries: [country],
         asns: [],
@@ -470,8 +571,8 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: place?.lat ?? null,
         lon: place?.lon ?? null,
-        observation: `Time to first byte rose to ${rng.int(400, 1800)} ms for ${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks.`,
-        hypothesis: 'Requests were served from an edge location further away.',
+        observations: (w) => [availability('http', label, share, total, w, peakOf(counts))],
+        hypotheses: [spread(label, counts, extra)],
         rule: 'Rule "latency against baseline": response time stayed above 3 times the baseline for 10 minutes.',
       };
     },
@@ -479,11 +580,16 @@ const TEMPLATES: Template[] = [
   {
     category: 'service_outage',
     weight: 5,
-    build(rng, world, counts) {
+    build(rng, world, counts, extra) {
       const target = pickTarget(rng, world, ['service']);
       if (!target) return null;
+      const label = target.admin.name;
+      const share = extra.int(20, 60);
+      const total = extra.int(400, 3000);
+      const failed = Math.round((total * share) / 100);
+      const statuses = Math.round(failed * extra.float(0.6, 0.9));
       return {
-        title: `HTTP errors from ${target.admin.name}`,
+        title: title('elevated', label),
         impact: 'degraded',
         countries: [],
         asns: [],
@@ -492,8 +598,14 @@ const TEMPLATES: Template[] = [
         prefix: null,
         lat: null,
         lon: null,
-        observation: `${counts.affected} of ${counts.observing} nodes in ${counts.asns} networks received HTTP 502 or 503.`,
-        hypothesis: 'The origin of the service was overloaded.',
+        observations: (w) => [
+          availability('http', label, share, total, w, peakOf(counts)),
+          errorClasses([
+            ['http_status', statuses],
+            ['timeout', failed - statuses],
+          ]),
+        ],
+        hypotheses: [spread(label, counts, extra)],
         rule: 'Rule "error share": more than 20 % failed requests for 5 minutes in at least 3 networks.',
       };
     },
@@ -518,7 +630,7 @@ function historicIncident(world: World, day: number): DemoIncident | null {
     affected: clamp(Math.round(observing * rng.float(0.25, 0.9)), 4, observing),
     asns: rng.int(3, 24),
   };
-  const draft = template.build(rng, world, counts);
+  const draft = template.build(rng, world, counts, rngFor(world.seed, 'incident-text', day));
   if (!draft) return null;
   // Starts in the first 16 hours and lasts at most 4, so it never overlaps the next world day.
   const startMs = day * DAY + rng.int(0, 16 * 60 - 1) * MINUTE;
@@ -529,7 +641,8 @@ function historicIncident(world: World, day: number): DemoIncident | null {
   const summary: IncidentSummary = {
     id: rng.uuid(),
     public_id: publicId(startMs, 1),
-    title: draft.title,
+    title: draft.title.en,
+    title_text: draft.title.text,
     category: template.category,
     status: falsePositive ? 'false_positive' : 'resolved',
     severity: falsePositive ? 'informational' : severity,
@@ -545,7 +658,11 @@ function historicIncident(world: World, day: number): DemoIncident | null {
     nodes_observing: routing ? 0 : counts.observing,
     asns_affected: routing ? draft.asns.length : counts.asns,
   };
-  const minutes = Math.round((endMs - startMs) / MINUTE);
+  const observations = draft.observations({ from: startMs, to: endMs });
+  const lead = incidentSummary(
+    observations[0]!,
+    falsePositive ? { status: 'false_positive' } : { status: 'resolved_at', at: endMs },
+  );
   return {
     summary,
     kind: 'generated',
@@ -558,11 +675,7 @@ function historicIncident(world: World, day: number): DemoIncident | null {
     startMs,
     endMs,
     text: {
-      summary: falsePositive
-        ? `${draft.observation} An operator closed the incident as a false positive after ${minutes} minutes: the affected nodes shared one upstream and were not independent.`
-        : `${draft.observation} Values returned to normal after ${minutes} minutes.`,
-      observations: [draft.observation, `The first deviation was measured at ${utcTime(startMs)}, the last at ${utcTime(endMs)}.`],
-      hypotheses: [draft.hypothesis],
+      ...phrases(lead, observations, draft.hypotheses),
       confirmed_cause: null,
       explanation: [draft.rule, `Rule "independent perspectives": the deviation was seen from ${Math.max(3, counts.asns)} networks. The minimum is 3.`],
     },
@@ -721,6 +834,7 @@ export function incidentDetail(world: World, incident: DemoIncident, now: number
   return {
     ...summary,
     summary: text.summary,
+    summary_text: text.summary_text,
     detected_at: iso(startMs + 3 * MINUTE),
     confirmed_at: confirmed ? iso(startMs + 40 * MINUTE) : null,
     analysis: {
@@ -728,6 +842,8 @@ export function incidentDetail(world: World, incident: DemoIncident, now: number
       hypotheses: text.hypotheses,
       confirmed_cause: text.confirmed_cause,
       explanation: text.explanation,
+      observations_text: text.observations_text,
+      hypotheses_text: text.hypotheses_text,
     },
     timeline: timeline(incident, now),
     evidence: evidence(incident),
@@ -771,48 +887,51 @@ export function makeRoutingEvent(world: World, rng: Rng, at: number): RoutingEve
   const prefix = kind === 'mass_withdrawal' ? null : docPrefix(rng);
   const peers = rng.int(6, COLLECTOR_PEERS);
   const count = rng.int(12, 180);
-  let summary = '';
+  const collectors = 1 + (peers % 4);
+  let text: Phrase;
   let severity: Severity = 'informational';
   let suspected = false;
+  let carrying = peers;
   let rpki: RoutingEventSummary['rpki'] = rng.weighted(['valid', 'not_found', 'unknown'] as const, (entry) =>
     entry === 'valid' ? 55 : entry === 'not_found' ? 35 : 10,
   );
   switch (kind) {
     case 'origin_change':
-      summary = `${prefix} is announced by AS${origin.asn} instead of AS${other.asn}. ${peers} of ${COLLECTOR_PEERS} collector peers see the new origin.`;
       severity = 'minor';
       suspected = true;
       rpki = rng.chance(0.5) ? 'invalid' : 'not_found';
+      text = originChange(origin.asn, prefix ?? '', other.asn, peers, collectors, rpki);
       break;
     case 'mass_withdrawal':
-      summary = `AS${origin.asn} withdrew ${count} prefixes within 4 minutes.`;
+      text = massWithdrawalOrigin(count, origin.asn, 4, count + Math.ceil(count / 4), 3, collectors);
       severity = count > 120 ? 'moderate' : 'minor';
       suspected = true;
       rpki = 'unknown';
       break;
     case 'leak_suspected':
-      summary = `${count} prefixes of AS${other.asn} are seen through AS${origin.asn}, which is not a known upstream of that network.`;
+      text = leakSuspected(prefix ?? '', origin.asn, other.asn, 64496, Math.max(3, Math.round(peers / 3)), collectors);
       severity = 'minor';
       suspected = true;
       break;
     case 'rpki_invalid':
-      summary = `${prefix} from AS${origin.asn} fails route origin validation. The published authorization names AS${other.asn}.`;
+      text = rpkiInvalid(prefix ?? '', origin.asn, other.asn, peers, collectors);
       severity = 'minor';
       suspected = true;
       rpki = 'invalid';
       break;
     case 'visibility_loss':
-      summary = `${prefix} is visible from ${Math.min(peers, 30)} of ${COLLECTOR_PEERS} collector peers, down from ${COLLECTOR_PEERS - 1}.`;
+      carrying = Math.min(peers, 18);
+      text = visibilityLost(prefix ?? '', carrying, COLLECTOR_PEERS, 50, 10);
       severity = 'minor';
       break;
     case 'new_prefix':
-      summary = `AS${origin.asn} announced ${prefix} for the first time.`;
+      text = newPrefix(origin.asn, prefix ?? '', peers);
       break;
     case 'instability':
-      summary = `The path to ${prefix} changed ${count} times within 10 minutes.`;
+      text = instability(prefix ?? '', count, peers, 10, Math.max(1, Math.round(count / 12)));
       break;
     case 'path_change':
-      summary = `The path to ${prefix} now passes AS${other.asn} for ${peers} of ${COLLECTOR_PEERS} collector peers.`;
+      text = pathChange(prefix ?? '', other.asn, peers);
       break;
   }
   return {
@@ -822,13 +941,20 @@ export function makeRoutingEvent(world: World, rng: Rng, at: number): RoutingEve
     origin_asn: origin.asn,
     origin_name: origin.name,
     previous_origin_asn: kind === 'origin_change' ? other.asn : null,
-    summary,
+    summary: text.en,
+    summary_text: text.text,
     severity,
     suspected,
     rpki,
     country: origin.country,
-    peers_seen: kind === 'visibility_loss' ? Math.min(peers, 30) : peers,
+    peers_seen: carrying,
   };
+}
+
+/** The summary of a withdrawal of prefixes of one network, as the routing observatory writes it. */
+export function withdrawalOf(asn: number, prefixes: number, known: number): Pick<RoutingEventSummary, 'summary' | 'summary_text'> {
+  const text = massWithdrawalOrigin(prefixes, asn, 2, known, 3, 4);
+  return { summary: text.en, summary_text: text.text };
 }
 
 function pinnedRoutingEvent(world: World): RoutingEventSummary | null {
@@ -841,7 +967,8 @@ function pinnedRoutingEvent(world: World): RoutingEventSummary | null {
     origin_asn: 64511,
     origin_name: null,
     previous_origin_asn: 64500,
-    summary: `${incident.prefix} is announced by AS64511 instead of AS64500. 18 of ${COLLECTOR_PEERS} collector peers see the new origin.`,
+    summary: pinnedOriginChange(incident.prefix).en,
+    summary_text: pinnedOriginChange(incident.prefix).text,
     severity: 'minor',
     suspected: true,
     rpki: 'invalid',

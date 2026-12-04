@@ -233,6 +233,7 @@ function annotations(world: World, from: number, to: number, relevance: Relevanc
       incident_id: summary.id,
       public_id: summary.public_id,
       title: summary.title,
+      title_text: summary.title_text,
       severity: summary.severity,
       from: summary.started_at,
       to: summary.resolved_at,
