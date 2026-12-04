@@ -1,0 +1,42 @@
+.form,
+.block {
+  display: grid;
+  gap: var(--np-space-4);
+  min-width: 0;
+}
+
+.form {
+  max-width: 420px;
+}
+
+.narrow {
+  max-width: 200px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+.text {
+  margin: 0;
+  color: var(--np-text-2);
+  line-height: var(--np-leading-normal);
+}
+
+.steps {
+  display: grid;
+  gap: var(--np-space-5);
+  margin: 0;
+  padding-left: var(--np-space-5);
+}
+
+.steps > li {
+  display: grid;
+  gap: var(--np-space-3);
+  min-width: 0;
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}

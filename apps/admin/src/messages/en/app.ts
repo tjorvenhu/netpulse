@@ -46,6 +46,7 @@ export const login = {
   passkeyDemo:
     'The demo cannot create or check passkeys: that needs a real server. On a live site your browser asks for the passkey at this point.',
   demoHint: 'Demo mode. Sign in with {email} and the password {password}. The code is {code}.',
+  demoSetupHint: 'To try the first sign-in of a new installation, use {email}.',
   apiDown: 'The API did not answer. Sign-in is not possible right now.',
 };
 
