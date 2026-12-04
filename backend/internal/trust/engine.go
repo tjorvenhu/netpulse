@@ -33,6 +33,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/loop"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/settings"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/problems"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -42,17 +43,23 @@ const LoopName = "trust"
 
 // Audit actions written by the engine.
 const (
-	AuditLevelChange = "node.trust_level"
-	AuditMassStop    = "platform.trust_mass_quarantine_stop"
+	AuditLevelChange      = "node.trust_level"
+	AuditMassStop         = "platform.trust_mass_quarantine_stop"
+	AuditMassStopResolved = "platform.trust_mass_quarantine_stop.resolved"
 )
 
 const auditLabel = "trust engine"
 
-// SubjectMassStop carries MassStopEvent when the mass demotion stop held
-// automatic quarantines back, at most once per hour per process like the
-// audit row. The notification engine sends it to platform channels as
+// SubjectMassStop carries MassStopEvent when the mass demotion stop began to
+// hold automatic quarantines back. It is raised once per stop: the stop is a
+// platform_problems row that stays open while runs keep holding quarantines
+// back. The notification engine sends it to platform channels as
 // platform.problem (cmd/netpulse-server/busevents.go).
 const SubjectMassStop = "np.events.platform.trust_mass_stop"
+
+// SubjectMassStopResolved carries MassStopResolvedEvent: a complete run held
+// nothing back, so the stop is over. It becomes platform.problem.resolved.
+const SubjectMassStopResolved = "np.events.platform.trust_mass_stop_resolved"
 
 // MassStopEvent is the payload on SubjectMassStop.
 type MassStopEvent struct {
@@ -60,6 +67,16 @@ type MassStopEvent struct {
 	HeldBack int       `json:"held_back"`          // automatic quarantines of this run that were dropped
 	Recent   int       `json:"recent_quarantines"` // automatic quarantines in the hour before
 	Limit    int       `json:"limit"`
+	// ProblemID is the platform_problems row of the stop.
+	ProblemID uuid.UUID `json:"problem_id"`
+}
+
+// MassStopResolvedEvent is the payload on SubjectMassStopResolved.
+type MassStopResolvedEvent struct {
+	ProblemID uuid.UUID `json:"problem_id"`
+	Since     time.Time `json:"since"` // At of the MassStopEvent
+	At        time.Time `json:"at"`
+	Limit     int       `json:"limit"` // the limit of the run that ended it
 }
 
 // Deps are the dependencies of the engine.
@@ -85,6 +102,8 @@ type PassResult struct {
 	// CorrelatedPairs counts the pairs of nodes indicator I5 fired for.
 	CorrelatedPairs int  `json:"correlated_pairs"`
 	Vouching        bool `json:"network_can_vouch"`
+
+	limit int // the mass stop limit of this run
 }
 
 // Engine is the trust engine.
@@ -96,10 +115,9 @@ type Engine struct {
 	events bus.Publisher
 	runner *loop.Runner
 
-	mu          sync.Mutex
-	cfg         Config
-	last        PassResult
-	massAlertAt time.Time
+	mu   sync.Mutex
+	cfg  Config
+	last PassResult
 }
 
 // New builds the engine. Nothing runs until Run or RunOnce is called.
@@ -209,10 +227,45 @@ func (e *Engine) pass(ctx context.Context) (loop.Result, error) {
 			return finish(err)
 		}
 	}
+	if !res.MassStop {
+		if err := e.endMassStop(ctx, now, res.limit); err != nil {
+			return finish(err)
+		}
+	}
 	if err := e.prune(ctx, now, cfg); err != nil {
 		e.log.Warn("trust history not pruned", "error", err)
 	}
 	return finish(nil)
+}
+
+// endMassStop ends an open mass demotion stop after a complete run that held
+// nothing back. A paused or failed run says nothing about it.
+func (e *Engine) endMassStop(ctx context.Context, now time.Time, limit int) error {
+	p, open, err := problems.Current(ctx, e.pool, problems.KindTrustMassStop, "")
+	if err != nil || !open {
+		return err
+	}
+	var ev *MassStopResolvedEvent
+	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		r, resolved, err := problems.Resolve(ctx, tx, p.ID, now, problems.Recovered, map[string]any{"limit": limit})
+		if err != nil || !resolved {
+			return err
+		}
+		ev = &MassStopResolvedEvent{ProblemID: r.ID, Since: r.OpenedAt.UTC(), At: now, Limit: limit}
+		return auth.WriteAudit(ctx, tx, auth.AuditEntry{ActorType: auth.ActorSystem, ActorLabel: auditLabel, Action: AuditMassStopResolved,
+			EntityType: "platform", Details: map[string]any{"problem_id": r.ID, "since": r.OpenedAt.UTC(), "limit": limit,
+				"message": "A complete run held no automatic quarantine back. The engine quarantines automatically again."}})
+	})
+	if err != nil || ev == nil {
+		return err
+	}
+	e.log.Info("trust engine: mass demotion stop ended", "since", ev.Since)
+	if e.events != nil {
+		if err := e.events.Publish(ctx, SubjectMassStopResolved, *ev); err != nil {
+			e.log.Warn("end of the mass demotion stop not published", "error", err)
+		}
+	}
+	return nil
 }
 
 // evaluate reads the data and decides every node. It writes nothing except
@@ -486,6 +539,7 @@ func (e *Engine) massStop(ctx context.Context, evals []*evaluation, trusted int,
 		return err
 	}
 	limit := MassStopLimit(trusted, cfg)
+	res.limit = limit
 	if recent+len(auto) <= limit {
 		return nil
 	}
@@ -498,23 +552,31 @@ func (e *Engine) massStop(ctx context.Context, evals []*evaluation, trusted int,
 	}
 	e.log.Error("trust engine: mass demotion stop, automatic quarantines held back for an operator",
 		"held_back", len(auto), "recent", recent, "limit", limit)
-	e.mu.Lock()
-	alerted := !e.massAlertAt.IsZero() && now.Sub(e.massAlertAt) < time.Hour
-	if !alerted {
-		e.massAlertAt = now
-	}
-	e.mu.Unlock()
-	if alerted {
-		return nil
-	}
-	if err := auth.WriteAudit(ctx, e.pool, auth.AuditEntry{ActorType: auth.ActorSystem, ActorLabel: auditLabel, Action: AuditMassStop,
-		EntityType: "platform", Details: map[string]any{"held_back": ids, "recent_quarantines": recent, "limit": limit,
-			"message": "More nodes would be quarantined automatically than the limit allows. None were. An operator should check the reference targets and the platform."}}); err != nil {
+	// The stop is announced once: while it is open, later runs that hold
+	// quarantines back only update it.
+	var ev *MassStopEvent
+	err = pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		details := map[string]any{"held_back": len(auto), "recent_quarantines": recent, "limit": limit}
+		p, opened, err := problems.Open(ctx, tx, problems.KindTrustMassStop, "", now, details)
+		if err != nil {
+			return err
+		}
+		if !opened {
+			if p.ID == uuid.Nil {
+				return nil
+			}
+			return problems.Update(ctx, tx, p.ID, now, details)
+		}
+		ev = &MassStopEvent{At: now, HeldBack: len(auto), Recent: recent, Limit: limit, ProblemID: p.ID}
+		return auth.WriteAudit(ctx, tx, auth.AuditEntry{ActorType: auth.ActorSystem, ActorLabel: auditLabel, Action: AuditMassStop,
+			EntityType: "platform", Details: map[string]any{"held_back": ids, "recent_quarantines": recent, "limit": limit, "problem_id": p.ID,
+				"message": "More nodes would be quarantined automatically than the limit allows. None were. An operator should check the reference targets and the platform."}})
+	})
+	if err != nil || ev == nil {
 		return err
 	}
 	if e.events != nil {
-		ev := MassStopEvent{At: now, HeldBack: len(auto), Recent: recent, Limit: limit}
-		if err := e.events.Publish(ctx, SubjectMassStop, ev); err != nil {
+		if err := e.events.Publish(ctx, SubjectMassStop, *ev); err != nil {
 			// The audit row and the health component still tell the operator.
 			e.log.Warn("mass demotion stop not published", "error", err)
 		}

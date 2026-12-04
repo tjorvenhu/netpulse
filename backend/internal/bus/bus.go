@@ -53,6 +53,10 @@ const (
 	NodeEventCapabilities = "capabilities_change"
 	NodeEventRetired      = "retired"
 	NodeEventMassOffline  = "mass_offline"
+	// NodeEventMassOfflineResolved: the mass offline that was announced is
+	// over, most of its nodes report again (or it was closed after its time
+	// limit, see nodes.MassOfflineResolvedEvent).
+	NodeEventMassOfflineResolved = "mass_offline_resolved"
 	// NodeEventVersion: the agent reports another version than before. Only
 	// a signal (dynamic node groups can select by version), no node_events
 	// row is written for it.

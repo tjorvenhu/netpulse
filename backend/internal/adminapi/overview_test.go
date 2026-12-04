@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
 )
@@ -30,6 +33,88 @@ type fakeHealth struct {
 
 func (f fakeHealth) Components(context.Context) ([]contract.HealthComponent, error) {
 	return f.components, f.err
+}
+
+// fakeInstances stands in for the health board. Retire runs the audit in a
+// transaction of pool, like the board does.
+type fakeInstances struct {
+	pool *pgxpool.Pool
+	list []contract.ServerInstance
+}
+
+func (f *fakeInstances) Instances(context.Context) ([]contract.ServerInstance, error) {
+	return f.list, nil
+}
+
+func (f *fakeInstances) Retire(ctx context.Context, name string, audit func(context.Context, pgx.Tx, map[string]any) error) (contract.ServerInstance, error) {
+	for i, in := range f.list {
+		if in.Instance != name {
+			continue
+		}
+		if in.State == "reporting" {
+			return contract.ServerInstance{}, httpx.Conflict("The process still reports.")
+		}
+		err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error { return audit(ctx, tx, map[string]any{"instance": name}) })
+		if err != nil {
+			return contract.ServerInstance{}, err
+		}
+		f.list = append(f.list[:i], f.list[i+1:]...)
+		return in, nil
+	}
+	return contract.ServerInstance{}, httpx.NotFound("Server process")
+}
+
+// A server process that stopped reporting degrades the platform, is an alert
+// of the overview and can be retired by an administrator.
+func TestServerInstances(t *testing.T) {
+	since := contract.T(time.Now().UTC().Add(-10 * time.Minute))
+	last := contract.T(time.Now().UTC().Add(-16 * time.Minute))
+	fake := &fakeInstances{list: []contract.ServerInstance{
+		{Instance: "api-1:1", Self: true, State: "reporting", Components: []string{"api"}, LastReportAt: &last},
+		{Instance: "worker-2:1", State: "silent", Components: []string{"ingest"}, LastReportAt: &last, SilentSince: &since},
+	}}
+	e := newEnv(t, withDeps(func(d *Deps) { fake.pool = d.Pool; d.Instances = fake }))
+
+	var h contract.SystemHealth
+	e.get("/system/health").data(t, &h)
+	if h.State != contract.StateDegraded || len(h.Instances) != 2 || h.Instances[1].State != "silent" {
+		t.Fatalf("health: %s %+v", h.State, h.Instances)
+	}
+	var o contract.AdminOverview
+	e.get("/overview").data(t, &o)
+	found := false
+	for _, a := range o.Alerts {
+		if a.Code == "instance_silent" && a.Params["instance"] == "worker-2:1" && a.Scope == "platform" && a.Href != nil && *a.Href == "/health" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no alert for the silent process: %+v", o.Alerts)
+	}
+
+	if res := e.do("POST", "/system/instances/worker-2:1/retire", auth.RoleOperator, nil); res.status != 403 {
+		t.Errorf("operator retired a process: %d", res.status)
+	}
+	if res := e.do("POST", "/system/instances/api-1:1/retire", auth.RoleAdministrator, nil); res.status != 409 {
+		t.Errorf("retired a reporting process: %d %s", res.status, res.raw)
+	}
+	if res := e.do("POST", "/system/instances/nobody:1/retire", auth.RoleAdministrator, nil); res.status != 404 {
+		t.Errorf("retired an unknown process: %d %s", res.status, res.raw)
+	}
+	res := e.do("POST", "/system/instances/worker-2:1/retire", auth.RoleAdministrator, nil)
+	var in contract.ServerInstance
+	res.data(t, &in)
+	if res.status != 200 || in.Instance != "worker-2:1" {
+		t.Fatalf("retire: %d %s", res.status, res.raw)
+	}
+	if n := e.queryInt(`SELECT count(*) FROM audit_logs WHERE action = 'system.instance_retire' AND entity_id = 'worker-2:1' AND actor_type = 'user'`); n != 1 {
+		t.Errorf("audit rows: %d", n)
+	}
+	e.get("/system/health").data(t, &h)
+	// Without ClickHouse the rest of the platform is unknown, no longer degraded.
+	if h.State != contract.StateUnknown || len(h.Instances) != 1 {
+		t.Errorf("after retire: %s %+v", h.State, h.Instances)
+	}
 }
 
 // fakeScorer stands in for the coverage engine: it keeps what it was given

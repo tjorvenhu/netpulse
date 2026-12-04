@@ -86,10 +86,10 @@ func TestStatusFormatParsers(t *testing.T) {
 		{"azure active", KindAzureRSS, "https://rssfeed.azure.status.microsoft/en-us/status/feed/", fixture(t, "statusformats/azure-active.rss"), dec3,
 			"FIXTURE-TRACKING-ID-1|Fixture: connectivity issues in West Europe|active||https://azure.status.microsoft/en-us/status/|2026-12-03T11:30:00Z|open|"},
 		{"rss", KindRSS, "https://status.example.net/feed.rss", fixture(t, "statusformats/generic.rss"), dec3,
-			"https://status.example.net/incidents/42|Elevated DNS resolution errors|open||https://status.example.net/incidents/42|2026-12-03T11:20:00Z|open|\n" +
-				"https://status.example.net/incidents/41|[Resolved] API latency|resolved||https://status.example.net/incidents/41|2026-12-02T09:00:00Z|resolved 2026-12-02T09:00:00Z|"},
+			"link:https://status.example.net/incidents/41@1796202000|API latency|resolved||https://status.example.net/incidents/41|2026-12-02T09:00:00Z|resolved 2026-12-02T09:00:00Z|\n" +
+				"link:https://status.example.net/incidents/42@1796296800|Elevated DNS resolution errors|open||https://status.example.net/incidents/42|2026-12-03T11:20:00Z|open|"},
 		{"atom (real google cloud feed)", KindAtom, "https://status.cloud.google.com/en/feed.atom", fixture(t, "statusformats/gcp-feed.atom"), time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC),
-			"tag:status.cloud.google.com,2026:feed:Xs2XTHzAVC9YnafnPyzj.yDoL9M3VHo6kJAhsNg4D|RESOLVED: Multiple services were experiencing issues in the europe-west2 region.|resolved||https://status.cloud.google.com/incidents/Xs2XTHzAVC9YnafnPyzj|2026-11-05T06:17:42Z|resolved 2026-11-05T06:17:42Z|"},
+			"link:https://status.cloud.google.com/incidents/Xs2XTHzAVC9YnafnPyzj@1793859462|Multiple services were experiencing issues in the europe-west2 region.|resolved||https://status.cloud.google.com/incidents/Xs2XTHzAVC9YnafnPyzj|2026-11-05T06:17:42Z|resolved 2026-11-05T06:17:42Z|"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := statusFormats[tc.kind]
@@ -229,7 +229,7 @@ func TestStatusFormatsSync(t *testing.T) {
 gcp|Xs2XTHzAVC9YnafnPyzj|available|false||google_cloud
 iio|01H0QJ89CRW5BKTY9N89MSDT5S|identified|false||incident_io
 ins|cmx7i68jm0pj90wpfp8au1e87|investigating|false||instatus
-rss|https://status.example.net/incidents/42|open|false||rss
+rss|link:https://status.example.net/incidents/42@1796296800|open|false||rss
 sio|61ae3daa9c768905d9f0f6fd|identified|false||status_io
 sp|0ocqieaifg7h|identified|false||
 sp|ocom6bohjq7l|monitoring|false||`
@@ -260,7 +260,7 @@ sp|ocom6bohjq7l|monitoring|false||`
 gcp|Xs2XTHzAVC9YnafnPyzj|resolved|true||google_cloud
 iio|01H0QJ89CRW5BKTY9N89MSDT5S|resolved|true|true|incident_io
 ins|cmx7i68jm0pj90wpfp8au1e87|resolved|true||instatus
-rss|https://status.example.net/incidents/42|open|false||rss
+rss|link:https://status.example.net/incidents/42@1796296800|open|false||rss
 sio|61ae3daa9c768905d9f0f6fd|resolved|true|true|status_io
 sp|0ocqieaifg7h|identified|false||
 sp|ocom6bohjq7l|monitoring|false||`

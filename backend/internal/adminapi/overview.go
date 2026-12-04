@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
@@ -57,6 +58,9 @@ func (a *API) mountOverview(rt *httpx.Router) {
 		Tag: tagOverview, Response: contract.AdminOverview{}})
 	route(rt, "GET", "/system/health", auth.PermSystemRead, a.systemHealth, httpx.Doc{Summary: "Health of the server components",
 		Tag: tagOverview, Response: contract.SystemHealth{}})
+	route(rt, "POST", "/system/instances/{instance}/retire", auth.PermSettingsWrite, a.retireInstance, httpx.Doc{
+		Summary: "Retire a server process that stopped reporting: its reports are deleted and its platform problem ends",
+		Tag:     tagOverview, Response: contract.ServerInstance{}, Needs: "Instances"})
 	route(rt, "GET", "/search", auth.PermNodesRead, a.search, httpx.Doc{Summary: "Search nodes, targets, incidents, networks and users",
 		Tag: tagOverview, Query: []string{"q", "limit"}, Response: SearchResponse{}})
 }
@@ -290,6 +294,20 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
+	if a.d.Instances != nil {
+		list, err := a.d.Instances.Instances(ctx)
+		if err != nil {
+			a.d.Logger.Warn("overview: server processes unavailable", "error", err)
+		}
+		for _, in := range list {
+			if in.State != "silent" || in.SilentSince == nil {
+				continue
+			}
+			since := in.SilentSince.UTC().Format(time.RFC3339)
+			alerts.add("warning", "platform", "instance_silent", map[string]any{"instance": in.Instance, "since": since},
+				"Server process "+in.Instance+" stopped reporting", "Announced at "+since+". Retire it on the health page if it was removed on purpose.", "/health")
+		}
+	}
 	out.Alerts = alerts.sorted()
 	return httpx.OK(w, out, a.d.Meta())
 }
@@ -408,14 +426,49 @@ func (a *API) systemHealth(w http.ResponseWriter, r *http.Request) error {
 			out.Components = append(out.Components, c)
 		}
 	}
+	out.Instances = []contract.ServerInstance{}
+	if a.d.Instances != nil {
+		list, err := a.d.Instances.Instances(r.Context())
+		if err != nil {
+			a.d.Logger.Warn("system health: server processes unavailable", "error", err)
+		}
+		if list != nil {
+			out.Instances = list
+		}
+	}
 	// The worst component gives the state. One whose state is not known
-	// weighs more than a healthy one and less than a degraded one.
+	// weighs more than a healthy one and less than a degraded one. A server
+	// process that stopped reporting degrades the platform: a role may be
+	// missing.
 	rank := map[string]int{contract.StateOperational: 0, contract.StateUnknown: 1, contract.StateInsufficient: 1, contract.StateDegraded: 2, contract.StateOutage: 3}
 	out.State = contract.StateOperational
 	for _, c := range out.Components {
 		if rank[c.State] > rank[out.State] {
 			out.State = c.State
 		}
+	}
+	for _, in := range out.Instances {
+		if in.State == "silent" && rank[contract.StateDegraded] > rank[out.State] {
+			out.State = contract.StateDegraded
+		}
+	}
+	return httpx.OK(w, out, a.d.Meta())
+}
+
+// retireInstance is POST /system/instances/{instance}/retire.
+func (a *API) retireInstance(w http.ResponseWriter, r *http.Request) error {
+	if a.d.Instances == nil {
+		return core.NotWired("The health board", "Instances")
+	}
+	name := strings.TrimSpace(r.PathValue("instance"))
+	if name == "" || len(name) > 300 {
+		return httpx.NotFound("Server process")
+	}
+	out, err := a.d.Instances.Retire(r.Context(), name, func(ctx context.Context, tx pgx.Tx, details map[string]any) error {
+		return auth.AuditRequest(ctx, tx, r, "system.instance_retire", "server_instance", name, details)
+	})
+	if err != nil {
+		return err
 	}
 	return httpx.OK(w, out, a.d.Meta())
 }

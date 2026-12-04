@@ -53,6 +53,9 @@ type statusPagesConfig struct {
 	MaxProviders int `json:"max_providers"`
 	// MaxAgeDays: feed items (RSS, Atom, AWS) older than this are ignored. Default 14.
 	MaxAgeDays int `json:"max_age_days"`
+	// FeedVanishMinutes: an open incident of a generic RSS or Atom feed that
+	// is no longer listed is closed after this many minutes. Default 60.
+	FeedVanishMinutes int `json:"feed_vanish_minutes"`
 }
 
 type statuspageIncident struct {
@@ -192,6 +195,44 @@ func (s *Store) openStatusEvents(ctx context.Context, providerID uuid.UUID) ([]s
 	return out, rows.Err()
 }
 
+// openFeedEvent is an open event of a provider with what the feed flow needs.
+type openFeedEvent struct {
+	id           string
+	thread       string
+	startedAt    *time.Time
+	missingSince *time.Time
+}
+
+func (s *Store) openFeedEvents(ctx context.Context, providerID uuid.UUID) ([]openFeedEvent, error) {
+	rows, err := s.pool.Query(ctx, `SELECT external_id, coalesce(raw->>'thread', ''),
+			CASE WHEN raw ? 'started_inferred' THEN NULL ELSE started_at END,
+			CASE WHEN jsonb_typeof(raw->'missing_since') = 'string' THEN (raw->>'missing_since')::timestamptz END
+		FROM external_status_events WHERE provider_id = $1 AND resolved_at IS NULL ORDER BY started_at, external_id`, providerID)
+	if err != nil {
+		return nil, fmt.Errorf("discovery: open status events: %w", err)
+	}
+	defer rows.Close()
+	var out []openFeedEvent
+	for rows.Next() {
+		var e openFeedEvent
+		if err := rows.Scan(&e.id, &e.thread, &e.startedAt, &e.missingSince); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// markMissing notes when an open event of a feed was first missed.
+func (s *Store) markMissing(ctx context.Context, providerID uuid.UUID, externalID string, now time.Time) error {
+	_, err := s.pool.Exec(ctx, `UPDATE external_status_events SET raw = raw || jsonb_build_object('missing_since', $3::timestamptz)
+		WHERE provider_id = $1 AND external_id = $2 AND resolved_at IS NULL AND NOT raw ? 'missing_since'`, providerID, externalID, now)
+	if err != nil {
+		return fmt.Errorf("discovery: mark status event missing: %w", err)
+	}
+	return nil
+}
+
 // resolveInferred closes an event that vanished from the page without a
 // final record. The time is the time of observation, and raw says so.
 func (s *Store) resolveInferred(ctx context.Context, providerID uuid.UUID, externalID string, now time.Time) error {
@@ -216,6 +257,9 @@ func (c StatusPages) Sync(ctx context.Context, sc *SyncContext) (SyncStats, erro
 	if cfg.MaxAgeDays < 1 {
 		cfg.MaxAgeDays = 14
 	}
+	if cfg.FeedVanishMinutes < 1 {
+		cfg.FeedVanishMinutes = 60
+	}
 	kinds := []string{KindStatuspage}
 	for k := range statusFormats {
 		kinds = append(kinds, k)
@@ -232,7 +276,8 @@ func (c StatusPages) Sync(ctx context.Context, sc *SyncContext) (SyncStats, erro
 		var same bool
 		var err error
 		if f, ok := statusFormats[p.kind]; ok {
-			same, err = c.syncFormat(ctx, sc, &stats, p, f, time.Duration(cfg.MaxAgeDays)*24*time.Hour)
+			same, err = c.syncFormat(ctx, sc, &stats, p, f, time.Duration(cfg.MaxAgeDays)*24*time.Hour,
+				time.Duration(cfg.FeedVanishMinutes)*time.Minute)
 		} else {
 			same, err = c.syncProvider(ctx, sc, &stats, p)
 		}

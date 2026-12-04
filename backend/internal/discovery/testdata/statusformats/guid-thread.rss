@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example CI status</title>
+    <link>https://status.example-ci.dev/</link>
+    <description>Status of Example CI</description>
+    <item>
+      <title>Builds start normally again</title>
+      <link>https://status.example-ci.dev/</link>
+      <guid isPermaLink="false">https://status.example-ci.dev/incident/40417#update-3</guid>
+      <description>This incident has been resolved. Queued builds have started.</description>
+      <pubDate>Thu, 03 Dec 2026 09:50:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Builds start late on Linux runners</title>
+      <link>https://status.example-ci.dev/</link>
+      <guid isPermaLink="false">https://status.example-ci.dev/incident/40417#update-2</guid>
+      <description>Identified - A scaling job for Linux runners failed. We are adding capacity by hand.</description>
+      <pubDate>Thu, 03 Dec 2026 09:15:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Builds start late</title>
+      <link>https://status.example-ci.dev/</link>
+      <guid isPermaLink="false">https://status.example-ci.dev/incident/40417#update-1</guid>
+      <description>Investigating - Builds wait up to 15 minutes before they start.</description>
+      <pubDate>Thu, 03 Dec 2026 08:40:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Artifact uploads fail</title>
+      <link>https://status.example-ci.dev/</link>
+      <guid isPermaLink="false">https://status.example-ci.dev/incident/40420#update-1</guid>
+      <description>Investigating - Uploads of build artifacts fail with a timeout.</description>
+      <pubDate>Thu, 03 Dec 2026 11:20:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

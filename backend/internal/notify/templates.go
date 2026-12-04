@@ -36,6 +36,33 @@ var catalog = map[string]map[string]string{
 		"report.created":            "New report, %s: %s",
 		"report.untargeted":         "New report, %s",
 
+		"problem.component_failing":               "Server component {component} is failing",
+		"problem.component_failing.detail":        "{detail} Process {instance}.",
+		"problem.component_recovered":             "Server component {component} works again",
+		"problem.component_recovered.detail":      "Its health check reports {state} again. Process {instance}.",
+		"problem.instance_silent":                 "Server process {instance} stopped reporting",
+		"problem.instance_silent.detail":          "Its last report was at {last_report}. Components: {components}. If the process was removed on purpose, retire it on the health page of the operations center.",
+		"problem.instance_reporting":              "Server process {instance} reports again",
+		"problem.instance_reporting.detail":       "Its reports stopped at {last_report} and arrive again since {at}.",
+		"problem.instance_retired":                "Server process {instance} was retired",
+		"problem.instance_retired.detail":         "An operator retired it. Its last report was at {last_report}. It is no longer expected to report.",
+		"problem.mass_offline":                    "Many nodes went offline together",
+		"problem.mass_offline.detail":             "{lost} of {previously_online} online nodes stopped reporting within {window_sec} s. Detectors hold Internet anomalies while this lasts.",
+		"problem.mass_offline_recovered":          "Nodes are back after the mass offline",
+		"problem.mass_offline_recovered.detail":   "{back} of {lost} nodes that went offline together at {since} report again. {remaining} are still offline.",
+		"problem.mass_offline_expired":            "Mass offline closed without recovery",
+		"problem.mass_offline_expired.detail":     "{remaining} of {lost} nodes that went offline together at {since} are still offline after {hours} hours. From now on they count as single offline nodes.",
+		"problem.trust_mass_stop":                 "The trust engine held back automatic quarantines",
+		"problem.trust_mass_stop.detail":          "{held_back} nodes would have been quarantined, {recent} were within the hour before, the limit is {limit}. None were quarantined. Check the reference targets and the platform.",
+		"problem.trust_mass_stop_resolved":        "The trust engine quarantines automatically again",
+		"problem.trust_mass_stop_resolved.detail": "A full run stayed within the limit of {limit} automatic quarantines per hour. The stop began at {since}.",
+		"problem.platform_anomaly":                "The measurement platform is impaired",
+		"problem.platform_anomaly.detail":         "Ingest lag, missing volume or nodes offline together. No new Internet anomalies are opened and none are closed while this lasts.",
+		"problem.platform_anomaly_closed":         "The measurement platform works normally again",
+		"problem.platform_anomaly_closed.detail":  "The checks that opened it are within bounds again. Detectors open and close Internet anomalies again.",
+		"problem.platform_anomaly_no_data":        "The measurement platform works normally again",
+		"problem.platform_anomaly_no_data.detail": "The anomaly was closed because its data ended, not because the platform was seen to recover. Detectors open and close Internet anomalies again.",
+
 		"category": "Category", "severity": "Severity", "status": "Status", "impact": "Impact", "started": "Started",
 		"resolved": "Resolved", "countries": "Countries", "networks": "Networks", "providers": "Providers",
 		"coverage": "Coverage", "coverage.value": "%d of %d observing nodes affected, in %d networks",
@@ -80,6 +107,33 @@ var catalog = map[string]map[string]string{
 		"agent.release":             "Agent-Version %s ist verfügbar",
 		"report.created":            "Neue Meldung, %s: %s",
 		"report.untargeted":         "Neue Meldung, %s",
+
+		"problem.component_failing":               "Serverkomponente {component} fällt aus",
+		"problem.component_failing.detail":        "Die Prüfung meldet: {detail} Prozess {instance}.",
+		"problem.component_recovered":             "Serverkomponente {component} arbeitet wieder",
+		"problem.component_recovered.detail":      "Ihre Prüfung meldet wieder {state}. Prozess {instance}.",
+		"problem.instance_silent":                 "Serverprozess {instance} meldet sich nicht mehr",
+		"problem.instance_silent.detail":          "Sein letzter Bericht kam um {last_report}. Komponenten: {components}. Wurde der Prozess absichtlich entfernt, im Operations Center auf der Seite Systemzustand stilllegen.",
+		"problem.instance_reporting":              "Serverprozess {instance} meldet sich wieder",
+		"problem.instance_reporting.detail":       "Seine Berichte endeten um {last_report} und kommen seit {at} wieder.",
+		"problem.instance_retired":                "Serverprozess {instance} wurde stillgelegt",
+		"problem.instance_retired.detail":         "Er wurde im Operations Center stillgelegt. Sein letzter Bericht kam um {last_report}. Es wird kein Bericht mehr von ihm erwartet.",
+		"problem.mass_offline":                    "Viele Nodes sind gleichzeitig offline gegangen",
+		"problem.mass_offline.detail":             "{lost} von {previously_online} Nodes, die online waren, haben sich innerhalb von {window_sec} s nicht mehr gemeldet. Solange das anhält, halten die Detektoren Internet-Anomalien zurück.",
+		"problem.mass_offline_recovered":          "Nodes sind nach dem Massenausfall zurück",
+		"problem.mass_offline_recovered.detail":   "{back} von {lost} Nodes, die um {since} gemeinsam offline gingen, melden sich wieder. {remaining} sind noch offline.",
+		"problem.mass_offline_expired":            "Massenausfall ohne Erholung geschlossen",
+		"problem.mass_offline_expired.detail":     "{remaining} von {lost} Nodes, die um {since} gemeinsam offline gingen, sind nach {hours} Stunden noch offline. Ab jetzt zählen sie als einzelne Nodes, die offline sind.",
+		"problem.trust_mass_stop":                 "Die Vertrauensbewertung hat automatische Quarantänen zurückgehalten",
+		"problem.trust_mass_stop.detail":          "{held_back} Nodes wären unter Quarantäne gestellt worden, {recent} waren es in der Stunde davor, die Grenze ist {limit}. Keiner wurde unter Quarantäne gestellt. Referenzziele und Plattform prüfen.",
+		"problem.trust_mass_stop_resolved":        "Die Vertrauensbewertung stellt wieder automatisch unter Quarantäne",
+		"problem.trust_mass_stop_resolved.detail": "Ein vollständiger Lauf blieb innerhalb der Grenze von {limit} automatischen Quarantänen pro Stunde. Der Stopp begann um {since}.",
+		"problem.platform_anomaly":                "Die Messplattform ist beeinträchtigt",
+		"problem.platform_anomaly.detail":         "Verzug bei der Annahme, fehlendes Volumen oder viele Nodes gleichzeitig offline. Solange das anhält, werden keine Internet-Anomalien eröffnet oder geschlossen.",
+		"problem.platform_anomaly_closed":         "Die Messplattform arbeitet wieder normal",
+		"problem.platform_anomaly_closed.detail":  "Die Prüfungen, die sie ausgelöst haben, liegen wieder in ihren Grenzen. Die Detektoren eröffnen und schließen wieder Internet-Anomalien.",
+		"problem.platform_anomaly_no_data":        "Die Messplattform arbeitet wieder normal",
+		"problem.platform_anomaly_no_data.detail": "Die Anomalie wurde geschlossen, weil ihre Daten endeten, nicht weil eine Erholung der Plattform beobachtet wurde. Die Detektoren eröffnen und schließen wieder Internet-Anomalien.",
 
 		"category": "Kategorie", "severity": "Schweregrad", "status": "Status", "impact": "Auswirkung", "started": "Beginn",
 		"resolved": "Behoben", "countries": "Länder", "networks": "Netze", "providers": "Anbieter",
@@ -165,6 +219,65 @@ func (t translator) s(key string, args ...any) string {
 	return fmt.Sprintf(f, args...)
 }
 
+// named fills the {name} placeholders of the template key with params. ok
+// is false when the catalog has no such key or a placeholder has no value.
+func (t translator) named(key string, params map[string]string) (string, bool) {
+	f, ok := catalog[t.lang][key]
+	if !ok {
+		return "", false
+	}
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(f, '{')
+		if i < 0 {
+			b.WriteString(f)
+			break
+		}
+		j := strings.IndexByte(f[i:], '}')
+		if j < 0 {
+			return "", false
+		}
+		v, ok := params[f[i+1:i+j]]
+		if !ok {
+			return "", false
+		}
+		b.WriteString(f[:i])
+		b.WriteString(v)
+		f = f[i+j+1:]
+	}
+	return b.String(), true
+}
+
+// problemText is the title and detail of a problem in the language of the
+// message: from the template of its code when the catalog has one and every
+// placeholder is given, else the English text as stored.
+func problemText(t translator, p *ProblemView) (title, detail string) {
+	title, detail = p.Title, p.Detail
+	if p.Code == "" {
+		return title, detail
+	}
+	if s, ok := t.named("problem."+p.Code, p.Params); ok {
+		title = s
+	}
+	if s, ok := t.named("problem."+p.Code+".detail", p.Params); ok {
+		detail = s
+	}
+	return title, detail
+}
+
+// ProblemText is the title and detail of a problem as a message in lang
+// shows them. templated is false when the catalog has no template for its
+// code or a param is missing, so the stored English text is used. Producers
+// of problems test their codes with it.
+func ProblemText(lang string, p Problem) (title, detail string, templated bool) {
+	t := tr(lang)
+	v := &ProblemView{Title: p.Title, Detail: p.Detail, Code: p.Code, Params: p.Params}
+	_, okTitle := t.named("problem."+p.Code, p.Params)
+	_, okDetail := t.named("problem."+p.Code+".detail", p.Params)
+	title, detail = problemText(t, v)
+	return title, detail, p.Code != "" && okTitle && okDetail
+}
+
 func (t translator) value(v string) string {
 	if l, ok := valueLabels[t.lang][v]; ok {
 		return l
@@ -231,7 +344,8 @@ func headline(t translator, v EventView) string {
 	case v.Node != nil:
 		return t.s(v.Type, oneLine(v.Node.Label, 80))
 	case v.Problem != nil:
-		title := oneLine(v.Problem.Title, 160)
+		text, _ := problemText(t, v.Problem)
+		title := oneLine(text, 160)
 		if v.Type == EventRoutingAnomaly {
 			title = t.value(v.Problem.Category)
 			if v.Problem.Detail != "" {
@@ -304,7 +418,8 @@ func eventDoc(t translator, v EventView) doc {
 		add("time", stamp(v.At))
 		add("severity", t.value(p.Severity))
 		if v.Type == EventPlatformProblem || v.Type == EventPlatformResolved {
-			if s := strings.TrimSpace(p.Detail); s != "" {
+			_, detail := problemText(t, p)
+			if s := strings.TrimSpace(detail); s != "" {
 				d.Paras = append(d.Paras, oneLine(s, 600))
 			}
 		}

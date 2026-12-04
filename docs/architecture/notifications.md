@@ -40,8 +40,8 @@ The three steps only share the database, so any of them can fail or be repeated 
 | `routing.anomaly` | `anomalies` row of kind `bgp_origin_change`, `bgp_mass_withdrawal`, `bgp_leak_suspected`, `rpki_invalid` | platform channels only |
 | `agent.release` | `agent_releases` row with status `available` | platform channels: all. Users: channel `stable` |
 | `report.created` | new `abuse_reports` row (opt-out, abuse, data removal, other report from `POST /api/v1/reports`) | platform channels only |
-| `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline`, an opened anomaly of kind `measurement_infrastructure`, the mass demotion stop of the trust engine and a failing server component (see "Platform problems") | platform channels only |
-| `platform.problem.resolved` | the same way as `platform.problem`, from a server component that works again and the close of the `measurement_infrastructure` anomaly (see "Platform problems") | platform channels only |
+| `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline`, an opened anomaly of kind `measurement_infrastructure`, the mass demotion stop of the trust engine, a failing server component and a server process that stopped reporting (see "Platform problems") | platform channels only |
+| `platform.problem.resolved` | the same way as `platform.problem`, from the end of each of these problems (see "Platform problems") | platform channels only |
 
 There is no event for a measurement. A failed measurement can only reach a channel as part of an incident, and the
 correlator opens incidents from several independent observations. A node that recovers from `degraded` produces no
@@ -89,14 +89,26 @@ channel gets it once.
 
 | Source | Bus subject | ID | Severity |
 | --- | --- | --- | --- |
-| Many nodes offline at once (`nodes/monitor.go`) | `np.events.node.mass_offline` | `platform.problem:mass_offline:<unix time of the event>` | `major` |
+| Many nodes offline at once (`nodes/monitor.go`) | `np.events.node.mass_offline` | `platform.problem:mass_offline:<unix time the problem opened>` | `major` |
 | Anomaly `platform_health` opened (`intelligence`) | `np.events.anomaly` | `platform.problem:anomaly:<anomaly id>` | the severity of the anomaly |
-| Mass demotion stop of the trust engine (`trust`, `docs/trust.md`) | `np.events.platform.trust_mass_stop` | `platform.problem:trust_mass_stop:<hour of the stop>` | `moderate` |
+| Mass demotion stop of the trust engine (`trust`, `docs/trust.md`) | `np.events.platform.trust_mass_stop` | `platform.problem:trust_mass_stop:<unix time the problem opened>` | `moderate` |
 | Server component failing (`observability/healthboard`) | `np.events.platform.component` | `platform.problem:component:<component>:<hour the failure began>` | `major` |
+| Server process stopped reporting (`observability/healthboard`) | `np.events.platform.instance` (`action = silent`) | `platform.problem:instance:<process>:<unix time the problem opened>` | `major` |
 
-- **Mass demotion stop.** The trust engine sends the message together with its audit row
-  `platform.trust_mass_quarantine_stop`, at most once per hour per process. The message names how many quarantines were held
-  back, how many happened in the hour before and the limit.
+Mass offline, mass demotion stop and silent process are rows of the PostgreSQL table `platform_problems` (migration
+0020): kind, subject (the process, empty for the others), `opened_at`, `updated_at`, `resolved_at`, `resolution`
+(`recovered`, `retired`, `expired`) and details. A partial unique index allows one open row per kind and subject. The
+process whose insert wins announces the problem, the process whose update closes the row announces the end, so several
+processes that see the same thing send one message each way. The messages carry `problem_id`, the row. Resolved rows
+are deleted after 90 days.
+
+- **Mass demotion stop.** The trust engine opens the problem when it holds back quarantines and writes its audit row
+  `platform.trust_mass_quarantine_stop`. While the problem is open, further stops update it and are not sent again. The
+  message names how many quarantines were held back, how many happened in the hour before and the limit.
+- **Silent server process.** Every process writes `component_health` every 30 seconds (`docs/operations/monitoring.md`).
+  The process that holds the advisory lock of the check judges the others: a process whose newest report is older than
+  `NETPULSE_INSTANCE_SILENT_AFTER` (5 minutes) is announced, with its last report and its components. A process judges
+  nobody before that time has passed since it started, so a restart of all processes does not announce the old ones.
 - **Failing component.** Every process checks its own components (`observability/health`) every 30 seconds when it writes
   `component_health`. A component that is `failing` in two reports in a row is announced once, with the detail of the
   check and the process. One failed check is not enough. `degraded` and `unknown` are not announced. The start of the
@@ -113,14 +125,35 @@ channel gets it once.
   | --- | --- | --- | --- |
   | Server component works again: the health board sends `action = recovered` when a component that was announced reports `ok` or `degraded` | `np.events.platform.component` | `platform.problem.resolved:component:<component>:<hour the failure began>` | `major` |
   | Anomaly `platform_health` closed (`action = closed`) | `np.events.anomaly` | `platform.problem.resolved:anomaly:<anomaly id>` | the severity of the anomaly |
+  | Mass offline over: at least `NETPULSE_NODE_MASS_OFFLINE_RECOVERED_SHARE` (0.8) of the nodes that went offline report again, or `NETPULSE_NODE_MASS_OFFLINE_MAX_DURATION` (24 h) passed | `np.events.node.mass_offline_resolved` | `platform.problem.resolved:mass_offline:<unix time the problem opened>` | `major` |
+  | Mass demotion stop over: a complete pass of the trust engine stayed within the limit | `np.events.platform.trust_mass_stop_resolved` | `platform.problem.resolved:trust_mass_stop:<unix time the problem opened>` | `moderate` |
+  | Silent process reports again (`action = reporting`) or an operator retired it (`action = retired`) | `np.events.platform.instance` | `platform.problem.resolved:instance:<process>:<unix time the problem opened>` | `major` |
 
   With several processes the first one that reports a component working again ends the problem; the message names
   that process. A `platform_health` anomaly closed with `close_reason = no_data` is announced as closed because its data
-  ended, not as a recovery. A mass offline and a mass demotion stop are single alarms without an end signal. A mass
-  offline also opens the `platform_health` anomaly (reason `mass_offline`, `intelligence.md`), and the close of that
-  anomaly is the end that is sent.
-- **Not covered.** A process that stops reporting altogether is shown as `unknown` in the operations center but not
-  announced: nobody is left in that process to notice, and the other processes do not judge a report that went stale.
+  ended, not as a recovery. A mass offline counts the nodes that are still offline with the reason "no heartbeat" and
+  changed their state after the alarm window began. One closed after the maximum duration says how many are still
+  offline and that it was closed without recovery (`resolution = expired`, audit `platform.mass_offline.resolved`). A
+  mass offline also opens the `platform_health` anomaly (reason `mass_offline`, `intelligence.md`), whose close is sent
+  as well. The end of a mass demotion stop is written to the audit log as `platform.trust_mass_quarantine_stop.resolved`.
+  Retiring a process is the action `system.instance_retire` in the audit log; it deletes the reports of the process.
+- **Codes and parameters.** Every platform problem carries a `code` and `params` (strings) besides the English title
+  and detail. The message is rendered from the templates `problem.<code>` and `problem.<code>.detail` in the language of
+  the channel (`notify/templates.go`, English and German), with `{name}` replaced by the parameter. Without a template,
+  or with a parameter missing, the English title and detail are sent. The webhook body has them under
+  `event.problem.code` and `event.problem.params`, so a receiver can act on the code instead of the text.
+
+  | Code | Event | Parameters |
+  | --- | --- | --- |
+  | `component_failing` | problem | `component`, `instance`, `detail` |
+  | `component_recovered` | end | `component`, `instance`, `state` |
+  | `instance_silent`, `instance_reporting`, `instance_retired` | problem, end, end | `instance`, `last_report`, `components`, `at` |
+  | `mass_offline` | problem | `lost`, `previously_online`, `window_sec` |
+  | `mass_offline_recovered`, `mass_offline_expired` | end | `lost`, `back`, `remaining`, `since`, `hours` |
+  | `trust_mass_stop` | problem | `held_back`, `recent`, `limit` |
+  | `trust_mass_stop_resolved` | end | `limit`, `since` |
+  | `platform_anomaly` | problem | none |
+  | `platform_anomaly_closed`, `platform_anomaly_no_data` | end | none |
 
 ## Rules
 

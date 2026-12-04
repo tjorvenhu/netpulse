@@ -16,6 +16,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/problems"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
 
@@ -66,6 +67,13 @@ type MonitorConfig struct {
 	MassOfflineShare    float64       // default 0.3
 	MassOfflineMinimum  int           // default 5
 	MassOfflineCooldown time.Duration // default 5 min
+	// The mass offline ends when at least MassOfflineRecoveredShare of the
+	// nodes it lost report again (default 0.8), or, without that, after
+	// MassOfflineMaxDuration (default 24 h): the nodes still offline then
+	// count as single offline nodes. While it is open no second one is
+	// raised.
+	MassOfflineRecoveredShare float64
+	MassOfflineMaxDuration    time.Duration
 }
 
 func (c *MonitorConfig) defaults() {
@@ -107,6 +115,12 @@ func (c *MonitorConfig) defaults() {
 	}
 	if c.MassOfflineCooldown <= 0 {
 		c.MassOfflineCooldown = 5 * time.Minute
+	}
+	if c.MassOfflineRecoveredShare <= 0 || c.MassOfflineRecoveredShare > 1 {
+		c.MassOfflineRecoveredShare = 0.8
+	}
+	if c.MassOfflineMaxDuration <= 0 {
+		c.MassOfflineMaxDuration = 24 * time.Hour
 	}
 }
 
@@ -152,7 +166,25 @@ type MassOfflineEvent struct {
 	PreviouslyOnline int       `json:"previously_online"` // online before the window
 	Share            float64   `json:"share"`
 	WindowSec        int       `json:"window_sec"`
+	// ProblemID is the platform_problems row that stays open until the
+	// mass offline is resolved.
+	ProblemID uuid.UUID `json:"problem_id"`
 }
+
+// MassOfflineResolvedEvent is published on np.events.node.mass_offline_resolved
+// when an announced mass offline ends: Recovered when enough of its nodes
+// report again, otherwise closed after MassOfflineMaxDuration.
+type MassOfflineResolvedEvent struct {
+	ProblemID uuid.UUID `json:"problem_id"`
+	Since     time.Time `json:"since"` // At of the MassOfflineEvent
+	At        time.Time `json:"at"`
+	Recovered bool      `json:"recovered"`
+	Lost      int       `json:"lost"`      // nodes lost since the alarm began, the largest count seen
+	Remaining int       `json:"remaining"` // of those, still offline
+}
+
+// AuditMassOfflineResolved is the audit_logs.action of the end of a mass offline.
+const AuditMassOfflineResolved = "platform.mass_offline.resolved"
 
 // NewMonitor creates the state machine.
 func NewMonitor(d MonitorDeps) *Monitor {
@@ -239,6 +271,10 @@ func (m *Monitor) Tick(ctx context.Context) (err error) {
 	if err := m.evaluateHealth(ctx, tx, &out, failing, failingKnown, now); err != nil {
 		return err
 	}
+	massEnd, err := m.checkMassOfflineEnd(ctx, tx, now)
+	if err != nil {
+		return err
+	}
 	mass, err := m.checkMassOffline(ctx, tx, now)
 	if err != nil {
 		return err
@@ -262,6 +298,10 @@ func (m *Monitor) Tick(ctx context.Context) (err error) {
 		m.d.Logger.Error("mass offline: many nodes stopped reporting at once, treating it as a platform problem",
 			"lost", mass.Lost, "previously_online", mass.PreviouslyOnline, "share", mass.Share)
 		out.Add(bus.NodeSubject(bus.NodeEventMassOffline), mass)
+	}
+	if massEnd != nil {
+		m.d.Logger.Info("mass offline ended", "recovered", massEnd.Recovered, "lost", massEnd.Lost, "remaining", massEnd.Remaining)
+		out.Add(bus.NodeSubject(bus.NodeEventMassOfflineResolved), massEnd)
 	}
 	out.Flush(ctx, m.d.Bus, m.d.Logger)
 	return nil
@@ -418,6 +458,11 @@ func (m *Monitor) checkMassOffline(ctx context.Context, tx pgx.Tx, now time.Time
 	if share <= m.cfg.MassOfflineShare {
 		return nil, nil
 	}
+	// One mass offline at a time: a second wave while one is open belongs to
+	// it, checkMassOfflineEnd counts its nodes.
+	if _, open, err := problems.Current(ctx, tx, problems.KindMassOffline, ""); err != nil || open {
+		return nil, err
+	}
 	var recent bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM audit_logs WHERE action = $1 AND at > $2)",
 		AuditMassOffline, now.Add(-m.cfg.MassOfflineCooldown)).Scan(&recent); err != nil {
@@ -427,12 +472,73 @@ func (m *Monitor) checkMassOffline(ctx context.Context, tx pgx.Tx, now time.Time
 		return nil, nil
 	}
 	ev := &MassOfflineEvent{At: now, Lost: lost, PreviouslyOnline: before, Share: share, WindowSec: int(window.Seconds())}
+	p, opened, err := problems.Open(ctx, tx, problems.KindMassOffline, "", now, map[string]any{
+		"lost": lost, "previously_online": before, "window_from": now.Add(-window).UTC().Format(time.RFC3339Nano)})
+	if err != nil || !opened {
+		return nil, err
+	}
+	ev.ProblemID = p.ID
+	if err := m.auditMassOffline(ctx, tx, now, AuditMassOffline, ev); err != nil {
+		return nil, err
+	}
+	return ev, nil
+}
+
+func (m *Monitor) auditMassOffline(ctx context.Context, tx pgx.Tx, now time.Time, action string, ev any) error {
 	details, _ := json.Marshal(ev)
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_logs (id, at, actor_type, actor_label, action, entity_type, entity_id, details)
 		VALUES ($1, $2, 'system', 'node-monitor', $3, 'platform', 'nodes', $4)`,
-		platform.NewID(), now, AuditMassOffline, details); err != nil {
-		return nil, fmt.Errorf("nodes: mass offline audit: %w", err)
+		platform.NewID(), now, action, details); err != nil {
+		return fmt.Errorf("nodes: mass offline audit: %w", err)
+	}
+	return nil
+}
+
+// checkMassOfflineEnd ends the open mass offline when at least
+// MassOfflineRecoveredShare of its nodes report again, or after
+// MassOfflineMaxDuration. Its nodes are those that went offline for lack of
+// heartbeats since the window of the alarm began; a node that came back has
+// another status or a newer status change, so it is no longer counted. A
+// later wave while the alarm is open raises the count of lost nodes.
+func (m *Monitor) checkMassOfflineEnd(ctx context.Context, tx pgx.Tx, now time.Time) (*MassOfflineResolvedEvent, error) {
+	p, open, err := problems.Current(ctx, tx, problems.KindMassOffline, "")
+	if err != nil || !open {
+		return nil, err
+	}
+	from := p.OpenedAt.Add(-time.Minute)
+	if s, ok := p.Details["window_from"].(string); ok {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			from = t
+		}
+	}
+	var remaining int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM nodes WHERE status = 'offline' AND status_reason = $2 AND status_changed_at > $1`,
+		from, ReasonNoHeartbeat).Scan(&remaining); err != nil {
+		return nil, fmt.Errorf("nodes: mass offline end: %w", err)
+	}
+	lost := int(p.Number("lost"))
+	if remaining > lost {
+		lost = remaining
+		if err := problems.Update(ctx, tx, p.ID, now, map[string]any{"lost": lost}); err != nil {
+			return nil, err
+		}
+	}
+	recovered := float64(lost-remaining) >= m.cfg.MassOfflineRecoveredShare*float64(lost)
+	if !recovered && now.Sub(p.OpenedAt) < m.cfg.MassOfflineMaxDuration {
+		return nil, nil
+	}
+	resolution := problems.Recovered
+	if !recovered {
+		resolution = problems.Expired
+	}
+	r, resolved, err := problems.Resolve(ctx, tx, p.ID, now, resolution, map[string]any{"lost": lost, "remaining": remaining})
+	if err != nil || !resolved {
+		return nil, err
+	}
+	ev := &MassOfflineResolvedEvent{ProblemID: r.ID, Since: r.OpenedAt.UTC(), At: now, Recovered: recovered, Lost: lost, Remaining: remaining}
+	if err := m.auditMassOffline(ctx, tx, now, AuditMassOfflineResolved, ev); err != nil {
+		return nil, err
 	}
 	return ev, nil
 }

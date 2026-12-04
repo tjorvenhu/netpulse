@@ -71,6 +71,10 @@ type Deps struct {
 	Validator TargetValidator
 	Explainer Explainer
 	Health    HealthSource
+	// Instances lists the server processes for GET /system/health and
+	// retires one (POST /system/instances/{instance}/retire). nil: health
+	// has no instances and that route answers 503.
+	Instances InstanceSource
 	Queues    QueueSource
 	// ChannelTester sends the test message of a notification channel
 	// (POST /notifications/channels/{id}/test). nil: that route answers 503.
@@ -187,6 +191,16 @@ type TargetValidator interface {
 // clickhouse. Implemented by the server bootstrap.
 type HealthSource interface {
 	Components(ctx context.Context) ([]contract.HealthComponent, error)
+}
+
+// InstanceSource knows the server processes that write health reports. A
+// process that stopped for good is retired: its reports are deleted and its
+// silent problem ends. Retire calls audit inside its transaction and answers
+// httpx errors (404 unknown, 409 still reporting). Implemented by the
+// health board.
+type InstanceSource interface {
+	Instances(ctx context.Context) ([]contract.ServerInstance, error)
+	Retire(ctx context.Context, instance string, audit func(ctx context.Context, tx pgx.Tx, details map[string]any) error) (contract.ServerInstance, error)
 }
 
 // QueueInfo describes one queue or stream of the ingest pipeline.

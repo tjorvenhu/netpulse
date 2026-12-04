@@ -146,6 +146,7 @@ export const OPENAPI_ROUTES = {
   'admin.organizations.remove': 'DELETE /api/admin/v1/organizations/{id}',
   'admin.overview': 'GET /api/admin/v1/overview',
   'admin.health': 'GET /api/admin/v1/system/health',
+  'admin.retireInstance': 'POST /api/admin/v1/system/instances/{instance}/retire',
   'admin.search': 'GET /api/admin/v1/search',
   'admin.dataRights.deletions': 'GET /api/admin/v1/account-deletions',
   'admin.dataRights.cancelDeletion': 'POST /api/admin/v1/account-deletions/{id}/cancel',

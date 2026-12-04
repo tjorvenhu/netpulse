@@ -2838,6 +2838,15 @@ export interface Series {
   unit: string;
 }
 
+export interface ServerInstance {
+  components: string[];
+  instance: string;
+  last_report_at: string | null;
+  self: boolean;
+  silent_since: string | null;
+  state: string;
+}
+
 export interface SessionInfo {
   expires_at: string;
   mfa_verified: boolean;
@@ -2991,6 +3000,7 @@ export interface SybilPair {
 export interface SystemHealth {
   commit: string;
   components: HealthComponent[];
+  instances: ServerInstance[];
   started_at: string;
   state: string;
   version: string;
@@ -3485,6 +3495,7 @@ export interface OperationResponses {
   "PATCH /api/admin/v1/storage/retention": RetentionResult;
   "GET /api/admin/v1/stream": string;
   "GET /api/admin/v1/system/health": SystemHealth;
+  "POST /api/admin/v1/system/instances/{instance}/retire": ServerInstance;
   "GET /api/admin/v1/targets": AdminTarget[];
   "POST /api/admin/v1/targets": AdminTarget;
   "POST /api/admin/v1/targets/merge": AdminTarget;
@@ -3863,6 +3874,7 @@ export interface OperationQueries {
   "PATCH /api/admin/v1/storage/retention": never;
   "GET /api/admin/v1/stream": "events";
   "GET /api/admin/v1/system/health": never;
+  "POST /api/admin/v1/system/instances/{instance}/retire": never;
   "GET /api/admin/v1/targets": "anchor" | "asn" | "category" | "country" | "cursor" | "enabled" | "limit" | "protocol" | "provider" | "q" | "scope" | "sort" | "source" | "status" | "tag";
   "POST /api/admin/v1/targets": never;
   "POST /api/admin/v1/targets/merge": never;

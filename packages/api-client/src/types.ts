@@ -760,7 +760,7 @@ export type AdminAlertCode =
   | "nodes_quarantined" | "nodes_pending" | "nodes_offline"
   | "scheduler_failed" | "scheduler_stale" | "emergency_stop" | "targets_pending_review"
   | "incident" | "feed_failing" | "feed_degraded" | "clickhouse_down"
-  | "results_missing" | "results_late" | "component_down" | "component_degraded";
+  | "results_missing" | "results_late" | "component_down" | "component_degraded" | "instance_silent";
 
 /** title and detail are English. code and params let a client build the sentence in its own language. */
 export interface AdminAlert {
@@ -786,6 +786,24 @@ export interface SystemHealth {
   version: string;
   commit: string;
   started_at: string;
+  /** The server processes that write health reports, and those announced as silent. Empty when the server cannot list them. */
+  instances: ServerInstance[];
+}
+
+/**
+ * One server process. reporting: its last report is fresh. late: stale, not yet announced.
+ * silent: announced as a platform problem (platform.problem) since silent_since; it ends when the
+ * process reports again or an operator retires it (POST /system/instances/{instance}/retire).
+ */
+export type ServerInstanceState = "reporting" | "late" | "silent";
+
+export interface ServerInstance {
+  instance: string;              // host name and process id
+  self: boolean;                 // the process that answered
+  state: ServerInstanceState;
+  components: string[];
+  last_report_at: string | null; // null when its reports were deleted after a day
+  silent_since: string | null;
 }
 
 // ---------------------------------------------------------------------------

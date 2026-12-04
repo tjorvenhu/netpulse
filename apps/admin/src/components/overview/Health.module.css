@@ -118,6 +118,13 @@
   color: var(--np-text-3);
 }
 
+/* State of a server process: the mark and its word. */
+.instanceState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
 .metrics {
   display: flex;
   flex-wrap: wrap;

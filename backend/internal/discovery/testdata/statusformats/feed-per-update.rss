@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Example Hosting status</title>
+    <link>https://status.example-hosting.net/</link>
+    <description>Incidents and maintenance</description>
+    <atom:link href="https://status.example-hosting.net/feed.rss" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Update: Object storage errors in NBG1</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">a51b7c3e-2f45-4b0e-9a55-6c1d2e3f4a10</guid>
+      <category>Object Storage</category>
+      <description><![CDATA[<p>We see fewer errors after a configuration rollback and keep watching.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 11:40:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Investigating: API errors</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">c8f1d1a2-7b8e-4f39-9d0d-8c1f1f9b9e07</guid>
+      <category>DNS API</category>
+      <description><![CDATA[<p>Some requests to the DNS API fail with status 502.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 11:10:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Investigating: Object storage errors in NBG1</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">0b2f6f1e-6a0c-4d6b-8f3e-1a7c9b5d2e44</guid>
+      <category>Object Storage</category>
+      <description><![CDATA[<p>Uploads to buckets in NBG1 fail for some customers.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 10:55:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Resolved: API errors</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">7d3e2a9c-5a1f-4c3a-b0e4-91b6a8f0c2d3</guid>
+      <category>Cloud API</category>
+      <description><![CDATA[<p>The Cloud API answers normally again.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 09:30:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Investigating: API errors</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">e4a0c5b1-3d2f-4e8a-a6b7-2c9d0e1f3a58</guid>
+      <category>Cloud API</category>
+      <description><![CDATA[<p>Requests to the Cloud API time out.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 08:50:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Resolved: Elevated packet loss in FSN1</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">5f9e8d7c-1b2a-4c3d-8e9f-0a1b2c3d4e5f</guid>
+      <category>Network</category>
+      <description><![CDATA[<p>A faulty line card was replaced. Packet loss is back to normal.</p>]]></description>
+      <pubDate>Wed, 02 Dec 2026 16:20:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Update - Elevated packet loss in FSN1</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d</guid>
+      <category>Network</category>
+      <description><![CDATA[<p>Traffic is routed around the affected router.</p>]]></description>
+      <pubDate>Wed, 02 Dec 2026 15:05:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>[Investigating] Elevated packet loss in FSN1</title>
+      <link>https://status.example-hosting.net/</link>
+      <guid isPermaLink="false">3c2b1a09-8f7e-4d6c-a5b4-3c2d1e0f9a8b</guid>
+      <category>Network</category>
+      <description><![CDATA[<p>Some customers see packet loss on connections to FSN1.</p>]]></description>
+      <pubDate>Wed, 02 Dec 2026 14:40:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

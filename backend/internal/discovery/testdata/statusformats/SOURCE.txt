@@ -28,5 +28,21 @@ were fetched. Names, ids and times are fixture values:
   azure-active.rss                 shape of azure-empty.rss with one item
   generic.rss                      plain RSS 2.0
 
+Generic status feeds, written after the shapes seen on public pages (no
+copy of a real feed; hosts are example domains):
+
+  feed-per-update.rss              one item per update with "Investigating:",
+                                   "Update -", "[Investigating]" and "Resolved:"
+                                   in the title, a category per component, every
+                                   link to the start page (as in the feeds of
+                                   several hosting providers)
+  statuspage-history.rss           one item per incident whose description lists
+                                   the updates newest first (the history.rss of
+                                   Statuspage pages)
+  incidents.atom                   one entry per update, a link per incident and
+                                   the status word in the text
+  guid-thread.rss                  guids "<incident>#update-<n>", titles that
+                                   change between updates
+
 Tests change some of the real files in code (an incident still open, a
 resolution update appended); the test says where.

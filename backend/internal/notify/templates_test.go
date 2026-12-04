@@ -2,6 +2,8 @@ package notify
 
 import (
 	"encoding/json"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +251,91 @@ func TestDataCannotBreakTheLayout(t *testing.T) {
 	head, _, _ := strings.Cut(mail, "\r\n\r\n")
 	if strings.Contains(head, "\r\nBcc:") {
 		t.Errorf("header injection:\n%s", head)
+	}
+}
+
+// Every problem code has a title and a detail in both languages, with the
+// same placeholders, and its messages follow the wording rules. A code the
+// catalog does not know, or missing params, fall back to the stored text.
+func TestProblemTemplates(t *testing.T) {
+	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
+	names := func(s string) string {
+		var out []string
+		for _, m := range placeholder.FindAllStringSubmatch(s, -1) {
+			out = append(out, m[1])
+		}
+		sort.Strings(out)
+		return strings.Join(out, ",")
+	}
+	params := map[string]string{}
+	var codes []string
+	for key, f := range catalog["en"] {
+		if !strings.HasPrefix(key, "problem.") {
+			continue
+		}
+		for _, m := range placeholder.FindAllStringSubmatch(f, -1) {
+			params[m[1]] = "7"
+		}
+		if !strings.HasSuffix(key, ".detail") {
+			codes = append(codes, strings.TrimPrefix(key, "problem."))
+		}
+	}
+	params["instance"], params["component"], params["components"] = "host-a:1", "ingest", "api, ingest"
+	params["detail"], params["state"] = "NATS does not answer.", "ok"
+	params["last_report"], params["since"], params["at"] = "2026-12-04 10:00 UTC", "2026-12-04 10:00 UTC", "2026-12-04 10:20 UTC"
+	sort.Strings(codes)
+	if len(codes) < 13 {
+		t.Fatalf("only %d problem codes: %v", len(codes), codes)
+	}
+	forbidden := []string{"!", "–", "—", " - ", "%", "{", "}", "<nil>"}
+	for _, code := range codes {
+		for _, suffix := range []string{"", ".detail"} {
+			key := "problem." + code + suffix
+			en, de := catalog["en"][key], catalog["de"][key]
+			if en == "" || de == "" || en == de {
+				t.Errorf("%s: en %q, de %q", key, en, de)
+			}
+			if names(en) != names(de) {
+				t.Errorf("%s: placeholders differ: en %s, de %s", key, names(en), names(de))
+			}
+		}
+		for _, lang := range []string{"en", "de"} {
+			ev := Event{ID: "x", Type: EventPlatformProblem, At: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+				Problem: &Problem{Title: "Stored title", Detail: "Stored detail.", Code: code, Params: params, Severity: "major"}}
+			v := viewEngine().view(ev, AudiencePlatform)
+			r := render(testOptions(), Message{Version: 1, Kind: kindEvent, Audience: AudiencePlatform, Lang: lang, Event: &v})
+			if strings.Contains(r.Text, "Stored") {
+				t.Errorf("%s/%s: stored text used:\n%s", lang, code, r.Text)
+			}
+			for _, bad := range forbidden {
+				if strings.Contains(r.Text, bad) || strings.Contains(r.Subject, bad) {
+					t.Errorf("%s/%s: %q in\n%s", lang, code, bad, r.Text)
+				}
+			}
+		}
+	}
+
+	de := func(p *Problem) string {
+		v := viewEngine().view(Event{ID: "x", Type: EventPlatformResolved, At: time.Unix(0, 0), Problem: p}, AudiencePlatform)
+		return render(testOptions(), Message{Version: 1, Kind: kindEvent, Audience: AudiencePlatform, Lang: "de", Event: &v}).Text
+	}
+	got := de(&Problem{Title: "Server process host-a:1 reports again", Detail: "x.", Code: "instance_reporting",
+		Params: map[string]string{"instance": "host-a:1", "last_report": "10:00", "at": "10:20"}})
+	if !strings.HasPrefix(got, "Plattformproblem behoben: Serverprozess host-a:1 meldet sich wieder\n") ||
+		!strings.Contains(got, "Seine Berichte endeten um 10:00 und kommen seit 10:20 wieder.") {
+		t.Errorf("german message:\n%s", got)
+	}
+	if got := de(&Problem{Title: "Unknown code", Detail: "Kept.", Code: "nothing_like_it"}); !strings.Contains(got, "Unknown code") || !strings.Contains(got, "Kept.") {
+		t.Errorf("unknown code:\n%s", got)
+	}
+	if got := de(&Problem{Title: "Params missing", Detail: "Kept.", Code: "instance_retired"}); !strings.Contains(got, "Params missing") {
+		t.Errorf("missing params:\n%s", got)
+	}
+	// The webhook carries code and params next to the English text.
+	v := viewEngine().view(Event{ID: "x", Type: EventPlatformProblem, At: time.Unix(0, 0),
+		Problem: &Problem{Title: "T", Code: "mass_offline", Params: map[string]string{"lost": "9"}}}, AudiencePlatform)
+	raw, _ := json.Marshal(v)
+	if !strings.Contains(string(raw), `"code":"mass_offline","params":{"lost":"9"}`) {
+		t.Errorf("payload %s", raw)
 	}
 }

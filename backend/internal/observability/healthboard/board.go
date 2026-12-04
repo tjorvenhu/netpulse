@@ -5,7 +5,9 @@
 // routing role of one container next to the ingest role of another.
 //
 // A check of this process that fails in consecutive reports is published on
-// the bus (SubjectComponent), so that operators get a notification.
+// the bus (SubjectComponent), so that operators get a notification. A process
+// that stops reporting altogether is found by the others (CheckInstances) and
+// published on SubjectInstance.
 package healthboard
 
 import (
@@ -32,6 +34,9 @@ type Config struct {
 	// a component is published as failing, default 2: one failed check is
 	// not yet a problem.
 	ProblemAfter int
+	// SilentAfter is how long a process may go without a report before it
+	// is announced as a platform problem, default 5 min. At least StaleAfter.
+	SilentAfter time.Duration
 }
 
 // Deps are the dependencies of the board.
@@ -51,6 +56,10 @@ type Board struct {
 	d   Deps
 	cfg Config
 	w   watch
+	// started is when this board was built: until SilentAfter has passed
+	// since then, silence of others proves nothing.
+	started  time.Time
+	prunedAt time.Time
 }
 
 // New builds a board. Run starts the reports.
@@ -73,7 +82,13 @@ func New(d Deps, cfg Config) *Board {
 	if cfg.ProblemAfter <= 0 {
 		cfg.ProblemAfter = 2
 	}
-	return &Board{d: d, cfg: cfg}
+	if cfg.SilentAfter <= 0 {
+		cfg.SilentAfter = 5 * time.Minute
+	}
+	if cfg.SilentAfter < cfg.StaleAfter {
+		cfg.SilentAfter = cfg.StaleAfter
+	}
+	return &Board{d: d, cfg: cfg, started: d.Now()}
 }
 
 // Run reports every Interval until ctx ends and then removes the rows of
@@ -84,6 +99,9 @@ func (b *Board) Run(ctx context.Context) error {
 	for {
 		if err := b.Publish(ctx); err != nil && ctx.Err() == nil {
 			b.d.Logger.Warn("health report not written", "error", err)
+		}
+		if err := b.CheckInstances(ctx); err != nil && ctx.Err() == nil {
+			b.d.Logger.Warn("server processes not checked", "error", err)
 		}
 		select {
 		case <-ctx.Done():

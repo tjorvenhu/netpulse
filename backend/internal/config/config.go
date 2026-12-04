@@ -57,6 +57,10 @@ type Config struct {
 	AgentImage    string
 	RepositoryURL string
 
+	// InstanceSilentAfter: a server process without a health report for this
+	// long is announced as a platform problem (observability/healthboard).
+	InstanceSilentAfter time.Duration
+
 	Listen        string
 	DatabaseURL   string
 	ClickHouseURL string
@@ -134,6 +138,10 @@ type NodeTuning struct {
 	RenameDebounce     time.Duration // how long a new location must be stable
 	MassOfflineShare   float64       // share of online nodes lost within a minute
 	MassOfflineMinimum int           // below this many nodes no alarm is raised
+	// The alarm ends when this share of its nodes reports again, or is
+	// closed without that after MassOfflineMaxDuration.
+	MassOfflineRecoveredShare float64
+	MassOfflineMaxDuration    time.Duration
 }
 
 // IngestTuning configures the result pipeline.
@@ -232,11 +240,14 @@ func Load(getenv func(string) string) (*Config, error) {
 			NewGlobalHour:       l.integer("NETPULSE_ENROLL_NEW_GLOBAL_HOUR", 500, 1, 10_000_000),
 		},
 		Nodes: NodeTuning{
-			OfflineGrace:       l.duration("NETPULSE_NODE_OFFLINE_GRACE", 15*time.Second, 0, time.Hour),
-			RenameDebounce:     l.duration("NETPULSE_NODE_RENAME_DEBOUNCE", 6*time.Hour, 0, 30*24*time.Hour),
-			MassOfflineShare:   l.float("NETPULSE_NODE_MASS_OFFLINE_SHARE", 0.3, 0.01, 1),
-			MassOfflineMinimum: l.integer("NETPULSE_NODE_MASS_OFFLINE_MINIMUM", 5, 1, 1_000_000),
+			OfflineGrace:              l.duration("NETPULSE_NODE_OFFLINE_GRACE", 15*time.Second, 0, time.Hour),
+			RenameDebounce:            l.duration("NETPULSE_NODE_RENAME_DEBOUNCE", 6*time.Hour, 0, 30*24*time.Hour),
+			MassOfflineShare:          l.float("NETPULSE_NODE_MASS_OFFLINE_SHARE", 0.3, 0.01, 1),
+			MassOfflineMinimum:        l.integer("NETPULSE_NODE_MASS_OFFLINE_MINIMUM", 5, 1, 1_000_000),
+			MassOfflineRecoveredShare: l.float("NETPULSE_NODE_MASS_OFFLINE_RECOVERED_SHARE", 0.8, 0.01, 1),
+			MassOfflineMaxDuration:    l.duration("NETPULSE_NODE_MASS_OFFLINE_MAX_DURATION", 24*time.Hour, 10*time.Minute, 30*24*time.Hour),
 		},
+		InstanceSilentAfter: l.duration("NETPULSE_INSTANCE_SILENT_AFTER", 5*time.Minute, 2*time.Minute, 24*time.Hour),
 		Throughput: ThroughputTuning{
 			MaxStreams: l.integer("NETPULSE_THROUGHPUT_MAX_STREAMS", 16, 1, 1024),
 			NodeMBDay:  l.integer("NETPULSE_THROUGHPUT_NODE_MB_DAY", 1024, 1, 1<<20),

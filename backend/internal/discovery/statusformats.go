@@ -30,7 +30,9 @@ import (
 //   - a resolved incident that is listed only updates a row that is still
 //     open, so no history is imported;
 //   - an open row that is no longer listed is resolved at the time of
-//     observation, marked as inferred.
+//     observation, marked as inferred. Generic RSS and Atom feeds first
+//     note raw.missing_since and resolve only after feed_vanish_minutes
+//     (statusfeeds.go).
 //
 // Like the Statuspage connector, the text of updates is not stored: it belongs
 // to the page owner. Title, status, impact, times and the link are, plus the
@@ -74,6 +76,10 @@ type statusIncident struct {
 	UpdatedAt  *time.Time
 	Resolved   bool
 	Components []string
+	// Thread and Updates are set by the generic feeds: the key the items of
+	// one incident share, and those items (statusFeedUpdate) in raw.
+	Thread  string
+	Updates []statusFeedUpdate
 }
 
 type statusFormat struct {
@@ -693,21 +699,27 @@ func parseCachetV3(body []byte, p formatInput) ([]statusIncident, error) {
 // --- RSS and Atom --------------------------------------------------------------
 
 type feedItem struct {
-	ID      string
-	Title   string
-	Link    string
-	At      *time.Time
-	Summary string
+	ID    string
+	Title string
+	Link  string
+	At    *time.Time
+	// Summary is the start of the item text without markup. It is only read
+	// for the status word of the update, never stored: the text belongs to
+	// the page owner.
+	Summary    string
+	Categories []string
 }
 
 type rssDoc struct {
 	XMLName xml.Name `xml:"rss"`
 	Channel *struct {
 		Items []struct {
-			Title   string `xml:"title"`
-			Link    string `xml:"link"`
-			GUID    string `xml:"guid"`
-			PubDate string `xml:"pubDate"`
+			Title       string   `xml:"title"`
+			Link        string   `xml:"link"`
+			GUID        string   `xml:"guid"`
+			PubDate     string   `xml:"pubDate"`
+			Description string   `xml:"description"`
+			Categories  []string `xml:"category"`
 		} `xml:"item"`
 	} `xml:"channel"`
 }
@@ -718,7 +730,12 @@ type atomDoc struct {
 		ID      string `xml:"id"`
 		Title   string `xml:"title"`
 		Updated string `xml:"updated"`
-		Links   []struct {
+		Summary string `xml:"summary"`
+		Content string `xml:"content"`
+		Terms   []struct {
+			Term string `xml:"term,attr"`
+		} `xml:"category"`
+		Links []struct {
 			Href string `xml:"href,attr"`
 			Rel  string `xml:"rel,attr"`
 		} `xml:"link"`
@@ -745,7 +762,7 @@ func parseRSSItems(body []byte) ([]feedItem, error) {
 	var out []feedItem
 	for _, i := range doc.Channel.Items {
 		out = append(out, feedItem{ID: strings.TrimSpace(i.GUID), Title: CleanText(i.Title, 500), Link: strings.TrimSpace(i.Link),
-			At: parseFeedTime(i.PubDate)})
+			At: parseFeedTime(i.PubDate), Summary: feedText(i.Description), Categories: feedCategories(i.Categories)})
 	}
 	return out, nil
 }
@@ -757,7 +774,16 @@ func parseAtomItems(body []byte) ([]feedItem, error) {
 	}
 	var out []feedItem
 	for _, e := range doc.Entries {
-		it := feedItem{ID: strings.TrimSpace(e.ID), Title: CleanText(e.Title, 500), At: parseFeedTime(e.Updated)}
+		text := e.Summary
+		if strings.TrimSpace(text) == "" {
+			text = e.Content
+		}
+		var terms []string
+		for _, c := range e.Terms {
+			terms = append(terms, c.Term)
+		}
+		it := feedItem{ID: strings.TrimSpace(e.ID), Title: CleanText(e.Title, 500), At: parseFeedTime(e.Updated),
+			Summary: feedText(text), Categories: feedCategories(terms)}
 		for _, l := range e.Links {
 			if l.Rel == "" || l.Rel == "alternate" {
 				it.Link = strings.TrimSpace(l.Href)
@@ -810,25 +836,6 @@ func feedID(it feedItem) string {
 		return it.Link
 	}
 	return ""
-}
-
-// genericFeed: every item is an incident of its own, keyed by guid or id
-// (else the link). It is open unless its title starts with a resolution
-// marker; items older than max_age are ignored.
-func genericFeed(items []feedItem, p formatInput) []statusIncident {
-	var out []statusIncident
-	for _, it := range items {
-		id := feedID(it)
-		if id == "" || !recent(it, p) {
-			continue
-		}
-		inc := statusIncident{ID: id, Title: it.Title, URL: it.Link, StartedAt: it.At, UpdatedAt: it.At, Status: "open"}
-		if resolvedTitle.MatchString(it.Title) {
-			inc.Resolved, inc.ResolvedAt, inc.Status = true, it.At, "resolved"
-		}
-		out = append(out, inc)
-	}
-	return out
 }
 
 func parseGenericRSS(body []byte, p formatInput) ([]statusIncident, error) {
@@ -951,6 +958,12 @@ func (s *Store) upsertIncident(ctx context.Context, providerID uuid.UUID, kind, 
 		}
 	}
 	raw := map[string]any{"format": kind, "source_url": source, "components": components}
+	if inc.Thread != "" {
+		raw["thread"] = inc.Thread
+	}
+	if len(inc.Updates) > 0 {
+		raw["updates"] = inc.Updates
+	}
 	started := inc.StartedAt
 	if started == nil {
 		// The format does not publish a start: the first observation stands in.
@@ -967,9 +980,10 @@ func (s *Store) upsertIncident(ctx context.Context, providerID uuid.UUID, kind, 
 		VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, $12::timestamptz),$9,$10,$11::jsonb)
 		ON CONFLICT (provider_id, external_id) DO UPDATE SET title=EXCLUDED.title, status=EXCLUDED.status, impact=EXCLUDED.impact,
 			url=EXCLUDED.url, started_at=coalesce($8::timestamptz, e.started_at), resolved_at=EXCLUDED.resolved_at, updated_at=EXCLUDED.updated_at,
-			raw=EXCLUDED.raw || (e.raw - 'format' - 'source_url' - 'components' - 'started_inferred')
-		WHERE (e.title, e.status, e.impact, e.url, e.started_at, e.resolved_at)
-		   IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.status, EXCLUDED.impact, EXCLUDED.url, coalesce($8::timestamptz, e.started_at), EXCLUDED.resolved_at)
+			raw=EXCLUDED.raw || (e.raw - 'format' - 'source_url' - 'components' - 'started_inferred' - 'thread' - 'updates' - 'missing_since')
+		WHERE (e.title, e.status, e.impact, e.url, e.started_at, e.resolved_at, e.raw->'updates', e.raw->'missing_since')
+		   IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.status, EXCLUDED.impact, EXCLUDED.url, coalesce($8::timestamptz, e.started_at), EXCLUDED.resolved_at,
+		      EXCLUDED.raw->'updates', EXCLUDED.raw->'missing_since')
 		RETURNING (xmax = 0)`,
 		id, providerID, CleanText(inc.ID, 200), CleanText(inc.Title, 300), CleanText(status, 40), CleanText(inc.Impact, 40),
 		NormalizeWebsite(inc.URL), started, inc.ResolvedAt, *upd, string(rawJSON), now).Scan(&inserted)
@@ -982,9 +996,15 @@ func (s *Store) upsertIncident(ctx context.Context, providerID uuid.UUID, kind, 
 	return inserted, !inserted, nil
 }
 
+// feedVanishKinds are the formats whose open incidents stay open for a grace
+// time after they vanished from the feed: a generic feed may drop an item for
+// a while (a short window, an edited item). The other formats list what is
+// open, so a missing incident has ended.
+var feedVanishKinds = map[string]bool{KindRSS: true, KindAtom: true}
+
 // syncFormat polls one provider whose page has a format other than
 // Statuspage.
-func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncStats, p statusProvider, f statusFormat, maxAge time.Duration) (bool, error) {
+func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncStats, p statusProvider, f statusFormat, maxAge, vanish time.Duration) (bool, error) {
 	reqURL, err := f.requestURL(p.url)
 	if err != nil {
 		return false, err
@@ -997,8 +1017,27 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 	if err != nil {
 		return false, err
 	}
+	grace := feedVanishKinds[p.kind]
 	if resp.Unchanged {
 		resp.Body.Close()
+		if !grace {
+			return true, nil
+		}
+		// The feed is the one read last time: what was missing then is
+		// missing still, and its grace may have run out since.
+		known, err := sc.Store.openFeedEvents(ctx, p.id)
+		if err != nil {
+			return true, err
+		}
+		now := sc.Now().UTC()
+		for _, k := range known {
+			if k.missingSince != nil && !now.Before(k.missingSince.Add(vanish)) {
+				if err := sc.Store.resolveInferred(ctx, p.id, k.id, now); err != nil {
+					return true, err
+				}
+				stats.Updated++
+			}
+		}
 		return true, nil
 	}
 	body, err := io.ReadAll(resp.Body)
@@ -1011,13 +1050,16 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", redact(reqURL), err)
 	}
-	known, err := sc.Store.openStatusEvents(ctx, p.id)
+	known, err := sc.Store.openFeedEvents(ctx, p.id)
 	if err != nil {
 		return false, err
 	}
-	open := map[string]bool{}
-	for _, id := range known {
-		open[id] = true
+	open := map[string]openFeedEvent{}
+	for _, k := range known {
+		open[k.id] = k
+	}
+	if grace {
+		threadRows(incidents, known)
 	}
 	listed := map[string]bool{}
 	for _, inc := range incidents {
@@ -1031,7 +1073,7 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 		}
 		listed[inc.ID] = true
 		// A resolved incident is only written when it closes an open row.
-		if inc.Resolved && !open[inc.ID] {
+		if _, ok := open[inc.ID]; inc.Resolved && !ok {
 			continue
 		}
 		if inc.Resolved && inc.ResolvedAt == nil {
@@ -1043,16 +1085,73 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 		}
 		stats.add(UpsertResult{Created: created, Updated: updated})
 	}
-	for _, id := range known {
-		if listed[id] {
+	for _, k := range known {
+		if listed[k.id] {
 			continue
 		}
-		if err := sc.Store.resolveInferred(ctx, p.id, id, now); err != nil {
+		if grace && (k.missingSince == nil || now.Before(k.missingSince.Add(vanish))) {
+			if k.missingSince == nil {
+				if err := sc.Store.markMissing(ctx, p.id, k.id, now); err != nil {
+					return false, err
+				}
+			}
+			continue
+		}
+		if err := sc.Store.resolveInferred(ctx, p.id, k.id, now); err != nil {
 			return false, err
 		}
 		stats.Updated++
 	}
 	return false, resp.Commit()
+}
+
+// threadRows keeps an open incident of a feed on its row when the feed no
+// longer lists its first item: the id of the incident is its thread and the
+// time of its first item, so the id changes when that item drops out of the
+// feed. The first incident of the thread in the feed takes over the open row
+// of that thread, with the start of the row. A row written before feeds were
+// grouped has no thread and the guid or link of one item as id: the incident
+// with that item takes it over.
+func threadRows(incidents []statusIncident, known []openFeedEvent) {
+	claimed := map[string]bool{}
+	for _, inc := range incidents {
+		claimed[inc.ID] = true
+	}
+	byThread := map[string]openFeedEvent{}
+	byItem := map[string]openFeedEvent{}
+	for _, k := range known {
+		switch {
+		case claimed[k.id]:
+		case k.thread == "":
+			byItem[k.id] = k
+		default:
+			if _, dup := byThread[k.thread]; !dup {
+				byThread[k.thread] = k
+			}
+		}
+	}
+	take := func(inc *statusIncident, k openFeedEvent) {
+		inc.ID = k.id
+		inc.StartedAt = k.startedAt
+	}
+	for i := range incidents {
+		inc := &incidents[i]
+		if k, ok := byThread[inc.Thread]; ok && inc.Thread != "" {
+			delete(byThread, inc.Thread)
+			take(inc, k)
+			continue
+		}
+		for _, u := range inc.Updates {
+			for _, key := range []string{u.ID, u.URL} {
+				if k, ok := byItem[key]; ok && key != "" {
+					delete(byItem, key)
+					take(inc, k)
+					goto next
+				}
+			}
+		}
+	next:
+	}
 }
 
 func acceptHeader(v string) map[string][]string {

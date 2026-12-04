@@ -358,6 +358,34 @@ func TestEngineSafeguards(t *testing.T) {
 	if st := w.eng.Status(); st.Details["mass_quarantine_stop"] != true {
 		t.Errorf("loop status: %v", st.Details)
 	}
+	// Still held back two hours later: the stop stays one problem.
+	w.now = w.now.Add(2 * time.Hour)
+	w.run()
+	if n := w.events.count(trust.SubjectMassStop); n != 1 {
+		t.Errorf("%d mass stop events while the stop is open, want 1", n)
+	}
+	if n := w.events.count(trust.SubjectMassStopResolved); n != 0 {
+		t.Errorf("stop resolved while it holds")
+	}
+
+	// The operator raises the limit: the next run quarantines and holds
+	// nothing back, so the stop is over. It ends once.
+	w.exec(`UPDATE system_settings SET value = '10' WHERE key = 'trust.max_auto_quarantine_nodes'`)
+	w.now = w.now.Add(15 * time.Minute)
+	if res := w.run(); res.MassStop {
+		t.Fatalf("still stopped: %+v", res)
+	}
+	w.now = w.now.Add(15 * time.Minute)
+	w.run()
+	if n := w.events.count(trust.SubjectMassStopResolved); n != 1 {
+		t.Fatalf("%d resolved events, want 1", n)
+	}
+	if n := w.count(`SELECT count(*) FROM audit_logs WHERE action = $1`, trust.AuditMassStopResolved); n != 1 {
+		t.Errorf("%d audit rows for the end", n)
+	}
+	if n := w.count(`SELECT count(*) FROM platform_problems WHERE kind = 'trust_mass_stop' AND resolution = 'recovered'`); n != 1 {
+		t.Errorf("problem not resolved")
+	}
 }
 
 func TestEngineCorrelated(t *testing.T) {

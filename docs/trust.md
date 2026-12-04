@@ -632,10 +632,13 @@ differences.
   and `trust.max_auto_quarantine_share` of the trusted nodes. None of them is quarantined. A
   trusted node among them becomes `reduced` with the quarantine rule as reason, so that it no
   longer confirms incidents; a pending or reduced node keeps its level and is not promoted. The
-  platform alert is an audit row `platform.trust_mass_quarantine_stop` (at most one per hour per
-  process), an error in the log, the health component `trust` in state degraded, and a message on
-  `np.events.platform.trust_mass_stop` that the notification engine sends to platform channels as
-  `platform.problem` (`architecture/notifications.md`).
+  platform alert is an audit row `platform.trust_mass_quarantine_stop`, an error in the log, the
+  health component `trust` in state degraded, and a message on `np.events.platform.trust_mass_stop`
+  that the notification engine sends to platform channels as `platform.problem`
+  (`architecture/notifications.md`). The stop is a row of `platform_problems` and is announced once
+  while it lasts; later runs that hold quarantines back update it. The first complete run that
+  stays within the limit ends it: audit row `platform.trust_mass_quarantine_stop.resolved` and a
+  message on `np.events.platform.trust_mass_stop_resolved`, sent as `platform.problem.resolved`.
 
 ### Open
 
