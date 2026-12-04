@@ -328,8 +328,6 @@ else
 			# Install signed releases the controller offers (see agent/README.md).
 			printf 'NETPULSE_AUTO_UPDATE=%s\n' "$AUTO_UPDATE"
 			[ -n "$USER_KEY" ] && printf 'NETPULSE_RELEASE_KEY=%s\n' "$USER_KEY"
-			# Needed only for the first enrollment. Remove the line afterwards.
-			[ -n "$TOKEN" ] && printf 'NETPULSE_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
 			# The agent deletes the file after the first enrollment. The
 			# configuration is not writable for it, the state directory is.
 			[ -n "$TOKEN" ] && printf 'NETPULSE_ENROLLMENT_TOKEN_FILE=%s\n' "$TOKEN_FILE"

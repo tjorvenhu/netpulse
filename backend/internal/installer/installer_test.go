@@ -41,6 +41,31 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	}
 }
 
+// The agent refuses a configuration with both NETPULSE_ENROLLMENT_TOKEN and
+// NETPULSE_ENROLLMENT_TOKEN_FILE. The script hands the token over as a file
+// only. TestInstallInContainer checks the written file, but it runs only with
+// NETPULSE_TEST_DOCKER=1.
+func TestScriptWritesTokenAsFileOnly(t *testing.T) {
+	for name, script := range map[string]func(*Handler) string{
+		"install.sh":  func(h *Handler) string { return string(h.script) },
+		"install.ps1": func(h *Handler) string { return string(h.ps) },
+	} {
+		h, err := New(testConfig, Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := script(h)
+		// Lines that remove the variable from older configurations start
+		// with grep; a line that writes it would print it.
+		if strings.Contains(text, "printf 'NETPULSE_ENROLLMENT_TOKEN=") || strings.Contains(text, `"NETPULSE_ENROLLMENT_TOKEN=$`) {
+			t.Errorf("%s writes NETPULSE_ENROLLMENT_TOKEN into the configuration", name)
+		}
+		if !strings.Contains(text, "NETPULSE_ENROLLMENT_TOKEN_FILE=") {
+			t.Errorf("%s does not write NETPULSE_ENROLLMENT_TOKEN_FILE", name)
+		}
+	}
+}
+
 func TestScriptQuotesConfiguration(t *testing.T) {
 	cfg := testConfig
 	cfg.Brand = `Net'Pulse $(id)`
