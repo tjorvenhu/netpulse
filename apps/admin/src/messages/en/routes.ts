@@ -55,7 +55,7 @@ export const routes = {
   roles: { title: 'Roles', description: 'Roles and the permissions they hold.' },
   apiKeys: { title: 'API Keys', description: 'Keys for programmatic access.' },
   audit: { title: 'Audit Logs', description: 'Who changed what, and when.' },
-  notifications: { title: 'Notifications', description: 'Channels that receive alerts.' },
+  notifications: { title: 'Notifications', description: 'Platform channels, the rules that feed them and their deliveries.' },
   settings: { title: 'Settings', description: 'Configuration of the installation.' },
   devUi: { title: 'Component reference', description: 'Every component of the design system in its states.' },
 };

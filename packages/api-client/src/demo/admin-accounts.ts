@@ -748,6 +748,10 @@ function buildAudit(world: World, users: StoredUser[]): AuditLog[] {
         reason: rng.pick(['Maintenance at the host', 'Clock drift', 'Suspicious results']),
       };
     if (action === 'auth.login_failed') details = { reason: 'wrong_password' };
+    if (action === 'user.update') details = { locale: { before: 'en', after: 'de' } };
+    if (action === 'api_key.create')
+      details = { name: 'Grafana', scopes: ['read'], rate_limit_per_min: 300 };
+    if (action === 'notification_rule.update') details = { fields: ['cooldown_sec'] };
     out.push({
       id: rng.uuid(),
       at,
@@ -767,6 +771,8 @@ function buildAudit(world: World, users: StoredUser[]): AuditLog[] {
 function buildSettings(world: World, actorId: string): Map<string, StoredSetting> {
   const at = (days: number) => iso(world.dayStart - days * DAY);
   return new Map<string, StoredSetting>([
+    ['scheduler.enabled', { value: true, at: at(200), by: actorId }],
+    ['scheduler.emergency_stop', { value: false, at: at(200), by: actorId }],
     ['scheduler.interval_sec', { value: 60, at: at(40), by: actorId }],
     [
       'scheduler.bucket_shares',
@@ -1733,11 +1739,10 @@ function stored(ctx: Ctx, s: AccountState, key: string): StoredSetting | null {
       key === 'scheduler.enabled'
         ? ctx.world.scheduler.enabled
         : ctx.world.scheduler.emergency_stop;
-    if (own) return { ...own, value };
     if (key === 'scheduler.emergency_stop' && ctx.world.scheduler.stopped_at !== null) {
       return { value, at: iso(ctx.world.scheduler.stopped_at), by: s.actorId };
     }
-    return null;
+    return own ? { ...own, value } : null;
   }
   if (key.startsWith('retention.')) {
     const entry = storedRetention(ctx.world).find((row) => row.key === key);
