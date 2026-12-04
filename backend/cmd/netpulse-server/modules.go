@@ -255,14 +255,21 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		// every process starts above, never from the online routing source:
 		// see geoip.Service.LookupASN.
 		asns := geoip.NewASNCache(geo.LookupASN, geoip.ASNCacheConfig{Now: a.clock.Now})
+		// Late results are claimed here by every ingest process. On disk:
+		// it must survive a restart of NATS for a day.
+		seen, err := a.bus.Store(ctx, bus.BucketResultsSeen, bus.StoreOptions{TTL: ingest.SeenTTL, MaxBytes: 1 << 30})
+		if err != nil {
+			return nil, err
+		}
 		worker, err := ingest.New(ingest.Deps{
-			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN,
+			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN, Seen: seen,
 			Logger: a.logger.With("module", "ingest"), Metrics: a.metrics, Health: a.health,
 			Config: ingest.Config{
 				BatchSize:     a.cfg.Ingest.BatchSize,
 				FlushInterval: a.cfg.Ingest.FlushInterval,
 				MaxDeliver:    a.cfg.Ingest.MaxDeliver,
 				SampleRate:    a.cfg.Ingest.SampleRate,
+				DedupWindow:   a.cfg.Ingest.DedupWindow,
 			},
 		})
 		if err != nil {

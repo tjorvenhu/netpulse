@@ -43,6 +43,10 @@ type Config struct {
 	SampleMaxPerS int           // cap of sampled events per second, default 50
 	CacheRefresh  time.Duration // reload of nodes and targets, default 60 s
 	NodeTouch     time.Duration // how often last_result_at is written, default 5 s
+	// DedupWindow is the duplicate window of the result stream
+	// (NETPULSE_INGEST_DEDUP_WINDOW), default 10 min. Results older than
+	// half of it get the durable check (dedup.go).
+	DedupWindow time.Duration
 }
 
 func (c *Config) defaults() {
@@ -67,6 +71,9 @@ func (c *Config) defaults() {
 	if c.NodeTouch <= 0 {
 		c.NodeTouch = 5 * time.Second
 	}
+	if c.DedupWindow <= 0 {
+		c.DedupWindow = 10 * time.Minute
+	}
 }
 
 // Deps are the dependencies of the worker.
@@ -81,7 +88,11 @@ type Deps struct {
 	// ASNLookup maps a traceroute hop address to its origin AS. Optional:
 	// without it hop ASNs are 0 and no AS path is derived.
 	ASNLookup func(netip.Addr) uint32
-	Config    Config
+	// Seen is the seen-set of late results shared by all workers. Optional:
+	// without it late results are only looked up in ClickHouse, which misses
+	// two copies processed at the same moment by different workers.
+	Seen   SeenSet
+	Config Config
 }
 
 // MeasurementEvent is the sampled live result published on
@@ -125,6 +136,8 @@ type Worker struct {
 }
 
 type workerMetrics struct {
+	late     *prometheus.CounterVec
+	lookup   prometheus.Histogram
 	results  *prometheus.CounterVec
 	batches  *prometheus.CounterVec
 	insert   prometheus.Histogram
@@ -146,7 +159,18 @@ func New(d Deps) (*Worker, error) {
 		d.Logger = slog.Default()
 	}
 	w := &Worker{d: d, cfg: d.Config, cache: newDimCache(d.Pool), seen: newRecentIDs(10 * time.Minute), touched: map[uuid.UUID]time.Time{}}
-	w.m = workerMetrics{
+	w.m = newWorkerMetrics()
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(w.m.results, w.m.batches, w.m.insert, w.m.lag, w.m.backlog, w.m.rowsLast, w.m.late, w.m.lookup)
+	}
+	if d.Health != nil {
+		d.Health.Register("ingest", w.healthCheck)
+	}
+	return w, nil
+}
+
+func newWorkerMetrics() workerMetrics {
+	return workerMetrics{
 		results: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "netpulse_ingest_results_total", Help: "Results handled by the ingest worker, by outcome (stored, duplicate, retried, dead_lettered).",
 		}, []string{"outcome"}),
@@ -166,14 +190,15 @@ func New(d Deps) (*Worker, error) {
 		rowsLast: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "netpulse_ingest_last_batch_rows", Help: "Rows in the last successful insert.",
 		}),
+		late: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "netpulse_ingest_late_results_total",
+			Help: "Late or redelivered results checked against stored ones, by outcome (checked, duplicate, unchecked: the seen-set failed).",
+		}, []string{"outcome"}),
+		lookup: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Name: "netpulse_ingest_dedup_lookup_seconds", Help: "Duration of the ClickHouse lookup of late results in one batch.",
+			Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},
+		}),
 	}
-	if d.Metrics != nil {
-		d.Metrics.MustRegister(w.m.results, w.m.batches, w.m.insert, w.m.lag, w.m.backlog, w.m.rowsLast)
-	}
-	if d.Health != nil {
-		d.Health.Register("ingest", w.healthCheck)
-	}
-	return w, nil
 }
 
 // Run consumes until ctx ends.
@@ -264,6 +289,7 @@ func (w *Worker) housekeeping(ctx context.Context) {
 type item struct {
 	msg       jetstream.Msg
 	delivered uint64
+	seq       uint64 // stream sequence, the same on every delivery
 	rows      []*row
 	// err is a problem of this message alone (cannot be decoded, node
 	// unknown, rejected by ClickHouse on its own): a poison candidate.
@@ -281,7 +307,7 @@ func (w *Worker) process(ctx context.Context, msgs []jetstream.Msg) {
 	for _, m := range msgs {
 		it := &item{msg: m, delivered: 1}
 		if md, err := m.Metadata(); err == nil {
-			it.delivered = md.NumDelivered
+			it.delivered, it.seq = md.NumDelivered, md.Sequence.Stream
 		}
 		env, err := bus.DecodeEnvelope(m.Data())
 		if err != nil {
@@ -309,6 +335,8 @@ func (w *Worker) process(ctx context.Context, msgs []jetstream.Msg) {
 		}
 		items = append(items, it)
 	}
+
+	w.dropLateDuplicates(ctx, items, now)
 
 	var good []*item
 	for _, it := range items {
