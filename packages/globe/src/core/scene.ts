@@ -95,7 +95,7 @@ export interface SceneCounts {
 export interface Scene {
   marks: SceneMark[];
   rings: SceneRing[];
-  /** Sorted by relevance: the first N are the ones worth drawing when the number is capped. */
+  /** Ordered by `rankLinks`: the first N are drawn when the number is capped. */
   arcs: SceneArc[];
   cables: SceneCable[];
   /** Countries affected by a visible incident, with the highest severity. */
@@ -182,9 +182,46 @@ export interface SceneOptions {
   cables?: readonly GlobeCable[] | undefined;
 }
 
-function linkRelevance(link: GlobeLink): number {
-  // Problems first, then measured before estimated, then by evidence.
-  return STATE_RANK[link.state] * 1e9 + (link.kind === "measurement" ? 1e8 : 0) + Math.min(link.samples, 1e8 - 1);
+interface RankedLink {
+  link: GlobeLink;
+  index: number;
+}
+
+/**
+ * Orders links for drawing under a cap. Within a state the best evidence
+ * comes first (measured before estimated, then by samples). The states are
+ * then interleaved so that every prefix of the result shows them in about
+ * the proportions of the whole, with each state present from the start.
+ * Drawing "problems first" instead would make a healthy network look broken
+ * as soon as the cap applies.
+ */
+export function rankLinks(links: readonly GlobeLink[]): RankedLink[] {
+  const groups = new Map<ObservedState, RankedLink[]>();
+  links.forEach((link, index) => {
+    let group = groups.get(link.state);
+    if (!group) groups.set(link.state, (group = []));
+    group.push({ link, index });
+  });
+  const evidence = (link: GlobeLink): number => (link.kind === "measurement" ? 1e9 : 0) + Math.min(link.samples, 1e9 - 1);
+  const queues = [...groups.entries()]
+    .sort((a, b) => STATE_RANK[b[0]] - STATE_RANK[a[0]])
+    .map(([, group]) => ({ items: group.sort((a, b) => evidence(b.link) - evidence(a.link) || a.index - b.index), taken: 0 }));
+  const result: RankedLink[] = [];
+  while (result.length < links.length) {
+    let next = queues[0]!;
+    let lowest = Infinity;
+    // The queue that is furthest behind its share goes next; the more serious state wins a tie.
+    for (const queue of queues) {
+      if (queue.taken >= queue.items.length) continue;
+      const share = queue.taken / queue.items.length;
+      if (share < lowest) {
+        lowest = share;
+        next = queue;
+      }
+    }
+    result.push(next.items[next.taken++]!);
+  }
+  return result;
 }
 
 /**
@@ -349,11 +386,8 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
   }
 
   if (layers.links) {
-    const ranked = links
-      .map((link, index) => ({ link, index, relevance: linkRelevance(link) }))
-      .sort((a, b) => b.relevance - a.relevance || a.index - b.index);
     const mid = { lat: 0, lon: 0 };
-    for (const { link, index } of ranked) {
+    for (const { link, index } of rankLinks(links)) {
       const angle = angularDistance(link.from.lat, link.from.lon, link.to.lat, link.to.lon);
       // Both ends at the same place leave nothing to draw.
       if (angle < 0.002) continue;

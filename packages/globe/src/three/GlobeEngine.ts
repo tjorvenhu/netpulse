@@ -71,6 +71,8 @@ const BASE_FOV = 40;
 /** Ambient animation (arc dashes, incident echo) is slow; half the frame rate is enough for it. */
 const AMBIENT_FRAME_MS = 30;
 const SUN_UPDATE_MS = 30_000;
+/** World units per CSS pixel at the reference view: altitude 2.4 in a 900 px high landscape viewport. */
+const REFERENCE_PX_WORLD = 0.00194;
 /** World units per CSS pixel below which the detailed coastlines are drawn (about altitude 1.4 at 900 px height). */
 const FINE_LINES_PX_WORLD = 0.00115;
 
@@ -623,8 +625,10 @@ export class GlobeEngine implements RendererAdapter, Projector {
 
     this.shared.uPxWorld.value = (2 * Math.tan((camera.fov * DEG) / 2) * altitude) / this.height;
     this.shared.uLimbFade.value = 0.05 * altitude;
-    // Marks grow a little when zooming in, far less than the map does.
-    this.shared.uScale.value = clamp((2.4 / altitude) ** 0.26, 0.85, 2.1);
+    // Marks grow a little when zooming in, far less than the map does, and
+    // shrink on a small globe (a phone) so that they do not cover it.
+    const zoomRatio = REFERENCE_PX_WORLD / this.shared.uPxWorld.value;
+    this.shared.uScale.value = clamp(zoomRatio < 1 ? Math.sqrt(zoomRatio) : zoomRatio ** 0.26, 0.45, 2.1);
 
     // Detailed coastlines only where a pixel can resolve them; from far away
     // they would be noise. The band between the two limits avoids flicker.

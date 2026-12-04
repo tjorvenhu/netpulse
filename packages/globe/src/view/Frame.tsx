@@ -83,6 +83,7 @@ export const Frame = forwardRef<GlobeHandle, FrameProps>(function Frame(props, r
   const [drawn, setDrawn] = useState(false);
   const [hovered, setHovered] = useState<GlobeEntity | null>(null);
   const [legendOpen, setLegendOpen] = useState<boolean | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
   const instructionsId = useId();
   const summaryId = useId();
@@ -450,13 +451,13 @@ export const Frame = forwardRef<GlobeHandle, FrameProps>(function Frame(props, r
       <Readout ref={readoutRef} labels={labels} timeMs={timeMs} dataTimeMs={dataTimeMs} status={status} demo={props.demo ?? false} />
 
       <div className={styles["dock"]}>
-        {legendOpen && <Legend labels={labels} layers={layers} counts={overview.counts} format={format} hasCables={(cables?.length ?? 0) > 0} />}
+        {legendOpen && !menuOpen && <Legend labels={labels} layers={layers} counts={overview.counts} format={format} hasCables={(cables?.length ?? 0) > 0} />}
         <div className={styles["controls"]}>
           <div className={styles["group"]}>
             <button type="button" className={styles["button"]} aria-label={labels.legend} title={labels.legend} aria-pressed={legendOpen ?? false} onClick={() => setLegendOpen((value) => !value)}>
               <List aria-hidden="true" />
             </button>
-            <LayerMenu labels={labels} layers={layers} onChange={changeLayers} available={available} />
+            <LayerMenu labels={labels} layers={layers} onChange={changeLayers} available={available} onOpenChange={setMenuOpen} />
             {onSwitchMode && (
               <button
                 type="button"

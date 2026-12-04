@@ -205,10 +205,15 @@ export interface LayerMenuProps {
   onChange(layers: GlobeLayers): void;
   /** Layers offered. Cables only appear when cable data was passed, day and night only on the globe. */
   available: readonly ToggleLayerKey[];
+  /** The legend makes room while the menu is open. */
+  onOpenChange?(open: boolean): void;
 }
 
-export function LayerMenu({ labels, layers, onChange, available }: LayerMenuProps): ReactNode {
+export function LayerMenu({ labels, layers, onChange, available, onOpenChange }: LayerMenuProps): ReactNode {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
   const anchorRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();

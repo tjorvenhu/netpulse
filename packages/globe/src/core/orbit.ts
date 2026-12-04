@@ -8,7 +8,7 @@ export interface OrbitLimits {
   maxLat: number;
 }
 
-export const DEFAULT_LIMITS: OrbitLimits = { minAltitude: 0.1, maxAltitude: 5, maxLat: 84 };
+export const DEFAULT_LIMITS: OrbitLimits = { minAltitude: 0.3, maxAltitude: 4.2, maxLat: 84 };
 
 /** Degrees per second of the idle rotation: one turn in six minutes. */
 export const AUTO_ROTATE_DEG_PER_SEC = 1;

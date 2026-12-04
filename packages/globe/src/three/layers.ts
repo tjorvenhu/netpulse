@@ -76,6 +76,18 @@ function material(vertexShader: string, fragmentShader: string, uniforms: Record
 // Instancing helper
 // ---------------------------------------------------------------------------
 
+/**
+ * three remembers the size of the first instanced buffer it sees on a
+ * geometry (`_maxInstanceCount`) and never draws more instances than that,
+ * even after the buffer was replaced by a larger one. There is no public way
+ * to reset it short of disposing the geometry, which would also drop the
+ * buffers shared with other layers. Call this whenever an instanced buffer
+ * of a geometry is replaced.
+ */
+function forgetInstanceLimit(geometry: InstancedBufferGeometry): void {
+  (geometry as { _maxInstanceCount?: number })._maxInstanceCount = undefined;
+}
+
 type Layout = readonly (readonly [name: string, size: number])[];
 
 /** Connects an InstanceTable to the instanced attributes of a geometry and uploads only what changed. */
@@ -103,6 +115,7 @@ export class InstanceBinding {
       this.geometry.setAttribute(name, new InterleavedBufferAttribute(this.buffer, size, offset));
       offset += size;
     }
+    forgetInstanceLimit(this.geometry);
     this.generation = this.table.generation;
   }
 
@@ -394,6 +407,7 @@ export class LineLayer {
     const buffer = new InstancedInterleavedBuffer(segments, 6);
     geometry.setAttribute("iStart", new InterleavedBufferAttribute(buffer, 3, 0));
     geometry.setAttribute("iEnd", new InterleavedBufferAttribute(buffer, 3, 3));
+    forgetInstanceLimit(geometry);
     geometry.instanceCount = segments.length / 6;
     this.mesh.visible = this.enabled && segments.length > 0;
   }

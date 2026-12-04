@@ -35,7 +35,7 @@ const SHOTS = [
   ["europe-dense-1920", DESKTOP, `ui=0&view=49.5,9,0.42&time=${NOON}&layers=nodes,anchors,facilities,incidents,links,daynight`],
   ["europe-dense-1440", LAPTOP, `ui=0&view=49.5,9,0.42&time=${NOON}&layers=nodes,anchors,facilities,incidents,links,daynight`],
   ["europe-dense-390", PHONE, `ui=0&view=49.5,9,0.42&time=${NOON}&layers=nodes,anchors,facilities,incidents,links,daynight`],
-  ["benelux-close-1440", LAPTOP, `ui=0&view=51.2,5.2,0.14&time=${NOON}&layers=nodes,anchors,facilities,targets,incidents,links,daynight`],
+  ["benelux-close-1440", LAPTOP, `ui=0&view=51.2,5.2,0.3&time=${NOON}&layers=nodes,anchors,facilities,targets,incidents,links,daynight`],
   ["incident-selected-1440", LAPTOP, `ui=0&view=38,33,1.1&time=${NOON}&select=incident:inc-0`],
   ["incident-selected-390", PHONE, `ui=0&view=38,33,1.3&time=${NOON}&select=incident:inc-0`],
   ["layer-menu-1440", LAPTOP, `ui=0&view=28,12,2.4&time=${NOON}`, async (page) => page.getByRole("button", { name: "Layers" }).click()],

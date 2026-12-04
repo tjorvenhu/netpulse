@@ -63,6 +63,14 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   /** Zoom factor and offset of the projected map on the canvas, in CSS pixels. */
   private zoom = 1;
   private targetZoom = 1;
+  /**
+   * Zoom that corresponds to the reference altitude. 1 where the whole map
+   * fills the view; larger in a portrait view, where the whole map would be
+   * a thin band.
+   */
+  private baseZoom = 1;
+  /** Width of the whole map in CSS pixels at zoom 1. */
+  private mapWidth = 1;
   private offsetX = 0;
   private offsetY = 0;
   private clusterDeg = 0;
@@ -107,7 +115,6 @@ export class Map2DRenderer implements RendererAdapter, Projector {
     this.callbacks = init.callbacks;
     this.theme = init.theme;
     this.initialView = init.initialView;
-    this.zoom = this.targetZoom = this.zoomForAltitude(init.initialView.altitude);
     this.clusterDeg = clusterGridForAltitude(this.altitude());
     this.scene = buildScene(undefined, this.layers, { clusterDeg: this.clusterDeg, timeMs: Date.now() });
     this.setTime(null);
@@ -148,8 +155,14 @@ export class Map2DRenderer implements RendererAdapter, Projector {
       ],
       { type: "Sphere" },
     );
+    const bounds = geoPath(this.projection).bounds({ type: "Sphere" });
+    this.mapWidth = Math.max(1, bounds[1][0] - bounds[0][0]);
+    const mapHeight = Math.max(1, bounds[1][1] - bounds[0][1]);
+    this.baseZoom = clamp((0.42 * this.height) / mapHeight, 1, 2.4);
+    if (first) this.zoom = this.targetZoom = this.zoomForAltitude(this.initialView.altitude);
+    this.clusterDeg = clusterGridForAltitude(this.altitude());
     this.rebuildStatic();
-    this.rebuildDynamic();
+    this.rebuildScene();
     this.centreOn(centre.lat, centre.lon);
     this.emitView();
     this.invalidate();
@@ -341,8 +354,10 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   }
 
   markScale(): number {
-    // The whole world fits the view at zoom 1, at about a third of the globe's scale.
-    return clamp(0.62 * this.zoom ** 0.4, 0.62, 2.1);
+    // Marks follow the scale of the map, damped: 9 px per degree is what the
+    // globe shows at its reference altitude on a desktop screen.
+    const pxPerDegree = (this.mapWidth / 360) * this.zoom;
+    return clamp(Math.sqrt(pxPerDegree / 9), 0.3, 2.1);
   }
 
   /** A line that jumps further than this between two samples crosses the edge of the map. */
@@ -356,15 +371,15 @@ export class Map2DRenderer implements RendererAdapter, Projector {
 
   /** Zoomed out only the most relevant links are drawn, as on the globe. */
   private arcLimit(): number {
-    return this.zoom < 1.6 ? 120 : Infinity;
+    return this.altitude() > 1.5 ? 120 : Infinity;
   }
 
   private altitude(): number {
-    return REFERENCE_ALTITUDE / this.zoom;
+    return (REFERENCE_ALTITUDE * this.baseZoom) / this.zoom;
   }
 
   private zoomForAltitude(altitude: number): number {
-    return clamp(REFERENCE_ALTITUDE / altitude, 1, MAX_ZOOM);
+    return clamp((REFERENCE_ALTITUDE * this.baseZoom) / altitude, 1, MAX_ZOOM);
   }
 
   private unprojectRaw(sx: number, sy: number, out: LatLon): boolean {
