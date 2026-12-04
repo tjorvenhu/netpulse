@@ -86,6 +86,8 @@ route('POST', `${PUBLIC}/auth/password/change`, session.webPasswordChange);
 route('POST', `${PUBLIC}/auth/mfa/verify`, session.webMfaVerify);
 route('POST', `${PUBLIC}/auth/mfa/setup`, session.webMfaSetup);
 route('POST', `${PUBLIC}/auth/mfa/enable`, session.webMfaEnable);
+route('POST', `${PUBLIC}/auth/mfa/disable`, session.webMfaDisable);
+route('POST', `${PUBLIC}/auth/mfa/recovery-codes`, session.webMfaRecoveryCodes);
 route('GET', `${PUBLIC}/auth/sessions`, session.webSessionList);
 route('DELETE', `${PUBLIC}/auth/sessions/:id`, session.webSessionRevoke);
 route('POST', `${PUBLIC}/auth/logout`, session.webLogout);

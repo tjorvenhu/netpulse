@@ -31,6 +31,8 @@ import { fieldMessage } from './problems';
 import { useFreshQuery } from './useFreshQuery';
 
 const SESSION_KEY = 'me/session';
+/** Like Role.RequiresMFA in the server: these roles cannot turn the factor off. */
+const ROLES_WITH_REQUIRED_FACTOR: ReadonlySet<string> = new Set(['administrator', 'super_administrator']);
 const SESSIONS_KEY = 'auth/sessions';
 
 /** Password, second factor and the sessions of the account. */
@@ -58,6 +60,7 @@ export function SecurityView({ brand }: { brand: string }) {
             {session.data ? (
               <SecondFactor
                 enabled={session.data.user.mfa_enabled}
+                mayDisable={!ROLES_WITH_REQUIRED_FACTOR.has(session.data.user.role)}
                 brand={brand}
                 onEnabled={() => {
                   void session.reload();
@@ -174,6 +177,110 @@ function PasswordForm({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+function RenewCodesForm({ onDone, onCancel }: { onDone: (codes: string[]) => void; onCancel: () => void }) {
+  const t = useT();
+  const [code, setCode] = useState('');
+  const renew = useMutation((api, value: string) => api.public.auth.mfaRecoveryCodes(value));
+  const value = code.replace(/\s+/g, '');
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (renew.isPending || value.length !== 6) return;
+    const result = await renew.run(value);
+    if (result) onDone(result.data.recovery_codes);
+  };
+
+  return (
+    <form className={styles.block} onSubmit={(event) => void submit(event)} noValidate>
+      <p className={styles.text}>{t('account.security.recoveryRenewText')}</p>
+      {renew.error ? (
+        <Banner tone="crit">
+          {renew.error.fieldErrors.code ? t('account.security.mfaFailed') : (renew.error.problem.detail ?? t('ui.error.generic'))}
+        </Banner>
+      ) : null}
+      <div className={styles.narrow}>
+        <Input
+          label={t('account.security.mfaCode')}
+          value={code}
+          onChange={setCode}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          mono
+          maxLength={7}
+          isRequired
+        />
+      </div>
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" loading={renew.isPending} isDisabled={value.length !== 6}>
+          {t('account.security.recoveryRenew')}
+        </Button>
+        <Button variant="ghost" onPress={onCancel}>
+          {t('account.security.mfaCancel')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DisableForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const t = useT();
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const disable = useMutation((api, body: { password: string; code: string }) => api.public.auth.mfaDisable(body));
+  const value = code.trim();
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (disable.isPending || password === '' || value === '') return;
+    const result = await disable.run({ password, code: value });
+    if (result) onDone();
+  };
+
+  const error = disable.error;
+  const passwordError = error?.fieldErrors.password ? t('account.security.wrongPassword') : undefined;
+  const codeError = error?.fieldErrors.code ? t('account.security.mfaFailed') : undefined;
+  const general = error && !passwordError && !codeError ? (error.problem.detail ?? t('ui.error.generic')) : null;
+
+  return (
+    <form className={styles.formWide} onSubmit={(event) => void submit(event)} noValidate>
+      <Banner tone="warn">{t('account.security.mfaDisableWarning')}</Banner>
+      {general ? <Banner tone="crit">{general}</Banner> : null}
+      <Input
+        label={t('account.security.current')}
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={setPassword}
+        isRequired
+        errorMessage={passwordError}
+      />
+      <Input
+        label={t('account.security.mfaCodeOrRecovery')}
+        value={code}
+        onChange={setCode}
+        autoComplete="one-time-code"
+        mono
+        maxLength={32}
+        isRequired
+        errorMessage={codeError}
+      />
+      <div className={styles.actions}>
+        <Button
+          type="submit"
+          variant="danger"
+          loading={disable.isPending}
+          isDisabled={password === '' || value === ''}
+        >
+          {t('account.security.mfaDisable')}
+        </Button>
+        <Button variant="ghost" onPress={onCancel}>
+          {t('account.security.mfaCancel')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** The key in groups of four, easier to type into an app by hand. */
 function groupKey(secret: string): string[] {
   return secret.match(/.{1,4}/g) ?? [secret];
@@ -181,10 +288,12 @@ function groupKey(secret: string): string[] {
 
 function SecondFactor({
   enabled,
+  mayDisable,
   brand,
   onEnabled,
 }: {
   enabled: boolean;
+  mayDisable: boolean;
   brand: string;
   onEnabled: () => void;
 }) {
@@ -192,7 +301,8 @@ function SecondFactor({
   const fmt = useFormatters();
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
   const [code, setCode] = useState('');
-  const [recovery, setRecovery] = useState<string[] | null>(null);
+  const [recovery, setRecovery] = useState<{ codes: string[]; notice: string } | null>(null);
+  const [mode, setMode] = useState<'idle' | 'renew' | 'disable'>('idle');
   const start = useMutation((api) => api.public.auth.mfaSetup());
   const enable = useMutation((api, value: string) => api.public.auth.mfaEnable(value));
 
@@ -201,17 +311,17 @@ function SecondFactor({
       const head = t('account.security.recoveryFile', { brand, date: fmt.date(new Date()) });
       downloadText(
         'recovery-codes.txt',
-        `${head}\n\n${recovery.join('\n')}\n`,
+        `${head}\n\n${recovery.codes.join('\n')}\n`,
         'text/plain;charset=utf-8',
       );
     };
     return (
       <div className={styles.block}>
-        <Banner tone="ok">{t('account.security.mfaEnabledDone')}</Banner>
+        <Banner tone="ok">{recovery.notice}</Banner>
         <h3 className={styles.subhead}>{t('account.security.recoveryTitle')}</h3>
         <p className={styles.text}>{t('account.security.recoveryText')}</p>
         <ul className={styles.codes} aria-label={t('account.security.recoveryTitle')}>
-          {recovery.map((entry) => (
+          {recovery.codes.map((entry) => (
             <li key={entry}>{entry}</li>
           ))}
         </ul>
@@ -224,7 +334,7 @@ function SecondFactor({
             {t('account.security.recoveryDownload')}
           </Button>
           <CopyButton
-            value={recovery.join('\n')}
+            value={recovery.codes.join('\n')}
             label={t('account.security.recoveryTitle')}
             size="md"
           />
@@ -244,11 +354,48 @@ function SecondFactor({
     );
   }
 
+  if (enabled && mode === 'renew') {
+    return (
+      <RenewCodesForm
+        onDone={(codes) => {
+          setRecovery({ codes, notice: t('account.security.recoveryRenewed') });
+          setMode('idle');
+        }}
+        onCancel={() => setMode('idle')}
+      />
+    );
+  }
+
+  if (enabled && mode === 'disable') {
+    return (
+      <DisableForm
+        onDone={() => {
+          setMode('idle');
+          toast.ok(t('account.security.mfaDisabledDone'));
+          onEnabled();
+        }}
+        onCancel={() => setMode('idle')}
+      />
+    );
+  }
+
   if (enabled) {
     return (
       <div className={styles.block}>
         <p className={styles.text}>{t('account.security.mfaOn')}</p>
-        <p className={styles.quiet}>{t('account.security.mfaNoDisable')}</p>
+        <p className={styles.quiet}>
+          {mayDisable ? t('account.security.mfaLostDevice') : t('account.security.mfaRequiredByRole')}
+        </p>
+        <div className={styles.actions}>
+          <Button variant="secondary" onPress={() => setMode('renew')}>
+            {t('account.security.recoveryRenew')}
+          </Button>
+          {mayDisable ? (
+            <Button variant="ghost" onPress={() => setMode('disable')}>
+              {t('account.security.mfaDisable')}
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -282,7 +429,7 @@ function SecondFactor({
     const value = code.replace(/\s+/g, '');
     if (enable.isPending || value.length !== 6) return;
     const result = await enable.run(value);
-    if (result) setRecovery(result.data.recovery_codes);
+    if (result) setRecovery({ codes: result.data.recovery_codes, notice: t('account.security.mfaEnabledDone') });
   };
 
   return (

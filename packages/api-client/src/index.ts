@@ -20,7 +20,9 @@ export type * as AdminWire from './types-admin';
 export type * as PublicWire from './types-public';
 export type {
   Export as AccountExport,
+  MFADisableRequest,
   MFAEnabledResponse,
+  RecoveryCodesResponse,
   RegisterRequest,
   SessionView,
   StatusResponse,

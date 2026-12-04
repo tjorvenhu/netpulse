@@ -75,7 +75,9 @@ import type {
 } from './types-ops';
 import type {
   Export as AccountExport,
+  MFADisableRequest,
   MFAEnabledResponse,
+  RecoveryCodesResponse,
   RegisterRequest,
   SessionView,
   StatusResponse,
@@ -443,6 +445,12 @@ export function createApiClient(transport: Transport) {
       mfaSetup: (o?: RequestOptions) => post<TOTPSetup>(`${PUBLIC}/auth/mfa/setup`, undefined, o),
       mfaEnable: (code: string, o?: RequestOptions) =>
         post<MFAEnabledResponse>(`${PUBLIC}/auth/mfa/enable`, { code }, o),
+      /** Not for roles that require a second factor (409). A recovery code works as code. */
+      mfaDisable: (body: MFADisableRequest, o?: RequestOptions) =>
+        post<SessionInfo>(`${PUBLIC}/auth/mfa/disable`, body, o),
+      /** Needs a TOTP code. The old recovery codes stop working. */
+      mfaRecoveryCodes: (code: string, o?: RequestOptions) =>
+        post<RecoveryCodesResponse>(`${PUBLIC}/auth/mfa/recovery-codes`, { code }, o),
       sessions: {
         list: (o?: RequestOptions) => get<SessionView[]>(`${PUBLIC}/auth/sessions`, undefined, o),
         revoke: (id: string, o?: RequestOptions) => del(`${PUBLIC}/auth/sessions/${seg(id)}`, o),

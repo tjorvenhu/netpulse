@@ -343,6 +343,11 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface MFADisableRequest {
+  code: string;
+  password: string;
+}
+
 export interface MFAEnabledResponse {
   recovery_codes: string[];
   session: SessionInfo;
@@ -435,6 +440,10 @@ export interface ProtocolStat {
   measurements: number;
   median_latency_ms: number | null;
   success_rate: number | null;
+}
+
+export interface RecoveryCodesResponse {
+  recovery_codes: string[];
 }
 
 export interface RegisterRequest {

@@ -290,6 +290,14 @@ type (
 	StatusResponse struct {
 		Status string `json:"status"`
 	}
+	MFADisableRequest struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	// RecoveryCodesResponse carries new recovery codes. They are shown once.
+	RecoveryCodesResponse struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}
 	// MFAEnabledResponse carries the recovery codes. They are shown once.
 	MFAEnabledResponse struct {
 		RecoveryCodes []string             `json:"recovery_codes"`
@@ -334,6 +342,10 @@ func (h *Handlers) Mount(rt *httpx.Router) {
 		Auth: httpx.AuthSession, Response: TOTPSetup{}})
 	session.Post("/auth/mfa/enable", h.MFAEnable, httpx.Doc{Summary: "Enable TOTP after verifying a code, returns recovery codes once", Tag: tag,
 		Auth: httpx.AuthSession, Body: CodeRequest{}, Response: MFAEnabledResponse{}})
+	session.Post("/auth/mfa/disable", h.MFADisable, httpx.Doc{Summary: "Turn the own second factor off with password and code (not for roles that require one)", Tag: tag,
+		Auth: httpx.AuthSession, Body: MFADisableRequest{}, Response: contract.SessionInfo{}})
+	session.Post("/auth/mfa/recovery-codes", h.MFARecoveryCodes, httpx.Doc{Summary: "Replace the recovery codes after a TOTP code, returns them once", Tag: tag,
+		Auth: httpx.AuthSession, Body: CodeRequest{}, Response: RecoveryCodesResponse{}})
 	session.Post("/auth/password/change", h.PasswordChange, httpx.Doc{Summary: "Change the own password", Tag: tag,
 		Auth: httpx.AuthSession, Body: PasswordChangeRequest{}, Response: contract.SessionInfo{}})
 	session.Get("/auth/sessions", h.ListSessions, httpx.Doc{Summary: "List own active sessions", Tag: tag,
@@ -431,6 +443,41 @@ func (h *Handlers) MFAEnable(w http.ResponseWriter, r *http.Request) error {
 	}
 	h.s.setCookie(w, h.scope, token, id.AbsoluteExpiresAt)
 	return httpx.OK(w, MFAEnabledResponse{RecoveryCodes: codes, Session: id.Info()}, h.meta())
+}
+
+// MFADisable handles POST /auth/mfa/disable.
+func (h *Handlers) MFADisable(w http.ResponseWriter, r *http.Request) error {
+	var in MFADisableRequest
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	if err := id.MFAProblem(); err != nil {
+		return err
+	}
+	token, err := h.s.DisableTOTP(r.Context(), id, in.Password, in.Code, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	h.s.setCookie(w, h.scope, token, id.AbsoluteExpiresAt)
+	return httpx.OK(w, id.Info(), h.meta())
+}
+
+// MFARecoveryCodes handles POST /auth/mfa/recovery-codes.
+func (h *Handlers) MFARecoveryCodes(w http.ResponseWriter, r *http.Request) error {
+	var in CodeRequest
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	if err := id.MFAProblem(); err != nil {
+		return err
+	}
+	codes, err := h.s.RegenerateRecoveryCodes(r.Context(), id, in.Code, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, RecoveryCodesResponse{RecoveryCodes: codes}, h.meta())
 }
 
 // PasswordChange handles POST /auth/password/change.

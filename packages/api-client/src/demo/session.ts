@@ -4,7 +4,14 @@
  */
 
 import type { SessionInfo } from '../types';
-import type { Export, MFAEnabledResponse, SessionView, StatusResponse, TOTPSetup } from '../types-public';
+import type {
+  Export,
+  MFAEnabledResponse,
+  RecoveryCodesResponse,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from '../types-public';
 import {
   DEMO_ADMIN_COOKIE,
   DEMO_LOGIN_EMAIL,
@@ -278,11 +285,41 @@ export function webMfaEnable(ctx: Ctx): Reply<MFAEnabledResponse> {
   if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
   if (code !== DEMO_MFA_CODE) throw validation([{ field: 'code', message: 'is not valid' }], 'The code is not valid.');
   writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, 'on', 30 * 24 * 3600);
+  return { data: { recovery_codes: recoveryCodes(ctx), session: sessionInfo(ctx, 'web', true) } };
+}
+
+function recoveryCodes(ctx: Ctx): string[] {
   const rng = rngFor(ctx.world.seed, 'recovery-codes', ctx.now);
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
   const part = () => Array.from({ length: 5 }, () => alphabet.charAt(rng.int(0, alphabet.length - 1))).join('');
-  const codes = Array.from({ length: 10 }, () => `${part()}-${part()}`);
-  return { data: { recovery_codes: codes, session: sessionInfo(ctx, 'web', true) } };
+  return Array.from({ length: 10 }, () => `${part()}-${part()}`);
+}
+
+function demoCode(ctx: Ctx): void {
+  const code = stringField(bodyObject(ctx), 'code');
+  if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
+  if (code !== DEMO_MFA_CODE) throw validation([{ field: 'code', message: 'is wrong or was already used' }], 'The code is not valid.');
+}
+
+/** Like the API: a TOTP code (in the demo always DEMO_MFA_CODE) replaces all recovery codes. */
+export function webMfaRecoveryCodes(ctx: Ctx): Reply<RecoveryCodesResponse> {
+  requireWeb(ctx.options);
+  if (!webMfaEnabled(ctx.options)) throw conflict('No second factor is enabled for this account.');
+  demoCode(ctx);
+  return { data: { recovery_codes: recoveryCodes(ctx) } };
+}
+
+/** Password and code turn the factor off. The demo contributor has a role that may do so. */
+export function webMfaDisable(ctx: Ctx): Reply<SessionInfo> {
+  requireWeb(ctx.options);
+  if (!webMfaEnabled(ctx.options)) throw conflict('No second factor is enabled for this account.');
+  const password = typeof bodyObject(ctx).password === 'string' ? (bodyObject(ctx).password as string) : '';
+  if (password.length < 8) throw validation([{ field: 'password', message: 'does not match' }], 'The password is wrong.');
+  demoCode(ctx);
+  writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, null, 0);
+  writeSession(ctx.options, DEMO_WEB_COOKIE, 'ok');
+  const info = sessionInfo(ctx, 'web', false);
+  return { data: { ...info, user: { ...info.user, mfa_enabled: false } } };
 }
 
 /** With a second factor the code is checked. Without one the endpoint answers the session it has. */

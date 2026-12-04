@@ -136,6 +136,13 @@ In addition to the routes in the tables: `POST /auth/mfa/setup` and `POST /auth/
 the public API, `POST /auth/password/change`, `GET /auth/sessions`, `DELETE /auth/sessions/{id}`.
 Public API only: `POST /auth/verify-email`.
 
+`POST /auth/mfa/recovery-codes {code}` replaces all recovery codes after a TOTP code (a recovery
+code is refused) and returns the new ones once. `POST /auth/mfa/disable {password, code}` turns
+the own second factor off; the code may be a recovery code, so that a lost device can be
+replaced. Roles that require a second factor (administrator and above) get `409`. Both routes
+exist in both scopes and end no session except the one making the request (disable ends all
+others).
+
 ### Routes that moved to the community package
 
 `GET /me/nodes`, `GET/PATCH/DELETE /me/nodes/{id}` and `POST /me/nodes/claim` are not served under

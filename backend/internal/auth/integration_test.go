@@ -377,6 +377,83 @@ func TestTOTPFlow(t *testing.T) {
 	}
 }
 
+// TestTOTPDisableAndRecoveryCodes: a contributor renews the recovery codes
+// with a TOTP code only, turns the factor off with password and a recovery
+// code (lost device), and an administrator may not turn it off at all.
+func TestTOTPDisableAndRecoveryCodes(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	e.user(t, "finn@example.org", RoleContributor)
+	res, _ := e.login(t, "finn@example.org", "a good password", ScopeWeb)
+	id := res.Identity
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, "123456", netip.Addr{}); code(err) != "conflict" {
+		t.Fatalf("renew without a factor: %v", err)
+	}
+	setup, err := e.s.SetupTOTP(ctx, id, netip.Addr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := func() string {
+		c, _ := totp.GenerateCodeCustom(setup.Secret, e.clock.Now(), totpOpts)
+		return c
+	}
+	first, _, err := e.s.EnableTOTP(ctx, id, gen(), netip.Addr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Renewing needs a fresh TOTP code. A recovery code or a used step is refused.
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, first[0], netip.Addr{}); code(err) != "validation" {
+		t.Fatalf("renew with a recovery code: %v", err)
+	}
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), netip.Addr{}); code(err) != "validation" {
+		t.Fatalf("renew with the step used to enable: %v", err)
+	}
+	e.clock.Add(time.Minute)
+	second, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), netip.Addr{})
+	if err != nil || len(second) != 10 || second[0] == first[0] {
+		t.Fatalf("renew: %v %v", second, err)
+	}
+	other, _ := e.login(t, "finn@example.org", "a good password", ScopeWeb)
+	if _, err := e.s.VerifyMFA(ctx, other.Identity, first[1], netip.Addr{}); code(err) != "validation" {
+		t.Fatalf("an old recovery code must stop working: %v", err)
+	}
+
+	// Disable: wrong password, then wrong code, then a recovery code. The
+	// attempts above used up the window of the per-account throttle.
+	e.clock.Add(6 * time.Minute)
+	if _, err := e.s.DisableTOTP(ctx, id, "not the password", second[0], netip.Addr{}); code(err) != "validation" {
+		t.Fatalf("disable with a wrong password: %v", err)
+	}
+	if _, err := e.s.DisableTOTP(ctx, id, "a good password", "000000", netip.Addr{}); code(err) != "validation" {
+		t.Fatalf("disable with a wrong code: %v", err)
+	}
+	token, err := e.s.DisableTOTP(ctx, id, "a good password", second[0], netip.Addr{})
+	if err != nil || token == "" || id.MFAEnabled {
+		t.Fatalf("disable: %v", err)
+	}
+	if _, err := e.s.Authenticate(ctx, other.Token, ScopeWeb); code(err) != "unauthenticated" {
+		t.Fatal("other sessions must end when the factor is turned off")
+	}
+	after, err := e.s.Authenticate(ctx, token, ScopeWeb)
+	if err != nil || after.MFAEnabled || after.MFAProblem() != nil {
+		t.Fatalf("session after disable: %+v %v", after, err)
+	}
+	if _, err := e.s.SetupTOTP(ctx, after, netip.Addr{}); err != nil {
+		t.Fatalf("a new factor can be set up after disabling: %v", err)
+	}
+	if e.auditCount(t, "auth.mfa_recovery_codes_renewed") != 1 || e.auditCount(t, "auth.mfa_disabled") != 1 {
+		t.Fatal("audit rows are missing")
+	}
+
+	// Roles that require a factor cannot turn it off.
+	e.user(t, "gwen@example.org", RoleAdministrator)
+	adm, _ := e.login(t, "gwen@example.org", "a good password", ScopeWeb)
+	if _, err := e.s.DisableTOTP(ctx, adm.Identity, "a good password", "000000", netip.Addr{}); code(err) != "conflict" {
+		t.Fatalf("administrator disabling the factor: %v", err)
+	}
+}
+
 func TestAPIKeys(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
