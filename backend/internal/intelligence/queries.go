@@ -147,18 +147,22 @@ func (e *Engine) querySeries(ctx context.Context, from, recent, to time.Time, cf
 // queryHistory streams the history buckets of one rollup table, ordered by
 // series and bucket, so the baseline builder can finish one series at a time.
 func (e *Engine) queryHistory(ctx context.Context, table string, cross bool, from, to time.Time, fn func(HistoryRow)) error {
+	gExpr, ipExpr := groupingExpr, "ip_version"
 	sets := `(target_id, type, bucket), (target_id, type, ip_version, bucket), (node_country, bucket), (node_asn, bucket)`
 	if cross {
+		// ip_version is in none of these sets, so it can be neither selected nor passed to GROUPING.
+		gExpr = fmt.Sprintf("if(GROUPING(node_country) = 0, toUInt64(%d), toUInt64(%d))", gTargetCountry, gTargetASN)
+		ipExpr = "toUInt8(0)"
 		sets = `(target_id, type, node_country, bucket), (target_id, type, node_asn, bucket)`
 	}
 	rows, err := e.chQuery(ctx, "history_"+table, `
-		SELECT `+groupingExpr+` AS g, target_id, type, ip_version, node_country, node_asn, bucket,
+		SELECT `+gExpr+` AS g, target_id, type, `+ipExpr+` AS ipv, node_country, node_asn, bucket,
 			countMerge(total) AS n, countIfMerge(ok) AS okc,
 			quantilesTDigestMerge(0.5, 0.9, 0.95, 0.99)(latency) AS q, avgMerge(loss) AS loss_avg
 		FROM `+table+`
 		WHERE bucket >= toDateTime(?, 'UTC') AND bucket < toDateTime(?, 'UTC')
 		GROUP BY GROUPING SETS (`+sets+`)
-		ORDER BY g, target_id, type, ip_version, node_country, node_asn, bucket`, from.Unix(), to.Unix())
+		ORDER BY g, target_id, type, ipv, node_country, node_asn, bucket`, from.Unix(), to.Unix())
 	if err != nil {
 		return err
 	}

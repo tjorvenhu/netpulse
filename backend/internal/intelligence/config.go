@@ -21,6 +21,7 @@ type Config struct {
 	MinRecentSamples int
 
 	WilsonZ               float64
+	RecentWilsonZ         float64
 	SuccessMinDrop        float64
 	SuccessScaleK         float64
 	UnreachableMaxSuccess float64
@@ -102,6 +103,7 @@ func (c *Config) set() *settings.Set {
 	s.Int("min_samples", &c.MinSamples, 8, "measurements a series needs in the window to be evaluated")
 	s.Int("min_recent_samples", &c.MinRecentSamples, 3, "measurements needed in the recent part before it is consulted")
 	s.Float("wilson_z", &c.WilsonZ, 2.58, "z of the Wilson interval for success rates (2.58 is 99 %)")
+	s.Float("recent_wilson_z", &c.RecentWilsonZ, 1.64, "z of the Wilson interval for the recent part of the window")
 	s.Float("success_min_drop", &c.SuccessMinDrop, 0.05, "minimum absolute drop of the success rate below the baseline")
 	s.Float("success_scale_k", &c.SuccessScaleK, 3, "the drop must also exceed this many robust scales of the baseline")
 	s.Float("unreachable_max_success", &c.UnreachableMaxSuccess, 0.05, "success rate at or below which the kind is unreachable")

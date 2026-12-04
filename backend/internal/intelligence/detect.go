@@ -365,6 +365,7 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 		}
 		a := AssessIndependence(p, ps.world, ModeFailures, math.NaN(), failingTargets, cfg, ps.now)
 		d := DecideObserver(*f.sig, a, cfg)
+		fmt.Printf("DEBUG %s %s win=%+v dec=%+v\n", ps.now.Format("15:04"), k, f.ev.Window, d)
 		switch {
 		case d.Emit:
 			st, id, dim := k.Scope()

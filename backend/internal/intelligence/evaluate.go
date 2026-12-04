@@ -86,11 +86,15 @@ func evaluateAvailability(key SeriesKey, w WindowStats, b SeriesBaseline, cfg Co
 		sig.Base = &anomaly.BaselineRef{Metric: "success_rate", Location: base, Scale: scale, Samples: b.Success.N, Level: b.Success.Level.String()}
 		sig.Rule = "success_rate_below_baseline"
 		sig.Thresholds = map[string]float64{"wilson_z": cfg.WilsonZ, "success_min_drop": cfg.SuccessMinDrop,
-			"success_scale_k": cfg.SuccessScaleK, "bound": bound, "min_samples": float64(cfg.MinSamples)}
+			"success_scale_k": cfg.SuccessScaleK, "bound": bound, "min_samples": float64(cfg.MinSamples), "recent_wilson_z": cfg.RecentWilsonZ}
 		sig.Effect = clamp01((base - p) / math.Max(base, 1e-9))
 		firing := hi < bound
-		if firing && recentKnown && recent >= bound {
-			firing = false
+		if firing && recentKnown {
+			// The last minutes must still be bad beyond doubt. A point estimate would
+			// let a single noise failure in a small sub-window keep the signal alive.
+			if _, recentHi := stats.Wilson(w.RecentOK, w.RecentTotal, cfg.RecentWilsonZ); recentHi >= bound {
+				firing = false
+			}
 		}
 		sig.State = StateOK
 		if firing {
