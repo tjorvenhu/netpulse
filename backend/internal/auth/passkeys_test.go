@@ -209,6 +209,8 @@ func TestRelyingParties(t *testing.T) {
 		{"same host", "https://netpulse.example", "https://netpulse.example:8443", "netpulse.example", "netpulse.example"},
 		{"separate domains", "https://netpulse.example", "https://ops.other.example", "netpulse.example", "ops.other.example"},
 		{"localhost over http", "http://localhost:3000", "http://localhost:3001", "localhost", "localhost"},
+		// Chromium: "The relying party ID is not a registrable domain suffix of, nor equal to the current domain."
+		{"admin below localhost", "http://localhost:3000", "http://admin.localhost:3001", "localhost", "admin.localhost"},
 		{"plain http elsewhere", "http://netpulse.example", "https://ops.netpulse.example", "", "ops.netpulse.example"},
 		{"ip address", "https://192.0.2.10", "https://[2001:db8::1]", "", ""},
 		{"not configured", "", "", "", ""},

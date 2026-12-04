@@ -95,7 +95,8 @@ Implementation: `backend/internal/auth/passkeys.go` with `github.com/go-webauthn
 
 - Relying party: the host of `NETPULSE_PUBLIC_URL` for the website. The operations center uses the
   same id when the host of `NETPULSE_ADMIN_URL` is that host or a subdomain of it, its own host
-  otherwise. Then a passkey made on the website does not work in the operations center: each site
+  otherwise. `localhost` is the exception: it is no registrable domain, browsers refuse it as id on
+  `admin.localhost`, so a subdomain of `localhost` keeps its own host. Then a passkey made on the website does not work in the operations center: each site
   lists all passkeys of the account and marks those of the other site (`usable_here: false`). The
   URL must be `https` with a domain name, or `http://localhost`. Without a usable URL the passkey
   routes answer `503`.

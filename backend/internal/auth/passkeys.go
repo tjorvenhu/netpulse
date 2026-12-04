@@ -26,8 +26,10 @@ import (
 //
 //   - The relying party comes from the site URLs: the website uses the host of
 //     PublicURL, the operations center uses the same id when its host is that
-//     host or below it, its own host otherwise. A passkey works on the site it
-//     was made for (webauthn_credentials.rp_id).
+//     host or below it, its own host otherwise. "localhost" is no registrable
+//     domain, so browsers refuse it as id below it (admin.localhost keeps its
+//     own host). A passkey works on the site it was made for
+//     (webauthn_credentials.rp_id).
 //   - Every ceremony is a row in webauthn_challenges: used once, valid five
 //     minutes, bound to its purpose, scope, user and session. It is consumed
 //     before the answer is checked, so a failed answer burns it.
@@ -102,7 +104,8 @@ func newRelyingParties(o Options) map[string]*relyingParty {
 	}
 	if admOK {
 		id := adm.host
-		if pubOK && (adm.host == pub.host || strings.HasSuffix(adm.host, "."+pub.host)) {
+		below := strings.HasSuffix(adm.host, "."+pub.host) && pub.host != "localhost"
+		if pubOK && (adm.host == pub.host || below) {
 			id = pub.host
 		}
 		add(ScopeAdmin, id, adm.origin)
