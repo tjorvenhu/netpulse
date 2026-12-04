@@ -229,7 +229,9 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 	}
 	out.Flush(ctx, a.d.Events, a.logger)
 	if len(changes) > 0 {
-		if err := a.d.Releases.Evaluate(ctx, a.d.Pool, changes); err != nil {
+		// The heartbeat is committed: a client that hangs up now must not
+		// keep a failure from being counted against the rollout.
+		if err := a.d.Releases.Evaluate(context.WithoutCancel(ctx), a.d.Pool, changes); err != nil {
 			a.logger.ErrorContext(ctx, "rollout not evaluated", "error", err)
 		}
 	}
