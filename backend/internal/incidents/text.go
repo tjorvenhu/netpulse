@@ -855,7 +855,7 @@ func Explanation(g Group, a Assessment, s State, wc WorldContext, cfg Config) []
 		}
 	}
 	out = append(out, correlationRuleText(g, cfg), categoryRuleText(g, cfg))
-	need := fmt.Sprintf("a duration of at least %.0f s and %s", cfg.ConfirmMinDuration.Seconds(), a.IndependenceText)
+	need := fmt.Sprintf("at least %.0f s since detection and %s", cfg.ConfirmMinDuration.Seconds(), a.IndependenceText)
 	if s.ConfirmedAt != nil {
 		out = append(out, fmt.Sprintf("Confirmed at %s UTC. The rule needs %s.", clock(*s.ConfirmedAt), need))
 	} else {

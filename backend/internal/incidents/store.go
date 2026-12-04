@@ -18,6 +18,7 @@ type DiagnosticsState struct {
 	Requests            int             `json:"requests"`
 	Attempts            int             `json:"attempts"`
 	LastRequestedAt     *time.Time      `json:"last_requested_at,omitempty"`
+	RequestTimes        []time.Time     `json:"request_times,omitempty"`
 	LastError           string          `json:"last_error,omitempty"`
 	TargetIDs           []uuid.UUID     `json:"target_ids,omitempty"`
 	ComparisonTargetIDs []uuid.UUID     `json:"comparison_target_ids,omitempty"`

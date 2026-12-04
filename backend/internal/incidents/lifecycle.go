@@ -100,10 +100,13 @@ func NextState(s State, in Inputs, cfg Config) (State, []Transition) {
 			switch {
 			case s.Status == StatusSuspected && in.DiagnosticsRequested && in.Active:
 				step(EventStatusChange, StatusInvestigating, "Diagnostic measurements were requested.", true)
-			case in.Active && in.IndependenceMet && now.Sub(s.StartedAt) >= cfg.ConfirmMinDuration:
+			// The duration counts from detection, not from the onset: detection
+			// already lags the onset by the watermark and the open hysteresis
+			// of the detectors, so a rule on the onset would always be met.
+			case in.Active && in.IndependenceMet && now.Sub(s.DetectedAt) >= cfg.ConfirmMinDuration:
 				t := now
 				s.ConfirmedAt = &t
-				step(EventStatusChange, StatusConfirmed, fmt.Sprintf("Confirmed: the problem has lasted at least %s, with %s.",
+				step(EventStatusChange, StatusConfirmed, fmt.Sprintf("Confirmed: the problem has persisted for at least %s since it was detected, with %s.",
 					minutes(cfg.ConfirmMinDuration), in.IndependenceText), true)
 			case !in.Active && now.Sub(s.DetectedAt) <= cfg.FalsePositiveMaxAge:
 				t := now
