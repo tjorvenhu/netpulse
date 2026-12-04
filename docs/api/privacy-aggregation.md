@@ -4,7 +4,7 @@ The public API (`/api/v1`) never describes a single measurement node. This docum
 aggregated, how, and what is never published. The code is `backend/internal/publicapi/cells.go`
 (the cell function, pure and unit tested) and `nodes.go` (the aggregation). A test walks every public
 GET route and the stream events and fails if a private value of the fixture appears in any response
-(`TestPrivacyScan`).
+(`TestPublicAPI/PrivacyScan` in `privacy_test.go`).
 
 ## What is never published
 
