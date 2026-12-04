@@ -463,9 +463,10 @@ func (p *icmpProber) tagMatches(b []byte) bool {
 // ---------------------------------------------------------------------------
 
 type probeSock struct {
-	fd  int
-	seq int
-	ttl int
+	fd     int
+	seq    int
+	ttl    int
+	sentAt time.Time
 }
 
 // udpProber sends UDP datagrams with a limited hop limit from connected
@@ -654,14 +655,24 @@ func (p *udpProber) readSock(s *probeSock) (probeReply, bool) {
 //
 // In Paris mode all probes use the same source port, which requires probing
 // one at a time.
+//
+// The kernel repeats an unanswered SYN after one second. An answer to that
+// repetition would look like a reply with a round trip time of a second, so a
+// probe is given up after tcpProbeLife, shortly before the repetition would be
+// sent. For TCP the hop timeout is therefore at most tcpProbeLife, and no
+// probe ever puts more than one packet on the wire.
 type tcpProber struct {
 	base
 	socks     []*probeSock
 	localPort int
 }
 
-// tcpProbeBytes is a SYN with the usual options.
-const tcpProbeBytes = 40
+const (
+	// tcpProbeBytes is a SYN with the usual options.
+	tcpProbeBytes = 40
+	// tcpProbeLife is how long a TCP probe waits for its answer.
+	tcpProbeLife = 950 * time.Millisecond
+)
 
 func openTCP(b base) (prober, error) {
 	p := &tcpProber{base: b}
@@ -724,7 +735,8 @@ func (p *tcpProber) Send(ttl, seq int) (time.Time, error) {
 	// Leave with a reset: no FIN exchange, no TIME_WAIT that would block the
 	// source port for the next Paris probe.
 	_ = unix.SetsockoptLinger(fd, unix.SOL_SOCKET, unix.SO_LINGER, &unix.Linger{Onoff: 1, Linger: 0})
-	// One SYN retransmission at most, see Cost.
+	// The socket is closed before the first SYN repetition; this is the
+	// backstop should that ever be late.
 	_ = unix.SetsockoptInt(fd, unix.IPPROTO_TCP, unix.TCP_SYNCNT, 1)
 	if err := p.setTTL(fd, ttl); err != nil {
 		return fail("set hop limit", err)
@@ -747,21 +759,31 @@ func (p *tcpProber) Send(ttl, seq int) (time.Time, error) {
 		return fail("connect", err)
 	}
 	p.sent += p.fam.ipHeader + tcpProbeBytes
-	p.socks = append(p.socks, &probeSock{fd: fd, seq: seq, ttl: ttl})
+	p.socks = append(p.socks, &probeSock{fd: fd, seq: seq, ttl: ttl, sentAt: sentAt})
 	return sentAt, nil
 }
 
 func (p *tcpProber) Recv(ctx context.Context, deadline time.Time) (probeReply, bool) {
 	for {
+		// Give up probes whose SYN is about to be repeated.
+		now := time.Now()
+		p.socks = closeSocks(p.socks, func(s *probeSock) bool { return now.Sub(s.sentAt) >= tcpProbeLife })
 		if len(p.socks) == 0 {
 			return probeReply{}, false
 		}
+		wake := deadline
 		fds := make([]unix.PollFd, len(p.socks))
 		for i, s := range p.socks {
 			fds[i] = unix.PollFd{Fd: int32(s.fd), Events: unix.POLLOUT}
+			if expiry := s.sentAt.Add(tcpProbeLife); expiry.Before(wake) {
+				wake = expiry
+			}
 		}
-		if !waitFDs(ctx, fds, deadline) {
-			return probeReply{}, false
+		if !waitFDs(ctx, fds, wake) {
+			if ctx.Err() != nil || !time.Now().Before(deadline) {
+				return probeReply{}, false
+			}
+			continue
 		}
 		at := time.Now()
 		for i, s := range p.socks {

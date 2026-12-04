@@ -38,6 +38,14 @@
 //
 // UDP and TCP in Paris mode probe one at a time, because with a constant
 // five-tuple the kernel cannot tell which probe an ICMP error belongs to.
+// For UDP this has a limit: an ICMP error that arrives after its own hop
+// timeout is taken for the answer to the next probe, unless the router quoted
+// the probe payload (then the sequence number in it is checked). TCP does not
+// have that problem, every probe has its own socket.
+//
+// TCP probes wait at most 950 ms whatever HopTimeoutMs says: after a second
+// the kernel would repeat the SYN, and the answer to the repetition would be
+// taken for a slow answer to the probe.
 //
 // # Safety
 //
@@ -192,17 +200,13 @@ const (
 )
 
 // Cost implements measure.Module. Packets is the hard upper bound of probes:
-// MaxTTL times ProbesPerHop. A TCP probe that waits longer than a second
-// makes the kernel repeat the SYN once, which is counted.
+// MaxTTL times ProbesPerHop. Every probe is one packet.
 func (*Module) Cost(target protocol.Target, params json.RawMessage) measure.Cost {
 	c, err := parse(target, params)
 	if err != nil {
 		return measure.Cost{}
 	}
 	packets := c.maxProbes()
-	if c.method == methodTCP && c.hopTimeout > time.Second {
-		packets *= 2
-	}
 	return measure.Cost{Packets: packets, Bytes: int64(packets) * (costProbeBytes + costReplyBytes)}
 }
 

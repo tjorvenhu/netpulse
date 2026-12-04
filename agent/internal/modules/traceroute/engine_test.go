@@ -713,7 +713,7 @@ func TestCost(t *testing.T) {
 		{`{"max_ttl":10,"probes_per_hop":1}`, 10},
 		{`{"method":"udp","max_ttl":40,"probes_per_hop":3}`, 120},
 		{`{"method":"tcp","max_ttl":40,"probes_per_hop":3}`, 120},
-		{`{"method":"tcp","max_ttl":40,"probes_per_hop":3,"hop_timeout_ms":3000}`, 240},
+		{`{"method":"tcp","max_ttl":40,"probes_per_hop":3,"hop_timeout_ms":3000}`, 120},
 	}
 	for _, tc := range cases {
 		c := m.Cost(host, json.RawMessage(tc.params))
