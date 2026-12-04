@@ -800,6 +800,14 @@
     "points",
     "unit"
   ],
+  "ServerInstance": [
+    "components",
+    "instance",
+    "last_report_at",
+    "self",
+    "silent_since",
+    "state"
+  ],
   "SessionInfo": [
     "expires_at",
     "mfa_verified",
@@ -850,6 +858,7 @@
     "components.metrics",
     "components.name",
     "components.state",
+    "instances",
     "started_at",
     "state",
     "version"

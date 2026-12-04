@@ -1,11 +1,21 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Archive } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
-import type { Envelope, Problem, SystemHealth } from '@netpulse/api-client';
-import { useQuery } from '@netpulse/api-client/react';
+import {
+  toApiError,
+  type Envelope,
+  type ObservedState,
+  type Problem,
+  type ServerInstance,
+  type ServerInstanceState,
+  type SystemHealth,
+} from '@netpulse/api-client';
+import { useApiClient, useQuery } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
+  Button,
   DefinitionList,
   EmptyState,
   ErrorState,
@@ -16,12 +26,16 @@ import {
   Skeleton,
   StatusMark,
   StatusText,
+  Tag,
   TimeAgo,
+  useConfirm,
+  useToast,
   Value,
 } from '@netpulse/ui';
 
 import { fieldLabel, renderField, type FieldContext } from '@/components/records/cells';
 import { EmergencyStopBanner } from '@/components/ops/EmergencyStop';
+import { useCan } from '@/components/shell/session';
 import { useT } from '@/i18n/client';
 
 import { formatSeconds } from './format';
@@ -59,7 +73,12 @@ export function HealthView({ initial, problem }: HealthViewProps) {
       />
       <EmergencyStopBanner withLink />
       {data && meta ? (
-        <HealthBody health={data} generatedAt={meta.generated_at} demo={meta.demo} />
+        <HealthBody
+          health={data}
+          generatedAt={meta.generated_at}
+          demo={meta.demo}
+          onChange={() => void reload()}
+        />
       ) : failure ? (
         <ErrorState problem={failure} onRetry={() => void reload()} />
       ) : (
@@ -76,10 +95,12 @@ function HealthBody({
   health,
   generatedAt,
   demo,
+  onChange,
 }: {
   health: SystemHealth;
   generatedAt: string;
   demo: boolean | undefined;
+  onChange: () => void;
 }) {
   const t = useT();
   const fmt = useFormatters();
@@ -155,7 +176,137 @@ function HealthBody({
           <ComponentTable components={health.components} />
         )}
       </Panel>
+
+      <Panel
+        title={t('health.instances.title')}
+        aside={t('health.instances.summary', {
+          reporting: fmt.integer(health.instances.filter((i) => i.state === 'reporting').length),
+          total: fmt.integer(health.instances.length),
+        })}
+        padded={false}
+        demo={demo}
+      >
+        {health.instances.length === 0 ? (
+          <EmptyState compact title={t('health.instances.empty')} />
+        ) : (
+          <InstanceTable instances={health.instances} onChange={onChange} />
+        )}
+      </Panel>
     </>
+  );
+}
+
+/** Mark of a server process: shape and color from the observed states, the word next to it. */
+const INSTANCE_MARK: Record<ServerInstanceState, ObservedState> = {
+  reporting: 'operational',
+  late: 'degraded',
+  silent: 'outage',
+};
+
+function InstanceTable({ instances, onChange }: { instances: ServerInstance[]; onChange: () => void }) {
+  const t = useT();
+  const api = useApiClient();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const canRetire = useCan('settings.write');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const retire = async (instance: ServerInstance) => {
+    const ok = await confirm({
+      title: t('health.instances.retireTitle', { instance: instance.instance }),
+      description: t('health.instances.retireDescription'),
+      confirmLabel: t('health.instances.retire'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(instance.instance);
+    try {
+      await api.admin.retireInstance(instance.instance);
+      toast.ok(t('health.instances.retired', { instance: instance.instance }));
+      onChange();
+    } catch (error) {
+      toast.error(t('health.instances.retireFailed'), toApiError(error).problem.detail);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <table className={styles.table} aria-label={t('health.instances.tableLabel')}>
+      <thead>
+        <tr>
+          <th scope="col" className={styles.stateCol}>
+            {t('health.state')}
+          </th>
+          <th scope="col">{t('health.instances.process')}</th>
+          <th scope="col">{t('health.instances.components')}</th>
+          <th scope="col" className={styles.end}>
+            {t('health.instances.lastReport')}
+          </th>
+          <th scope="col" className={styles.end}>
+            {t('health.instances.silentSince')}
+          </th>
+          {canRetire ? (
+            <th scope="col" className={styles.end}>
+              <span className="np-visually-hidden">{t('health.instances.actions')}</span>
+            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {instances.map((instance) => (
+          <tr key={instance.instance} data-state={INSTANCE_MARK[instance.state]}>
+            <td className={styles.stateCol} data-label={t('health.state')}>
+              <span className={styles.instanceState}>
+                <StatusMark state={INSTANCE_MARK[instance.state]} size="sm" />
+                {t(`health.instances.state.${instance.state}`)}
+              </span>
+            </td>
+            <th scope="row" className={styles.name}>
+              <span className="np-mono">{instance.instance}</span>
+              {instance.self ? (
+                <>
+                  {' '}
+                  <Tag size="sm">{t('health.instances.self')}</Tag>
+                </>
+              ) : null}
+            </th>
+            <td className={styles.detail} data-label={t('health.instances.components')}>
+              {instance.components.length > 0 ? (
+                instance.components.join(', ')
+              ) : (
+                <span className={styles.quiet}>{t('health.instances.noComponents')}</span>
+              )}
+            </td>
+            <td className={styles.end} data-label={t('health.instances.lastReport')}>
+              <TimeAgo at={instance.last_report_at} emptyLabel={t('health.instances.noData')} />
+            </td>
+            <td className={styles.end} data-label={t('health.instances.silentSince')}>
+              {instance.silent_since ? (
+                <TimeAgo at={instance.silent_since} />
+              ) : (
+                <span className={styles.quiet}>{t('health.instances.notSilent')}</span>
+              )}
+            </td>
+            {canRetire ? (
+              <td className={styles.end}>
+                {instance.state !== 'reporting' ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    iconStart={<Archive aria-hidden size={14} />}
+                    loading={busy === instance.instance}
+                    onPress={() => void retire(instance)}
+                  >
+                    {t('health.instances.retire')}
+                  </Button>
+                ) : null}
+              </td>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

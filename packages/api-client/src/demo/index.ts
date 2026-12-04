@@ -142,6 +142,7 @@ for (const [method, pattern, handler] of [...INTEL_ROUTES, ...PLATFORM_ROUTES, .
 // Admin API: overview, fleet, measurements.
 route('GET', `${ADMIN}/overview`, admin.overview);
 route('GET', `${ADMIN}/system/health`, admin.health);
+route('POST', `${ADMIN}/system/instances/:instance/retire`, admin.retireInstance);
 route('GET', `${ADMIN}/search`, views.search);
 route('GET', `${ADMIN}/nodes`, admin.nodes);
 textRoute('GET', `${ADMIN}/nodes/export.csv`, admin.nodesCsv);

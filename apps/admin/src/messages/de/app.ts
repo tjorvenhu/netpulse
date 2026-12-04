@@ -123,6 +123,10 @@ export const overview = {
       results_late: { title: 'Ergebnisse kommen {minutes} Minuten zu spät' },
       component_down: { title: '{name} ist ausgefallen' },
       component_degraded: { title: '{name} ist eingeschränkt' },
+      instance_silent: {
+        title: 'Serverprozess {instance} meldet sich nicht mehr',
+        detail: 'Wurde er absichtlich entfernt, auf der Seite Systemzustand stilllegen.',
+      },
     },
   },
   nodes: {
@@ -350,6 +354,32 @@ export const health = {
   noMetrics: 'keine Messwerte',
   noDetail: 'nichts zu melden',
   summary: '{ok} von {total} Komponenten in Betrieb',
+  instances: {
+    title: 'Serverprozesse',
+    summary: '{reporting} von {total} melden sich',
+    tableLabel: 'Serverprozesse der Plattform',
+    empty: 'Noch kein Prozess hat sich gemeldet.',
+    process: 'Prozess',
+    components: 'Komponenten',
+    lastReport: 'Letzter Bericht',
+    silentSince: 'Still seit',
+    actions: 'Aktionen',
+    self: 'dieser Prozess',
+    noComponents: 'keine',
+    noData: 'keine Daten',
+    notSilent: 'nicht still',
+    state: {
+      reporting: 'Meldet sich',
+      late: 'Verspätet',
+      silent: 'Still',
+    },
+    retire: 'Stilllegen',
+    retireTitle: 'Serverprozess {instance} stilllegen?',
+    retireDescription:
+      'Seine Berichte werden gelöscht und sein Plattformproblem endet. Nur einen Prozess stilllegen, der absichtlich entfernt wurde. Startet er wieder, meldet er sich wie vorher.',
+    retired: 'Serverprozess {instance} stillgelegt',
+    retireFailed: 'Der Prozess wurde nicht stillgelegt',
+  },
   metric: {
     requests_per_sec: 'Anfragerate',
     p95_ms: 'p95 Antwortzeit',

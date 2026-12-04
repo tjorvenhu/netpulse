@@ -33,6 +33,7 @@ import type {
   Range,
   RoutingEventSummary,
   SchedulerStatus,
+  ServerInstance,
   Series,
   SessionInfo,
   Severity,
@@ -812,6 +813,9 @@ export function createApiClient(transport: Transport) {
     },
     overview: (o?: RequestOptions) => get<AdminOverview>(`${ADMIN}/overview`, undefined, o),
     health: (o?: RequestOptions) => get<SystemHealth>(`${ADMIN}/system/health`, undefined, o),
+    /** A server process that stopped reporting for good: its reports go, its platform problem ends. Needs settings.write. */
+    retireInstance: (instance: string, o?: RequestOptions) =>
+      post<ServerInstance>(`${ADMIN}/system/instances/${seg(instance)}/retire`, undefined, o),
     /** `q` needs 2 to 100 characters. Results per kind, only kinds the role may read. */
     search: (q: string, params?: { limit?: number | undefined }, o?: RequestOptions) =>
       get<SearchResponse>(`${ADMIN}/search`, { q, ...params }, o),

@@ -19,6 +19,7 @@ import type {
   PlanSimulation,
   SchedulerBucket,
   SchedulerStatus,
+  ServerInstance,
   Severity,
   SystemHealth,
   TargetCategory,
@@ -1672,7 +1673,7 @@ function alertLevel(severity: Severity): 'info' | 'warning' | 'critical' {
 
 const LEVEL_RANK = { critical: 0, warning: 1, info: 2 };
 
-function alerts(world: World): AdminOverview['alerts'] {
+function alerts(world: World, now: number): AdminOverview['alerts'] {
   const derived = derive(world);
   const out: AdminOverview['alerts'] = [];
   // The same codes, params and English sentences as the server (backend/internal/adminapi/overview.go).
@@ -1708,6 +1709,19 @@ function alerts(world: World): AdminOverview['alerts'] {
     detail: '',
     href: '/discovery',
   });
+  for (const instance of serverInstances(world, now)) {
+    if (instance.state !== 'silent' || !instance.silent_since) continue;
+    const since = instance.silent_since.replace(/\.\d+Z$/, 'Z');
+    out.push({
+      level: 'warning',
+      scope: 'platform',
+      code: 'instance_silent',
+      params: { instance: instance.instance, since },
+      title: `Server process ${instance.instance} stopped reporting`,
+      detail: `Announced at ${since}. Retire it on the health page if it was removed on purpose.`,
+      href: '/health',
+    });
+  }
   const { quarantined, pending } = derived.status;
   if (quarantined > 0) {
     out.push({
@@ -1836,7 +1850,7 @@ export function overview(ctx: Ctx): Reply<AdminOverview> {
         countries: derived.countriesCovered,
         asns: derived.asnsOnline,
       },
-      alerts: alerts(world),
+      alerts: alerts(world, ctx.now),
     },
     meta: { freshness: freshness(ctx) },
   };
@@ -1965,13 +1979,70 @@ export function health(ctx: Ctx): Reply<SystemHealth> {
     },
   ];
 
+  const instances = serverInstances(world, now);
+  const silent = instances.some((instance) => instance.state === 'silent');
   return {
     data: {
-      state: components.some((component) => component.state !== ok) ? 'degraded' : ok,
+      state: silent || components.some((component) => component.state !== ok) ? 'degraded' : ok,
       components,
       version: '0.9.0',
       commit: rngFor(world.seed, 'commit').hex(10),
       started_at: iso(world.dayStart - 6 * DAY - 3 * HOUR - 12 * MINUTE),
+      instances,
     },
   };
+}
+
+/** Server processes an operator retired in this demo session. */
+const retiredInstances = new WeakMap<World, Set<string>>();
+
+/**
+ * The server processes of the demo: two that report and a second ingest process that stopped
+ * reporting before midnight and was announced as a platform problem. Its role still runs in the
+ * other worker, so the components stay operational.
+ */
+function serverInstances(world: World, now: number): ServerInstance[] {
+  const retired = retiredInstances.get(world);
+  const slot = Math.floor(now / 15_000) * 15_000;
+  const all: ServerInstance[] = [
+    {
+      instance: 'api-7f3c2a:1',
+      self: true,
+      state: 'reporting',
+      components: ['agentapi', 'geoip', 'nodes'],
+      last_report_at: iso(slot),
+      silent_since: null,
+    },
+    {
+      instance: 'worker-91be0d:1',
+      self: false,
+      state: 'reporting',
+      components: ['discovery', 'ingest', 'intelligence', 'routing', 'scheduler', 'trust'],
+      last_report_at: iso(slot - 15_000),
+      silent_since: null,
+    },
+    {
+      instance: 'ingest-2c81d4:1',
+      self: false,
+      state: 'silent',
+      components: ['ingest'],
+      last_report_at: iso(world.dayStart - 2 * HOUR - 5 * MINUTE),
+      silent_since: iso(world.dayStart - 2 * HOUR),
+    },
+  ];
+  return all.filter((instance) => !retired?.has(instance.instance));
+}
+
+/** POST /system/instances/{instance}/retire: only a process that stopped reporting. */
+export function retireInstance(ctx: Ctx): Reply<ServerInstance> {
+  const name = param(ctx, 'instance');
+  const found = serverInstances(ctx.world, ctx.now).find((instance) => instance.instance === name);
+  if (!found) throw notFound(`There is no server process ${name}.`);
+  if (found.state === 'reporting') {
+    throw conflict('The process still reports. Only a process that stopped can be retired.');
+  }
+  const retired = retiredInstances.get(ctx.world) ?? new Set<string>();
+  retired.add(name);
+  retiredInstances.set(ctx.world, retired);
+  return { data: found };
 }

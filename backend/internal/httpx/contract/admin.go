@@ -294,6 +294,19 @@ type SystemHealth struct {
 	Version    string            `json:"version"`
 	Commit     string            `json:"commit"`
 	StartedAt  Time              `json:"started_at"`
+	// Instances are the server processes that write health reports, and
+	// those announced as silent. Empty when the server cannot list them.
+	Instances []ServerInstance `json:"instances"`
+}
+
+// ServerInstance is one server process in SystemHealth.
+type ServerInstance struct {
+	Instance     string   `json:"instance"` // host name and process id
+	Self         bool     `json:"self"`     // the process that answered
+	State        string   `json:"state"`    // reporting, late, silent
+	Components   []string `json:"components"`
+	LastReportAt *Time    `json:"last_report_at"`
+	SilentSince  *Time    `json:"silent_since"` // announced as a platform problem since
 }
 
 type HealthComponent struct {

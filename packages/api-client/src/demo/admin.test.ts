@@ -431,3 +431,32 @@ describe('community administration', () => {
     expect((await client.admin.community.needs({ limit: 200 })).data.length).toBeGreaterThan(30);
   });
 });
+
+describe('server processes', () => {
+  const client = demoClient(67);
+
+  it('lists the processes, announces the silent one and retires it', async () => {
+    const health = (await client.admin.health()).data;
+    expect(health.instances.map((instance) => `${instance.instance} ${instance.state}`)).toEqual([
+      'api-7f3c2a:1 reporting',
+      'worker-91be0d:1 reporting',
+      'ingest-2c81d4:1 silent',
+    ]);
+    expect(health.instances[0]?.self).toBe(true);
+    const silent = health.instances[2];
+    expect(silent?.silent_since).not.toBeNull();
+    expect(Date.parse(silent?.last_report_at ?? '')).toBeLessThan(Date.parse(silent?.silent_since ?? ''));
+    expect(health.state).toBe('degraded');
+    const alert = (await client.admin.overview()).data.alerts.find((a) => a.code === 'instance_silent');
+    expect(alert?.params.instance).toBe('ingest-2c81d4:1');
+    expect(alert?.href).toBe('/health');
+
+    expect((await problemOf(client.admin.retireInstance('api-7f3c2a:1'))).status).toBe(409);
+    expect((await problemOf(client.admin.retireInstance('nobody:1'))).status).toBe(404);
+    expect((await client.admin.retireInstance('ingest-2c81d4:1')).data.instance).toBe('ingest-2c81d4:1');
+
+    const after = (await client.admin.health()).data;
+    expect(after.instances).toHaveLength(2);
+    expect((await client.admin.overview()).data.alerts.some((a) => a.code === 'instance_silent')).toBe(false);
+  });
+});

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
@@ -21,6 +22,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/healthboard"
 	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
@@ -118,7 +120,8 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
 			ReleaseKeys: a.cfg.ReleaseKeys,
 		},
-		Health: healthSource{a.board.Components},
+		Health:    healthSource{a.board.Components},
+		Instances: instanceSource{a.board},
 		OnPlanChange: func(reason string) {
 			if err := a.bus.PublishAsync(subjectSchedulerTrigger, map[string]string{"reason": reason}); err != nil {
 				logger.Warn("scheduler trigger not sent, the change applies at the next interval run", "error", err)
@@ -297,6 +300,41 @@ func componentName(id string) string {
 		return id
 	}
 	return strings.ToUpper(id[:1]) + id[1:]
+}
+
+// instanceSource gives the admin API the server processes of the health
+// board and their retirement.
+type instanceSource struct{ b *healthboard.Board }
+
+func serverInstance(in healthboard.Instance) contract.ServerInstance {
+	components := in.Components
+	if components == nil {
+		components = []string{}
+	}
+	return contract.ServerInstance{Instance: in.Name, Self: in.Self, State: in.State, Components: components,
+		LastReportAt: contract.TZ(in.LastReport), SilentSince: contract.TP(in.SilentSince)}
+}
+
+func (s instanceSource) Instances(ctx context.Context) ([]contract.ServerInstance, error) {
+	list, err := s.b.Instances(ctx)
+	out := make([]contract.ServerInstance, 0, len(list))
+	for _, in := range list {
+		out = append(out, serverInstance(in))
+	}
+	return out, err
+}
+
+func (s instanceSource) Retire(ctx context.Context, instance string, audit func(context.Context, pgx.Tx, map[string]any) error) (contract.ServerInstance, error) {
+	in, err := s.b.Retire(ctx, instance, audit)
+	switch {
+	case errors.Is(err, healthboard.ErrUnknownInstance):
+		return contract.ServerInstance{}, httpx.NotFound("Server process")
+	case errors.Is(err, healthboard.ErrInstanceReporting):
+		return contract.ServerInstance{}, httpx.Conflict("The process still reports. Only a process that stopped can be retired.")
+	case err != nil:
+		return contract.ServerInstance{}, err
+	}
+	return serverInstance(in), nil
 }
 
 // discoverySyncer starts a sync of one source for POST

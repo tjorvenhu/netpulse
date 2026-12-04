@@ -39,6 +39,7 @@ type (
 	Explainer        = core.Explainer
 	NodeExplanation  = core.NodeExplanation
 	HealthSource     = core.HealthSource
+	InstanceSource   = core.InstanceSource
 	QueueSource      = core.QueueSource
 	QueueInfo        = core.QueueInfo
 )

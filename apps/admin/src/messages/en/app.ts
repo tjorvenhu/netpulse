@@ -125,6 +125,10 @@ export const overview = {
       results_late: { title: 'Results arrive {minutes} minutes late' },
       component_down: { title: '{name} is down' },
       component_degraded: { title: '{name} is degraded' },
+      instance_silent: {
+        title: 'Server process {instance} stopped reporting',
+        detail: 'Retire it on the health page if it was removed on purpose.',
+      },
     },
   },
   nodes: {
@@ -352,6 +356,32 @@ export const health = {
   noMetrics: 'no metrics',
   noDetail: 'nothing to report',
   summary: '{ok} of {total} components operational',
+  instances: {
+    title: 'Server processes',
+    summary: '{reporting} of {total} report',
+    tableLabel: 'Server processes of the platform',
+    empty: 'No process has reported yet.',
+    process: 'Process',
+    components: 'Components',
+    lastReport: 'Last report',
+    silentSince: 'Silent since',
+    actions: 'Actions',
+    self: 'this process',
+    noComponents: 'none',
+    noData: 'no data',
+    notSilent: 'not silent',
+    state: {
+      reporting: 'Reporting',
+      late: 'Late',
+      silent: 'Silent',
+    },
+    retire: 'Retire',
+    retireTitle: 'Retire server process {instance}?',
+    retireDescription:
+      'Its reports are deleted and its platform problem ends. Only retire a process that was removed on purpose. If it starts again, it reports as before.',
+    retired: 'Server process {instance} retired',
+    retireFailed: 'The process was not retired',
+  },
   metric: {
     requests_per_sec: 'Request rate',
     p95_ms: 'p95 response time',

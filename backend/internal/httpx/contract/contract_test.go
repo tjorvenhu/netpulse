@@ -75,6 +75,7 @@ var registry = map[string]any{
 	"AdminOverview":          AdminOverview{},
 	"AdminAlert":             AdminAlert{},
 	"SystemHealth":           SystemHealth{},
+	"ServerInstance":         ServerInstance{},
 	"AdminTarget":            AdminTarget{},
 	"MeasurementPlan":        MeasurementPlan{},
 	"PlanSimulation":         PlanSimulation{},

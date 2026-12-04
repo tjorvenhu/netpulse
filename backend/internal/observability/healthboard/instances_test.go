@@ -31,16 +31,16 @@ func TestDecideInstances(t *testing.T) {
 		raise   string
 		back    string
 	}{
-		{"fresh process", []instanceReport{rep("a", 10 * time.Second)}, nil, "", ""},
-		{"late, not yet silent", []instanceReport{rep("a", 4 * time.Minute)}, nil, "", ""},
-		{"silent", []instanceReport{rep("a", 10 * time.Second), rep("b", 6 * time.Minute)}, nil, "b", ""},
-		{"silent and already announced", []instanceReport{rep("b", 20 * time.Minute)}, []problems.Problem{open("b", 20 * time.Minute)}, "", ""},
-		{"reports again", []instanceReport{rep("b", 5 * time.Second)}, []problems.Problem{open("b", 20 * time.Minute)}, "", "b"},
+		{"fresh process", []instanceReport{rep("a", 10*time.Second)}, nil, "", ""},
+		{"late, not yet silent", []instanceReport{rep("a", 4*time.Minute)}, nil, "", ""},
+		{"silent", []instanceReport{rep("a", 10*time.Second), rep("b", 6*time.Minute)}, nil, "b", ""},
+		{"silent and already announced", []instanceReport{rep("b", 20*time.Minute)}, []problems.Problem{open("b", 20*time.Minute)}, "", ""},
+		{"reports again", []instanceReport{rep("b", 5*time.Second)}, []problems.Problem{open("b", 20*time.Minute)}, "", "b"},
 		// One late report written after the announcement is not a comeback.
-		{"one stale report after the announcement", []instanceReport{rep("b", 3 * time.Minute)}, []problems.Problem{open("b", 20 * time.Minute)}, "", ""},
-		{"reports deleted, problem stays", nil, []problems.Problem{open("b", 30 * time.Hour)}, "", ""},
-		{"several", []instanceReport{rep("a", 7 * time.Minute), rep("b", time.Second), rep("c", 8 * time.Minute)},
-			[]problems.Problem{open("b", time.Hour), open("c", 8 * time.Minute)}, "a", "b"},
+		{"one stale report after the announcement", []instanceReport{rep("b", 3*time.Minute)}, []problems.Problem{open("b", 20*time.Minute)}, "", ""},
+		{"reports deleted, problem stays", nil, []problems.Problem{open("b", 30*time.Hour)}, "", ""},
+		{"several", []instanceReport{rep("a", 7*time.Minute), rep("b", time.Second), rep("c", 8*time.Minute)},
+			[]problems.Problem{open("b", time.Hour), open("c", 8*time.Minute)}, "a", "b"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
