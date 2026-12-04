@@ -323,6 +323,14 @@ func (fakeModule) Run(context.Context, *Env, Request) protocol.Result { return p
 
 func TestRegistry(t *testing.T) {
 	a, b := protocol.MeasurementType("zz_test_a"), protocol.MeasurementType("zz_test_b")
+	// The registry is global: without this, a second run (-count) panics on
+	// the first Register.
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		delete(registry, a)
+		delete(registry, b)
+	})
 	Register(fakeModule{b})
 	Register(fakeModule{a})
 	if m, ok := Lookup(a); !ok || m.Type() != a {
