@@ -94,7 +94,8 @@ configuration allows. Without it the scripts stop with "ClickHouse has no disk n
 'backups'". The Compose file of the repository (`infrastructure/docker/compose.yml`) does not
 configure it, so it is added with an override file.
 
-1. Create the file `infrastructure/docker/clickhouse/backup_disk.xml`:
+1. Create the file `infrastructure/docker/clickhouse/backup_disk.xml`. The directory is not
+   part of the repository, create it first (`mkdir -p infrastructure/docker/clickhouse`):
 
    ```xml
    <clickhouse>
