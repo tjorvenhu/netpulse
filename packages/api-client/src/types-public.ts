@@ -259,6 +259,8 @@ export interface ExportPasskey {
   id: string;
   last_used_at: string | null;
   name: string;
+  site: string;
+  synced: boolean;
   transports: string[];
 }
 
@@ -360,6 +362,15 @@ export interface MFAEnabledResponse {
   session: SessionInfo;
 }
 
+export interface MFAStatus {
+  passkey_site: string;
+  passkeys: number;
+  passkeys_here: number;
+  recovery_codes: number;
+  required: boolean;
+  totp: boolean;
+}
+
 export interface MatrixCell {
   asns: number;
   from: string;
@@ -427,6 +438,53 @@ export interface OverviewStats {
   targets_monitored: number;
 }
 
+export interface Passkey {
+  clone_warning_at: string | null;
+  created_at: string;
+  id: string;
+  last_used_at: string | null;
+  name: string;
+  site: string;
+  synced: boolean;
+  transports: string[];
+  usable_here: boolean;
+}
+
+export interface PasskeyAssertion {
+  challenge_id: string;
+  credential: unknown;
+}
+
+export interface PasskeyDelete {
+  password: string;
+}
+
+export interface PasskeyOptions {
+  challenge_id: string;
+  expires_at: string;
+  public_key: unknown;
+}
+
+export interface PasskeyRegisterBegin {
+  password: string;
+}
+
+export interface PasskeyRegisterFinish {
+  challenge_id: string;
+  credential: unknown;
+  name: string;
+}
+
+export interface PasskeyRegistered {
+  passkey: Passkey;
+  recovery_codes: string[];
+  session: SessionInfo;
+}
+
+export interface PasskeyRename {
+  name: string;
+}
+
 export interface PasswordChangeRequest {
   current_password: string;
   new_password: string;
@@ -447,6 +505,12 @@ export interface ProtocolStat {
   measurements: number;
   median_latency_ms: number | null;
   success_rate: number | null;
+}
+
+export interface RecoveryCodesRequest {
+  challenge_id?: string;
+  code: string;
+  credential?: unknown;
 }
 
 export interface RecoveryCodesResponse {

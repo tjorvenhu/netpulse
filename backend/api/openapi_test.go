@@ -135,7 +135,9 @@ func TestOpenAPICoversMountedRoutes(t *testing.T) {
 		t.Errorf("references to schemas that do not exist: %v", d)
 	}
 
-	// Every operation says who may call it, and what it answers.
+	// Every operation says who may call it, and what it answers. Only the
+	// sign-in routes of the admin API take no session.
+	signIn := map[string]bool{"/auth/login": true, "/auth/passkeys/login/begin": true, "/auth/passkeys/login/finish": true}
 	paths, _ := doc["paths"].(map[string]any)
 	for p, item := range paths {
 		for m, v := range item.(map[string]any) {
@@ -143,7 +145,7 @@ func TestOpenAPICoversMountedRoutes(t *testing.T) {
 			if _, ok := op["security"]; !ok {
 				t.Errorf("%s %s: no security declaration", m, p)
 			}
-			if strings.HasPrefix(p, adminapi.Prefix+"/") && !strings.HasSuffix(p, "/auth/login") {
+			if strings.HasPrefix(p, adminapi.Prefix+"/") && !signIn[strings.TrimPrefix(p, adminapi.Prefix)] {
 				if sec, _ := op["security"].([]any); len(sec) == 0 {
 					t.Errorf("%s %s: an admin route must require a session", m, p)
 				}

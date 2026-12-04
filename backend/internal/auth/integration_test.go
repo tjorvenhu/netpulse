@@ -386,7 +386,7 @@ func TestTOTPDisableAndRecoveryCodes(t *testing.T) {
 	e.user(t, "finn@example.org", RoleContributor)
 	res, _ := e.login(t, "finn@example.org", "a good password", ScopeWeb)
 	id := res.Identity
-	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, "123456", netip.Addr{}); code(err) != "conflict" {
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, "123456", nil, netip.Addr{}); code(err) != "conflict" {
 		t.Fatalf("renew without a factor: %v", err)
 	}
 	setup, err := e.s.SetupTOTP(ctx, id, netip.Addr{})
@@ -403,14 +403,14 @@ func TestTOTPDisableAndRecoveryCodes(t *testing.T) {
 	}
 
 	// Renewing needs a fresh TOTP code. A recovery code or a used step is refused.
-	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, first[0], netip.Addr{}); code(err) != "validation" {
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, first[0], nil, netip.Addr{}); code(err) != "validation" {
 		t.Fatalf("renew with a recovery code: %v", err)
 	}
-	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), netip.Addr{}); code(err) != "validation" {
+	if _, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), nil, netip.Addr{}); code(err) != "validation" {
 		t.Fatalf("renew with the step used to enable: %v", err)
 	}
 	e.clock.Add(time.Minute)
-	second, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), netip.Addr{})
+	second, err := e.s.RegenerateRecoveryCodes(ctx, id, gen(), nil, netip.Addr{})
 	if err != nil || len(second) != 10 || second[0] == first[0] {
 		t.Fatalf("renew: %v %v", second, err)
 	}

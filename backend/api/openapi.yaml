@@ -3476,6 +3476,10 @@ components:
             - "null"
         name:
           type: string
+        site:
+          type: string
+        synced:
+          type: boolean
         transports:
           items:
             type: string
@@ -3485,6 +3489,8 @@ components:
         - id
         - last_used_at
         - name
+        - site
+        - synced
         - transports
       type: object
     ExportProfile:
@@ -4630,6 +4636,28 @@ components:
       required:
         - recovery_codes
         - session
+      type: object
+    MFAStatus:
+      properties:
+        passkey_site:
+          type: string
+        passkeys:
+          type: integer
+        passkeys_here:
+          type: integer
+        recovery_codes:
+          type: integer
+        required:
+          type: boolean
+        totp:
+          type: boolean
+      required:
+        - passkey_site
+        - passkeys
+        - passkeys_here
+        - recovery_codes
+        - required
+        - totp
       type: object
     ManageChannel:
       properties:
@@ -5867,6 +5895,116 @@ components:
         - next_cursor
         - total
       type: object
+    Passkey:
+      properties:
+        clone_warning_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        site:
+          type: string
+        synced:
+          type: boolean
+        transports:
+          items:
+            type: string
+          type: array
+        usable_here:
+          type: boolean
+      required:
+        - clone_warning_at
+        - created_at
+        - id
+        - last_used_at
+        - name
+        - site
+        - synced
+        - transports
+        - usable_here
+      type: object
+    PasskeyAssertion:
+      properties:
+        challenge_id:
+          type: string
+        credential: {}
+      required:
+        - challenge_id
+        - credential
+      type: object
+    PasskeyDelete:
+      properties:
+        password:
+          type: string
+      required:
+        - password
+      type: object
+    PasskeyOptions:
+      properties:
+        challenge_id:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        public_key: {}
+      required:
+        - challenge_id
+        - expires_at
+        - public_key
+      type: object
+    PasskeyRegisterBegin:
+      properties:
+        password:
+          type: string
+      required:
+        - password
+      type: object
+    PasskeyRegisterFinish:
+      properties:
+        challenge_id:
+          type: string
+        credential: {}
+        name:
+          type: string
+      required:
+        - challenge_id
+        - credential
+        - name
+      type: object
+    PasskeyRegistered:
+      properties:
+        passkey:
+          $ref: '#/components/schemas/Passkey'
+        recovery_codes:
+          items:
+            type: string
+          type: array
+        session:
+          $ref: '#/components/schemas/SessionInfo'
+      required:
+        - passkey
+        - recovery_codes
+        - session
+      type: object
+    PasskeyRename:
+      properties:
+        name:
+          type: string
+      required:
+        - name
+      type: object
     PasswordChangeRequest:
       properties:
         current_password:
@@ -6403,6 +6541,16 @@ components:
         - oldest_age_sec
         - rate_per_sec
         - redelivered
+      type: object
+    RecoveryCodesRequest:
+      properties:
+        challenge_id:
+          type: string
+        code:
+          type: string
+        credential: {}
+      required:
+        - code
       type: object
     RecoveryCodesResponse:
       properties:
@@ -9254,6 +9402,50 @@ paths:
       tags:
         - Session
       x-auth: session
+  /api/admin/v1/auth/mfa:
+    get:
+      operationId: get_api_admin_v1_auth_mfa
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MFAStatus'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Second factors of the own account
+      tags:
+        - Session
+      x-auth: session
   /api/admin/v1/auth/mfa/disable:
     post:
       operationId: post_api_admin_v1_auth_mfa_disable
@@ -9354,6 +9546,100 @@ paths:
       tags:
         - Session
       x-auth: session
+  /api/admin/v1/auth/mfa/passkey/begin:
+    post:
+      operationId: post_api_admin_v1_auth_mfa_passkey_begin
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Start a passkey check (second factor, or proof for renewing recovery codes)
+      tags:
+        - Session
+      x-auth: session
+  /api/admin/v1/auth/mfa/passkey/verify:
+    post:
+      operationId: post_api_admin_v1_auth_mfa_passkey_verify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAssertion'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SessionInfo'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Present a passkey as second factor of the session
+      tags:
+        - Session
+      x-auth: session
   /api/admin/v1/auth/mfa/recovery-codes:
     post:
       operationId: post_api_admin_v1_auth_mfa_recovery_codes
@@ -9361,7 +9647,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CodeRequest'
+              $ref: '#/components/schemas/RecoveryCodesRequest'
         required: true
       responses:
         "200":
@@ -9400,7 +9686,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Replace the recovery codes after a TOTP code, returns them once
+      summary: Replace the recovery codes after a TOTP code or a passkey, returns them once
       tags:
         - Session
       x-auth: session
@@ -9495,6 +9781,315 @@ paths:
       security:
         - session: []
       summary: Present the second factor (TOTP or recovery code)
+      tags:
+        - Session
+      x-auth: session
+  /api/admin/v1/auth/passkeys:
+    get:
+      operationId: get_api_admin_v1_auth_passkeys
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Passkey'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: List own passkeys
+      tags:
+        - Session
+      x-auth: session
+  /api/admin/v1/auth/passkeys/{id}:
+    delete:
+      operationId: delete_api_admin_v1_auth_passkeys_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDelete'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an own passkey after confirming the password
+      tags:
+        - Session
+      x-auth: session
+    patch:
+      operationId: patch_api_admin_v1_auth_passkeys_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRename'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Passkey'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Rename an own passkey
+      tags:
+        - Session
+      x-auth: session
+  /api/admin/v1/auth/passkeys/login/begin:
+    post:
+      operationId: post_api_admin_v1_auth_passkeys_login_begin
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security: []
+      summary: Start a sign-in with a passkey
+      tags:
+        - Session
+  /api/admin/v1/auth/passkeys/login/finish:
+    post:
+      operationId: post_api_admin_v1_auth_passkeys_login_finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAssertion'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SessionInfo'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security: []
+      summary: Sign in with a passkey (counts as both factors)
+      tags:
+        - Session
+  /api/admin/v1/auth/passkeys/register/begin:
+    post:
+      operationId: post_api_admin_v1_auth_passkeys_register_begin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterBegin'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Start creating a passkey after confirming the password
+      tags:
+        - Session
+      x-auth: session
+  /api/admin/v1/auth/passkeys/register/finish:
+    post:
+      operationId: post_api_admin_v1_auth_passkeys_register_finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterFinish'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyRegistered'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Store a new passkey; the first second factor returns recovery codes once
       tags:
         - Session
       x-auth: session
@@ -17709,6 +18304,50 @@ paths:
       tags:
         - Session
       x-auth: session
+  /api/v1/auth/mfa:
+    get:
+      operationId: get_api_v1_auth_mfa
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MFAStatus'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Second factors of the own account
+      tags:
+        - Session
+      x-auth: session
   /api/v1/auth/mfa/disable:
     post:
       operationId: post_api_v1_auth_mfa_disable
@@ -17809,6 +18448,100 @@ paths:
       tags:
         - Session
       x-auth: session
+  /api/v1/auth/mfa/passkey/begin:
+    post:
+      operationId: post_api_v1_auth_mfa_passkey_begin
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Start a passkey check (second factor, or proof for renewing recovery codes)
+      tags:
+        - Session
+      x-auth: session
+  /api/v1/auth/mfa/passkey/verify:
+    post:
+      operationId: post_api_v1_auth_mfa_passkey_verify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAssertion'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SessionInfo'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Present a passkey as second factor of the session
+      tags:
+        - Session
+      x-auth: session
   /api/v1/auth/mfa/recovery-codes:
     post:
       operationId: post_api_v1_auth_mfa_recovery_codes
@@ -17816,7 +18549,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CodeRequest'
+              $ref: '#/components/schemas/RecoveryCodesRequest'
         required: true
       responses:
         "200":
@@ -17855,7 +18588,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Replace the recovery codes after a TOTP code, returns them once
+      summary: Replace the recovery codes after a TOTP code or a passkey, returns them once
       tags:
         - Session
       x-auth: session
@@ -17950,6 +18683,315 @@ paths:
       security:
         - session: []
       summary: Present the second factor (TOTP or recovery code)
+      tags:
+        - Session
+      x-auth: session
+  /api/v1/auth/passkeys:
+    get:
+      operationId: get_api_v1_auth_passkeys
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Passkey'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: List own passkeys
+      tags:
+        - Session
+      x-auth: session
+  /api/v1/auth/passkeys/{id}:
+    delete:
+      operationId: delete_api_v1_auth_passkeys_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDelete'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an own passkey after confirming the password
+      tags:
+        - Session
+      x-auth: session
+    patch:
+      operationId: patch_api_v1_auth_passkeys_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRename'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Passkey'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Rename an own passkey
+      tags:
+        - Session
+      x-auth: session
+  /api/v1/auth/passkeys/login/begin:
+    post:
+      operationId: post_api_v1_auth_passkeys_login_begin
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security: []
+      summary: Start a sign-in with a passkey
+      tags:
+        - Session
+  /api/v1/auth/passkeys/login/finish:
+    post:
+      operationId: post_api_v1_auth_passkeys_login_finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAssertion'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SessionInfo'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security: []
+      summary: Sign in with a passkey (counts as both factors)
+      tags:
+        - Session
+  /api/v1/auth/passkeys/register/begin:
+    post:
+      operationId: post_api_v1_auth_passkeys_register_begin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterBegin'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Start creating a passkey after confirming the password
+      tags:
+        - Session
+      x-auth: session
+  /api/v1/auth/passkeys/register/finish:
+    post:
+      operationId: post_api_v1_auth_passkeys_register_finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterFinish'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyRegistered'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Store a new passkey; the first second factor returns recovery codes once
       tags:
         - Session
       x-auth: session

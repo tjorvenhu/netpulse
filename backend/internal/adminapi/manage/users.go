@@ -71,7 +71,7 @@ type RoleInfo struct {
 }
 
 const userCols = `u.id, u.email::text, u.display_name, u.role, u.status, u.locale, u.email_verified_at IS NOT NULL,
-	u.totp_enabled_at IS NOT NULL, u.password_hash IS NOT NULL, u.must_change_password, u.locked_until, u.last_login_at,
+	` + auth.MFAEnabledSQL + `, u.password_hash IS NOT NULL, u.must_change_password, u.locked_until, u.last_login_at,
 	u.created_at, u.updated_at`
 
 func scanUser(row pgx.Row, extra ...any) (User, error) {

@@ -1096,6 +1096,8 @@ export interface ExportPasskey {
   id: string;
   last_used_at: string | null;
   name: string;
+  site: string;
+  synced: boolean;
   transports: string[];
 }
 
@@ -1462,6 +1464,15 @@ export interface MFADisableRequest {
 export interface MFAEnabledResponse {
   recovery_codes: string[];
   session: SessionInfo;
+}
+
+export interface MFAStatus {
+  passkey_site: string;
+  passkeys: number;
+  passkeys_here: number;
+  recovery_codes: number;
+  required: boolean;
+  totp: boolean;
 }
 
 export interface ManageChannel {
@@ -1897,6 +1908,53 @@ export interface Page {
   total: number | null;
 }
 
+export interface Passkey {
+  clone_warning_at: string | null;
+  created_at: string;
+  id: string;
+  last_used_at: string | null;
+  name: string;
+  site: string;
+  synced: boolean;
+  transports: string[];
+  usable_here: boolean;
+}
+
+export interface PasskeyAssertion {
+  challenge_id: string;
+  credential: unknown;
+}
+
+export interface PasskeyDelete {
+  password: string;
+}
+
+export interface PasskeyOptions {
+  challenge_id: string;
+  expires_at: string;
+  public_key: unknown;
+}
+
+export interface PasskeyRegisterBegin {
+  password: string;
+}
+
+export interface PasskeyRegisterFinish {
+  challenge_id: string;
+  credential: unknown;
+  name: string;
+}
+
+export interface PasskeyRegistered {
+  passkey: Passkey;
+  recovery_codes: string[];
+  session: SessionInfo;
+}
+
+export interface PasskeyRename {
+  name: string;
+}
+
 export interface PasswordChangeRequest {
   current_password: string;
   new_password: string;
@@ -2092,6 +2150,12 @@ export interface QueueInfo {
   oldest_age_sec: number | null;
   rate_per_sec: number | null;
   redelivered: number;
+}
+
+export interface RecoveryCodesRequest {
+  challenge_id?: string;
+  code: string;
+  credential?: unknown;
 }
 
 export interface RecoveryCodesResponse {
@@ -2881,11 +2945,21 @@ export interface OperationResponses {
   "GET /api/admin/v1/audit-logs": AuditLog[];
   "POST /api/admin/v1/auth/login": SessionInfo;
   "POST /api/admin/v1/auth/logout": void;
+  "GET /api/admin/v1/auth/mfa": MFAStatus;
   "POST /api/admin/v1/auth/mfa/disable": SessionInfo;
   "POST /api/admin/v1/auth/mfa/enable": MFAEnabledResponse;
+  "POST /api/admin/v1/auth/mfa/passkey/begin": PasskeyOptions;
+  "POST /api/admin/v1/auth/mfa/passkey/verify": SessionInfo;
   "POST /api/admin/v1/auth/mfa/recovery-codes": RecoveryCodesResponse;
   "POST /api/admin/v1/auth/mfa/setup": TOTPSetup;
   "POST /api/admin/v1/auth/mfa/verify": SessionInfo;
+  "GET /api/admin/v1/auth/passkeys": Passkey[];
+  "POST /api/admin/v1/auth/passkeys/login/begin": PasskeyOptions;
+  "POST /api/admin/v1/auth/passkeys/login/finish": SessionInfo;
+  "POST /api/admin/v1/auth/passkeys/register/begin": PasskeyOptions;
+  "POST /api/admin/v1/auth/passkeys/register/finish": PasskeyRegistered;
+  "DELETE /api/admin/v1/auth/passkeys/{id}": void;
+  "PATCH /api/admin/v1/auth/passkeys/{id}": Passkey;
   "POST /api/admin/v1/auth/password/change": SessionInfo;
   "GET /api/admin/v1/auth/sessions": SessionView[];
   "DELETE /api/admin/v1/auth/sessions/{id}": void;
@@ -3030,11 +3104,21 @@ export interface OperationResponses {
   "GET /api/v1/anchors": GlobePoint[];
   "POST /api/v1/auth/login": SessionInfo;
   "POST /api/v1/auth/logout": void;
+  "GET /api/v1/auth/mfa": MFAStatus;
   "POST /api/v1/auth/mfa/disable": SessionInfo;
   "POST /api/v1/auth/mfa/enable": MFAEnabledResponse;
+  "POST /api/v1/auth/mfa/passkey/begin": PasskeyOptions;
+  "POST /api/v1/auth/mfa/passkey/verify": SessionInfo;
   "POST /api/v1/auth/mfa/recovery-codes": RecoveryCodesResponse;
   "POST /api/v1/auth/mfa/setup": TOTPSetup;
   "POST /api/v1/auth/mfa/verify": SessionInfo;
+  "GET /api/v1/auth/passkeys": Passkey[];
+  "POST /api/v1/auth/passkeys/login/begin": PasskeyOptions;
+  "POST /api/v1/auth/passkeys/login/finish": SessionInfo;
+  "POST /api/v1/auth/passkeys/register/begin": PasskeyOptions;
+  "POST /api/v1/auth/passkeys/register/finish": PasskeyRegistered;
+  "DELETE /api/v1/auth/passkeys/{id}": void;
+  "PATCH /api/v1/auth/passkeys/{id}": Passkey;
   "POST /api/v1/auth/password/change": SessionInfo;
   "POST /api/v1/auth/password/forgot": StatusResponse;
   "POST /api/v1/auth/password/reset": void;
@@ -3096,8 +3180,14 @@ export interface OperationBodies {
   "POST /api/admin/v1/auth/login": LoginRequest;
   "POST /api/admin/v1/auth/mfa/disable": MFADisableRequest;
   "POST /api/admin/v1/auth/mfa/enable": CodeRequest;
-  "POST /api/admin/v1/auth/mfa/recovery-codes": CodeRequest;
+  "POST /api/admin/v1/auth/mfa/passkey/verify": PasskeyAssertion;
+  "POST /api/admin/v1/auth/mfa/recovery-codes": RecoveryCodesRequest;
   "POST /api/admin/v1/auth/mfa/verify": CodeRequest;
+  "POST /api/admin/v1/auth/passkeys/login/finish": PasskeyAssertion;
+  "POST /api/admin/v1/auth/passkeys/register/begin": PasskeyRegisterBegin;
+  "POST /api/admin/v1/auth/passkeys/register/finish": PasskeyRegisterFinish;
+  "DELETE /api/admin/v1/auth/passkeys/{id}": PasskeyDelete;
+  "PATCH /api/admin/v1/auth/passkeys/{id}": PasskeyRename;
   "POST /api/admin/v1/auth/password/change": PasswordChangeRequest;
   "POST /api/admin/v1/blocklist": BlocklistInput;
   "PATCH /api/admin/v1/blocklist/{id}": BlocklistInput;
@@ -3146,8 +3236,14 @@ export interface OperationBodies {
   "POST /api/v1/auth/login": LoginRequest;
   "POST /api/v1/auth/mfa/disable": MFADisableRequest;
   "POST /api/v1/auth/mfa/enable": CodeRequest;
-  "POST /api/v1/auth/mfa/recovery-codes": CodeRequest;
+  "POST /api/v1/auth/mfa/passkey/verify": PasskeyAssertion;
+  "POST /api/v1/auth/mfa/recovery-codes": RecoveryCodesRequest;
   "POST /api/v1/auth/mfa/verify": CodeRequest;
+  "POST /api/v1/auth/passkeys/login/finish": PasskeyAssertion;
+  "POST /api/v1/auth/passkeys/register/begin": PasskeyRegisterBegin;
+  "POST /api/v1/auth/passkeys/register/finish": PasskeyRegisterFinish;
+  "DELETE /api/v1/auth/passkeys/{id}": PasskeyDelete;
+  "PATCH /api/v1/auth/passkeys/{id}": PasskeyRename;
   "POST /api/v1/auth/password/change": PasswordChangeRequest;
   "POST /api/v1/auth/password/forgot": EmailRequest;
   "POST /api/v1/auth/password/reset": PasswordResetRequest;
@@ -3174,11 +3270,21 @@ export interface OperationQueries {
   "GET /api/admin/v1/audit-logs": "action" | "actor" | "actor_type" | "cursor" | "entity_id" | "entity_type" | "from" | "ip" | "limit" | "q" | "to";
   "POST /api/admin/v1/auth/login": never;
   "POST /api/admin/v1/auth/logout": never;
+  "GET /api/admin/v1/auth/mfa": never;
   "POST /api/admin/v1/auth/mfa/disable": never;
   "POST /api/admin/v1/auth/mfa/enable": never;
+  "POST /api/admin/v1/auth/mfa/passkey/begin": never;
+  "POST /api/admin/v1/auth/mfa/passkey/verify": never;
   "POST /api/admin/v1/auth/mfa/recovery-codes": never;
   "POST /api/admin/v1/auth/mfa/setup": never;
   "POST /api/admin/v1/auth/mfa/verify": never;
+  "GET /api/admin/v1/auth/passkeys": never;
+  "POST /api/admin/v1/auth/passkeys/login/begin": never;
+  "POST /api/admin/v1/auth/passkeys/login/finish": never;
+  "POST /api/admin/v1/auth/passkeys/register/begin": never;
+  "POST /api/admin/v1/auth/passkeys/register/finish": never;
+  "DELETE /api/admin/v1/auth/passkeys/{id}": never;
+  "PATCH /api/admin/v1/auth/passkeys/{id}": never;
   "POST /api/admin/v1/auth/password/change": never;
   "GET /api/admin/v1/auth/sessions": never;
   "DELETE /api/admin/v1/auth/sessions/{id}": never;
@@ -3323,11 +3429,21 @@ export interface OperationQueries {
   "GET /api/v1/anchors": never;
   "POST /api/v1/auth/login": never;
   "POST /api/v1/auth/logout": never;
+  "GET /api/v1/auth/mfa": never;
   "POST /api/v1/auth/mfa/disable": never;
   "POST /api/v1/auth/mfa/enable": never;
+  "POST /api/v1/auth/mfa/passkey/begin": never;
+  "POST /api/v1/auth/mfa/passkey/verify": never;
   "POST /api/v1/auth/mfa/recovery-codes": never;
   "POST /api/v1/auth/mfa/setup": never;
   "POST /api/v1/auth/mfa/verify": never;
+  "GET /api/v1/auth/passkeys": never;
+  "POST /api/v1/auth/passkeys/login/begin": never;
+  "POST /api/v1/auth/passkeys/login/finish": never;
+  "POST /api/v1/auth/passkeys/register/begin": never;
+  "POST /api/v1/auth/passkeys/register/finish": never;
+  "DELETE /api/v1/auth/passkeys/{id}": never;
+  "PATCH /api/v1/auth/passkeys/{id}": never;
   "POST /api/v1/auth/password/change": never;
   "POST /api/v1/auth/password/forgot": never;
   "POST /api/v1/auth/password/reset": never;

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -294,6 +295,14 @@ type (
 		Password string `json:"password"`
 		Code     string `json:"code"`
 	}
+	// RecoveryCodesRequest proves a factor for new recovery codes: either a
+	// TOTP code, or a passkey (challenge_id and credential of an answer to
+	// POST /auth/mfa/passkey/begin).
+	RecoveryCodesRequest struct {
+		Code        string          `json:"code"`
+		ChallengeID string          `json:"challenge_id,omitempty"`
+		Credential  json.RawMessage `json:"credential,omitempty"`
+	}
 	// RecoveryCodesResponse carries new recovery codes. They are shown once.
 	RecoveryCodesResponse struct {
 		RecoveryCodes []string `json:"recovery_codes"`
@@ -344,8 +353,28 @@ func (h *Handlers) Mount(rt *httpx.Router) {
 		Auth: httpx.AuthSession, Body: CodeRequest{}, Response: MFAEnabledResponse{}})
 	session.Post("/auth/mfa/disable", h.MFADisable, httpx.Doc{Summary: "Turn the own second factor off with password and code (not for roles that require one)", Tag: tag,
 		Auth: httpx.AuthSession, Body: MFADisableRequest{}, Response: contract.SessionInfo{}})
-	session.Post("/auth/mfa/recovery-codes", h.MFARecoveryCodes, httpx.Doc{Summary: "Replace the recovery codes after a TOTP code, returns them once", Tag: tag,
-		Auth: httpx.AuthSession, Body: CodeRequest{}, Response: RecoveryCodesResponse{}})
+	session.Post("/auth/mfa/recovery-codes", h.MFARecoveryCodes, httpx.Doc{Summary: "Replace the recovery codes after a TOTP code or a passkey, returns them once", Tag: tag,
+		Auth: httpx.AuthSession, Body: RecoveryCodesRequest{}, Response: RecoveryCodesResponse{}})
+	session.Get("/auth/mfa", h.MFAStatus, httpx.Doc{Summary: "Second factors of the own account", Tag: tag,
+		Auth: httpx.AuthSession, Response: MFAStatus{}})
+	session.Post("/auth/mfa/passkey/begin", h.PasskeyMFABegin, httpx.Doc{Summary: "Start a passkey check (second factor, or proof for renewing recovery codes)", Tag: tag,
+		Auth: httpx.AuthSession, Response: PasskeyOptions{}})
+	session.Post("/auth/mfa/passkey/verify", h.PasskeyMFAVerify, httpx.Doc{Summary: "Present a passkey as second factor of the session", Tag: tag,
+		Auth: httpx.AuthSession, Body: PasskeyAssertion{}, Response: contract.SessionInfo{}})
+	limited("passkey-begin", 30).Post("/auth/passkeys/login/begin", h.PasskeyLoginBegin, httpx.Doc{Summary: "Start a sign-in with a passkey", Tag: tag,
+		Response: PasskeyOptions{}})
+	limited("passkey-login", 30).Post("/auth/passkeys/login/finish", h.PasskeyLoginFinish, httpx.Doc{Summary: "Sign in with a passkey (counts as both factors)", Tag: tag,
+		Body: PasskeyAssertion{}, Response: contract.SessionInfo{}})
+	session.Get("/auth/passkeys", h.ListPasskeys, httpx.Doc{Summary: "List own passkeys", Tag: tag,
+		Auth: httpx.AuthSession, Response: []Passkey{}})
+	session.Post("/auth/passkeys/register/begin", h.PasskeyRegisterBegin, httpx.Doc{Summary: "Start creating a passkey after confirming the password", Tag: tag,
+		Auth: httpx.AuthSession, Body: PasskeyRegisterBegin{}, Response: PasskeyOptions{}})
+	session.Post("/auth/passkeys/register/finish", h.PasskeyRegisterFinish, httpx.Doc{Summary: "Store a new passkey; the first second factor returns recovery codes once", Tag: tag,
+		Auth: httpx.AuthSession, Body: PasskeyRegisterFinish{}, Response: PasskeyRegistered{}, Status: http.StatusCreated})
+	session.Patch("/auth/passkeys/{id}", h.RenamePasskey, httpx.Doc{Summary: "Rename an own passkey", Tag: tag,
+		Auth: httpx.AuthSession, Body: PasskeyRename{}, Response: Passkey{}})
+	session.Delete("/auth/passkeys/{id}", h.DeletePasskey, httpx.Doc{Summary: "Delete an own passkey after confirming the password", Tag: tag,
+		Auth: httpx.AuthSession, Body: PasskeyDelete{}, Status: http.StatusNoContent})
 	session.Post("/auth/password/change", h.PasswordChange, httpx.Doc{Summary: "Change the own password", Tag: tag,
 		Auth: httpx.AuthSession, Body: PasswordChangeRequest{}, Response: contract.SessionInfo{}})
 	session.Get("/auth/sessions", h.ListSessions, httpx.Doc{Summary: "List own active sessions", Tag: tag,
@@ -465,7 +494,7 @@ func (h *Handlers) MFADisable(w http.ResponseWriter, r *http.Request) error {
 
 // MFARecoveryCodes handles POST /auth/mfa/recovery-codes.
 func (h *Handlers) MFARecoveryCodes(w http.ResponseWriter, r *http.Request) error {
-	var in CodeRequest
+	var in RecoveryCodesRequest
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
 	}
@@ -473,11 +502,160 @@ func (h *Handlers) MFARecoveryCodes(w http.ResponseWriter, r *http.Request) erro
 	if err := id.MFAProblem(); err != nil {
 		return err
 	}
-	codes, err := h.s.RegenerateRecoveryCodes(r.Context(), id, in.Code, httpx.ClientIP(r))
+	var passkey *PasskeyAssertion
+	if in.ChallengeID != "" || len(in.Credential) > 0 {
+		passkey = &PasskeyAssertion{ChallengeID: in.ChallengeID, Credential: in.Credential}
+	}
+	codes, err := h.s.RegenerateRecoveryCodes(r.Context(), id, in.Code, passkey, httpx.ClientIP(r))
 	if err != nil {
 		return err
 	}
 	return httpx.OK(w, RecoveryCodesResponse{RecoveryCodes: codes}, h.meta())
+}
+
+// MFAStatus handles GET /auth/mfa.
+func (h *Handlers) MFAStatus(w http.ResponseWriter, r *http.Request) error {
+	st, err := h.s.MFAStatus(r.Context(), MustIdentity(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, st, h.meta())
+}
+
+// PasskeyMFABegin handles POST /auth/mfa/passkey/begin.
+func (h *Handlers) PasskeyMFABegin(w http.ResponseWriter, r *http.Request) error {
+	opts, err := h.s.BeginPasskeyMFA(r.Context(), MustIdentity(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, opts, h.meta())
+}
+
+// PasskeyMFAVerify handles POST /auth/mfa/passkey/verify.
+func (h *Handlers) PasskeyMFAVerify(w http.ResponseWriter, r *http.Request) error {
+	var in PasskeyAssertion
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	token, err := h.s.VerifyPasskeyMFA(r.Context(), id, in, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	h.s.setCookie(w, h.scope, token, id.AbsoluteExpiresAt)
+	return httpx.OK(w, id.Info(), h.meta())
+}
+
+// PasskeyLoginBegin handles POST /auth/passkeys/login/begin.
+func (h *Handlers) PasskeyLoginBegin(w http.ResponseWriter, r *http.Request) error {
+	opts, err := h.s.BeginPasskeyLogin(r.Context(), h.scope, httpx.RateKey(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, opts, h.meta())
+}
+
+// PasskeyLoginFinish handles POST /auth/passkeys/login/finish.
+func (h *Handlers) PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) error {
+	var in PasskeyAssertion
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	res, err := h.s.FinishPasskeyLogin(r.Context(), PasskeyLoginInput{Assertion: in, Scope: h.scope,
+		IP: httpx.ClientIP(r), UserAgent: r.UserAgent(), RateKey: httpx.RateKey(r)})
+	if err != nil {
+		return err
+	}
+	h.s.setCookie(w, h.scope, res.Token, res.Identity.AbsoluteExpiresAt)
+	return httpx.OK(w, res.Identity.Info(), h.meta())
+}
+
+// ListPasskeys handles GET /auth/passkeys.
+func (h *Handlers) ListPasskeys(w http.ResponseWriter, r *http.Request) error {
+	id := MustIdentity(r)
+	if err := sessionMayManage(id); err != nil {
+		return err
+	}
+	list, err := h.s.ListPasskeys(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, list, h.meta())
+}
+
+// PasskeyRegisterBegin handles POST /auth/passkeys/register/begin.
+func (h *Handlers) PasskeyRegisterBegin(w http.ResponseWriter, r *http.Request) error {
+	var in PasskeyRegisterBegin
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	opts, err := h.s.BeginPasskeyRegistration(r.Context(), MustIdentity(r), in.Password, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, opts, h.meta())
+}
+
+// PasskeyRegisterFinish handles POST /auth/passkeys/register/finish.
+func (h *Handlers) PasskeyRegisterFinish(w http.ResponseWriter, r *http.Request) error {
+	var in PasskeyRegisterFinish
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	out, token, err := h.s.FinishPasskeyRegistration(r.Context(), id, in, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		h.s.setCookie(w, h.scope, token, id.AbsoluteExpiresAt)
+	}
+	return httpx.Created(w, out, h.meta())
+}
+
+// RenamePasskey handles PATCH /auth/passkeys/{id}.
+func (h *Handlers) RenamePasskey(w http.ResponseWriter, r *http.Request) error {
+	pid, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return httpx.NotFound("Passkey")
+	}
+	var in PasskeyRename
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	if err := sessionMayManage(id); err != nil {
+		return err
+	}
+	p, err := h.s.RenamePasskey(r.Context(), id, pid, in.Name, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, p, h.meta())
+}
+
+// DeletePasskey handles DELETE /auth/passkeys/{id}.
+func (h *Handlers) DeletePasskey(w http.ResponseWriter, r *http.Request) error {
+	pid, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return httpx.NotFound("Passkey")
+	}
+	var in PasskeyDelete
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	id := MustIdentity(r)
+	if err := sessionMayManage(id); err != nil {
+		return err
+	}
+	token, err := h.s.DeletePasskey(r.Context(), id, pid, in.Password, httpx.ClientIP(r))
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		h.s.setCookie(w, h.scope, token, id.AbsoluteExpiresAt)
+	}
+	return httpx.NoContent(w)
 }
 
 // PasswordChange handles POST /auth/password/change.
