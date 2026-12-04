@@ -34,30 +34,31 @@ const DISTINCTIONS: DistinctionListItem[] = [
     category: 'founding',
     limited: true,
     awardedAt: '2026-03-02T09:00:00Z',
-    description: 'Registered a node that passed validation before the cutoff date.',
+    description: 'The member number is at most 100.',
   },
   {
-    id: 'country',
-    name: 'First in a Country',
+    id: 'pioneer',
+    name: 'Network Pioneer',
     category: 'coverage',
+    grade: 1,
     awardedAt: AWARDED_AT,
-    description: 'The first validated node in a country that had none.',
+    description: 'Grade I: 1 first, grade II: 5 firsts, grade III: 15 firsts.',
   },
   {
-    id: 'reliable',
-    name: 'Reliable',
+    id: 'availability',
+    name: 'High Availability',
     category: 'reliability',
     grade: 2,
     awardedAt: '2026-09-01T00:00:00Z',
-    description: 'All nodes online more than 99 % of 90 days.',
+    description: 'Grade I: 99.5 % uptime, grade II: 99.9 % uptime over 90 days for one counted node.',
   },
   {
-    id: 'long-runner',
-    name: 'Long Runner',
+    id: 'long-term',
+    name: 'Long-term Operator',
     category: 'longevity',
     grade: 1,
     locked: true,
-    description: 'Contributing for 12 months without a break longer than 7 days.',
+    description: 'Grade I: 6 months (183 days) of unbroken contribution by one node.',
   },
 ];
 
@@ -75,27 +76,27 @@ function DistinctionExample() {
         {SIZES.map((size) => (
           <Distinction
             key={size}
-            name={`Reliable (${size})`}
+            name={`High Availability (${size})`}
             category="reliability"
             grade={2}
             awardedAt={AWARDED_AT}
-            description="All nodes online more than 99 % of 90 days."
+            description="Grade II: 99.9 % uptime over 90 days for one counted node."
             size={size}
           />
         ))}
       </Variant>
       <Variant label="grade" layout="rowStart">
         {[1, 2, 3].map((grade) => (
-          <Distinction key={grade} name="Clean Data" category="quality" grade={grade} awardedAt={AWARDED_AT} />
+          <Distinction key={grade} name="Trusted Source" category="quality" grade={grade} awardedAt={AWARDED_AT} />
         ))}
       </Variant>
       <Variant label="limited" layout="rowStart">
         <Distinction name="Founding Contributor" category="founding" limited awardedAt={AWARDED_AT} />
-        <Distinction name="Early Adopter" category="milestone" limited awardedAt={AWARDED_AT} />
+        <Distinction name="Early Adopter" category="founding" limited awardedAt={AWARDED_AT} />
       </Variant>
       <Variant label="locked" layout="rowStart">
-        <Distinction name="Network Pioneer" category="network" locked />
-        <Distinction name="Long Runner" category="longevity" grade={3} locked size="sm" />
+        <Distinction name="Network Pioneer" category="coverage" locked />
+        <Distinction name="Long-term Operator" category="longevity" grade={3} locked size="sm" />
       </Variant>
     </>
   );
