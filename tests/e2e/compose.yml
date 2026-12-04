@@ -14,8 +14,31 @@
 #               may measure exactly this range (NETPULSE_ALLOW_PRIVATE_CIDRS).
 #               The server is not on it.
 #
+# Only for TestScenarios (scenarios_test.go), started by name:
+#   agents_f    agent-f and the mitm, which answers there as "server". agent-f
+#               reaches the controller only through the mitm.
+#   mitm_up     the mitm and the server (alias "upstream"). The server sees
+#               agent-f with the mitm's address, which geoip.json places in
+#               AS65006.
+#   hooks       internal. The webhook receiver at 198.51.101.10 with the name
+#               hooks.e2e.netpulse.example and a certificate of a CA the test
+#               generates (SSL_CERT_FILE of the server). The notification
+#               engine refuses private addresses and plain http, and the
+#               server has no switch for that, so the receiver gets an address
+#               outside the special-purpose blocks. The network is internal:
+#               the address is never routed beyond this compose project.
+#   agent-claim enrolls without a token on agents_e, for the claim scenario.
+#
 # Every value that differs per run (secret key, enrollment token, database
 # passwords) comes from the environment of the test.
+
+x-agent-env: &agent-env
+  NETPULSE_CONTROLLER: http://server:8080
+  NETPULSE_ALLOW_INSECURE_CONTROLLER: "1"
+  NETPULSE_ENROLLMENT_TOKEN: ${E2E_ENROLLMENT_TOKEN:-}
+  NETPULSE_ALLOW_PRIVATE_CIDRS: 203.0.113.0/24
+  NETPULSE_PROFILE: balanced
+  NETPULSE_LOG_LEVEL: info
 
 x-agent: &agent
   image: netpulse-e2e-agent:local
@@ -23,13 +46,7 @@ x-agent: &agent
     context: ../..
     dockerfile: agent/Dockerfile
   restart: "no"
-  environment:
-    NETPULSE_CONTROLLER: http://server:8080
-    NETPULSE_ALLOW_INSECURE_CONTROLLER: "1"
-    NETPULSE_ENROLLMENT_TOKEN: ${E2E_ENROLLMENT_TOKEN:-}
-    NETPULSE_ALLOW_PRIVATE_CIDRS: 203.0.113.0/24
-    NETPULSE_PROFILE: balanced
-    NETPULSE_LOG_LEVEL: info
+  environment: *agent-env
   user: "65532:65532"
   read_only: true
   cap_drop:
@@ -138,12 +155,31 @@ services:
       NETPULSE_RIS_URL: "off"
       NETPULSE_RPKI_URL: "off"
       NETPULSE_RIPESTAT_URL: "off"
+      # Scenarios (scenarios_test.go): contributor accounts, a lower mass
+      # offline minimum for a stack of five nodes, and the CA of the webhook
+      # receiver (the only TLS peer the server has in this network).
+      NETPULSE_PUBLIC_REGISTRATION: ${E2E_PUBLIC_REGISTRATION:-false}
+      NETPULSE_NODE_MASS_OFFLINE_MINIMUM: ${E2E_MASS_OFFLINE_MINIMUM:-5}
+      SSL_CERT_FILE: /e2e-tls/ca.pem
     ports:
       - "127.0.0.1::8080"
-    networks: [core, agents_a, agents_b, agents_c, agents_d, agents_e]
+    networks:
+      core: {}
+      agents_a: {}
+      agents_b: {}
+      agents_c: {}
+      agents_d: {}
+      agents_e: {}
+      mitm_up:
+        aliases: [upstream]
+      hooks: {}
     volumes:
       - serverdata:/data
       - ./geoip.json:/e2e/geoip.json:ro
+      - type: bind
+        source: ${E2E_TLS_DIR:-./tls}
+        target: /e2e-tls
+        read_only: true
     read_only: true
     cap_drop:
       - ALL
@@ -189,6 +225,44 @@ services:
     networks: [agents_e, targets]
     volumes: ["agent_e:/var/lib/netpulse"]
 
+  # Scenarios only.
+  mitm:
+    <<: *target
+    environment:
+      E2E_MODE: mitm
+      E2E_UPSTREAM: http://upstream:8080
+    networks:
+      agents_f:
+        aliases: [server]
+      mitm_up: {}
+  agent-f:
+    <<: *agent
+    depends_on:
+      mitm:
+        condition: service_started
+    networks: [agents_f, targets]
+    volumes: ["agent_f:/var/lib/netpulse"]
+  agent-claim:
+    <<: *agent
+    environment:
+      <<: *agent-env
+      NETPULSE_ENROLLMENT_TOKEN: ""
+    networks: [agents_e, targets]
+    volumes: ["agent_claim:/var/lib/netpulse"]
+  hooks:
+    <<: *target
+    environment:
+      E2E_MODE: hooks
+    networks:
+      hooks:
+        ipv4_address: 198.51.101.10
+        aliases: [hooks.e2e.netpulse.example]
+    volumes:
+      - type: bind
+        source: ${E2E_TLS_DIR:-./tls}
+        target: /e2e-tls
+        read_only: true
+
 x-agent-net: &agent-net
   driver: bridge
   driver_opts:
@@ -214,6 +288,15 @@ networks:
   targets:
     internal: true
     ipam: {config: [{subnet: 203.0.113.0/24}]}
+  mitm_up:
+    <<: *agent-net
+    ipam: {config: [{subnet: 10.231.6.0/24}]}
+  agents_f:
+    <<: *agent-net
+    ipam: {config: [{subnet: 10.231.7.0/24}]}
+  hooks:
+    internal: true
+    ipam: {config: [{subnet: 198.51.101.0/28}]}
 
 volumes:
   pgdata:
@@ -225,3 +308,5 @@ volumes:
   agent_c:
   agent_d:
   agent_e:
+  agent_f:
+  agent_claim:

@@ -51,6 +51,16 @@ func newStack(t *testing.T) *stack {
 	s.logf = func(format string, args ...any) {
 		t.Logf("[%6.1fs] %s", time.Since(s.start).Seconds(), fmt.Sprintf(format, args...))
 	}
+	// The certificates of the webhook receiver (tls_test.go). The server
+	// mounts the CA in both tests; only TestScenarios starts the receiver.
+	tlsDir, err := filepath.Abs(filepath.Join("artifacts", s.project, "tls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTLS(tlsDir); err != nil {
+		t.Fatalf("tls: %v", err)
+	}
+	s.setEnv("E2E_TLS_DIR", tlsDir)
 	return s
 }
 
@@ -164,7 +174,8 @@ func (s *stack) dumpLogs() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	for _, svc := range []string{"server", "agent-a", "agent-b", "agent-c", "agent-d", "agent-e", "target", "control", "postgres", "clickhouse", "nats"} {
+	for _, svc := range []string{"server", "agent-a", "agent-b", "agent-c", "agent-d", "agent-e", "target", "control", "postgres", "clickhouse", "nats",
+		"agent-f", "agent-claim", "mitm", "hooks"} {
 		out, _ := s.compose(ctx, "logs", "--no-color", "--timestamps", svc)
 		_ = os.WriteFile(filepath.Join(dir, svc+".log"), []byte(out), 0o644)
 	}

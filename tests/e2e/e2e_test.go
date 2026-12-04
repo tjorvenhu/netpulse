@@ -94,6 +94,7 @@ type run struct {
 	nodes               map[string]nodeInfo // by service
 
 	report report
+	sc     scenarioState // TestScenarios only
 }
 
 type nodeInfo struct {
@@ -120,6 +121,7 @@ type report struct {
 	Outage           map[string]string   `json:"outage,omitempty"`
 	Offline          map[string]any      `json:"offline,omitempty"`
 	Emergency        map[string]any      `json:"emergency,omitempty"`
+	Scenarios        map[string]any      `json:"scenarios,omitempty"`
 	Notes            []string            `json:"notes,omitempty"`
 	Extra            map[string][]string `json:"extra,omitempty"`
 }
@@ -148,6 +150,33 @@ func TestEndToEnd(t *testing.T) {
 	r.report.Project, r.report.StartedAt = s.project, s.start.UTC()
 	s.logf("compose project %s", s.project)
 
+	r.cleanupAtEnd(t)
+	r.runSteps(t, []step{
+		{"1_stack_starts", r.stepStack},
+		{"2_admin_signs_in", r.stepAdmin},
+		{"3_targets_and_plans", r.stepConfigure},
+		{"4_agents_enroll", r.stepEnroll},
+		{"5_scheduler_assigns", r.stepSchedule},
+		{"6_measurements_stored", r.stepMeasurements},
+		{"7_admin_node_views", r.stepAdminViews},
+		{"8_public_api", r.stepPublic},
+		{"9_outage_opens_incident", r.stepOutage},
+		{"10_recovery_resolves_incident", r.stepRecovery},
+		{"11_node_offline_and_back", r.stepOffline},
+		{"12_emergency_stop", r.stepEmergencyStop},
+	})
+	s.logf("all steps passed in %s", time.Since(s.start).Round(time.Second))
+}
+
+type step struct {
+	name string
+	fn   func(t *testing.T)
+}
+
+// cleanupAtEnd writes logs and report and removes the stack when the test
+// ends.
+func (r *run) cleanupAtEnd(t *testing.T) {
+	s := r.s
 	t.Cleanup(func() {
 		dir := s.dumpLogs()
 		r.writeReport(dir)
@@ -161,24 +190,10 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("teardown: %v", err)
 		}
 	})
+}
 
-	steps := []struct {
-		name string
-		fn   func(t *testing.T)
-	}{
-		{"1_stack_starts", r.stepStack},
-		{"2_admin_signs_in", r.stepAdmin},
-		{"3_targets_and_plans", r.stepConfigure},
-		{"4_agents_enroll", r.stepEnroll},
-		{"5_scheduler_assigns", r.stepSchedule},
-		{"6_measurements_stored", r.stepMeasurements},
-		{"7_admin_node_views", r.stepAdminViews},
-		{"8_public_api", r.stepPublic},
-		{"9_outage_opens_incident", r.stepOutage},
-		{"10_recovery_resolves_incident", r.stepRecovery},
-		{"11_node_offline_and_back", r.stepOffline},
-		{"12_emergency_stop", r.stepEmergencyStop},
-	}
+// runSteps runs the steps in order and stops at the first that fails.
+func (r *run) runSteps(t *testing.T, steps []step) {
 	for _, st := range steps {
 		begin := time.Now()
 		ok := t.Run(st.name, st.fn)
@@ -188,7 +203,6 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("step %s failed, later steps skipped", st.name)
 		}
 	}
-	s.logf("all steps passed in %s", time.Since(s.start).Round(time.Second))
 }
 
 func (r *run) note(format string, args ...any) {

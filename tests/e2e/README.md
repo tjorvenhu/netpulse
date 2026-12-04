@@ -5,15 +5,22 @@ enrollment, scheduling, measurement, storage, rollups, admin and public API, an 
 becomes an incident and is resolved again, a node that goes offline and comes back, and the
 emergency stop. Nothing in it needs the Internet once the images are built.
 
+`TestScenarios` brings up the same stack (steps 1 to 6 below) and then runs the scenarios of
+"Scenarios": a node claimed into a contributor account, a blocklist entry and how fast the agents
+stop measuring, a revocation that holds and forged ones that do not, a mass offline that reaches a
+webhook as `platform.problem`, and a controller outage of three minutes.
+
 ## Run it
 
 ```bash
 export PATH="/c/Users/tjorven/sdk/go/bin:$PATH"
 cd tests/e2e
 NETPULSE_TEST_E2E=1 go test -v -count=1 -timeout 70m -run TestEndToEnd .
+NETPULSE_TEST_E2E=1 go test -v -count=1 -timeout 90m -run TestScenarios .
 ```
 
-Without `NETPULSE_TEST_E2E=1` the test skips itself, so `go test ./...` stays fast.
+Without `NETPULSE_TEST_E2E=1` both tests skip themselves, so `go test ./...` stays fast. Run them
+one after the other, never at the same time (fixed subnets, below).
 
 | Variable | Effect |
 |---|---|
@@ -56,6 +63,26 @@ may measure this range and nothing else private (`NETPULSE_ALLOW_PRIVATE_CIDRS=2
 All external feeds of the server are off (`NETPULSE_GEOIP_AUTO_DOWNLOAD`, `NETPULSE_RIPESTAT_*`,
 `NETPULSE_RIS_URL`, `NETPULSE_RPKI_URL`, `NETPULSE_DISCOVERY_SYNC`).
 
+Services that only `TestScenarios` starts (by name, so `TestEndToEnd` never sees them):
+
+| Service | Network | Role |
+|---|---|---|
+| `mitm` | `agents_f` (as `server`), `mitm_up` 10.231.6.0/24 | reverse proxy between agent-f and the server. Forwards, or forges answers on command (`target/mitm.go`). The server sees agent-f with the mitm's address: GB, London, AS65006, DC |
+| `agent-f` | `agents_f` 10.231.7.0/24, `targets` | an agent with the enrollment token whose controller is the mitm |
+| `agent-claim` | `agents_e`, `targets` | an agent without a token, for the claim |
+| `hooks` | `hooks` 198.51.101.0/28, internal | HTTPS webhook receiver at 198.51.101.10, `hooks.e2e.netpulse.example` (`target/hooks.go`) |
+
+The webhook receiver needs two things the notification engine refuses by design: it accepts
+only https, and only public addresses (`notify/safedial`). The server has no switch for either,
+and none was added. So the receiver lives on an internal network with an address outside every
+special-purpose block (never routed beyond this compose project), and the test creates a
+throwaway CA and certificate per run (`tls_test.go`, in `artifacts/<project>/tls`) that the
+server trusts through `SSL_CERT_FILE`. The server has no other TLS peer in this network.
+
+`mitm` and `hooks` are the target binary in another mode (`E2E_MODE`). Their control port listens
+on the container's loopback only; the test reaches it with
+`docker compose exec <service> /target ctl METHOD URL`.
+
 ## Steps
 
 1. Build, start stores, server and targets, wait for `/readyz` (migrations applied).
@@ -90,6 +117,60 @@ All external feeds of the server are off (`NETPULSE_GEOIP_AUTO_DOWNLOAD`, `NETPU
     while the stop holds, the agent API serves empty plans). After the release every agent is
     back in mode `running` and all five measure again.
 
+## Scenarios
+
+`TestScenarios` sets `NETPULSE_PUBLIC_REGISTRATION=true` and
+`NETPULSE_NODE_MASS_OFFLINE_MINIMUM=3` (the default of 5 would need every node of a five node
+stack), runs steps 1 to 6, then:
+
+7. **Setup.** Platform webhook channel to `https://hooks.e2e.netpulse.example/netpulse` with a
+   secret, verified by the channel test route (the receiver checks the HMAC signature of the test
+   message), and a rule for `platform.problem`. agent-f enrolls through the mitm. The mitm
+   checks the signature of every real answer with its own copy of the message format of
+   `protocol/response.go`; every one must verify, so the forgeries below are built over the right
+   bytes and fail only for the reason they are meant to.
+8. **Claim.** Public enrollment is switched on through the admin settings. agent-claim enrolls
+   without a token (status `pending`), `netpulse-agent status --json` shows its claim code. A
+   contributor registers, confirms the address with the link from the server log (no SMTP in the
+   test), signs in on the website origin, and claims the node with the code typed in lower case
+   with spaces. The node is then the only node of the account (`/api/v1/me/contributor/nodes`),
+   the admin view shows ownership `community`, and the same code is refused a second time.
+   Public enrollment is switched off again and agent-claim stopped.
+9. **Blocklist.** `POST /api/admin/v1/blocklist` with `cidr 203.0.113.10/32` (the target, not the
+   control). For every agent that measured the target in the two minutes before: the time of the
+   first `plan in effect` line of its log after the entry, and its last measurement of the target
+   in ClickHouse. Asserted: every agent applied the new plan within the bound, none started a
+   measurement of the target after it applied the plan (0.5 s tolerance for clock rounding), and
+   no measurement of the target started later than the bound after the entry.
+   **Bound** = 1.1 x heartbeat interval + 5 s = 16 s with the test's 10 s heartbeat. The entry
+   bumps the plan version of every node in its transaction (`nodectl.BumpAllPlans`); the next
+   heartbeat of an agent comes at most one interval plus 10 % jitter later
+   (`engine.jittered`) and announces the version; the agent fetches, verifies and applies the
+   plan before its heartbeat loop goes on (`engine.maybeFetchPlan`). 5 s cover that heartbeat and
+   that plan request. A measurement that started before may finish; none starts later. With the
+   production default of 30 s the same rule gives 38 s.
+10. **Revocation.** The mitm forges answers to agent-f in four modes, each until the agent got at
+    least three: `unsigned` (403 `revoked` without signature), `wrongkey` (403 `revoked` signed over
+    the correct message by another key under the real key ID), `replay` (403 `revoked` with the
+    signature of the last real answer), `command` (200 heartbeat answer with the command
+    `revoked`, signed like `wrongkey`). After each, agent-f is in mode `running` and real answers
+    flow again; at the end it is online with a fresh heartbeat. Then an administrator revokes the
+    node (`POST /nodes/{id}/actions`, `revoke`). Asserted: the agent reports mode `revoked` within
+    the same bound as the blocklist (the next heartbeat carries it), sends no request in the 30 s
+    after, and the node is `revoked`.
+11. **Platform failure.** agent-a, agent-b and agent-c stop together (3 of 5 online nodes). After
+    the offline time (3 heartbeat intervals plus grace, 45 s) the node monitor raises a mass
+    offline; the receiver must get a `platform.problem` webhook about it with a valid signature.
+    Recorded: stop to mass offline (audit row) and mass offline to webhook. The three agents start
+    again and are online.
+12. **Controller outage.** The server is stopped for three minutes. Every 30 s every agent must
+    be in mode `running` with a plan; the results it holds on disk are recorded (at most 20,000
+    for the balanced profile, more than 0). After the restart (the published port is read again)
+    every node must deliver results of every plan type that started during the outage, at least
+    half of the expected count (4 tasks every 30 s on the control target), and results that
+    started a minute after the restart. Asserted: `count()` equals `uniqExact(result_id)` over the
+    whole table, and no node reports dropped results (`queue_dropped` of its last heartbeat).
+
 ## What is shortened, what is not
 
 - Loop timings (`intelligence.interval_sec` 15, `watermark_sec` 45, `window_sec` 120,
@@ -114,3 +195,25 @@ Two complete runs on Windows 11 with Docker Desktop, images already built:
 Most of the time is waiting: about 2 minutes for the first rollups, about 4 minutes from the
 outage to the confirmed incident (detector window plus confirmation time), about 4 minutes from
 the restart to `resolved` (recovery and monitoring time).
+
+### TestScenarios
+
+Windows 11 Pro, AMD Ryzen 7 3700X, 32 GB, Docker Desktop 29.9.2, images built from the branch,
+2026-12-04. Other test suites of parallel work were running on the same machine. `report.json`
+has every value under `scenarios`.
+
+| Run | Total | Blocklist: plan applied after the entry, per agent (bound 16 s) | Revocation: admin action to agent stopped | Forged answers ignored | Mass offline: stop to detection, detection to webhook | Outage: length, results per node started in it, last delivered after restart, duplicates |
+|---|---|---|---|---|---|---|
+| 1 | 840 s | 2.9, 5.7, 7.8, 7.9, 9.9 s (last 9.9 s) | 8.7 s, no request in 30 s after | 3 unsigned, 5 wrong key, 5 replay, 5 forged command | 46.4 s, 72 ms | 191 s, 18 to 21 (about 24 expected), 192 s, 0 of 454 rows |
+
+What the numbers say:
+
+- The blocklist reaches every agent within one heartbeat interval plus the request; the spread
+  is the position of each agent in its heartbeat cycle. Three of five agents had not started a
+  measurement of the target since the entry; two started one 0.2 and 0.3 s after it, before the
+  new plan arrived, as the bound allows.
+- The outage results are queued mostly in memory: at most 8 to 19 results per agent were on disk.
+  Delivery after the restart is spread over three minutes by the agents' backoff (up to 5
+  minutes per attempt), not by the server.
+- No second mass offline was reported when the server came back: the alarm has a cooldown of 5
+  minutes (`nodes.MassOfflineCooldown`) and the one of step 11 was 3 minutes earlier.

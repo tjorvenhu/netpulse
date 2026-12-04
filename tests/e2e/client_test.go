@@ -19,16 +19,21 @@ import (
 // Mutating requests must name it, together with the CSRF header.
 const adminOrigin = "http://admin.e2e.netpulse.example"
 
+// webOrigin is NETPULSE_PUBLIC_URL: the origin of the website, where
+// contributors sign in.
+const webOrigin = "http://web.e2e.netpulse.example"
+
 // api talks to one server. With a session cookie it is the operations
 // center, without one it is an anonymous visitor of the public API.
 type api struct {
 	base    string
+	origin  string
 	http    *http.Client
 	cookies map[string]*http.Cookie
 }
 
 func newAPI(base string) *api {
-	return &api{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 30 * time.Second}, cookies: map[string]*http.Cookie{}}
+	return &api{base: strings.TrimRight(base, "/"), origin: adminOrigin, http: &http.Client{Timeout: 30 * time.Second}, cookies: map[string]*http.Cookie{}}
 }
 
 // apiError is a non-2xx answer.
@@ -61,7 +66,7 @@ func (a *api) do(ctx context.Context, method, path string, body any) ([]byte, er
 	}
 	if method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("X-NP-CSRF", "1")
-		req.Header.Set("Origin", adminOrigin)
+		req.Header.Set("Origin", a.origin)
 	}
 	for _, c := range a.cookies {
 		req.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})

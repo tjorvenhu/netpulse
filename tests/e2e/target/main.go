@@ -2,6 +2,12 @@
 // HTTP on :80 and DNS over UDP and TCP on :53, and nothing else. Ping needs no
 // code: the kernel of the container answers echo requests.
 //
+// The same binary has two more roles for the scenarios, selected by E2E_MODE:
+// "mitm" (mitm.go) sits between one agent and the controller and can forge
+// answers, "hooks" (hooks.go) receives webhooks of the notification engine.
+// "target ctl METHOD URL" talks to the control port of either from inside the
+// container (the image has no shell and no HTTP client).
+//
 // The DNS side is deliberately tiny: every query of class IN gets an
 // authoritative NOERROR answer, with one A record (E2E_DNS_ANSWER) for type A
 // and no records for other types. That is enough for the agent's dns module,
@@ -21,6 +27,17 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "ctl" {
+		os.Exit(ctl(os.Args[2], os.Args[3]))
+	}
+	switch os.Getenv("E2E_MODE") {
+	case "mitm":
+		runMITM()
+		return
+	case "hooks":
+		runHooks()
+		return
+	}
 	answer, err := netip.ParseAddr(envOr("E2E_DNS_ANSWER", "203.0.113.10"))
 	if err != nil || !answer.Is4() {
 		log.Fatalf("E2E_DNS_ANSWER must be an IPv4 address")
