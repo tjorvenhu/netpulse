@@ -6,7 +6,8 @@
 // The package itself serves session, overview, nodes, groups, policies and
 // coverage. The other areas live in sub-packages mounted here: ops
 // (measurements and targets), intel (intelligence and operations) and manage
-// (administration and community).
+// (administration and community), mcp (the read-only MCP endpoint for AI
+// assistants and the access tokens for it).
 package adminapi
 
 import (
@@ -15,6 +16,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/intel"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/manage"
+	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/mcp"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/ops"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
@@ -74,6 +76,7 @@ func (a *API) Mount(mux *http.ServeMux) {
 	ops.New(a.d).Mount(rt)
 	intel.New(a.d).Mount(rt)
 	manage.New(a.d).Mount(rt)
+	mcp.New(a.d).Mount(rt, mux)
 	rt.Fallback()
 }
 

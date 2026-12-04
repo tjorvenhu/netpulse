@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,10 +35,22 @@ type Identity struct {
 	// and the lifetime of the cookie.
 	ExpiresAt         time.Time
 	AbsoluteExpiresAt time.Time
+
+	// ReadOnly is set when the request carries an operator access token
+	// instead of a session (TokenID): the identity then holds only the read
+	// permissions of its role.
+	ReadOnly bool
+	TokenID  uuid.UUID
 }
 
-// Can reports whether the identity's role holds the permission.
-func (i *Identity) Can(permission string) bool { return i.Role.Can(permission) }
+// Can reports whether the identity's role holds the permission. A read-only
+// identity holds only read permissions.
+func (i *Identity) Can(permission string) bool {
+	if i.ReadOnly && !IsReadPermission(permission) {
+		return false
+	}
+	return i.Role.Can(permission)
+}
 
 // MFAProblem returns the reason the session may not act yet, or nil. An
 // enabled second factor must be verified in every scope. In the admin scope
@@ -59,6 +72,9 @@ func (i *Identity) mfaSetupRequired() bool {
 // Info returns the SessionInfo of the contract.
 func (i *Identity) Info() contract.SessionInfo {
 	perms := PermissionsOf(i.Role)
+	if i.ReadOnly {
+		perms = slices.DeleteFunc(perms, func(p string) bool { return !IsReadPermission(p) })
+	}
 	return contract.SessionInfo{
 		User: contract.SessionUser{ID: i.UserID.String(), Email: i.Email, DisplayName: i.DisplayName,
 			Role: string(i.Role), Locale: i.Locale, MFAEnabled: i.MFAEnabled},

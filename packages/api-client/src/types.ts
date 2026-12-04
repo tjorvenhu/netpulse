@@ -905,6 +905,40 @@ export interface SchedulerStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Admin: operator access tokens (read-only MCP endpoint, docs/api/mcp.md)
+// ---------------------------------------------------------------------------
+
+/**
+ * An operator access token of the signed-in account (GET /api/admin/v1/operator-tokens).
+ * The token is accepted only by POST /api/admin/v1/mcp and only reads. The secret is not
+ * part of this shape; the full token is `npo_<prefix>_<secret>`.
+ */
+export interface OperatorToken {
+  id: string;
+  /** 1 to 80 characters. */
+  name: string;
+  /** The public part of the token, shown as npo_<prefix>_. */
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  /** Every token expires, 1 to 90 days after it was created. */
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+/** Answer of POST /api/admin/v1/operator-tokens. `token` is shown this one time only. */
+export interface CreatedOperatorToken extends OperatorToken {
+  token: string;
+}
+
+/** Body of POST /api/admin/v1/operator-tokens. */
+export interface OperatorTokenCreate {
+  name: string;
+  /** 1 to 90, default 30. */
+  expires_in_days?: number;
+}
+
+// ---------------------------------------------------------------------------
 // Live stream (GET /api/v1/stream, text/event-stream)
 // ---------------------------------------------------------------------------
 
