@@ -69,6 +69,7 @@ func TestPublicAPI(t *testing.T) {
 		fn   func(*testing.T, *env)
 	}{
 		{"PrivacyScan", testPrivacyScan},
+		{"SmallGroups", testSmallGroups},
 		{"Cells", testCells},
 		{"MetaAndOverview", testMetaAndOverview},
 		{"PlatformVersusObserved", testPlatformVersusObserved},
