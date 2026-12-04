@@ -41,7 +41,7 @@ describe('Tabs', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Panel audit');
   });
 
-  it('renders route tabs as links', () => {
+  it('renders route tabs as a navigation of links, without tab roles that point at no panel', () => {
     render(
       <Tabs
         aria-label="Sections"
@@ -52,9 +52,12 @@ describe('Tabs', () => {
         ]}
       />,
     );
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs[0]).toHaveAttribute('href', '/nodes');
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    const links = screen.getAllByRole('link');
+    expect(links[0]).toHaveAttribute('href', '/nodes');
+    expect(links[0]).not.toHaveAttribute('aria-current');
+    expect(links[1]).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
   });
 });
