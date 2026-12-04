@@ -21,16 +21,19 @@ func (s *Service) Mount(mux *http.ServeMux) {
 
 	// Signed in.
 	mux.Handle("GET /api/v1/me/contributor", s.me(s.handleDashboard))
-	mux.Handle("PUT /api/v1/me/contributor/profile", requireCSRF(s.me(s.handlePutProfile)))
-	mux.Handle("DELETE /api/v1/me/contributor/profile", requireCSRF(s.me(s.handleDeleteProfile)))
+	profileWrite := func(h func(http.ResponseWriter, *http.Request, User)) http.Handler {
+		return requireCSRF(s.rateLimited("community.profile", s.opts.ProfileWritesPerMinute, s.me(h)))
+	}
+	mux.Handle("PUT /api/v1/me/contributor/profile", profileWrite(s.handlePutProfile))
+	mux.Handle("DELETE /api/v1/me/contributor/profile", profileWrite(s.handleDeleteProfile))
 	mux.Handle("GET /api/v1/me/contributor/nodes", s.me(s.handleMyNodes))
 	mux.Handle("POST /api/v1/me/contributor/nodes/claim",
 		requireCSRF(s.rateLimited("community.claim", s.opts.ClaimsPerMinute, s.me(s.handleClaim))))
 	mux.Handle("GET /api/v1/me/contributor/nodes/{id}", s.me(s.handleMyNode))
 	mux.Handle("PATCH /api/v1/me/contributor/nodes/{id}", requireCSRF(s.me(s.handlePatchNode)))
 	mux.Handle("DELETE /api/v1/me/contributor/nodes/{id}", requireCSRF(s.me(s.handleDeleteNode)))
-	mux.Handle("POST /api/v1/me/contributor/pledges", requireCSRF(s.me(s.handleCreatePledge)))
-	mux.Handle("DELETE /api/v1/me/contributor/pledges/{need_id}", requireCSRF(s.me(s.handleDeletePledge)))
+	mux.Handle("POST /api/v1/me/contributor/pledges", profileWrite(s.handleCreatePledge))
+	mux.Handle("DELETE /api/v1/me/contributor/pledges/{need_id}", profileWrite(s.handleDeletePledge))
 	mux.Handle("GET /api/v1/me/contributor/export", s.me(s.handleExport))
 
 	// Admin.

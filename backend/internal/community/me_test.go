@@ -186,12 +186,12 @@ func TestClaimRateLimit(t *testing.T) {
 	w.call("POST", route, map[string]string{"code": "GOOD-CODE-0001"}, asUser(alice)).want(201)
 
 	// An injected limiter replaces the built-in one and gets the key and the limit.
-	var gotKey string
-	var gotLimit, calls int
+	limits := map[string]int{}
+	var calls int
 	w2 := newWorld(t, func(d *Deps) {
 		d.Options.ClaimsPerMinute = 7
 		d.RateLimit = func(key string, perMinute int, next http.Handler) http.Handler {
-			gotKey, gotLimit = key, perMinute
+			limits[key] = perMinute
 			return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				calls++
 				writeProblem(rw, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Try again later.")
@@ -200,8 +200,28 @@ func TestClaimRateLimit(t *testing.T) {
 	})
 	u := w2.user("zed", 100*day)
 	w2.call("POST", route, map[string]string{"code": "ANY-CODE-0001"}, asUser(u)).problem(429, "rate_limited")
-	if gotKey != "community.claim" || gotLimit != 7 || calls != 1 {
-		t.Errorf("injected limiter: key %q, limit %d, calls %d", gotKey, gotLimit, calls)
+	if limits["community.claim"] != 7 || limits["community.profile"] != 20 || calls != 1 {
+		t.Errorf("injected limiter: limits %v, calls %d", limits, calls)
+	}
+}
+
+func TestProfileWriteRateLimit(t *testing.T) {
+	w := newWorld(t, func(d *Deps) { d.Options.ProfileWritesPerMinute = 2 })
+	alice, bob := w.user("alice", 100*day), w.user("bob", 100*day)
+	const route = "/api/v1/me/contributor/profile"
+	w.call("DELETE", route, nil, asUser(alice))
+	w.call("DELETE", route, nil, asUser(alice))
+	r := w.call("DELETE", route, nil, asUser(alice)).problem(429, "rate_limited")
+	if r.Header.Get("Retry-After") == "" {
+		t.Error("no Retry-After header")
+	}
+	// Per account, and the window ends.
+	if r := w.call("DELETE", route, nil, asUser(bob)); r.Status == http.StatusTooManyRequests {
+		t.Error("bob was limited by alice's writes")
+	}
+	w.clock.Advance(61 * time.Second)
+	if r := w.call("DELETE", route, nil, asUser(alice)); r.Status == http.StatusTooManyRequests {
+		t.Error("still limited after the minute")
 	}
 }
 
@@ -538,7 +558,7 @@ func TestNodeControl(t *testing.T) {
 }
 
 func TestProfileLifecycleAndHandleRules(t *testing.T) {
-	w := newWorld(t)
+	w := newWorld(t, func(d *Deps) { d.Options.ProfileWritesPerMinute = 1000 })
 	alice, bob := w.user("alice", 400*day), w.user("bob", 400*day)
 	const route = "/api/v1/me/contributor/profile"
 	put := func(user string, body map[string]any) response { return w.call("PUT", route, body, asUser(user)) }

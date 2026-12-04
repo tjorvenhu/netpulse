@@ -82,6 +82,10 @@ type Options struct {
 	PublicCacheTTL time.Duration
 	// ClaimsPerMinute limits claim attempts per account. Default 5.
 	ClaimsPerMinute int
+	// ProfileWritesPerMinute limits changes of the own profile and pledges
+	// per account. Each change can touch public pages and the handle
+	// registry. Default 20.
+	ProfileWritesPerMinute int
 }
 
 // Deps are the dependencies of the service. Pool is required. ClickHouse may
@@ -165,6 +169,9 @@ func New(deps Deps) *Service {
 	}
 	if o.ClaimsPerMinute <= 0 {
 		o.ClaimsPerMinute = 5
+	}
+	if o.ProfileWritesPerMinute <= 0 {
+		o.ProfileWritesPerMinute = 20
 	}
 	deps.Options = o
 	return &Service{

@@ -22,7 +22,7 @@ func (f *fakeGaps) Gaps(context.Context) ([]GapHint, error) {
 
 func TestNeedsAndPledgesEndToEnd(t *testing.T) {
 	gaps := &fakeGaps{}
-	w := newWorld(t, func(d *Deps) { d.CoverageGaps = gaps })
+	w := newWorld(t, func(d *Deps) { d.CoverageGaps = gaps; d.Options.ProfileWritesPerMinute = 1000 })
 	alice, bob := w.user("alice", 400*day), w.user("bob", 400*day)
 	w.node(nodeSpec{Owner: alice, Country: "DE", City: "Berlin", ASN: 3320, Since: 100 * day, UptimeDays: 90})
 	w.recompute()

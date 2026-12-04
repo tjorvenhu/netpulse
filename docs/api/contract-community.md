@@ -35,7 +35,7 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | Method and path | Returns | Notes |
 |---|---|---|
 | GET `/me/contributor` | `ContributorDashboard` | |
-| PUT `/me/contributor/profile` | `ContributorProfileSettings` | creates or updates. Handle rules: 3 to 30 characters, `a-z 0-9 -`, not reserved, not the brand name, change interval enforced. `409 conflict` when taken |
+| PUT `/me/contributor/profile` | `ContributorProfileSettings` | creates or updates. Handle rules: 3 to 30 characters, `a-z 0-9 -`, not reserved, not the brand name, change interval enforced. `409 conflict` when taken. Rate limited together with DELETE and the pledge routes: 20 writes per minute and account, then `429 rate_limited` with `Retry-After` |
 | DELETE `/me/contributor/profile` | 204 | removes profile, awards stay recorded privately, handle is released after 90 days |
 | GET `/me/contributor/nodes` | `ContributorNode[]` | |
 | GET `/me/contributor/nodes/{id}` | `ContributorNode` plus `history: Series[]` | own nodes only (checked in SQL) |
