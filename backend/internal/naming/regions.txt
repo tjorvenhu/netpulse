@@ -1,0 +1,489 @@
+# Names of subdivisions and their ISO 3166-2 codes (without the country
+# prefix), for databases that name a region but carry no code. DB-IP Lite is
+# one of them.
+#
+# country;code;name;aliases
+#
+# The table is partial on purpose. A region name that is not listed yields no
+# code, and the location code falls back to UNK. Matching ignores case,
+# diacritics and punctuation, and "ue" for "ü" is matched without being
+# listed.
+#
+# Codes are the current ones of ISO 3166-2. The names and aliases are the
+# English names plus the spellings DB-IP Lite uses (checked against the
+# December 2026 edition). Where ISO changed a code, a database may still
+# deliver the old one in its own code field (India 2023: CT to CG, OR to OD,
+# TG to TS, UT to UK; South Africa 2020: GT to GP, NL to KZN). Such a code is
+# used as delivered; this table only translates names.
+
+# --- Germany --------------------------------------------------------------
+DE;BW;Baden-Württemberg;Baden-Wurttemberg
+DE;BY;Bavaria;Bayern|Free State of Bavaria
+DE;BE;Berlin;Land Berlin|State of Berlin
+DE;BB;Brandenburg;
+DE;HB;Bremen;Free Hanseatic City of Bremen|City state Bremen
+DE;HH;Hamburg;Free and Hanseatic City of Hamburg
+DE;HE;Hesse;Hessen
+DE;MV;Mecklenburg-Vorpommern;Mecklenburg-Western Pomerania
+DE;NI;Lower Saxony;Niedersachsen
+DE;NW;North Rhine-Westphalia;Nordrhein-Westfalen
+DE;RP;Rhineland-Palatinate;Rheinland-Pfalz
+DE;SL;Saarland;
+DE;SN;Saxony;Sachsen|Free State of Saxony
+DE;ST;Saxony-Anhalt;Sachsen-Anhalt
+DE;SH;Schleswig-Holstein;
+DE;TH;Thuringia;Thüringen|Free State of Thuringia
+
+# --- Austria --------------------------------------------------------------
+AT;1;Burgenland;
+AT;2;Carinthia;Kärnten
+AT;3;Lower Austria;Niederösterreich
+AT;4;Upper Austria;Oberösterreich
+AT;5;Salzburg;State of Salzburg
+AT;6;Styria;Steiermark
+AT;7;Tyrol;Tirol
+AT;8;Vorarlberg;
+AT;9;Vienna;Wien|State of Vienna
+
+# --- Switzerland ----------------------------------------------------------
+CH;AG;Aargau;Canton of Aargau
+CH;AR;Appenzell Ausserrhoden;Appenzell Outer Rhodes
+CH;AI;Appenzell Innerrhoden;Appenzell Inner Rhodes
+CH;BL;Basel-Landschaft;Basel-Land|Canton of Basel-Landschaft
+CH;BS;Basel-Stadt;Basel-City|Canton of Basel-Stadt
+CH;BE;Bern;Berne|Canton of Bern
+CH;FR;Fribourg;Freiburg|Canton of Fribourg
+CH;GE;Geneva;Genève|Genf|Canton of Geneva
+CH;GL;Glarus;Canton of Glarus
+CH;GR;Grisons;Graubünden|Canton of Grisons
+CH;JU;Jura;Canton of Jura
+CH;LU;Lucerne;Luzern|Canton of Lucerne
+CH;NE;Neuchâtel;Neuenburg|Canton of Neuchâtel
+CH;NW;Nidwalden;Canton of Nidwalden
+CH;OW;Obwalden;Canton of Obwalden
+CH;SG;St. Gallen;Saint Gallen|Saint Gall|Sankt Gallen|Canton of St. Gallen
+CH;SH;Schaffhausen;Canton of Schaffhausen
+CH;SZ;Schwyz;Canton of Schwyz
+CH;SO;Solothurn;Canton of Solothurn
+CH;TG;Thurgau;Canton of Thurgau
+CH;TI;Ticino;Tessin|Canton of Ticino
+CH;UR;Uri;Canton of Uri
+CH;VS;Valais;Wallis|Canton of Valais
+CH;VD;Vaud;Waadt|Canton of Vaud
+CH;ZG;Zug;Canton of Zug
+CH;ZH;Zurich;Zürich|Canton of Zurich
+
+# --- Netherlands ----------------------------------------------------------
+NL;DR;Drenthe;
+NL;FL;Flevoland;
+NL;FR;Friesland;Fryslân
+NL;GE;Gelderland;
+NL;GR;Groningen;
+NL;LI;Limburg;
+NL;NB;North Brabant;Noord-Brabant
+NL;NH;North Holland;Noord-Holland
+NL;OV;Overijssel;
+NL;UT;Utrecht;
+NL;ZE;Zeeland;
+NL;ZH;South Holland;Zuid-Holland
+
+# --- Belgium --------------------------------------------------------------
+BE;BRU;Brussels Capital;Brussels|Brussels-Capital Region|Brussels Capital Region|Bruxelles-Capitale|Brussels Hoofdstedelijk Gewest
+BE;VLG;Flanders;Flemish Region|Vlaanderen|Vlaams Gewest
+BE;WAL;Wallonia;Walloon Region|Wallonie
+
+# --- France (metropolitan regions) ----------------------------------------
+FR;ARA;Auvergne-Rhône-Alpes;Rhône-Alpes|Auvergne
+FR;BFC;Bourgogne-Franche-Comté;Burgundy-Franche-Comté|Bourgogne|Franche-Comté
+FR;BRE;Brittany;Bretagne
+FR;CVL;Centre-Val de Loire;Centre
+FR;20R;Corsica;Corse
+FR;GES;Grand Est;
+FR;HDF;Hauts-de-France;
+FR;IDF;Île-de-France;
+FR;NOR;Normandy;Normandie
+FR;NAQ;Nouvelle-Aquitaine;New Aquitaine
+FR;OCC;Occitanie;Occitania
+FR;PDL;Pays de la Loire;
+FR;PAC;Provence-Alpes-Côte d'Azur;Provence-Alpes-Cote-d'Azur|Provence|Région Sud
+
+# --- United Kingdom -------------------------------------------------------
+GB;ENG;England;
+GB;SCT;Scotland;
+GB;WLS;Wales;Cymru
+GB;NIR;Northern Ireland;
+
+# --- Italy ----------------------------------------------------------------
+IT;65;Abruzzo;
+IT;77;Basilicata;Basilicate
+IT;78;Calabria;
+IT;72;Campania;
+IT;45;Emilia-Romagna;
+IT;36;Friuli Venezia Giulia;Friuli-Venezia Giulia
+IT;62;Lazio;Latium
+IT;42;Liguria;
+IT;25;Lombardy;Lombardia
+IT;57;Marche;The Marches
+IT;67;Molise;
+IT;21;Piedmont;Piemonte
+IT;75;Apulia;Puglia
+IT;88;Sardinia;Sardegna
+IT;82;Sicily;Sicilia
+IT;52;Tuscany;Toscana
+IT;32;Trentino-Alto Adige;Trentino-South Tyrol|Trentino-Alto Adige/Südtirol
+IT;55;Umbria;
+IT;23;Aosta Valley;Valle d'Aosta|Aosta
+IT;34;Veneto;
+
+# --- Spain ----------------------------------------------------------------
+ES;AN;Andalusia;Andalucía
+ES;AR;Aragon;Aragón
+ES;AS;Asturias;Principality of Asturias|Principado de Asturias
+ES;CN;Canary Islands;Canarias
+ES;CB;Cantabria;
+ES;CE;Ceuta;
+ES;ML;Melilla;
+ES;CM;Castilla-La Mancha;Castille-La Mancha
+ES;CL;Castile and León;Castilla y León|Castille and León
+ES;CT;Catalonia;Catalunya|Cataluña
+ES;EX;Extremadura;
+ES;GA;Galicia;
+ES;IB;Balearic Islands;Illes Balears|Islas Baleares
+ES;RI;La Rioja;
+ES;MD;Madrid;Community of Madrid|Comunidad de Madrid
+ES;MC;Murcia;Region of Murcia|Región de Murcia
+ES;NC;Navarre;Navarra
+ES;PV;Basque Country;País Vasco|Euskadi
+ES;VC;Valencia;Valencian Community|Comunitat Valenciana|Comunidad Valenciana
+
+# --- United States --------------------------------------------------------
+US;AL;Alabama;
+US;AK;Alaska;
+US;AZ;Arizona;
+US;AR;Arkansas;
+US;CA;California;
+US;CO;Colorado;
+US;CT;Connecticut;
+US;DE;Delaware;
+US;DC;District of Columbia;Washington D.C.|Washington DC
+US;FL;Florida;
+US;GA;Georgia;
+US;HI;Hawaii;
+US;ID;Idaho;
+US;IL;Illinois;
+US;IN;Indiana;
+US;IA;Iowa;
+US;KS;Kansas;
+US;KY;Kentucky;
+US;LA;Louisiana;
+US;ME;Maine;
+US;MD;Maryland;
+US;MA;Massachusetts;
+US;MI;Michigan;
+US;MN;Minnesota;
+US;MS;Mississippi;
+US;MO;Missouri;
+US;MT;Montana;
+US;NE;Nebraska;
+US;NV;Nevada;
+US;NH;New Hampshire;
+US;NJ;New Jersey;
+US;NM;New Mexico;
+US;NY;New York;
+US;NC;North Carolina;
+US;ND;North Dakota;
+US;OH;Ohio;
+US;OK;Oklahoma;
+US;OR;Oregon;
+US;PA;Pennsylvania;
+US;RI;Rhode Island;
+US;SC;South Carolina;
+US;SD;South Dakota;
+US;TN;Tennessee;
+US;TX;Texas;
+US;UT;Utah;
+US;VT;Vermont;
+US;VA;Virginia;
+US;WA;Washington;
+US;WV;West Virginia;
+US;WI;Wisconsin;
+US;WY;Wyoming;
+
+# --- Canada ---------------------------------------------------------------
+CA;AB;Alberta;
+CA;BC;British Columbia;
+CA;MB;Manitoba;
+CA;NB;New Brunswick;
+CA;NL;Newfoundland and Labrador;Newfoundland
+CA;NS;Nova Scotia;
+CA;NT;Northwest Territories;
+CA;NU;Nunavut;
+CA;ON;Ontario;
+CA;PE;Prince Edward Island;
+CA;QC;Quebec;Québec
+CA;SK;Saskatchewan;
+CA;YT;Yukon;Yukon Territory
+
+# --- Mexico ---------------------------------------------------------------
+MX;AGU;Aguascalientes;
+MX;BCN;Baja California;
+MX;BCS;Baja California Sur;
+MX;CAM;Campeche;
+MX;CHP;Chiapas;
+MX;CHH;Chihuahua;
+MX;CMX;Mexico City;Ciudad de México|Distrito Federal|CDMX
+MX;COA;Coahuila;Coahuila de Zaragoza
+MX;COL;Colima;
+MX;DUR;Durango;
+MX;GUA;Guanajuato;
+MX;GRO;Guerrero;
+MX;HID;Hidalgo;
+MX;JAL;Jalisco;
+MX;MEX;México;State of Mexico|Estado de México|Mexico State
+MX;MIC;Michoacán;Michoacán de Ocampo
+MX;MOR;Morelos;
+MX;NAY;Nayarit;
+MX;NLE;Nuevo León;
+MX;OAX;Oaxaca;
+MX;PUE;Puebla;
+MX;QUE;Querétaro;Querétaro de Arteaga
+MX;ROO;Quintana Roo;
+MX;SLP;San Luis Potosí;
+MX;SIN;Sinaloa;
+MX;SON;Sonora;
+MX;TAB;Tabasco;
+MX;TAM;Tamaulipas;
+MX;TLA;Tlaxcala;
+MX;VER;Veracruz;Veracruz de Ignacio de la Llave
+MX;YUC;Yucatán;
+MX;ZAC;Zacatecas;
+
+# --- Brazil ---------------------------------------------------------------
+BR;AC;Acre;
+BR;AL;Alagoas;
+BR;AP;Amapá;
+BR;AM;Amazonas;
+BR;BA;Bahia;
+BR;CE;Ceará;
+BR;DF;Federal District;Distrito Federal
+BR;ES;Espírito Santo;
+BR;GO;Goiás;
+BR;MA;Maranhão;
+BR;MT;Mato Grosso;
+BR;MS;Mato Grosso do Sul;
+BR;MG;Minas Gerais;
+BR;PA;Pará;
+BR;PB;Paraíba;
+BR;PR;Paraná;
+BR;PE;Pernambuco;
+BR;PI;Piauí;
+BR;RJ;Rio de Janeiro;
+BR;RN;Rio Grande do Norte;
+BR;RS;Rio Grande do Sul;
+BR;RO;Rondônia;
+BR;RR;Roraima;
+BR;SC;Santa Catarina;
+BR;SP;São Paulo;
+BR;SE;Sergipe;
+BR;TO;Tocantins;
+
+# --- Australia ------------------------------------------------------------
+AU;NSW;New South Wales;
+AU;VIC;Victoria;
+AU;QLD;Queensland;
+AU;WA;Western Australia;
+AU;SA;South Australia;
+AU;TAS;Tasmania;
+AU;ACT;Australian Capital Territory;ACT
+AU;NT;Northern Territory;
+
+# --- Japan ----------------------------------------------------------------
+JP;01;Hokkaido;Hokkaidō
+JP;02;Aomori;
+JP;03;Iwate;
+JP;04;Miyagi;
+JP;05;Akita;
+JP;06;Yamagata;
+JP;07;Fukushima;
+JP;08;Ibaraki;
+JP;09;Tochigi;
+JP;10;Gunma;
+JP;11;Saitama;
+JP;12;Chiba;
+JP;13;Tokyo;Tōkyō
+JP;14;Kanagawa;
+JP;15;Niigata;
+JP;16;Toyama;
+JP;17;Ishikawa;
+JP;18;Fukui;
+JP;19;Yamanashi;
+JP;20;Nagano;
+JP;21;Gifu;
+JP;22;Shizuoka;
+JP;23;Aichi;
+JP;24;Mie;
+JP;25;Shiga;
+JP;26;Kyoto;Kyōto
+JP;27;Osaka;Ōsaka
+JP;28;Hyogo;Hyōgo
+JP;29;Nara;
+JP;30;Wakayama;
+JP;31;Tottori;
+JP;32;Shimane;
+JP;33;Okayama;
+JP;34;Hiroshima;
+JP;35;Yamaguchi;
+JP;36;Tokushima;
+JP;37;Kagawa;
+JP;38;Ehime;
+JP;39;Kochi;Kōchi
+JP;40;Fukuoka;
+JP;41;Saga;
+JP;42;Nagasaki;
+JP;43;Kumamoto;
+JP;44;Oita;Ōita
+JP;45;Miyazaki;
+JP;46;Kagoshima;
+JP;47;Okinawa;
+
+# --- China (mainland) -----------------------------------------------------
+CN;AH;Anhui;
+CN;BJ;Beijing;Peking
+CN;CQ;Chongqing;
+CN;FJ;Fujian;
+CN;GS;Gansu;
+CN;GD;Guangdong;
+CN;GX;Guangxi;Guangxi Zhuang Autonomous Region
+CN;GZ;Guizhou;
+CN;HI;Hainan;
+CN;HE;Hebei;
+CN;HL;Heilongjiang;
+CN;HA;Henan;
+CN;HB;Hubei;
+CN;HN;Hunan;
+CN;JS;Jiangsu;
+CN;JX;Jiangxi;
+CN;JL;Jilin;
+CN;LN;Liaoning;
+CN;NM;Inner Mongolia;Nei Mongol|Inner Mongolia Autonomous Region
+CN;NX;Ningxia;Ningxia Hui Autonomous Region
+CN;QH;Qinghai;
+CN;SN;Shaanxi;
+CN;SD;Shandong;
+CN;SH;Shanghai;
+CN;SX;Shanxi;
+CN;SC;Sichuan;
+CN;TJ;Tianjin;
+CN;XJ;Xinjiang;Xinjiang Uygur Autonomous Region
+CN;XZ;Tibet;Xizang|Tibet Autonomous Region
+CN;YN;Yunnan;
+CN;ZJ;Zhejiang;
+
+# --- South Korea ----------------------------------------------------------
+KR;11;Seoul;Seoul-teukbyeolsi
+KR;26;Busan;Busan-gwangyeoksi|Pusan
+KR;27;Daegu;Daegu-gwangyeoksi
+KR;28;Incheon;Incheon-gwangyeoksi
+KR;29;Gwangju;Gwangju-gwangyeoksi
+KR;30;Daejeon;Daejeon-gwangyeoksi
+KR;31;Ulsan;Ulsan-gwangyeoksi
+KR;41;Gyeonggi-do;Gyeonggi
+KR;42;Gangwon-do;Gangwon|Gangwon-teukbyeoljachido
+KR;43;North Chungcheong;Chungcheongbuk-do
+KR;44;South Chungcheong;Chungcheongnam-do
+KR;45;North Jeolla;Jeollabuk-do|Jeonbuk
+KR;46;South Jeolla;Jeollanam-do
+KR;47;North Gyeongsang;Gyeongsangbuk-do
+KR;48;South Gyeongsang;Gyeongsangnam-do
+KR;49;Jeju-do;Jeju|Jeju-teukbyeoljachido
+KR;50;Sejong;Sejong-si
+
+# --- India ----------------------------------------------------------------
+IN;AN;Andaman and Nicobar Islands;Andaman and Nicobar
+IN;AP;Andhra Pradesh;
+IN;AR;Arunachal Pradesh;
+IN;AS;Assam;
+IN;BR;Bihar;
+IN;CH;Chandigarh;
+IN;CG;Chhattisgarh;
+IN;DH;Dadra and Nagar Haveli and Daman and Diu;
+IN;DL;Delhi;National Capital Territory of Delhi|NCT
+IN;GA;Goa;
+IN;GJ;Gujarat;
+IN;HR;Haryana;
+IN;HP;Himachal Pradesh;
+IN;JK;Jammu and Kashmir;
+IN;JH;Jharkhand;
+IN;KA;Karnataka;
+IN;KL;Kerala;
+IN;LA;Ladakh;
+IN;LD;Lakshadweep;
+IN;MP;Madhya Pradesh;
+IN;MH;Maharashtra;
+IN;MN;Manipur;
+IN;ML;Meghalaya;
+IN;MZ;Mizoram;
+IN;NL;Nagaland;
+IN;OD;Odisha;Orissa
+IN;PY;Puducherry;Pondicherry
+IN;PB;Punjab;
+IN;RJ;Rajasthan;
+IN;SK;Sikkim;
+IN;TN;Tamil Nadu;
+IN;TS;Telangana;
+IN;TR;Tripura;
+IN;UP;Uttar Pradesh;
+IN;UK;Uttarakhand;Uttaranchal
+IN;WB;West Bengal;
+
+# --- South Africa ---------------------------------------------------------
+ZA;EC;Eastern Cape;
+ZA;FS;Free State;Orange Free State
+ZA;GP;Gauteng;
+ZA;KZN;KwaZulu-Natal;
+ZA;LP;Limpopo;
+ZA;MP;Mpumalanga;
+ZA;NW;North West;
+ZA;NC;Northern Cape;
+ZA;WC;Western Cape;
+
+# --- Sweden ---------------------------------------------------------------
+SE;K;Blekinge;Blekinge County|Blekinge län
+SE;W;Dalarna;Dalarna County|Dalarnas län
+SE;I;Gotland;Gotland County|Gotlands län
+SE;X;Gävleborg;Gävleborg County|Gävleborgs län
+SE;N;Halland;Halland County|Hallands län
+SE;Z;Jämtland;Jämtland County|Jämtlands län
+SE;F;Jönköping;Jönköping County|Jönköpings län
+SE;H;Kalmar;Kalmar County|Kalmar län
+SE;G;Kronoberg;Kronoberg County|Kronobergs län
+SE;BD;Norrbotten;Norrbotten County|Norrbottens län
+SE;M;Skåne;Skåne County|Skåne län|Scania
+SE;AB;Stockholm;Stockholm County|Stockholms län
+SE;D;Södermanland;Södermanland County|Södermanlands län
+SE;C;Uppsala;Uppsala County|Uppsala län
+SE;S;Värmland;Värmland County|Värmlands län
+SE;AC;Västerbotten;Västerbotten County|Västerbottens län
+SE;Y;Västernorrland;Västernorrland County|Västernorrlands län
+SE;U;Västmanland;Västmanland County|Västmanlands län
+SE;O;Västra Götaland;Västra Götaland County|Västra Götalands län
+SE;T;Örebro;Örebro County|Örebro län
+SE;E;Östergötland;Östergötland County|Östergötlands län
+
+# --- Poland ---------------------------------------------------------------
+PL;02;Lower Silesia;Dolnośląskie|Lower Silesian Voivodeship
+PL;04;Kujawsko-Pomorskie;Kuyavia-Pomerania|Kuyavian-Pomeranian Voivodeship
+PL;06;Lublin;Lubelskie|Lublin Voivodeship
+PL;08;Lubusz;Lubuskie|Lubusz Voivodeship
+PL;10;Łódź Voivodeship;Łódzkie|Łódź
+PL;12;Lesser Poland;Małopolskie|Lesser Poland Voivodeship
+PL;14;Mazovia;Mazowieckie|Masovia|Masovian Voivodeship
+PL;16;Opole Voivodeship;Opolskie|Opole
+PL;18;Subcarpathia;Podkarpackie|Subcarpathian|Subcarpathian Voivodeship
+PL;20;Podlasie;Podlaskie|Podlaskie Voivodeship
+PL;22;Pomerania;Pomorskie|Pomeranian Voivodeship
+PL;24;Silesia;Śląskie|Silesian Voivodeship
+PL;26;Świętokrzyskie;Holy Cross|Świętokrzyskie Voivodeship
+PL;28;Warmia-Masuria;Warmińsko-Mazurskie|Warmian-Masurian Voivodeship
+PL;30;Greater Poland;Wielkopolskie|Greater Poland Voivodeship
+PL;32;West Pomerania;Zachodniopomorskie|West Pomeranian Voivodeship

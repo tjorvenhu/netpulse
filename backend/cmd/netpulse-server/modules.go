@@ -1,0 +1,233 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/config"
+	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
+	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
+	"github.com/tjorvenhu/netpulse/backend/internal/ingest"
+	"github.com/tjorvenhu/netpulse/backend/internal/installer"
+	"github.com/tjorvenhu/netpulse/backend/internal/naming"
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/notify"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/routing"
+)
+
+// modules builds the parts of the server this process runs, by role. It is
+// the one place where packages are wired together. A package that joins the
+// server adds a block here: construct it from the fields of app, append a
+// module with its Mount (HTTP routes) and Run (background work).
+//
+// Expected to join, by role:
+//
+//	api           httpx and auth, adminapi, publicapi, sse
+//	scheduler     registry, scheduler, coverage
+//	intelligence  stats, intelligence, incidents
+//	routing       routing
+//	discovery     discovery
+//	notify        notifications
+//
+// Seams those packages replace or use:
+//
+//	ingest.Deps.ASNLookup   maps traceroute hops to origin ASNs
+//	app.bus                 bus.Publisher and bus.Subscriber for events
+//	app.settings            cached system_settings reader
+//	app.sealer              encryption of *_enc columns
+//	app.health              health.Registry, one check per role
+//	app.metrics             Prometheus registry
+func (a *app) modules(ctx context.Context) ([]module, error) {
+	var mods []module
+
+	geo, err := geoip.New(a.cfg.GeoIP, geoip.Deps{Pool: a.pool, Logger: a.logger, Now: a.clock.Now})
+	if err != nil {
+		return nil, err
+	}
+	a.health.Register("geoip", geoHealth(geo))
+	mods = append(mods, module{name: "geoip", run: func(ctx context.Context) error {
+		defer geo.Close()
+		geo.Run(ctx)
+		return nil
+	}})
+
+	// The PeeringDB connector of discovery is the one importer of network
+	// types; geoip reads what it wrote to autonomous_systems.
+	if a.cfg.Has(config.RoleDiscovery) {
+		runner, err := discovery.NewRunner(
+			discovery.Deps{Pool: a.pool, Logger: a.logger.With("module", "discovery"), Clock: a.clock},
+			discovery.Options{
+				BrandName: a.cfg.BrandName, SiteURL: a.cfg.PublicURL.String(),
+				CacheDir: filepath.Join(a.cfg.DataDir, "discovery"), Getenv: a.cfg.Getenv,
+			},
+			discovery.DefaultConnectors()...)
+		if err != nil {
+			return nil, err
+		}
+		a.discovery = runner
+		run := runner.Run
+		if !a.cfg.DiscoverySync {
+			run = runner.EnsureSources
+		}
+		mods = append(mods, module{name: "discovery", run: run})
+	}
+
+	if a.cfg.Has(config.RoleRouting) {
+		opt, err := routing.OptionsFromEnv(a.cfg.Getenv, a.cfg.BrandName, a.cfg.PublicURL.String())
+		if err != nil {
+			return nil, err
+		}
+		svc, err := routing.New(routing.Deps{
+			Postgres: a.pool, ClickHouse: a.ch, Log: a.logger.With("module", "routing"),
+			Clock: a.clock, Options: opt, Publisher: a.bus,
+		})
+		if err != nil {
+			return nil, err
+		}
+		a.routing = svc
+		mods = append(mods, module{name: "routing", run: svc.Run})
+	}
+
+	if a.cfg.Has(config.RoleNotify) {
+		engine, err := notify.New(
+			notify.Deps{Pool: a.pool, Logger: a.logger.With("module", "notify"), Clock: a.clock, Sealer: a.sealer, Events: busEvents{a.bus}},
+			notify.Options{
+				BrandName: a.cfg.BrandName, SiteURL: strings.TrimRight(a.cfg.PublicURL.String(), "/"),
+				SMTP: notify.SMTPOptions{
+					Addr: a.cfg.SMTP.Addr, From: a.cfg.SMTP.From, FromName: a.cfg.SMTP.FromName,
+					Username: a.cfg.SMTP.Username, Password: a.cfg.SMTP.Password, ImplicitTLS: a.cfg.SMTP.ImplicitTLS,
+				},
+			})
+		if err != nil {
+			return nil, err
+		}
+		a.notify = engine
+		mods = append(mods, module{name: "notify", run: engine.Run})
+	}
+	var (
+		resolver     geoip.Resolver         = geo
+		locationCode nodes.LocationCodeFunc = naming.LocationCode
+	)
+
+	if a.cfg.Has(config.RoleAPI) {
+		api, err := agentapi.New(ctx, agentapi.Deps{
+			Pool: a.pool, ClickHouse: a.ch, Results: a.bus, Events: a.bus, Settings: a.settings, Sealer: a.sealer,
+			GeoIP: resolver, Location: locationCode, Clock: a.clock, Logger: a.logger.With("module", "agentapi"),
+			Metrics: a.metrics, Health: a.health,
+			Config: agentapi.Config{
+				Audience:         a.cfg.AgentAudience(),
+				PublicURL:        a.cfg.PublicURL.String(),
+				TrustedProxies:   a.cfg.TrustedProxies,
+				PublicEnrollment: a.cfg.PublicEnrollment,
+				Limits: agentapi.Limits{
+					EnrollRequestsPerIPMinute: a.cfg.Enrollment.RequestsPerIPMinute,
+					NewPerIPHour:              a.cfg.Enrollment.NewPerIPHour,
+					NewPerPrefixHour:          a.cfg.Enrollment.NewPerPrefixHour,
+					NewGlobalHour:             a.cfg.Enrollment.NewGlobalHour,
+				},
+				RenameDebounce:      a.cfg.Nodes.RenameDebounce,
+				BackpressurePending: a.cfg.Ingest.BackpressurePending,
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, module{name: "agentapi", mount: api.Mount, run: api.Run})
+
+		inst, err := installer.New(installer.Config{
+			Brand: a.cfg.BrandName, PublicURL: a.cfg.PublicURL.String(),
+			AgentURL: a.cfg.AgentURL.String(), APIURL: a.cfg.APIURL.String(),
+		}, installer.Deps{Pool: a.pool, Logger: a.logger.With("module", "installer")})
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, module{name: "installer", mount: inst.Mount})
+
+		monitor := nodes.NewMonitor(nodes.MonitorDeps{
+			Pool: a.pool, ClickHouse: a.ch, Bus: a.bus, Settings: a.settings, Clock: a.clock,
+			Logger: a.logger.With("module", "nodes"), Health: a.health, Metrics: a.metrics,
+			Config: nodes.MonitorConfig{
+				OfflineGrace:       a.cfg.Nodes.OfflineGrace,
+				MassOfflineShare:   a.cfg.Nodes.MassOfflineShare,
+				MassOfflineMinimum: a.cfg.Nodes.MassOfflineMinimum,
+			},
+		})
+		mods = append(mods, module{name: "nodes", run: monitor.Run})
+	}
+
+	if a.cfg.Has(config.RoleIngest) {
+		worker, err := ingest.New(ingest.Deps{
+			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock,
+			Logger: a.logger.With("module", "ingest"), Metrics: a.metrics, Health: a.health,
+			Config: ingest.Config{
+				BatchSize:     a.cfg.Ingest.BatchSize,
+				FlushInterval: a.cfg.Ingest.FlushInterval,
+				MaxDeliver:    a.cfg.Ingest.MaxDeliver,
+				SampleRate:    a.cfg.Ingest.SampleRate,
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, module{name: "ingest", run: worker.Run})
+	}
+
+	return mods, nil
+}
+
+// geoHealth reports the location databases as one component. Without any
+// usable provider nodes are still enrolled, but named XX-UNK, so that state
+// is degraded and not failing.
+func geoHealth(geo *geoip.Service) health.Check {
+	return func(context.Context) health.Status {
+		var ok int
+		var problems []string
+		for _, h := range geo.Health() {
+			switch h.Status {
+			case geoip.HealthOK:
+				ok++
+			case geoip.HealthDegraded, geoip.HealthFailing:
+				problems = append(problems, fmt.Sprintf("%s: %s", h.Provider, h.LastError))
+			}
+		}
+		switch {
+		case ok == 0:
+			return health.Status{State: health.StateDegraded, Detail: "no location database loaded, new nodes are named without a place"}
+		case len(problems) > 0:
+			return health.Status{State: health.StateDegraded, Detail: strings.Join(problems, "; "), Metrics: map[string]float64{"providers_ok": float64(ok)}}
+		}
+		return health.Status{State: health.StateOK, Metrics: map[string]float64{"providers_ok": float64(ok)}}
+	}
+}
+
+// busEvents turns bus traffic into wake-up signals for the notification
+// engine, which reads the facts themselves from the database.
+type busEvents struct{ bus *bus.Bus }
+
+func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Event, error) {
+	out := make(chan notify.Event, 16)
+	signal := func(eventType string) bus.Handler {
+		return func(context.Context, bus.Message) error {
+			select {
+			case out <- notify.Event{Type: eventType}:
+			default:
+			}
+			return nil
+		}
+	}
+	for subject, eventType := range map[string]string{
+		bus.SubjectIncidentEvents + ".>": notify.EventIncidentUpdated,
+		bus.SubjectNodeEvents + ".>":     notify.EventNodeOffline,
+		bus.SubjectRouting:               notify.EventRoutingAnomaly,
+	} {
+		if _, err := b.bus.Subscribe(ctx, subject, signal(eventType)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
