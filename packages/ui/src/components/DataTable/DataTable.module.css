@@ -453,6 +453,11 @@
     row-gap: var(--np-space-2);
   }
 
+  /* The filters take the first line, the table tools the second. */
+  .toolbarStart {
+    flex: 1 1 100%;
+  }
+
   .count {
     display: none;
   }

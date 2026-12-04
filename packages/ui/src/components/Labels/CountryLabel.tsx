@@ -24,10 +24,20 @@ export function CountryLabel({ code, showName = true, className }: CountryLabelP
   if (!code) return <NoData className={className} />;
   const upper = code.toUpperCase();
   const name = fmt.countryName(upper);
+  // Node and the browser ship different ICU data ("Hong Kong SAR China" against "Hong Kong").
+  // The browser's name wins without a hydration error.
   return (
-    <span className={cx(styles.label, className)} title={showName ? undefined : name}>
+    <span className={cx(styles.label, className)} title={showName ? undefined : name} suppressHydrationWarning>
       <span className={styles.code}>{upper}</span>
-      {showName ? <span className={styles.name}>{name}</span> : <span className="np-visually-hidden">{name}</span>}
+      {showName ? (
+        <span className={styles.name} suppressHydrationWarning>
+          {name}
+        </span>
+      ) : (
+        <span className="np-visually-hidden" suppressHydrationWarning>
+          {name}
+        </span>
+      )}
     </span>
   );
 }

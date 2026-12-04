@@ -4,7 +4,8 @@
   justify-content: space-between;
   gap: var(--np-space-4) var(--np-space-6);
   flex-wrap: wrap;
-  padding-bottom: var(--np-space-5);
+  /* The stack gap of the page separates the header from what follows. */
+  padding-bottom: 0;
 }
 
 .text {

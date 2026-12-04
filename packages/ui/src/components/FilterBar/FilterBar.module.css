@@ -90,3 +90,10 @@
     max-width: 100%;
   }
 }
+
+@media (max-width: 640px) {
+  .search {
+    flex: 1 1 100%;
+    width: auto;
+  }
+}
