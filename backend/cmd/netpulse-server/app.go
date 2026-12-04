@@ -25,6 +25,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/healthboard"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
@@ -48,6 +49,7 @@ type app struct {
 	sealer   *platform.Sealer
 	metrics  *prometheus.Registry
 	health   *health.Registry
+	board    *healthboard.Board // the checks of all processes
 
 	// Set by modules for the roles this process runs, nil otherwise. The
 	// admin API reads status from them and starts manual runs.

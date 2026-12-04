@@ -362,6 +362,27 @@ func TestServerRoles(t *testing.T) {
 	if !strings.Contains(body, "netpulse_ingest_backlog") || strings.Contains(body, "netpulse_enrollments_total") {
 		t.Fatal("metrics do not match the role: want ingest metrics and no agent API metrics")
 	}
+
+	// The process shares its checks with the admin API of other processes.
+	pool, err := platform.OpenPostgres(context.Background(), s.cfg.DatabaseURL, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var n int
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM component_health WHERE component = 'ingest'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the ingest process did not report its health to component_health")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // TestServerSchedulerRole: the scheduler role loads the built-in target
