@@ -76,6 +76,8 @@ export const account: typeof en = {
     profile: 'Öffentliches Profil',
     security: 'Anmeldung und Sicherheit',
     data: 'Ihre Daten',
+    apiKeys: 'API-Schlüssel',
+    notifications: 'Benachrichtigungen',
   },
   noProfile: 'Sie haben kein öffentliches Profil. Ihre Knoten zählen trotzdem.',
   profilePublic: 'Öffentliches Profil',

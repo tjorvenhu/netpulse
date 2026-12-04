@@ -6,6 +6,7 @@
 import type { ApiRequest, HttpMethod, Transport } from '../transport';
 import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
+import { ME_ACCOUNT_ROUTES } from './account-me';
 import { ACCOUNT_ROUTES } from './admin-accounts';
 import { COMMUNITY_ADMIN_ROUTES } from './admin-community';
 import { INTEL_ROUTES } from './admin-intel';
@@ -98,6 +99,7 @@ route('POST', `${PUBLIC}/auth/logout`, session.webLogout);
 route('GET', `${PUBLIC}/me`, session.webSession);
 route('GET', `${PUBLIC}/me/export`, session.webExport);
 route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
+for (const [method, pattern, handler] of ME_ACCOUNT_ROUTES) route(method, pattern, handler);
 
 // Public API: community.
 route('GET', `${PUBLIC}/community`, community.communityOverview);

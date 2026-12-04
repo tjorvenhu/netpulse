@@ -32,6 +32,8 @@ export const footer = {
   imagery:
     'Erdbilder: NASA Earth Observatory (Blue Marble: Next Generation, Reto Stöckli; Black Marble 2016, Joshua Stevens und Miguel Román). Grenzen: Natural Earth.',
   imageryMore: 'Details',
+  measurements: 'Wie wir messen',
+  report: 'Opt-out und Missbrauch',
 };
 
 export const meta = {

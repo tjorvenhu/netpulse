@@ -6,7 +6,7 @@
  * Kept in a separate file so that types.ts can be extended by the backend without conflicts.
  */
 
-import type { NodeAction, Overview, TargetStats } from './types';
+import type { IncidentCategory, NodeAction, Overview, Severity, TargetStats } from './types';
 
 /** GET /api/v1/status */
 export type PlatformStatus = Pick<Overview, 'platform' | 'observed'>;
@@ -110,3 +110,118 @@ export interface SavedViewState {
  * renders such rows with columns derived from the keys, until the page gets a typed table.
  */
 export type AdminRecord = { id: string } & Record<string, unknown>;
+
+/**
+ * The own account: API keys, notification channels and rules (/api/v1/me/api-keys,
+ * /api/v1/me/notifications/*), and reports (POST /api/v1/reports). Answers are the generated
+ * shapes of types-public.ts. Request bodies name the vocabularies of the handlers in
+ * backend/internal/publicapi/account and backend/internal/auth.
+ */
+export type {
+  APIKey as ApiKey,
+  Channel as NotificationChannel,
+  ReportReceipt,
+  Rule as NotificationRule,
+  RuleFilter as NotificationRuleFilter,
+} from './types-public';
+
+/** abuse_reports.kind (account.ReportKinds). */
+export type ReportKind = 'opt_out' | 'abuse' | 'data_removal' | 'other';
+
+/** POST /api/v1/reports. Subject or message must be given. 5 per hour and address. */
+export interface ReportCreate {
+  kind: ReportKind;
+  /** At most 200 characters on one line. */
+  contact?: string;
+  /** Host, prefix or node concerned. At most 300 characters on one line. */
+  subject?: string;
+  /** At most 5000 characters. */
+  message?: string;
+}
+
+/** auth.KeyScopes. */
+export type ApiKeyScope = 'read' | 'explore';
+
+/** POST /api/v1/me/api-keys. The rate limit cannot be chosen by the account. */
+export interface ApiKeyCreate {
+  /** 1 to 80 characters. */
+  name: string;
+  /** Empty: read. */
+  scopes?: ApiKeyScope[];
+  /** RFC 3339, in the future. null: no expiry. */
+  expires_at?: string | null;
+}
+
+/** auth.ChannelKinds. */
+export type NotificationChannelKind = 'email' | 'webhook' | 'discord' | 'slack' | 'matrix';
+
+/**
+ * The write-only configuration of a channel. email: address. webhook: url, optional secret.
+ * discord, slack: url. matrix: homeserver, room_id, access_token.
+ */
+export interface NotificationChannelConfig {
+  address?: string;
+  url?: string;
+  secret?: string;
+  homeserver?: string;
+  room_id?: string;
+  access_token?: string;
+}
+
+/** POST /api/v1/me/notifications/channels. At most 10 channels per account. */
+export interface NotificationChannelCreate {
+  /** 1 to 80 characters on one line. */
+  name: string;
+  kind: NotificationChannelKind;
+  config: NotificationChannelConfig;
+  /** Default true. */
+  enabled?: boolean;
+}
+
+/**
+ * PATCH /api/v1/me/notifications/channels/{id}. Absent fields stay. A config replaces the stored
+ * one as a whole, and the channel has to be verified again. The kind cannot change.
+ */
+export interface NotificationChannelUpdate {
+  name?: string;
+  config?: NotificationChannelConfig;
+  enabled?: boolean;
+}
+
+/** account.RuleEvents. */
+export type NotificationRuleEvent = 'incident.created' | 'incident.resolved';
+
+/** account.RuleDigests. */
+export type NotificationDigest = 'immediate' | 'hourly' | 'daily';
+
+/** The filter of a rule. An empty list does not restrict, min_severity null means every severity. */
+export interface NotificationRuleFilterInput {
+  events?: NotificationRuleEvent[];
+  min_severity?: Severity | null;
+  categories?: IncidentCategory[];
+  /** ISO 3166-1 alpha-2, at most 250. */
+  countries?: string[];
+  /** At most 100. */
+  asns?: number[];
+  /** Provider slugs, at most 100. */
+  providers?: string[];
+}
+
+/** POST /api/v1/me/notifications/rules. At most 50 rules per account. */
+export interface NotificationRuleCreate {
+  /** One of the own channels. */
+  channel_id: string;
+  /** 1 to 80 characters on one line. */
+  name: string;
+  /** Default true. */
+  enabled?: boolean;
+  /** Replaces the stored filter as a whole. */
+  filter?: NotificationRuleFilterInput;
+  /** 60 to 86400, default 900. */
+  cooldown_sec?: number;
+  /** Default immediate. */
+  digest?: NotificationDigest;
+}
+
+/** PATCH /api/v1/me/notifications/rules/{id}. Absent fields stay. */
+export type NotificationRuleUpdate = Partial<NotificationRuleCreate>;

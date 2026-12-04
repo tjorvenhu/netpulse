@@ -38,6 +38,12 @@ export async function SiteFooter({ brandName, docsUrl, repositoryUrl, attributio
             <Link href="/data-sources" variant="quiet">
               {t('footer.sources')}
             </Link>
+            <Link href="/about/measurements" variant="quiet">
+              {t('footer.measurements')}
+            </Link>
+            <Link href="/about/measurements/report" variant="quiet">
+              {t('footer.report')}
+            </Link>
             {repositoryUrl ? (
               <Link href={repositoryUrl} variant="quiet">
                 {t('footer.repository')}

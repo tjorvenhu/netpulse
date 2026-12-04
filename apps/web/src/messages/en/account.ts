@@ -75,6 +75,8 @@ export const account = {
     profile: 'Public profile',
     security: 'Sign-in and security',
     data: 'Your data',
+    apiKeys: 'API keys',
+    notifications: 'Notifications',
   },
   noProfile: 'You have no public profile. Your nodes count either way.',
   profilePublic: 'Public profile',
