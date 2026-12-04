@@ -471,7 +471,7 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
 	var retired string
-	err = tx.QueryRow(ctx, `UPDATE nodes SET status = 'retired', status_reason = $3, status_changed_at = $4, retired_at = $4,
+	err = tx.QueryRow(ctx, `UPDATE nodes SET status = 'retired', status_reason = $3, status_changed_at = $4, retired_at = $4, online_since = NULL,
 			plan_version = $5, pending_commands = pending_commands || $6::jsonb, updated_at = $4
 		WHERE id = $1::uuid AND owner_user_id = $2::uuid AND status <> 'retired'
 		RETURNING id::text`, id, u.ID, reason, now, newID(), string(cmd)).Scan(&retired)
@@ -485,6 +485,11 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 	}
 	if _, err := tx.Exec(ctx, `UPDATE node_identities SET revoked_at = $2, revoked_reason = $3 WHERE node_id = $1::uuid AND revoked_at IS NULL`,
 		id, now, reason); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// An open claim code would let somebody else take over the retired node.
+	if _, err := tx.Exec(ctx, `DELETE FROM node_claims WHERE node_id = $1::uuid AND claimed_at IS NULL`, id); err != nil {
 		s.fail(w, r, err)
 		return
 	}

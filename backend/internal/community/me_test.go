@@ -466,9 +466,13 @@ func TestNodeControl(t *testing.T) {
 		t.Errorf("oversized body: status %d", r.Status)
 	}
 
-	// Retiring.
+	// Retiring. An open claim code dies with the node.
 	vBefore := read().PlanVersion
+	w.claimCode(id, "OPEN-CODE-0005", time.Hour)
 	w.call("DELETE", path, nil, asUser(alice)).want(204)
+	if c := one[int](w, `SELECT count(*) FROM node_claims WHERE node_id = $1::uuid AND claimed_at IS NULL`, id); c != 0 {
+		t.Errorf("%d open claim codes after retiring", c)
+	}
 	s = read()
 	if s.Status != "retired" || s.RetiredAt == nil || !s.RetiredAt.Equal(w.now()) || s.PlanVersion == vBefore || !isV7(s.PlanVersion) {
 		t.Errorf("after retiring: %+v", s)
