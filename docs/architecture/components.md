@@ -3,11 +3,9 @@
 This document maps the 15 product components to code, server roles, data and interfaces. It is the
 detail view of `overview.md`. Where the two differ, `overview.md` and the contracts win.
 
-Status of this document: the contracts exist (`protocol/`, the two schema directories,
-`packages/api-client/src/types.ts`, `docs/api/contract.md`). The implementation is in progress. On
-`build/v1` at the time of writing only the backend packages `geoip`, `migrate` and `testdb` exist.
-All other package names below follow the overview diagram and the workstreams in progress. The
-code is authoritative for the final names.
+The package names below are those of `backend/internal`. The wiring of packages to roles is in
+`backend/cmd/netpulse-server` (`modules.go`, `api.go`). Where this document and the code differ,
+the code is right.
 
 ## Processes and roles
 
@@ -27,11 +25,11 @@ code is authoritative for the final names.
 |---|---|---|
 | `api` | agent API, public API, admin API, SSE | yes, behind a load balancer |
 | `ingest` | consumer of `NP_RESULTS`, enrichment, ClickHouse writer | yes, the consumer is a work queue |
-| `scheduler` | assignment planning, plan version bumps, job leases, coverage | one active instance (see `scalability.md`) |
-| `intelligence` | baselines, anomaly detection, incident correlation, trust scoring | one active instance |
-| `routing` | RIS Live client, routing event detection | one active instance |
-| `discovery` | source connectors, target validation, status page polling | one active instance |
-| `notify` | notification rules and delivery | one active instance |
+| `scheduler` | assignment planning, plan version bumps, job leases, target revalidation (`registry`, every 6 hours), coverage, PostgreSQL cleanup (`cleanup`) | yes, runs and cleanup passes are serialized by advisory locks (see `scalability.md`, bottleneck 10) |
+| `intelligence` | baselines, anomaly detection, incident correlation, trust scoring | yes, every pass is single-flight through an advisory lock |
+| `routing` | RIS Live client, routing event detection | no: a second process stores every event twice |
+| `discovery` | source connectors, status page polling | yes, every connector run is single-flight through an advisory lock |
+| `notify` | notification rules and delivery | yes, poller and workers are single-flight through advisory locks |
 
 Roles never call each other in process across a role boundary. They meet in PostgreSQL, in
 ClickHouse and on NATS. That rule is what allows the split into processes later
@@ -128,7 +126,7 @@ accepts result batches. It does not decide what is measured. That is the schedul
 
 | | |
 |---|---|
-| Code | `agent/` with `agent/internal/measure` (module contract), `agent/internal/modules` (ping, dns, http, tcp, tls, traceroute, ntp, quic, throughput), `agent/internal/netguard` (address policy) |
+| Code | `agent/` with `agent/internal/measure` (module contract), `agent/internal/modules` (ping, dns, http, tcp, tls, traceroute, ntp, quic), `agent/internal/netguard` (address policy). The protocol names a `throughput` type, but no module implements it (ADR 0010) |
 | Role | not part of the server |
 | Owns (local files) | Ed25519 key pair, pinned controller keys, the current signed plan, the result buffer, traffic counters |
 | Interface | `protocol/` over HTTPS, always initiated by the agent |
@@ -172,7 +170,7 @@ basis. Details: `../data-sources.md` and `../targets.md`.
 |---|---|
 | Code | `backend/internal/agentapi` (accept), `backend/internal/bus` (streams), `backend/internal/ingest` (worker) |
 | Roles | `api` accepts, `ingest` writes |
-| Owns (ClickHouse) | `measurements`, `traceroutes`, and through materialized views `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`, `agg_node_1h`, `agg_global_1m` |
+| Owns (ClickHouse) | `measurements`, `traceroutes`, and through materialized views `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`, `agg_node_1h`, `agg_global_1m`, `agg_node_target_1m`, `agg_perspective_1m` |
 | Owns (NATS) | streams `NP_RESULTS` and `NP_DLQ` |
 | Reads | `nodes`, `targets`, `measurement_assignments` for validation and enrichment |
 
@@ -203,7 +201,7 @@ lock like the detectors. The coverage of the network (`../coverage-score.md`) is
 
 | | |
 |---|---|
-| Code | `backend/internal/intelligence` (correlator) |
+| Code | `backend/internal/incidents` (correlator, lifecycle, diagnostics) |
 | Role | `intelligence` |
 | Owns (PostgreSQL) | `incidents`, `incident_events`, `incident_evidence`, `incident_entities`, the sequence `incident_public_seq` |
 | Owns (ClickHouse) | `incident_snapshots` |
@@ -235,7 +233,7 @@ term. Routing findings are suspicions until confirmed. Details: `routing.md`.
 | | |
 |---|---|
 | Code | `backend/internal/community`, contributor pages in `apps/web`, community pages in `apps/admin` |
-| Role | `api` for the HTTP routes. The periodic recompute runs in one process (proposed: the `intelligence` role, because it reads the same rollups. The code decides) |
+| Role | `api`, for the HTTP routes and for the periodic recompute (`community.Run`), which is single-flight across processes through an advisory lock |
 | Owns (PostgreSQL) | `contributor_profiles`, `reserved_handles`, `contributor_scores`, `contributor_stats_daily`, `node_contributions`, `contributor_achievements`, `coverage_needs`, `coverage_pledges`, `community_events`, `abuse_reports` |
 | Reads | `nodes` (owner, status, trust, location, ASN, network type, registration time), `node_trust_scores`, ClickHouse `agg_node_1h` (measurements, success, traffic per node) and `node_metrics` (uptime) |
 | Writes elsewhere | through the node service only: claim, pause, visibility, location correction, retire |
@@ -259,7 +257,7 @@ derived from that. The package never writes to `nodes` directly and never reads 
 |---|---|
 | Code | `backend/internal/publicapi`, `backend/internal/auth`, `backend/internal/httpx` |
 | Role | `api` |
-| Owns | `users`, `sessions`, `webauthn_credentials`, `user_tokens`, `organizations`, `organization_members`, `api_keys` |
+| Owns | `users`, `sessions`, `user_tokens`, `api_keys`. The tables `webauthn_credentials`, `organizations` and `organization_members` exist in the schema, but no code writes them: passkeys and organizations are not implemented. The account export reads organization memberships, and the admin node list joins `organizations` for a name |
 | HTTP | `/api/v1/*`, OpenAPI at `/api/v1/openapi.json` |
 
 Anonymous read access to aggregated data, optional API keys with their own rate limit, session
@@ -275,18 +273,19 @@ owners or internal node names. Details: `../api/contract.md` and `../api/privacy
 | Owns | `audit_logs`, `system_settings`, `saved_views` |
 | HTTP | `/api/admin/v1/*`, SSE `/api/admin/v1/stream` |
 
-The operations center is the only way to change platform state by hand: node actions, target
-review, plans, emergency stop, releases, retention, users. Every mutation writes an audit log
-entry. Administrators and super administrators need a verified second factor.
+The admin API is the only way to change platform state by hand: node actions, target review,
+plans, emergency stop, releases, retention, users. The operations center covers most of it.
+Retention has no page there and is changed through `PATCH /api/admin/v1/storage/retention`
+(`data-retention.md`). Every mutation writes an audit log entry. Administrators and super administrators need a verified second factor.
 
 ### 13. Notification Engine
 
 | | |
 |---|---|
-| Code | `backend/internal/notifications` |
+| Code | `backend/internal/notify`, address guard for outgoing requests in `backend/internal/notify/safedial` |
 | Role | `notify` |
 | Owns | `notification_channels`, `notification_rules`, `notification_deliveries` |
-| NATS | durable consumer on `NP_EVENTS` (`np.events.incident.*`, `np.events.node.*`) |
+| Events | a poller reads `incidents`, `incident_events`, `node_events` and other tables behind a cursor in `system_settings` (`notify/poll.go`). Messages on `np.events.incident.>`, `np.events.node.>` and `np.events.routing` only make it look sooner |
 | External | SMTP, webhooks, Discord, Slack, Matrix |
 
 Rules filter events. Deliveries are deduplicated by `(channel_id, dedup_key)`, retried with
@@ -297,8 +296,8 @@ of address policy the agent uses (see `../security/threat-model.md`). Details: `
 
 | | |
 |---|---|
-| Code | no package of its own. Retention manager in `backend/internal/ingest` or `backend/internal/platform` (the code decides), queries in `publicapi` |
-| Role | `ingest` for retention, `api` for queries |
+| Code | no package of its own. ClickHouse expires rows by TTL, changed through `PATCH /api/admin/v1/storage/retention` (`backend/internal/adminapi/intel/storage.go`). PostgreSQL rows are deleted by `backend/internal/cleanup`. Queries in `publicapi` |
+| Role | `scheduler` for the PostgreSQL cleanup, `api` for queries and TTL changes |
 | Data | `agg_1h` (2 years), `agg_1d` (unlimited), `routing_notable`, `coverage_snapshots`, `incident_snapshots`, and the incident tables in PostgreSQL |
 | HTTP | `/api/v1/replay?at=`, `/api/v1/measurements` (Explore), `/api/v1/timeseries/{metric}` with long ranges |
 
@@ -335,15 +334,14 @@ a documented origin and an approval basis.
 ### NATS
 
 Stream names and subjects are constants in `backend/internal/bus`. A prefix
-(`NETPULSE_NATS_PREFIX`) can be put in front of all of them so that several installations share
-one NATS server. The values below are those of the controller core workstream at the time of
-writing.
+(`NETPULSE_NATS_PREFIX`, empty by default) can be put in front of all of them so that several
+installations share one NATS server. The streams are created by `bus.EnsureStreams`.
 
 | Stream | Subjects | Kind | Retention | Publisher | Consumer |
 |---|---|---|---|---|---|
-| `NP_RESULTS` | `np.results.<node_id>` | work queue, one message per result, message ID is the result ID | 72 h, size limit, new messages are refused when full | agent API | durable consumer `ingest` |
-| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results) | fan-out | 24 h | controller, intelligence, routing, ingest | `notify` and others (durable consumers). The SSE streams of the `api` role do not subscribe yet: they poll PostgreSQL and ClickHouse every few seconds while a client is connected (`backend/internal/sse`, `AddPoller`), which also works when the roles run in separate processes. `sse.Broker.Attach` takes a bus source when one is added |
-| `NP_DLQ` | `np.dlq.results` | dead letters of the ingest worker | 14 days | ingest | operators |
+| `NP_RESULTS` | `np.results.<node_id>` | work queue, one message per result, message ID is the result ID | 72 h, `NETPULSE_RESULTS_STREAM_MAX_MB` (default 2048), new messages are refused when full. Duplicate window `NETPULSE_INGEST_DEDUP_WINDOW` (10 minutes) | agent API | durable consumer `ingest` |
+| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results), `np.events.rollout.<kind>` | fan-out | 24 h, 256 MiB | controller, intelligence, routing, ingest, releases | scheduler (node changes trigger a run), `notify` (as a hint, see component 13). The SSE streams of the `api` role do not subscribe: they poll PostgreSQL and ClickHouse every few seconds while a client is connected (`backend/internal/sse`, `AddPoller`), which also works when the roles run in separate processes. `sse.Broker.Attach` would take a bus source, but nothing calls it |
+| `NP_DLQ` | `np.dlq.results` | dead letters of the ingest worker | 14 days, 512 MiB | ingest | operators |
 
 `NP_RESULTS` refuses new messages when it is full. The agent API then answers `unavailable` or
 sets `backoff_ms`, and the agent keeps the results in its buffer. Nothing is dropped silently on

@@ -68,9 +68,11 @@ Costs and risks:
 - Some state lives in process memory and is only correct for one `api` process: the replay
   cache for request nonces and the rate limiters. Running several `api` processes needs a shared
   store for both (`../architecture/scalability.md`, bottlenecks 4 and 12).
-- Roles that must run once (`scheduler`, `intelligence`, `routing`, `discovery`, `notify`) are
-  not protected against being started twice. Leader election with PostgreSQL advisory locks is
-  proposed in `../architecture/scalability.md` and not part of the contracts.
+- Roles that must run once are protected per pass, not by leader election: each pass of the
+  scheduler, the detectors, the correlator, trust, cleanup, the discovery connectors and the
+  notification workers takes a PostgreSQL advisory lock and skips when another process holds
+  it. The `routing` role has no such lock. Two `routing` processes store every RIS Live event
+  twice (`../architecture/scalability.md`, bottleneck 10).
 - Communicating through databases means latency of a poll interval or a NATS hop where a
   function call would be instant. That is accepted: none of the role-to-role paths is
   interactive.

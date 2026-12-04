@@ -72,9 +72,12 @@ Costs and risks:
   has no authentication. Anyone who can reach it can publish results that bypass signature
   checks. It must stay on the internal network (`../security/threat-model.md`, B5-1).
 - One message per result makes the bus the first CPU cost at scale
-  (`../architecture/scalability.md`, bottleneck 3). Batching messages is the planned answer.
-- The deduplication window is bounded (10 minutes by default). An agent that resends after a
-  longer outage is not caught by the bus. A second layer is needed for that case.
+  (`../architecture/scalability.md`, bottleneck 3). Batching messages
+  is the answer if a load test shows the need. It is not built.
+- The deduplication window is bounded (`NETPULSE_INGEST_DEDUP_WINDOW`, default 10 minutes,
+  at most 24 hours). An agent that resends after a longer outage is not caught by the bus. The
+  worker's own set of recent result IDs (`ingest/worker.go`, `recentIDs`) also spans only
+  10 to 20 minutes. Such a duplicate is stored twice.
 - The stream has a size limit. If the worker is down for long enough, uploads are refused and
   the agents' buffers fill. After that, results are lost at the edge. This is the intended order
   of failure, and it must be visible in monitoring.

@@ -79,4 +79,4 @@ Costs and risks:
 
 If an installation is meant to stay tiny forever (a handful of nodes, no public site), a
 PostgreSQL-only mode would lower the entry cost. It is not planned. The query layer
-(`backend/internal/chq` in the API workstream) is the seam where it would attach.
+(`backend/internal/chq`, shared by the public and the admin API) is the seam where it would attach.

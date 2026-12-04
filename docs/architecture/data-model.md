@@ -5,11 +5,29 @@ which plan). ClickHouse holds everything that is appended in large numbers (what
 Nothing is stored twice on purpose, except the enrichment columns that the ingest worker copies
 into each measurement row.
 
-Sources of truth: `backend/migrations/postgres/0001_init.sql`,
-`backend/migrations/postgres/0008_community.sql` and
-`backend/migrations/clickhouse/0001_init.sql`. This document explains them. If it disagrees with
-a migration, the migration is right. The PostgreSQL numbers 0002 to 0007 are taken by workstreams
-in progress and are not described here.
+Sources of truth are the migrations in `backend/migrations/postgres/` and
+`backend/migrations/clickhouse/`. This document explains `postgres/0001_init.sql`,
+`postgres/0008_community.sql` and `clickhouse/0001_init.sql` in detail. If it disagrees with a
+migration, the migration is right. The other files add tables and columns that are described in
+the document of their topic:
+
+| File | Adds | Described in |
+|---|---|---|
+| `postgres/0002_core.sql` | state for controlled renames and for agents that do not pick up their plan | `overview.md`, this document (node identity) |
+| `postgres/0003_scheduler.sql` | destination port of assignments and jobs, `registry_catalog_state` | `scheduler.md`, `../targets.md` |
+| `postgres/0004_api.sql` | forced password change, last accepted TOTP step, indexes for sessions and the admin node list | `../api/authentication.md` |
+| `postgres/0005_intelligence.sql` | `intelligence_baselines`, `intelligence_loop_state`, one open anomaly per fingerprint | `intelligence.md`, `incidents.md` |
+| `postgres/0007_discovery.sql` | import hashes so that a sync keeps values an administrator changed | `../data-sources.md` |
+| `postgres/0009_community_ext.sql` | `contributor_accounts`, `handle_quarantine`, `node_uptime_daily`, `coverage_firsts`, `community_runs` | `../community/` |
+| `postgres/0010_trust.sql` | `node_trust_state`, kind of a `node_trust_scores` row | `../trust.md` |
+| `postgres/0011_cleanup.sql` | indexes for the cleanup job | `data-retention.md` |
+| `postgres/0012_component_health.sql` | `component_health` | `../operations/monitoring.md` |
+| `postgres/0013_agent_updates.sql` | `agent_rollout_nodes` | `../security/security-concept.md` |
+| `clickhouse/0002_core.sql` | `agg_node_target_1m` | this document, section ClickHouse |
+| `clickhouse/0005_intelligence.sql` | `agg_perspective_1m` | this document, `intelligence.md` |
+| `clickhouse/0006_routing.sql` | AS_SET flag, `routing_stats_in` | `routing.md` |
+
+PostgreSQL number 0006 is not used.
 
 ## Conventions
 
@@ -544,7 +562,8 @@ These rules are not all enforced by constraints. Code that writes these tables m
    `INSERT INTO node_name_sequences ... ON CONFLICT (country, location_code, network_type) DO UPDATE SET next_seq = node_name_sequences.next_seq + 1 RETURNING next_seq - 1`.
    Two concurrent enrollments cannot get the same number.
 5. One node can have several rows in `node_identities` over time (key rotation after a
-   reinstall that kept the node, proposed for phase 4). A revoked identity keeps its row.
+   reinstall that kept the node). Rotation is not implemented: enrollment always writes one
+   identity for a new node. A revoked identity keeps its row.
    `public_key` is unique across all nodes.
 6. `public_id` is the only node identifier that may leave the platform, and only to the node's
    owner or in aggregated form. It must not be derivable from `id`, `name` or the key.
@@ -631,9 +650,11 @@ Nodes:
 | `routing_notable` | MergeTree | month | `(at, kind, prefix)` | none | notable routing events |
 | `coverage_snapshots` | MergeTree | month | `(country, network_type, at)` | 1825 days | state of the measurement network every 5 minutes |
 | `incident_snapshots` | MergeTree | month | `(incident_id, at)` | none | incident state over time, for replay |
+| `agg_node_target_1m` (0002) | SummingMergeTree | day | `(bucket, target_id, node_id)` | 2 days | success counts per node and target, by `received_at`, for the node state machine |
+| `agg_perspective_1m` (0005) | AggregatingMergeTree | day | `(bucket, target_id, type, ip_version, node_id, node_country, node_asn)` | 3 days | per node perspective, with low-quality rows counted apart, for the detectors |
 
-Every rollup has its own materialized view that reads from `measurements`. No rollup is built
-from another rollup. An insert into `measurements` therefore feeds six views.
+Every rollup on measurements has its own materialized view that reads from `measurements`. No
+rollup is built from another rollup. An insert into `measurements` therefore feeds eight views.
 
 ### Why these keys
 

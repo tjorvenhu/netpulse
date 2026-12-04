@@ -125,6 +125,10 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
 - A route that depends on a component that is not connected answers `503 unavailable` with a detail
   that names the component. In the OpenAPI document such routes carry `x-needs`.
 - Every admin route names its permission in the OpenAPI document (`x-permission`).
+- `?sort=` is implemented only for admin `GET /nodes`, `GET /nodes/export.csv`,
+  `GET /node-groups/{id}/members`, `GET /targets`, `GET /targets/pending`,
+  `GET /community/contributors`, and public `GET /measurements` (Explore). Every other list has a
+  fixed order, and a `sort` parameter there has no effect.
 - `Overview.observed` (also in `GET /status`) carries `basis_code` and
   `reporting {nodes, networks, countries, window_min}` next to `basis`. `basis` stays the English
   sentence; the codes `platform_not_operational`, `no_measurements`, `insufficient_coverage`,
