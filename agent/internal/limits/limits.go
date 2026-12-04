@@ -60,8 +60,11 @@ type Local struct {
 	DeniedCategories  []string
 	AllowNodeToNode   bool
 	AllowThroughput   bool
-	PublicVisibility  string
-	PolicyOverrides   []string
+	// ThroughputMBDay is the daily budget of throughput tests in MiB: the
+	// operator's value up to ThroughputDayCeilingMB, or the profile default.
+	ThroughputMBDay  int
+	PublicVisibility string
+	PolicyOverrides  []string
 }
 
 func minPositive(a, b int) int {
@@ -127,6 +130,11 @@ func Resolve(profile protocol.Profile, op protocol.LocalLimits) Local {
 	if l.PublicVisibility == "" {
 		l.PublicVisibility = "aggregate"
 	}
+	l.ThroughputMBDay = DefaultThroughputDayMB(profile)
+	if op.ThroughputMBDay > 0 {
+		l.ThroughputMBDay = op.ThroughputMBDay
+	}
+	l.ThroughputMBDay = min(l.ThroughputMBDay, ThroughputDayCeilingMB)
 	return l
 }
 
@@ -146,7 +154,15 @@ func (l Local) Report() protocol.LocalLimits {
 		AllowThroughput:   l.AllowThroughput,
 		PublicVisibility:  l.PublicVisibility,
 		PolicyOverrides:   slices.Clone(l.PolicyOverrides),
+		ThroughputMBDay:   l.reportedThroughputMBDay(),
 	}
+}
+
+func (l Local) reportedThroughputMBDay() int {
+	if !l.AllowThroughput {
+		return 0
+	}
+	return l.ThroughputMBDay
 }
 
 // Allows reports whether the operator permits a measurement type against a

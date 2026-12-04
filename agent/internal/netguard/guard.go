@@ -455,9 +455,11 @@ func (g *Guard) CheckAddr(addr netip.Addr) error {
 // anchorPorts are the ports an anchor target may use beyond
 // protocol.AllowedPorts. The anchor flag comes from the controller, so it
 // must not unlock arbitrary ports: a hostile controller could mark any host as
-// an anchor. The list is fixed in the agent. It is empty while no module needs
-// a port of its own on anchors; a throughput module adds its port here.
-var anchorPorts = map[protocol.MeasurementType][]int{}
+// an anchor. The list is fixed in the agent. Throughput has no port on
+// ordinary targets at all; on an anchor it may use HTTPS.
+var anchorPorts = map[protocol.MeasurementType][]int{
+	protocol.TypeThroughput: {protocol.ThroughputPort},
+}
 
 // AnchorPorts returns the ports an anchor target may use for a measurement
 // type in addition to protocol.AllowedPorts.

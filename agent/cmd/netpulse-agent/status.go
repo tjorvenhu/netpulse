@@ -9,6 +9,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/agent/internal/client"
 	"github.com/tjorvenhu/netpulse/agent/internal/config"
+	"github.com/tjorvenhu/netpulse/agent/internal/limits"
 	"github.com/tjorvenhu/netpulse/agent/internal/plan"
 	"github.com/tjorvenhu/netpulse/agent/internal/queue"
 	"github.com/tjorvenhu/netpulse/agent/internal/state"
@@ -48,18 +49,29 @@ type statusReport struct {
 	EnrolledAt     time.Time           `json:"enrolled_at,omitzero"`
 	// Mode is running, paused_remote, stopped or revoked. It is what the
 	// state file says, not proof that a process is alive.
-	Mode           string       `json:"mode"`
-	RevokedReason  string       `json:"revoked_reason,omitempty"`
-	PinnedKeys     int          `json:"pinned_controller_keys"`
-	KeysFromConfig bool         `json:"keys_from_config"`
-	Plan           *planStatus  `json:"plan,omitempty"`
-	ClockOffsetMs  *int64       `json:"clock_offset_ms,omitempty"`
-	TrafficHour    int64        `json:"traffic_bytes_hour"`
-	TrafficDay     int64        `json:"traffic_bytes_day"`
-	TrafficMonth   int64        `json:"traffic_bytes_month"`
-	Queue          *queueStatus `json:"queue_on_disk,omitempty"`
-	RestartCount   int          `json:"restart_count"`
-	Problems       []string     `json:"problems,omitempty"`
+	Mode           string      `json:"mode"`
+	RevokedReason  string      `json:"revoked_reason,omitempty"`
+	PinnedKeys     int         `json:"pinned_controller_keys"`
+	KeysFromConfig bool        `json:"keys_from_config"`
+	Plan           *planStatus `json:"plan,omitempty"`
+	ClockOffsetMs  *int64      `json:"clock_offset_ms,omitempty"`
+	TrafficHour    int64       `json:"traffic_bytes_hour"`
+	TrafficDay     int64       `json:"traffic_bytes_day"`
+	TrafficMonth   int64       `json:"traffic_bytes_month"`
+	// Throughput is shown when the operator allows throughput tests.
+	Throughput   *throughputStatus `json:"throughput,omitempty"`
+	Queue        *queueStatus      `json:"queue_on_disk,omitempty"`
+	RestartCount int               `json:"restart_count"`
+	Problems     []string          `json:"problems,omitempty"`
+}
+
+// throughputStatus is the throughput budget of the current UTC day.
+type throughputStatus struct {
+	BytesToday   int64     `json:"bytes_today"`
+	BudgetBytes  int64     `json:"budget_bytes"`
+	TestsToday   int       `json:"tests_today"`
+	Failures     int       `json:"failures_in_a_row,omitempty"`
+	BackoffUntil time.Time `json:"backoff_until,omitzero"`
 }
 
 // currentTraffic returns the counters that belong to the windows now is in.
@@ -120,6 +132,17 @@ func collectStatus(cfg *config.Config) (*statusReport, error) {
 	}
 	// Traffic windows run on the system clock, like in the agent.
 	rep.TrafficHour, rep.TrafficDay, rep.TrafficMonth = currentTraffic(st.Traffic, clock.Local())
+	if local := limits.Resolve(cfg.Profile, cfg.Limits); local.AllowThroughput {
+		ts := &throughputStatus{BudgetBytes: int64(local.ThroughputMBDay) << 20, Failures: st.Throughput.Failures}
+		now := clock.Local().UTC()
+		if st.Throughput.DayStart.Equal(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)) {
+			ts.BytesToday, ts.TestsToday = st.Throughput.DayBytes, st.Throughput.DayTests
+		}
+		if st.Throughput.BackoffUntil.After(clock.Local()) {
+			ts.BackoffUntil = st.Throughput.BackoffUntil.UTC()
+		}
+		rep.Throughput = ts
+	}
 
 	sp, err := store.LoadPlan()
 	switch {
@@ -222,6 +245,13 @@ func (a *app) status(cfg *config.Config, inv *invocation) int {
 		row("Clock offset", "not measured yet")
 	}
 	row("Traffic", fmt.Sprintf("hour %s, day %s, month %s", megabytes(rep.TrafficHour), megabytes(rep.TrafficDay), megabytes(rep.TrafficMonth)))
+	if ts := rep.Throughput; ts != nil {
+		line := fmt.Sprintf("%d tests, %s of %s today", ts.TestsToday, megabytes(ts.BytesToday), megabytes(ts.BudgetBytes))
+		if !ts.BackoffUntil.IsZero() {
+			line += fmt.Sprintf(", backing off until %s after %d failures", ts.BackoffUntil.Format(time.RFC3339), ts.Failures)
+		}
+		row("Throughput", line)
+	}
 	if q := rep.Queue; q != nil {
 		row("Results on disk", fmt.Sprintf("%d in %d segments", q.Results, q.Segments))
 	}

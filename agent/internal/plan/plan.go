@@ -157,6 +157,12 @@ type Checker struct {
 	Unavailable map[protocol.MeasurementType]string
 	// MinIntervalSec overrides protocol.MinTaskIntervalSec. Tests only.
 	MinIntervalSec int
+	// ThroughputHosts is the operator's list of throughput far ends
+	// (NETPULSE_THROUGHPUT_HOSTS). Empty: the plan's signed list alone.
+	ThroughputHosts []string
+
+	// grant is the throughput list of the plan being checked.
+	grant *protocol.ThroughputGrant
 }
 
 func (c *Checker) module(t protocol.MeasurementType) (measure.Module, bool) {
@@ -185,6 +191,9 @@ func (c *Checker) common(t protocol.MeasurementType, configVersion int, target p
 		}
 		if !target.Anchor {
 			return protocol.ErrInvalidParams, "throughput measurements need an anchor target"
+		}
+		if ok, why := limits.ThroughputHostAllowed(c.grant, c.ThroughputHosts, target.Host); !ok {
+			return protocol.ErrInvalidParams, why
 		}
 	}
 	m, ok := c.module(t)
@@ -221,6 +230,8 @@ func validID(id string) bool { return id != "" && len(id) <= maxIDLen }
 // second is dropped without a Rejection, which would be reported under the ID
 // of the first.
 func (c *Checker) Check(p *protocol.Plan) (tasks []protocol.Task, jobs []protocol.Job, rejected []Rejection) {
+	c.grant = p.Throughput
+	defer func() { c.grant = nil }()
 	minInterval := protocol.MinTaskIntervalSec
 	if c.MinIntervalSec > 0 {
 		minInterval = c.MinIntervalSec

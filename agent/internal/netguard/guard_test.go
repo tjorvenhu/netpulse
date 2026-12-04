@@ -1022,6 +1022,18 @@ func TestAnchorPortSeamAndPlausibility(t *testing.T) {
 			}
 		}
 	}
+	plain := New(Options{})
+	if err := plain.CheckPort(protocol.TypeThroughput, 443, true); err != nil {
+		t.Errorf("throughput on an anchor, port 443 = %v, want nil", err)
+	}
+	for _, tc := range []struct {
+		port   int
+		anchor bool
+	}{{443, false}, {80, true}, {8443, true}} {
+		if ReasonOf(plain.CheckPort(protocol.TypeThroughput, tc.port, tc.anchor)) != ReasonPort {
+			t.Errorf("throughput on port %d (anchor %v) was not refused", tc.port, tc.anchor)
+		}
+	}
 	cases := []struct {
 		port   int
 		anchor bool

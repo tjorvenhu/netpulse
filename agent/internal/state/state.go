@@ -61,6 +61,20 @@ type Traffic struct {
 	MonthBytes int64     `json:"month_bytes"`
 }
 
+// ThroughputCounters hold the throughput budget of the current UTC day and
+// the backoff after failed tests. They survive a restart, so that a restart
+// does not hand out a fresh budget.
+type ThroughputCounters struct {
+	DayStart  time.Time `json:"day_start,omitzero"`
+	DayBytes  int64     `json:"day_bytes,omitempty"`
+	DayTests  int       `json:"day_tests,omitempty"`
+	LastStart time.Time `json:"last_start,omitzero"`
+	// Failures counts failed tests in a row; BackoffUntil is the earliest
+	// start of the next test after them.
+	Failures     int       `json:"failures,omitempty"`
+	BackoffUntil time.Time `json:"backoff_until,omitzero"`
+}
+
 // Remote modes the controller can put the agent in. They survive a restart.
 const (
 	ModeRunning      = ""
@@ -95,6 +109,8 @@ type State struct {
 	ClockOffsetKnown bool  `json:"clock_offset_known"`
 
 	Traffic Traffic `json:"traffic"`
+	// Throughput is the budget of throughput tests (limits.ThroughputGate).
+	Throughput ThroughputCounters `json:"throughput,omitzero"`
 	// HasRun is set by the first "run". RestartCount counts every later one,
 	// so that "enroll" followed by the first "run" is not a restart.
 	HasRun       bool `json:"has_run,omitempty"`
