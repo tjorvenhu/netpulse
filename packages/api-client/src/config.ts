@@ -45,7 +45,8 @@ export function readServerConfig(env: Env = process.env): ServerConfig {
     apiUrl: trimUrl(env.NETPULSE_API_URL, 'http://localhost:8080'),
     apiInternalUrl: trimUrl(env.NETPULSE_API_INTERNAL_URL, 'http://127.0.0.1:8080'),
     defaultLocale: (env.NETPULSE_DEFAULT_LOCALE ?? '').trim() || 'en',
-    demo: env.NEXT_PUBLIC_NETPULSE_DEMO === '1',
+    // Build-time switch (NEXT_PUBLIC_*): server and browser must agree on it.
+    demo: env === process.env ? isDemoMode : env.NEXT_PUBLIC_NETPULSE_DEMO === '1',
   };
 }
 

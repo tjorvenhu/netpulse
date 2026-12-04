@@ -10,7 +10,8 @@
     "./react": "./src/react/index.ts",
     "./server": "./src/server.ts",
     "./demo": "./src/demo/index.ts",
-    "./config": "./src/config.ts"
+    "./config": "./src/config.ts",
+    "./security": "./src/security.ts"
   },
   "scripts": {
     "dev": "tsc --noEmit --watch --preserveWatchOutput",
