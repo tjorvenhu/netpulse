@@ -263,8 +263,12 @@ type params struct {
 	SSE        int
 	EnrollRate float64
 	RateFactor float64
-	SkipBuild  bool
-	Keep       bool
+	// HeartbeatSec, when set, overrides agent.heartbeat_interval_sec. A
+	// shorter interval puts the heartbeat load of more nodes on the server
+	// than the generator simulates.
+	HeartbeatSec int
+	SkipBuild    bool
+	Keep         bool
 }
 
 func envInt(key string, def int) int {
@@ -292,6 +296,12 @@ func loadParams(t *testing.T) params {
 	}
 	if v, err := strconv.ParseFloat(os.Getenv("NETPULSE_LOAD_RATE_FACTOR"), 64); err == nil && v > 0 {
 		p.RateFactor = v
+	}
+	if v := envInt("NETPULSE_LOAD_HEARTBEAT_SEC", 0); v != 0 {
+		if v < 10 || v > 600 {
+			t.Fatalf("NETPULSE_LOAD_HEARTBEAT_SEC: %d is outside the range the server accepts (10 to 600)", v)
+		}
+		p.HeartbeatSec = v
 	}
 	sizes := os.Getenv("NETPULSE_LOAD_AGENTS")
 	if sizes == "" {
@@ -341,7 +351,7 @@ func runSize(t *testing.T, p params, agents int, build bool) {
 	s := newStack(t, fmt.Sprintf("%d", agents))
 	res := &result{Project: s.project, Date: time.Now().UTC().Format(time.RFC3339), Server: map[string]any{},
 		Params: map[string]any{"agents": agents, "warmup": p.Warmup.String(), "duration": p.Duration.String(), "drain": p.Drain.String(),
-			"readers": p.Readers, "sse": p.SSE, "enroll_rate": p.EnrollRate, "rate_factor": p.RateFactor}}
+			"readers": p.Readers, "sse": p.SSE, "enroll_rate": p.EnrollRate, "rate_factor": p.RateFactor, "heartbeat_sec": p.HeartbeatSec}}
 	s.logf("compose project %s, artifacts %s", s.project, s.dir)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -410,7 +420,18 @@ VALUES (gen_random_uuid(), sha256('%s'::bytea), 'load test', 'platform', true, %
 		t.Fatal(err)
 	}
 	s.setEnv("LOAD_ENROLLMENT_TOKEN", token)
-	res.Notes = append(res.Notes, "test setup: enrollment token inserted by SQL; server settings left at their defaults")
+	if p.HeartbeatSec == 0 {
+		res.Notes = append(res.Notes, "test setup: enrollment token inserted by SQL; server settings left at their defaults")
+	} else {
+		if _, err := s.psql(ctx, fmt.Sprintf(`INSERT INTO system_settings (key, value) VALUES ('agent.heartbeat_interval_sec', '%d'::jsonb)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, p.HeartbeatSec)); err != nil {
+			t.Fatal(err)
+		}
+		// The server reloads its settings every 10 s. No agent exists yet, so
+		// no plan has to be bumped.
+		time.Sleep(12 * time.Second)
+		res.Notes = append(res.Notes, fmt.Sprintf("test setup: enrollment token inserted by SQL; agent.heartbeat_interval_sec set to %d by SQL, other settings at their defaults", p.HeartbeatSec))
+	}
 	s.logf("stack ready at %s: %s enabled catalog targets, %s active plans", s.base, res.Server["catalog_targets_enabled"], res.Server["plans_active"])
 
 	// Container load during the run, sampled every 5 s.

@@ -32,6 +32,7 @@ Without `NETPULSE_TEST_LOAD=1` the test skips itself, so `go test ./...` stays f
 | `NETPULSE_LOAD_SSE` | `0` | open event streams (`/api/v1/stream`) |
 | `NETPULSE_LOAD_ENROLL_RATE` | `20` | enrollments per second during the ramp |
 | `NETPULSE_LOAD_RATE_FACTOR` | `1` | results per task and plan interval. `1` is what the plans ask for. Above 1 every task reports that many times per interval, to drive ingest harder than the built-in catalog does; the server accepts it up to its per-node budget (its plan rate times 3 plus 120 results per minute, `agentapi.Config.ResultHeadroom`, `resultBaseline`) |
+| `NETPULSE_LOAD_HEARTBEAT_SEC` | server default (30) | sets `agent.heartbeat_interval_sec` (10 to 600) by SQL before the agents enroll. A shorter interval puts the heartbeat load of more nodes on the server than are simulated: 4,000 agents at 10 s send as many heartbeats as 12,000 at 30 s. Recorded in the parameters and notes of `result.json` |
 | `NETPULSE_LOAD_SKIP_BUILD=1` | | use the images `netpulse-load-server:local` and `netpulse-load-generator:local` as they are |
 | `NETPULSE_LOAD_KEEP=1` | | leave the stack running at the end (the log names the `down -v` command) |
 | `NETPULSE_LOAD_MACHINE` | | free text about the host (CPU, memory), copied into the result |
