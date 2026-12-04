@@ -174,7 +174,7 @@
 
 .event {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 140px minmax(0, 1fr);
   gap: var(--np-space-3);
   padding: var(--np-space-3) 0;
   border-bottom: 1px solid var(--np-line-faint);
@@ -211,6 +211,8 @@
 .eventMessage {
   margin: 0;
   white-space: pre-line;
+  /* Notes are free text. A long word breaks instead of widening the page. */
+  overflow-wrap: anywhere;
   color: var(--np-text-2);
 }
 

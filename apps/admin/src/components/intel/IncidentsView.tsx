@@ -13,6 +13,7 @@ import type {
   Problem,
   Severity,
 } from '@netpulse/api-client';
+import { renderText } from '@netpulse/i18n';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   Button,
@@ -105,7 +106,7 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
       {
         id: 'title',
         header: t('intel.incidents.columns.title'),
-        accessor: (row) => row.title,
+        accessor: (row) => renderText(t, row.title_text, row.title),
         hideable: false,
         minWidth: 240,
         width: 340,

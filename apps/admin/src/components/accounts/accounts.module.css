@@ -91,7 +91,10 @@
   gap: var(--np-space-4);
 }
 
+/* Hidden labels in the cells are absolute. Without a containing block here they escape the scroll
+   box and widen the page on a narrow screen. */
 .matrixWrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--np-line);
   border-radius: var(--np-radius-sm);
