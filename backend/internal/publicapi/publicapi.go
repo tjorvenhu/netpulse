@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
@@ -90,8 +91,11 @@ type Deps struct {
 
 // API is the public API. Create it with New, then call Mount once.
 type API struct {
-	d  Deps
-	rt *httpx.Router
+	d       Deps
+	rt      *httpx.Router
+	ch      *chq.Client
+	cache   *httpx.Cache
+	limiter *httpx.Limiter
 }
 
 // New returns the public API.
@@ -108,7 +112,16 @@ func New(d Deps) *API {
 	if d.Broker == nil {
 		d.Broker = sse.NewBroker(sse.Options{Logger: d.Logger, Clock: d.Clock})
 	}
-	return &API{d: d}
+	a := &API{d: d, ch: chq.New(d.CH, chq.PublicLimits), cache: httpx.NewCache(4096, d.Clock)}
+	if d.Auth != nil {
+		a.limiter = d.Auth.Limiter()
+	} else {
+		a.limiter = httpx.NewLimiter(d.Clock)
+	}
+	if d.Pool != nil {
+		a.registerPollers()
+	}
+	return a
 }
 
 // Mount registers all routes of the public API on mux.
