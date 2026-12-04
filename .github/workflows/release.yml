@@ -1,0 +1,101 @@
+name: Release
+
+# Runs for version tags (v1.2.3). Publishes multi-arch images of server and
+# agent to the GitHub container registry, static agent binaries with SHA-256
+# checksums, an SBOM per artifact and keyless Sigstore signatures for images
+# and the checksum file. Agents update only from releases an operator has
+# registered and signed in the Operations Center; this workflow does not
+# roll anything out.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  binaries:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: agent/go.sum
+      - name: Build agent binaries
+        env:
+          CGO_ENABLED: "0"
+          GOWORK: "off"
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          commit="$(git rev-parse --short HEAD)"
+          for target in linux/amd64 linux/arm64 linux/arm; do
+            os="${target%/*}"; arch="${target#*/}"
+            (cd agent && GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION#v} -X main.commit=${commit}" \
+              -o "../dist/netpulse-agent-${os}-${arch}" ./cmd/netpulse-agent)
+          done
+          cp agent/packaging/netpulse-agent.service dist/
+          (cd dist && sha256sum netpulse-agent-* netpulse-agent.service > SHA256SUMS)
+      - uses: anchore/sbom-action@v0
+        with:
+          path: agent
+          format: spdx-json
+          output-file: dist/netpulse-agent.spdx.json
+          upload-artifact: false
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign the checksum file
+        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --verify-tag --draft --title "${{ github.ref_name }}" --generate-notes
+
+  images:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: netpulse-server
+            dockerfile: backend/Dockerfile
+          - image: netpulse-agent
+            dockerfile: agent/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+          sbom: true
+          provenance: mode=max
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
