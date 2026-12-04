@@ -8,3 +8,16 @@ export {
   COMBOBOX_DEBOUNCE_MS,
   type ComboboxProps,
 } from './components/Combobox/Combobox';
+export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
+export { Switch, type SwitchProps } from './components/Switch/Switch';
+export {
+  RadioGroup,
+  type RadioGroupProps,
+  type RadioOption,
+} from './components/RadioGroup/RadioGroup';
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+  type SegmentOption,
+} from './components/SegmentedControl/SegmentedControl';
+export { Tabs, type TabItem, type TabsProps } from './components/Tabs/Tabs';

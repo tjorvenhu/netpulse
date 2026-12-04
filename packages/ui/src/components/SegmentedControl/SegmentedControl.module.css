@@ -1,0 +1,78 @@
+/* One bordered group. The selected segment is a step brighter, not accent filled. */
+
+.group {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--np-control-height);
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+}
+
+.sm {
+  height: var(--np-control-height-sm);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--np-space-3);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: 1;
+  color: var(--np-text-2);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--np-dur-fast) var(--np-ease),
+    color var(--np-dur-fast) var(--np-ease);
+}
+
+.segment + .segment {
+  border-left: 1px solid var(--np-line-strong);
+}
+
+.segment:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.segment:last-child {
+  border-radius: 0 3px 3px 0;
+}
+
+.sm .segment {
+  padding: 0 var(--np-space-2);
+  font-size: var(--np-text-xs);
+}
+
+.segment :global(svg) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
+}
+
+.sm .segment :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+.segment[data-hovered] {
+  color: var(--np-text);
+}
+
+.segment[data-selected] {
+  background: var(--np-surface-3);
+  color: var(--np-text);
+}
+
+.segment[data-focus-visible] {
+  position: relative;
+  box-shadow: var(--np-focus-ring);
+}
+
+.segment[data-disabled] {
+  color: var(--np-text-disabled);
+}

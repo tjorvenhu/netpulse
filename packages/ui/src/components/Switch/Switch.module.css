@@ -1,0 +1,90 @@
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  cursor: default;
+}
+
+/* The position of the thumb says on or off. The color only repeats it. */
+.track {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  background: var(--np-surface-3);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  transition:
+    background-color var(--np-dur-fast) var(--np-ease),
+    border-color var(--np-dur-fast) var(--np-ease);
+}
+
+.thumb {
+  width: 10px;
+  height: 10px;
+  background: var(--np-text-2);
+  border-radius: var(--np-radius-xs);
+  transition:
+    transform var(--np-dur-fast) var(--np-ease),
+    background-color var(--np-dur-fast) var(--np-ease);
+}
+
+.switch[data-hovered] .track {
+  border-color: var(--np-text-3);
+}
+
+.switch[data-selected] .track {
+  background: var(--np-accent);
+  border-color: var(--np-accent);
+}
+
+.switch[data-selected] .thumb {
+  background: var(--np-text-inverse);
+  transform: translateX(12px);
+}
+
+.switch[data-selected][data-hovered] .track {
+  background: var(--np-accent-strong);
+  border-color: var(--np-accent-strong);
+}
+
+.switch[data-focus-visible] .track {
+  box-shadow: var(--np-focus-ring);
+}
+
+.switch[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.switch[data-disabled] .track {
+  background: transparent;
+  border-color: var(--np-line);
+}
+
+.switch[data-disabled] .thumb {
+  background: var(--np-text-disabled);
+}
+
+.switch[data-disabled][data-selected] .track {
+  background: var(--np-surface-3);
+  border-color: var(--np-surface-3);
+}
+
+.description {
+  padding-left: calc(28px + var(--np-space-2));
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-3);
+}

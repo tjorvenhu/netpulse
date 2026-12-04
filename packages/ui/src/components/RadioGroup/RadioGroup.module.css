@@ -1,0 +1,98 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+}
+
+.group[data-orientation="horizontal"] .options {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  cursor: default;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-full);
+  transition: border-color var(--np-dur-fast) var(--np-ease);
+}
+
+/* The inner dot marks the selected option. */
+.mark::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--np-accent);
+  border-radius: var(--np-radius-full);
+  transform: scale(0);
+  transition: transform var(--np-dur-fast) var(--np-ease);
+}
+
+.radio[data-hovered] .mark {
+  border-color: var(--np-text-3);
+}
+
+.radio[data-selected] .mark {
+  border-color: var(--np-accent);
+}
+
+.radio[data-selected] .mark::after {
+  transform: scale(1);
+}
+
+.radio[data-focus-visible] .mark {
+  box-shadow: var(--np-focus-ring);
+}
+
+.radio[data-invalid] .mark {
+  border-color: var(--np-crit);
+}
+
+.radio[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.radio[data-disabled] .mark {
+  background: transparent;
+  border-color: var(--np-line);
+}
+
+.radio[data-disabled] .mark::after {
+  background: var(--np-text-disabled);
+}
+
+.description {
+  padding-left: calc(14px + var(--np-space-2));
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text-3);
+}
