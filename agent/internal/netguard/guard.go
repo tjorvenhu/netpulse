@@ -218,6 +218,14 @@ func validHostnameSyntax(h string) bool {
 	return true
 }
 
+// ValidHostname reports whether h is a syntactically valid DNS hostname. Case
+// and one trailing dot are ignored. It says nothing about policy: use
+// CheckHost for that. Modules use it for names that are sent but not
+// resolved, such as a TLS server name.
+func ValidHostname(h string) bool {
+	return validHostnameSyntax(strings.TrimSuffix(strings.ToLower(h), "."))
+}
+
 // endsInNumber reports whether the last label of h looks like a number to a
 // lax IPv4 parser: all digits, or "0x" followed by hex digits. Such names
 // ("2130706433", "127.1", "0x7f.0.0.1", "0177.0.0.1") are IPv4 addresses for
