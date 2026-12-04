@@ -1,0 +1,338 @@
+# Threat model
+
+NetPulse asks strangers to run software that sends network traffic on command of a central
+server, and it publishes conclusions drawn from what those strangers report. Both halves can be
+abused. This document names the assets, the attackers, the boundaries and the threats, says what
+the design does about each, and says what remains.
+
+The constructive counterpart, with procedures, is `security-concept.md`.
+
+## Scope and status
+
+In scope: agent, controller, ingestion, scheduler, registry, intelligence, the two web
+applications, the three API surfaces, the data stores, the update channel and the build.
+
+Out of scope: physical security of servers, the security of the operator's host beyond what the
+agent can influence, and the hosting provider.
+
+Status of the mitigations at the time of writing:
+
+- Exists as code: the wire contract and signing functions (`protocol/`), the address policy and
+  the guard (`agent/internal/netguard`), the module contract (`agent/internal/measure`), the
+  schemas.
+- Specified by the contracts and being implemented: everything else.
+- A mitigation counts as done only when a test proves it. That is the hardening work of phase 4.
+  The last section lists what is not done.
+
+Method: STRIDE per trust boundary. S is spoofing, T tampering, R repudiation, I information
+disclosure, D denial of service, E elevation of privilege.
+
+## Assets
+
+| ID | Asset | Why it matters |
+|---|---|---|
+| A1 | The measurement network as a traffic source | thousands of hosts in many networks that send packets on request. The most dangerous thing the platform owns |
+| A2 | Operator hosts and their local networks | the agent runs inside homes and companies. It must never become a way into them |
+| A3 | Node identities (Ed25519 private keys on nodes, public keys in `node_identities`) | whoever holds a key speaks as that node |
+| A4 | Controller signing keys (`controller_keys`) | whoever holds one can sign plans |
+| A5 | Release signing key | whoever holds it can ship code to every node that updates automatically |
+| A6 | `NETPULSE_SECRET_KEY` | opens every sealed column: controller private keys, TOTP secrets, notification credentials |
+| A7 | Integrity of measurements and of the conclusions (incidents, states, rankings) | the product is its credibility |
+| A8 | Personal data: node addresses and locations, accounts, contact details in reports | residential addresses are personal data. A leak harms people who helped |
+| A9 | Accounts and sessions, above all administrator accounts | the operations center can change everything |
+| A10 | Availability of ingest, APIs and website | an observatory that is down during an outage is useless |
+| A11 | Third parties: the targets | they did not ask to be measured. They must not be harmed |
+
+## Actors
+
+| ID | Actor | Capability | Typical goal |
+|---|---|---|---|
+| T1 | Anonymous Internet user | can call the public API, the agent API and the enrollment endpoint | scrape, overload, find node addresses, find bugs |
+| T2 | Malicious community node operator | owns one or many valid node keys, controls the agent's host and network | poison statistics, fake incidents, win rankings, learn about the platform |
+| T3 | Malicious target operator | controls a host that nodes measure, and its DNS | attack agents through responses, learn node addresses, be measured into looking good |
+| T4 | Compromised controller | controls the server, the database and the plan signing keys | use the node network for attacks, reach into operator networks |
+| T5 | Compromised contributor account | a signed-in user with role `contributor` | abuse own nodes, pivot through user-controlled features (webhooks, profile text) |
+| T6 | Compromised administrator account | a session with role `administrator` or above | everything the operations center allows |
+| T7 | Network attacker between agent and controller | can read and change traffic where TLS is terminated or broken: a hostile proxy, a corporate TLS inspection box, a mis-issued certificate | inject work, stop nodes, replay requests |
+| T8 | Supply chain attacker | can alter a dependency, a base image, the build, the install script or a release artifact | code execution on servers or nodes |
+
+## Trust boundaries
+
+```mermaid
+flowchart TB
+  subgraph internet["Internet, untrusted"]
+    U["Anonymous users and browsers"]
+    TG["Targets"]
+    EXT["External sources and webhook receivers"]
+  end
+  subgraph ophost["Operator host, trusted by its operator only"]
+    AG["netpulse-agent"]
+    LAN["Local network and cloud metadata"]
+  end
+  subgraph edge["Edge"]
+    RP["Reverse proxy, TLS"]
+  end
+  subgraph platform["Platform, trusted"]
+    API["netpulse-server api role"]
+    WRK["Other roles"]
+    WEB["apps/web and apps/admin"]
+    PG[("PostgreSQL")]
+    CH[("ClickHouse")]
+    NA[("NATS")]
+  end
+  subgraph build["Build and release"]
+    CI["Build pipeline"]
+    RK["Release key, offline"]
+  end
+
+  U -->|"B1 public API, sessions"| RP
+  AG -->|"B2 agent API, signed"| RP
+  RP --> API
+  RP --> WEB
+  AG -->|"B3 measurement traffic"| TG
+  AG -.->|"B4 must never happen"| LAN
+  API --> PG
+  API --> NA
+  WRK --> CH
+  WRK -->|"B6 outbound fetches"| EXT
+  CI -->|"B7 signed releases"| AG
+  RK --> CI
+```
+
+| ID | Boundary | Crossing it |
+|---|---|---|
+| B1 | Internet to public and admin API | HTTP requests, cookies, API keys |
+| B2 | Agent to controller | signed requests, signed plans, unsigned responses |
+| B3 | Agent to targets | measurement traffic out, hostile responses in |
+| B4 | Agent to its own host and local network | must not be crossed at all |
+| B5 | Platform internals | server to PostgreSQL, ClickHouse, NATS |
+| B6 | Server to external systems | source connectors, status pages, GeoIP downloads, webhooks |
+| B7 | Build and release to nodes and servers | binaries, images, install script |
+| B8 | Public output | everything the platform publishes about nodes and people |
+
+## B2: agent and controller
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B2-1 | Agent impersonation: someone sends requests as an existing node | S | forged results under a trusted identity, plan disclosure, deregistration | Ed25519 request signatures over method, path and query, node ID, timestamp, nonce and body hash (`protocol.RequestSigningMessage` in `protocol/signing.go`), verified in `backend/internal/agentapi` against `node_identities.public_key`. The private key is generated on the node and never sent. The server stores no agent secret, so a database leak does not allow impersonation | theft of the key file from the operator's host (B2-9) |
+| B2-2 | Replay of a captured request | S, T | repeated uploads or heartbeats | timestamp within 90 seconds of server time (`protocol.MaxClockSkew`), nonce remembered for the replay window, signature covers the body hash. Signature domains (`NP1-REQUEST`, `NP1-ENROLL`, `NP1-PLAN`) prevent using a signature for another purpose. The enrollment proof includes the controller host as audience. Uploads are idempotent by result ID | the nonce cache is per API process. With several processes a request can be replayed once per process within the window. Effect is limited by idempotency |
+| B2-3 | Forged results from a valid node, poisoning of statistics | T | wrong states, false incidents, hidden outages | results are accepted only for tasks assigned to that node (`unknown_task`, `not_assigned`), with timestamps no older than 24 hours and no more than 2 minutes ahead. Trust score with reference agreement and latency floor (`../trust.md`). New nodes are `pending` and their data stays out of the rollups (`quality < 50`). Aggregates use medians and quantiles. An incident needs independent ASNs, not nodes. `targets.max_nodes` bounds the weight of any group | where a country or network has one node, that node is the only voice. The API marks such aggregates as `insufficient`, but a reader may ignore it |
+| B2-4 | Sybil node farm: one operator presents many nodes as independent | S, T | fabricated agreement, fake incidents, gamed rankings | enrollment limits per address, per /24 or /48 and in total. Validation period before data counts. Perspective groups by /24 and /48, Sybil indicators I1 to I5 with soft and hard flags (`../trust.md`). Independence is counted in ASNs | an attacker with presence in many networks, enrolling slowly, passes. Cost scales with the number of networks, which is the thing being measured |
+| B2-5 | Enrollment spam | D | name sequence and table growth, operator workload, noise in coverage | proof of possession over the `NP1-ENROLL` message. Small body limit for the unauthenticated endpoint. Limits per address, per prefix and global, configurable (`NETPULSE_ENROLL_*`). Public enrollment is off unless `NETPULSE_PUBLIC_ENROLLMENT=true`. Pending nodes get reference tasks only | a distributed sender can fill the global hourly budget and block honest enrollment for that hour. Cleanup of nodes that never sent a heartbeat is planned (phase 3) |
+| B2-6 | Plan tampering by a proxy or cache | T, E | injected or altered measurement jobs | plans are signed with a controller Ed25519 key over the exact plan bytes (`protocol.PlanSigningMessage`). The agent verifies before decoding, with keys pinned at enrollment. A plan names its node, its issue time and its expiry (at most 6 hours) | the first pinning is trust on first use (B2-8). An old plan stays valid until it expires. The agent should refuse a plan issued before the one it runs (proposed) |
+| B2-7 | Forged heartbeat response: a proxy injects commands | T, D | nodes paused, stopped or told they are revoked. With `revoked` the agent stops permanently | TLS between agent and controller. The command vocabulary is closed (`protocol.CommandType`): no command carries code, a shell line, a URL or free arguments. A forged command can stop work but cannot start any | responses are not signed. An attacker who can alter TLS traffic can stop nodes, and `revoked` is permanent on the agent. Proposed: deliver `revoked` and `emergency_stop` inside a signed object, as an additive protocol change |
+| B2-8 | Trust on first use at enrollment: a man in the middle hands out his own controller key | S, E | that attacker signs plans for the node from then on | TLS. The agent accepts a controller key configured out of band instead of pinning the first one seen (`EnrollResponse.ControllerKeys` comment in `protocol/protocol.go`). The agent still enforces every local rule against any plan | default installs pin on first use. Proposed: the install command generated by the website carries the key fingerprint |
+| B2-9 | Stolen node key | S | impersonation of one node until noticed | key file readable by the service user only (`StateDirectory` with mode 0700, `security-concept.md`). Revocation: `node_identities.revoked_at` and the `revoked` error code on every request. The same identity appearing from two networks in alternation is a signal for the trust engine (proposed) | no hardware-bound keys. Detection depends on the thief behaving differently from the node |
+| B2-10 | Denial of service on ingest | D | lost or late results, API unavailable | cheap checks first, database only for well-formed requests. Wire size limit and a 4 MiB limit after decompression, so a compression bomb costs at most the limit. At most 2,000 results per batch. Rate limit per node. Backpressure to agents (`ResultAck.BackoffMs`). `NP_RESULTS` has a size cap and refuses new messages when full, the API then answers `unavailable` and agents keep their buffer | a flood of unsigned requests still costs parsing and a key lookup each. Rate limiting by source address at the reverse proxy is the operator's job |
+| B2-11 | Repudiation: a node operator denies having sent results | R | disputes about bad data | every accepted request was signed by the node key. `node_events` and `audit_logs` record state changes | request signatures are verified and discarded, not stored. Proof after the fact is limited to logs |
+
+## B3 and B4: the agent as a traffic source
+
+These are the threats that decide whether the platform is acceptable at all. The design rule is
+that the agent enforces its limits by itself, against a buggy and against a hostile controller.
+
+### Using the node network for attacks
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B3-1 | The controller (compromised, or an administrator) points many nodes at one victim | D, E | distributed denial of service from residential addresses | fixed measurement modules with typed parameters and hard maxima in `protocol/params.go`, checked by the controller and again by the agent before every run (`measure.Module.Validate`): ping at most 20 packets of at most 1,400 bytes, at least 100 ms apart. HTTP only GET and HEAD, no body, no custom headers, at most 1 MiB read. Task interval at least 30 seconds, at most 500 tasks, plan validity at most 6 hours. Operator limits (`protocol.LocalLimits`) can never be raised by the controller. Controller side: only approved targets, `targets.max_requests_per_min`, `targets.max_nodes`, plan simulation before activation | the protocol maxima still allow real volume. 500 ping tasks of 20 packets with 1,400 bytes every 30 seconds are about 3.7 Mbit/s per node if no local budget stops it. The agent's built-in default budgets per profile are therefore a security control, and an agent-side cap per destination address is needed. That cap is not in the contract yet (proposed) |
+| B3-2 | Port scanning through the agents | E | the network scans third parties | closed port list per measurement type (`protocol.AllowedPorts`), enforced by `Guard.CheckPort` in `agent/internal/netguard/guard.go`. There is no parameter that sets a port range | `Guard.CheckPort` allows any port when the target is marked as an anchor, and `Target.Anchor` is set by the controller inside the plan. A hostile controller can mark any host as an anchor and connect to arbitrary ports. Proposed: the agent accepts anchors only from a separately signed list or under a suffix fixed at enrollment |
+| B3-3 | Remote code execution through the controller | E | full compromise of operator hosts | no shell, no code download, no plugin system (ADR 0010). The command vocabulary is closed. Updates are signed with a separate key (B7-1) | the update channel is the one path that delivers code. It is treated separately |
+| B3-4 | Traffic that never stops: the controller disappears or is taken over and nodes keep running an old plan | D | unattended traffic | a plan expires at most 6 hours after it was issued. After that the agent stops measuring. Emergency stop: `POST /api/admin/v1/scheduler/emergency-stop` delivers `emergency_stop` to every node with the next heartbeat. The operator can stop the agent at any time | up to one heartbeat interval until a stop arrives, and up to 6 hours if the controller is unreachable |
+| B3-5 | Reflection and amplification through DNS or NTP modules | D | third parties receive amplified traffic | the agent only sends to the task target and reads the answer itself. Source addresses are never spoofed, the agent has no means to do so. DNS queries are fixed by typed parameters | `DNSParams.RandomPrefix` defeats resolver caches and is "only allowed for NetPulse reference zones". The agent cannot verify which zones those are. A hostile controller could use it to load a third-party resolver. Proposed: reference zone suffixes pinned in the agent configuration |
+| B3-6 | Throughput tests as a bandwidth weapon | D | large traffic volume | throughput runs only against anchors and only when the operator set `AllowThroughput`. At most 15 seconds, 200 MB and 4 streams | same anchor caveat as B3-2, limited to operators who opted in |
+
+### Reaching private networks and cloud metadata (SSRF through the agent)
+
+The address policy is `agent/internal/netguard/policy.go`. It refuses a destination unless it is
+a public unicast address. As implemented, it blocks:
+
+| Class | Ranges |
+|---|---|
+| "This network" and unspecified | `0.0.0.0/8`, `::` |
+| Loopback | `127.0.0.0/8`, `::1` |
+| Private (RFC 1918) | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` |
+| Carrier-grade NAT | `100.64.0.0/10` |
+| Link-local | `169.254.0.0/16`, `fe80::/10`, any address with a zone |
+| Cloud metadata | `169.254.169.254`, `fd00:ec2::254`, `168.63.129.16`, `100.100.100.200`, `192.0.0.192` |
+| Unique local IPv6 | `fc00::/7` |
+| Multicast and broadcast | `224.0.0.0/4`, `ff00::/8`, `255.255.255.255` |
+| Reserved and protocol assignments | `192.0.0.0/24`, `192.88.99.0/24`, `240.0.0.0/4`, `2001::/23`, `2001:20::/28`, and all IPv6 space outside `2000::/3` |
+| Documentation and benchmarking | `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `3fff::/20`, `198.18.0.0/15` |
+| Addresses that embed an IPv4 address | IPv4-mapped (`::ffff:0:0/96`) is unwrapped and judged as IPv4. NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`) are unwrapped, the embedded address is checked, and the address is refused even if the embedded one is public. Teredo (`2001::/32`) and IPv4-compatible addresses are refused as a whole |
+
+Hostnames refused regardless of what they resolve to (`Guard.CheckHost`): the empty name,
+`localhost`, names ending in `.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, and any
+name without a dot.
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B4-1 | A plan names a private address or a metadata endpoint | I, E | the agent reads from the operator's network or cloud account | `netguard.CheckAddr` as listed above, applied by every module through `measure.Env.Guard`. Only approved registry targets enter plans in the first place | none known for literal addresses |
+| B4-2 | DNS rebinding: a public name resolves to a private address, or changes between check and connect | I, E | same | `Guard.Resolve` returns only addresses that pass, and modules connect to the address, not the name. `Guard.Dialer` sets a `Control` hook that checks the real destination address of every socket at connect time, after any resolution. A name whose addresses are all refused is an error (`blocked_by_policy`), not a fallback | the hook covers sockets opened through `net.Dialer`. Raw ICMP sockets are not dialed. Modules that use them must call `Guard.CheckAddr` on the resolved address themselves. That is a rule for module authors and must be covered by tests |
+| B4-3 | Redirect to a private address | I, E | same | every redirect target passes the policy again because every connection goes through the guard's dialer. Redirects stay on the target host by default (`HTTPParams.SameHostRedirectsOnly`). At most 5 redirects | none known, provided the HTTP module dials only through the guard |
+| B4-4 | Smuggling an IPv4 destination inside an IPv6 address | I, E | same | unwrapping as listed in the table above | none known |
+| B4-5 | The operator's own exemption opens too much | I | measurements into a private network reach the controller | `Options.AllowPrivate` can only be set in the local agent configuration, never by the controller. The plan blocklist wins over exemptions | an exemption applies to any refusal reason, including metadata addresses, if the operator lists such a range. The guard offers `PolicyOverrides()` for reporting exemptions, but `protocol.HeartbeatRequest` has no field for them yet |
+| B4-6 | The agent as a way into the host | E | host compromise | no listening port. No shell. Static binary, no external tools. Unprivileged user with at most `CAP_NET_RAW`. systemd sandboxing and container hardening (`security-concept.md`) | a memory safety bug in a dependency. Go limits that class, it does not remove it |
+
+### Hostile targets
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B3-7 | Oversized responses | D | memory and traffic exhaustion on the node | HTTP reads at most `MaxBodyBytes` (default 64 KiB, hard maximum 1 MiB) and reports `response_too_large` or `body_truncated`. The body is never stored or uploaded. DNS answers are cut to 16 normalized records. Result error text is limited to 200 characters without payload data (`measure.Fail`) | response headers and compressed bodies need their own limits in the HTTP module (explicit header size limit, no transparent decompression, or counting decompressed bytes) |
+| B3-8 | Slow responses that hold connections open | D | exhausted concurrency on the node | every run has a total deadline (`Task.TimeoutMs`, at most 60 seconds) carried by the context. Concurrency is bounded by local and plan limits | a target that answers just inside the deadline costs one slot per task for that time. Bounded by the task count |
+| B3-9 | Redirect loops and redirects to third parties | D, E | traffic to hosts that were never approved | at most 5 redirects (default 3), `too_many_redirects`. Same host only by default | plans that switch `SameHostRedirectsOnly` off send requests to whatever the target names. The address policy still applies. The scheduler should allow that switch for own infrastructure only (proposed) |
+| B3-10 | Hostile TLS certificates | T, I | parser crashes, misleading results, script injection through certificate fields | parsing by the Go standard library. The agent reports facts (`chain_valid`, `hostname_valid`, dates, fingerprint) and never trusts the certificate for anything but the measurement. Issuer and subject are strings from an untrusted source and are treated as such on display (B1-7) | certificate strings reach the operations center. See B1-7 |
+| B3-11 | DNS answers built to break parsers | D | agent crash | parsing by `github.com/miekg/dns`. Modules must not panic (`measure.Module.Run` contract), and the runtime must recover if one does. Answers are normalized before upload | no fuzzing of the modules has been done |
+| B3-12 | The target learns the addresses of nodes | I | a target operator can list nodes that measure it | inherent: a measurement is a packet from the node. Bounded by review of targets, by `targets.max_nodes`, and by regional assignment | a submitted target that is approved sees the addresses of the nodes assigned to it. Reviewers must treat "who runs this host" as part of the approval |
+| B3-13 | The target answers nodes differently to look healthy | T | wrong picture | the agent identifies itself honestly (User-Agent with a link, `abuse-and-opt-out.md`). That is a deliberate choice of etiquette over stealth | a target can recognize and favour measurement traffic. Accepted |
+
+## B1: public API, sessions and the web applications
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B1-1 | Account takeover | S | control of nodes and channels, for administrators of the platform | argon2id password hashes. Lockout counters (`users.failed_logins`, `locked_until`). TOTP and passkeys. A second factor is mandatory for `administrator` and `super_administrator`. Session tokens are stored as SHA-256 only. Reset and verification tokens are single use, hashed and expire. Rate limits on all `/auth` routes | contributors can run without a second factor. Whoever controls a contributor's mailbox can reset the password |
+| B1-2 | Privilege escalation in the admin API | E | a lower role performs actions of a higher one | every route checks a permission derived from the role on the server. Admin sessions are a separate scope (`sessions.scope = 'admin'`). Administrators manage only users below their own role. Role changes, key rotation and emergency stop reset need `super_administrator`. Every mutation writes `audit_logs` | a super administrator is not subject to a second approval. One compromised top account is total |
+| B1-3 | Access to another user's nodes or channels | E, I | data of other contributors | ownership is part of the SQL statement (`WHERE owner_user_id = $session_user`), not a check after loading. Patch bodies are typed and list the changeable fields (`ContributorNodePatch`) | none known beyond implementation bugs. Needs tests per route |
+| B1-4 | Cross-site request forgery | T | actions with the victim's session | cookie `np_session` is `HttpOnly`, `Secure`, `SameSite=Lax`. Every mutating request must carry `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL. GET routes never change state | a script injection on the same site defeats all of it (B1-7) |
+| B1-5 | SQL injection through Explore | T, I | reading or changing data in ClickHouse | `GET /api/v1/measurements` takes `group_by`, `metric` and filters. Names are looked up in a fixed map of allowed columns and expressions and are never copied into SQL. Values are bound parameters. No endpoint accepts SQL | none known if the rule is kept. The ClickHouse account of the public API should be read only so that a mistake cannot write (proposed) |
+| B1-6 | Expensive public queries | D | ClickHouse overloaded, platform blind | caps from `../api/contract.md`: 500 points per series, 20 series, 10 seconds, 1 GB per query. The server chooses the resolution. Only fixed ranges. Rate limits per address and per key. `Cache-Control` and `ETag` on public GET responses | many distinct cheap queries from many addresses. Mitigated by caching at the edge, not solved |
+| B1-7 | Stored cross-site scripting through strings the platform did not write | E | session theft in the operations center, the most privileged place | see the list of sources below. React escapes text by default. Untrusted strings are never rendered as HTML. Length limits and removal of control characters when the string enters the system | no Content-Security-Policy is defined yet. No automated test feeds hostile strings through every view |
+| B1-8 | Injection into exports and feeds | T | formulas executed in a spreadsheet, broken feeds, mass mentions in chat channels | CSV exports (`/nodes/export.csv`, Explore with `Accept: text/csv`) prefix cells that start with `=`, `+`, `-` or `@`. The RSS feed escapes all text. Notification templates escape per channel format and neutralize mentions | to be implemented and tested per format |
+| B1-9 | Log injection | T, R | forged log lines, misleading operators | `log/slog` with the JSON handler: values are JSON strings, line breaks and control characters are escaped. Agent supplied text is length limited before logging | a log viewer that renders values as HTML would reintroduce B1-7 |
+| B1-10 | Scraping and enumeration | I | bulk collection of whatever is public | rate limits. Aggregation (B8). Identical answers for unknown and private handles | public data is public |
+
+Sources of untrusted strings (B1-7):
+
+| Source | Fields |
+|---|---|
+| Node operators | `nodes.display_name`, tags set by the owner |
+| Agents | version, OS family and version, `time_source`, `last_error`, `capabilities.missing` reasons, `error_detail` |
+| Targets, through measurements | TLS issuer and subject, DNS answers, NSID, ALPN, HTTP version strings, traceroute hop data |
+| External sources | AS names, organization names, IXP and facility names, status page titles and texts, BGP communities |
+| Users | profile display name, bio, website, incident notes, report texts, saved view names, channel names |
+
+## B5: platform internals
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B5-1 | NATS reachable from outside | S, T | anyone who can publish to `np.results.*` injects results without a signature. Anyone who can read sees results | NATS is inside the trust boundary and must not be published. In the Compose deployment it has no host port. Credentials and TLS when it crosses hosts (`../operations/deployment.md`) | a NATS server without an authorization block accepts every client, and its monitoring port is unauthenticated. Safety rests on network isolation unless the operator configures authentication |
+| B5-2 | ClickHouse or PostgreSQL reachable from outside | I, T | full data disclosure and tampering | no published ports, credentials, separate accounts per purpose (proposed: read only account for the public API) | same dependence on network isolation |
+| B5-3 | Secrets leak | I, E | see A4 and A6 | configuration only through `NETPULSE_*` variables. `.gitignore` excludes `.env`, `*.pem`, `*.key`. Bearer secrets are stored as SHA-256 (sessions, API keys, enrollment tokens, claim codes). Reversible secrets are sealed with AES-256-GCM under a key derived from `NETPULSE_SECRET_KEY` with HKDF, one derivation per purpose. `/metrics` answers only to loopback, trusted proxy networks or a bearer token. The secret key is not part of a backup | one root key for everything. No tooling to rotate it yet. Anyone with access to the container runtime can read the environment |
+| B5-4 | Controller key compromise | E | the attacker can sign plans | the private key is sealed at rest. What a signed plan can do is bounded by the agent (B3). Rotation with overlapping keys (`controller_keys.active`, `not_after`, `GET /agent/v1/controller-keys`) | after a real compromise, a rotation announced over the same channel proves nothing: the attacker could announce a key too. Clean recovery needs a pin delivered out of band (new agent release or re-enrollment). See the runbook in `security-concept.md` |
+| B5-5 | Tampering with the audit log | R | actions cannot be attributed | append only by convention, written in the same transaction as the action. Minimum retention enforced by the API | anyone with database access can edit it. Shipping audit entries to an external log store is the operator's choice |
+
+## B6: outbound requests from the server
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B6-1 | Webhook SSRF: a user enters a notification URL that points into the platform's network | I, E | requests to PostgreSQL, ClickHouse, NATS monitoring, cloud metadata, with the server's network position | the notification sender applies the same address policy as the agent: resolve, refuse non-public addresses, connect to the checked address, check again at connect time. HTTPS only. No redirects. Short timeouts. The response body is not returned to the user. A channel must be verified before use (`notification_channels.verified_at`). Rate limit per channel | the policy code lives in `agent/internal/netguard`, which the backend module cannot import. The server needs its own copy or the policy must move to a shared package. Until that exists this mitigation does not |
+| B6-2 | Hostile or broken external sources | T, D | wrong registry data, parser crashes, oversized downloads | connectors propose, reviewers approve (`targets.status = 'pending_review'`). Size and time limits on every fetch. Source health is tracked (`external_sources.health`). Strings from sources are untrusted (B1-7) | a source that slowly feeds wrong but plausible data. Review is the only defence |
+| B6-3 | Server-side fetches of administrator-supplied URLs (status pages, source URLs, target validation) | I | SSRF by a compromised operator account | same guard as B6-1 for every outbound fetch | same as B6-1 |
+
+## B7: build, release and update
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| B7-1 | Update channel compromise: the controller or a mirror serves a malicious agent | E | code execution on every node that updates | the release signing key is separate from the controller key and is not on the server. Its public key is compiled into the agent. The agent verifies the manifest signature before it touches a binary, then the SHA-256 and size of the artifact (`protocol.ReleaseInfo`, `agent_releases.manifest_signature`). Staged rollouts with an abort threshold (`agent_rollouts.percent`, `max_failure_pct`). A release can be withdrawn. Automatic update is the operator's choice | compromise of the release key itself. That is the worst single event in this model. The key must be offline and used by two people. That procedure is described, not yet practiced |
+| B7-2 | Downgrade to a vulnerable release | E | known bugs return | the agent refuses a version lower than its own (proposed). Withdrawn releases are not offered | to be implemented with the updater |
+| B7-3 | The agent fetches URLs named by the controller | I, D | a hostile controller makes all agents download from a victim, or probes addresses | `ReleaseInfo.ManifestURL` and `ReleaseArtifact.URL` are data, not commands, but they are URLs from the controller. The updater must dial through the guard, use HTTPS only, stop at the declared size, and check for updates at a bounded rate (proposed requirements for the updater) | not specified in the contract yet |
+| B7-4 | Dependency or base image tampering | E | malicious code in server or agent | few dependencies, standard library first. `go.sum` and the pnpm lockfile pin versions and hashes. Base images pinned by digest. Software bill of materials per release. Reproducible agent builds (`CGO_ENABLED=0`, trimmed paths) so that a release can be rebuilt and compared | digest pinning, bill of materials and the reproducibility check are planned for phase 4. Not in place |
+| B7-5 | Tampered install script | E | code execution as root on new nodes | the script is generated by the server from configuration and is short enough to read. The documented install path shows the script first (`../community/contributing-a-node.md`). The script verifies the checksum of what it downloads. Docker images can be pinned by digest | whoever controls the web server controls the script. A script cannot verify itself |
+
+## B8: what the platform publishes
+
+### Node addresses and locations
+
+Rule: public responses never contain node addresses, hostnames, exact coordinates, owners or
+internal names. Community nodes appear only in grid cells of at least 1 degree, and a cell is
+published with its real position only if that does not single out a node
+(`../api/privacy-aggregation.md`).
+
+Aggregation is not anonymity. The honest list of what remains:
+
+| ID | Threat | Impact | Mitigations | Residual risk |
+|---|---|---|---|---|
+| B8-1 | Small groups: a cell, a country or a network with one or two nodes | "one node in this cell, in this network" narrows a residential operator to a few households | cells below the minimum count are merged into a coarser unit. `public_visibility = 'hidden'` removes a node from public counts | breakdowns by network (`CountryDetail.providers`, `NetworkSummary.nodes_online`, Explore grouped by ASN) expose counts per network. A minimum count per published group is needed for every breakdown, not only for cells. Owned by `../api/privacy-aggregation.md` |
+| B8-2 | Differencing: subtracting two answers that differ by one node | the difference is that node's contribution: its latency, its failures, its join time | cached responses (5 to 300 seconds), rounded counts in small groups | replay (`/api/v1/replay?at=`) and long time series make differencing over time easy. Suppression must be applied to history as well, including `coverage_snapshots` |
+| B8-3 | Timing: live signals reveal when a node is active | a cell that goes from 1 to 0 when a home connection drops is a record of that household's connectivity. `cell_activity` events show when a node uploads | activity events only for cells above the minimum count, delayed and batched | for single-node regions the only safe answer is not to publish the cell. Coverage maps then look emptier than the network is. That is the correct trade |
+| B8-4 | Targets learn node addresses (B3-12) | a target operator maps part of the network | target review | inherent |
+| B8-5 | Correlating `public_id` | linking an operator's public statements to a node | `public_id` is shown to the owner only and is not derivable from other identifiers | an owner who posts it publishes it |
+
+### Rankings, awards and public profiles
+
+The community system adds incentives to cheat and new personal data. Contract:
+`../api/contract-community.md`.
+
+| ID | Threat | STRIDE | Impact | Mitigations in this design | Residual risk |
+|---|---|---|---|---|---|
+| C-1 | Gaming the score with a node farm | T | undeserved rank, pressure to run pointless nodes | perspective deduplication: nodes with the same ASN and city, or in the same /24, count as one perspective (`node_contributions.perspective_key`, `is_representative`). Minimum node age (`community.min_node_age_days`, 7) and account age (14) before anything counts. Trust acts as a multiplier, and pending or quarantined nodes do not count. The score has no volume input, so more requests earn nothing (ADR 0014). Administrator flags for many nodes in one /24, synchronized enrollment and score jumps (`AdminContributor.flags`). Moderation action `exclude_from_leaderboard` | rented servers in many networks and countries are cheap and are real, distinct vantage points. They earn coverage points. Whether data center nodes earn less rarity than residential ones is decided in `../community/contribution-score.md` |
+| C-2 | Fake locations to claim rare places or "first node in country" awards | T | false awards, wrong coverage map | the country used for scoring comes from the platform's location estimate, and an operator correction is limited to city level and is flagged (`location_override`). The latency floor of the trust engine contradicts locations that are physically impossible. The network type comes from the ASN, not from the operator | a tunnel or relay in the claimed country is a real vantage point there, though not a residential one |
+| C-3 | Handle impersonation and squatting | S | users misled about who a contributor is, names held hostage | `reserved_handles` (brand, roles, routes). Handles are ASCII only (`^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$`), so no look-alike characters from other scripts. Case-insensitive uniqueness. Change interval of 30 days. A released handle is free again only after 90 days. Moderation action `reset_handle` | look-alikes within ASCII (`l` and `1`, `rn` and `m`). `display_name` is free text and "shown instead of the handle": it must always be shown together with the handle, and reserved words should be refused in it (proposed) |
+| C-4 | Enumeration of private profiles | I | learning that a person takes part | `GET /community/contributors/{handle}` answers 404 for private, hidden and unknown handles with identical body and timing. Rankings list only those who opted in and state how many did not | `PUT /me/contributor/profile` answers `409 conflict` for a taken handle, private ones included. A signed-in user can therefore test whether a handle exists. Rate limiting the attempts bounds it. `member_number` is sequential and reveals join order |
+| C-5 | Deanonymization of a residential operator by combining public details | I | a handle gets linked to a provider, a region and a time, and through reuse of the handle elsewhere to a person | every switch defaults to private. Countries, networks and "contributing since" are separate switches. Nothing finer than a country is ever public. "Since" is a month, not a day. The context of an award is shown only as far as the switches allow | the combination is the problem. A country list, a network list and the time of an award such as "first node in country X" can describe exactly one household. Award times and feed entries can be matched with the moment a cell appeared on the public map. The interface should warn before a switch exposes a group of one (proposed). Someone who opts in fully can be found |
+| C-6 | Harassment and abuse through profile text | T | insults, doxxing of others, spam links on the platform's domain | bio is plain text of at most 280 characters. Website is HTTPS only and rendered with `rel="nofollow"`. Report route (`POST /api/v1/reports`). Moderation tools below | moderation is reactive. There is no review before publication and no automatic filter |
+| C-7 | Abuse of manual awards by insiders | T, R | unearned distinctions | manual awards record `origin = 'manual'` and `awarded_by`, need `community.write`, and are audit logged | none beyond a dishonest operator, who is visible in the log |
+
+Moderation tools (all need `community.write`, all are audit logged):
+
+| Tool | Route | Effect |
+|---|---|---|
+| Hide or unhide a profile | `POST /api/admin/v1/community/contributors/{user_id}/moderation` with `hide`, `unhide` | sets `hidden_by_admin` and a reason. The public profile answers 404 |
+| Reset a handle | same route with `reset_handle` | replaces the handle with a neutral one |
+| Exclude from or include in rankings | same route with `exclude_from_leaderboard`, `include` | removes the contributor from boards without touching the profile |
+| Revoke or grant an award | `POST .../achievements` | keeps the row with `revoked_at`, `revoked_by` and reason |
+| Switch off rankings or public profiles for everyone | `PATCH /api/admin/v1/community/settings` | `community.leaderboard_enabled`, `community.public_profiles_enabled` |
+| Recompute | `POST /api/admin/v1/community/recompute` | applies changed rules at once |
+
+## Residual risks, by priority
+
+Priority weighs impact against how exposed the weakness is today.
+
+| # | Risk | Refers to | Why this rank |
+|---|---|---|---|
+| 1 | Compromise of the release signing key | B7-1 | code execution on every auto-updating node. Low likelihood, highest impact. The key procedure exists on paper only |
+| 2 | A hostile controller can concentrate traffic within the protocol maxima and bypass port lists through the anchor flag | B3-1, B3-2 | the central promise of the agent is enforcement against a hostile controller. Two gaps remain in the contract |
+| 3 | Unsigned heartbeat responses allow forged `revoked` and `emergency_stop` | B2-7 | an attacker on the path can disable nodes permanently |
+| 4 | Trust on first use for controller keys | B2-8 | one intercepted enrollment gives lasting control over a node's plans |
+| 5 | The server-side address guard for webhooks and fetches does not exist yet | B6-1, B6-3 | user-controlled URLs are a contributor feature. Without the guard it is a direct path into the platform network |
+| 6 | Poisoning where coverage is thin | B2-3, B2-4 | single nodes speak for whole countries or networks in the early network |
+| 7 | Privacy: small groups, differencing and timing | B8-1 to B8-3 | affects exactly the residential operators the platform depends on |
+| 8 | NATS, ClickHouse and PostgreSQL are protected by network isolation alone unless configured otherwise | B5-1, B5-2 | one published port ends the game |
+| 9 | One root secret, no rotation tooling | B5-3, B5-4 | recovery from a leak is manual and partly unspecified |
+| 10 | Script injection surface in the operations center without a Content-Security-Policy | B1-7 | many untrusted strings meet the most privileged users |
+| 11 | Deanonymization of contributors who opt in | C-5 | by consent, but easy to underestimate |
+| 12 | Per-process replay cache and rate limits | B2-2 | only relevant with several API processes |
+| 13 | Update URLs supplied by the controller | B7-3 | bounded, but unspecified |
+
+## Security work that is not done yet
+
+Stated plainly, so that nobody assumes otherwise:
+
+- No external audit or penetration test.
+- No fuzzing of the measurement modules or of the agent API decoders.
+- No automated script injection test of the web applications. A Content-Security-Policy with a
+  nonce per request is set by both applications in their workstream branch
+  (`apps/web/src/proxy.ts`, `apps/admin/src/proxy.ts`). It was added after this threat model
+  was written and has not been reviewed here. Rows B1-7 and 10 describe the state before it.
+- No shared server-side address guard for outbound requests. The notifications workstream
+  brings its own guard for webhooks and status page addresses
+  (`backend/internal/notify/safedial`, checked at connect time). It was added after this
+  threat model was written and has not been reviewed here. Other outbound fetches of the server
+  (discovery connectors, administrator-supplied URLs) must go through the same guard before
+  rows B6-1, B6-3 and 5 can be closed.
+- No per-destination traffic cap in the agent contract, no signed anchor list, no signed
+  delivery of stop and revoke.
+- No rotation tooling for controller keys or for `NETPULSE_SECRET_KEY`. The procedures in
+  `security-concept.md` are written, not exercised.
+- No offline ceremony for the release key has been performed. No hardware security module.
+- No pinned image digests, no software bill of materials, no reproducibility check in a build
+  pipeline. No automated dependency vulnerability scan.
+- No load test and therefore no measured resistance to denial of service.
+- No shared replay cache or shared rate limit store.
+- No minimum group size enforced across all public breakdowns. That work belongs to
+  `../api/privacy-aggregation.md`.
+- No data protection impact assessment. `../privacy.md` is an engineering description.
+- No bug bounty. Reports go through the disclosure process in `security-concept.md`.
+
+Most of these are planned for phase 4 (hardening). The contract changes (items 2, 3 and 13 of
+the residual risks) need a decision first, because they extend `protocol/`.

@@ -1,0 +1,26 @@
+{
+ "africa-south1": {
+  "name": "Johannesburg, South Africa",
+  "flag": "https://upload.wikimedia.org/wikipedia/commons/a/af/Flag_of_South_Africa.svg",
+  "latitude": 26.2056,
+  "longitude": 28.0337
+ },
+ "asia-northeast1": {
+  "name": "Tokyo, Japan",
+  "flag": "https://upload.wikimedia.org/wikipedia/en/9/9e/Flag_of_Japan.svg",
+  "latitude": 35.6762,
+  "longitude": 139.6503
+ },
+ "europe-west3": {
+  "name": "Frankfurt, Germany",
+  "flag": "https://upload.wikimedia.org/wikipedia/en/b/ba/Flag_of_Germany.svg",
+  "latitude": 50.1109,
+  "longitude": 8.6821
+ },
+ "us-central1": {
+  "name": "Iowa, USA",
+  "flag": "https://upload.wikimedia.org/wikipedia/en/a/a4/Flag_of_the_United_States.svg",
+  "latitude": 41.878,
+  "longitude": -93.0977
+ }
+}

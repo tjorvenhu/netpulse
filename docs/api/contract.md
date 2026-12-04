@@ -70,7 +70,7 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
 | GET `/me/export`, DELETE `/me` | data export and account deletion | |
 | POST `/reports` | opt-out and abuse reports | rate limited |
-| GET `/install.sh`, `/install/manifest.json` | install script generated from configuration | also served on the agent host |
+| GET `/install.sh`, `/install/manifest.json` | install script generated from configuration; newest available release of `?channel=` (stable, beta, canary) | `?format=text&os=&arch=` returns `version`, `url`, `sha256`, `size` as `key=value` lines for the script. 404 `no_release` without a release. Only https artifacts with a valid SHA-256 are listed |
 
 ## Admin API (`/api/admin/v1`)
 

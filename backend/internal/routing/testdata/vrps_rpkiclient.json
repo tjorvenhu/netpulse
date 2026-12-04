@@ -1,0 +1,1383 @@
+{
+	"metadata": {
+		"buildmachine": "fixture",
+		"buildtime": "2026-12-03T21:49:28Z",
+		"elapsedtime": 1,
+		"roas": 196,
+		"vrps": 196
+	},
+	"roas": [
+		{
+			"asn": 23969,
+			"prefix": "1.0.128.0/17",
+			"maxLength": 19,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 13335,
+			"prefix": "1.1.1.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 23969,
+			"prefix": "1.1.128.0/17",
+			"maxLength": 19,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 23969,
+			"prefix": "1.2.128.0/17",
+			"maxLength": 18,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 23969,
+			"prefix": "1.4.128.0/17",
+			"maxLength": 18,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.0.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.4.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.8.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.20.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.28.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.32.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.36.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.40.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.44.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.48.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.52.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.56.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.60.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.64.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.68.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.72.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.76.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.80.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.84.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.88.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9583,
+			"prefix": "1.6.92.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9605,
+			"prefix": "1.77.0.0/21",
+			"maxLength": 21,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "1.119.212.0/22",
+			"maxLength": 22,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "1.119.216.0/21",
+			"maxLength": 21,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "1.119.224.0/19",
+			"maxLength": 19,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 212743,
+			"prefix": "2.26.150.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 212701,
+			"prefix": "2.26.192.0/21",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "2.56.0.0/22",
+			"maxLength": 22,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "2.56.15.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "2.56.44.0/22",
+			"maxLength": 22,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 34549,
+			"prefix": "5.1.75.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 19905,
+			"prefix": "5.11.24.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 39891,
+			"prefix": "5.41.151.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 60609,
+			"prefix": "5.181.97.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 44090,
+			"prefix": "5.202.72.0/23",
+			"maxLength": 23,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 15169,
+			"prefix": "8.8.8.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 6939,
+			"prefix": "9.247.178.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7545,
+			"prefix": "14.200.110.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "15.158.83.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "15.158.243.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 54004,
+			"prefix": "16.220.160.0/19",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 8069,
+			"prefix": "20.153.6.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16625,
+			"prefix": "23.0.192.0/22",
+			"maxLength": 22,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16625,
+			"prefix": "23.36.52.0/22",
+			"maxLength": 22,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 10753,
+			"prefix": "23.92.144.0/22",
+			"maxLength": 22,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7203,
+			"prefix": "23.105.120.0/22",
+			"maxLength": 22,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 399599,
+			"prefix": "23.182.144.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 20940,
+			"prefix": "23.223.240.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 18779,
+			"prefix": "23.239.161.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 36352,
+			"prefix": "23.254.135.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33651,
+			"prefix": "24.23.128.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 11776,
+			"prefix": "24.145.32.0/22",
+			"maxLength": 22,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22677,
+			"prefix": "24.178.48.0/21",
+			"maxLength": 21,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "24.255.39.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 134543,
+			"prefix": "27.44.175.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 137125,
+			"prefix": "27.48.32.0/22",
+			"maxLength": 22,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 15169,
+			"prefix": "34.191.16.0/21",
+			"maxLength": 21,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 19527,
+			"prefix": "35.214.0.0/17",
+			"maxLength": 17,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9808,
+			"prefix": "36.134.100.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9808,
+			"prefix": "36.137.40.0/22",
+			"maxLength": 22,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 56040,
+			"prefix": "36.139.110.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 199739,
+			"prefix": "37.236.136.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 50710,
+			"prefix": "37.236.164.0/23",
+			"maxLength": 23,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 19905,
+			"prefix": "37.238.126.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 50710,
+			"prefix": "37.238.244.0/23",
+			"maxLength": 23,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 19905,
+			"prefix": "37.238.252.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 199739,
+			"prefix": "37.239.63.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 50710,
+			"prefix": "37.239.74.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 271808,
+			"prefix": "38.246.152.0/22",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 20001,
+			"prefix": "40.183.128.0/21",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 398781,
+			"prefix": "40.223.30.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 137691,
+			"prefix": "42.101.208.0/20",
+			"maxLength": 20,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 45558,
+			"prefix": "43.224.43.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9534,
+			"prefix": "43.240.20.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 273580,
+			"prefix": "45.6.126.0/23",
+			"maxLength": 23,
+			"ta": "lacnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 216253,
+			"prefix": "45.38.31.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 30414,
+			"prefix": "45.42.24.0/22",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 57704,
+			"prefix": "45.130.98.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 20648,
+			"prefix": "45.148.140.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 3170,
+			"prefix": "45.149.184.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 269014,
+			"prefix": "45.176.220.0/23",
+			"maxLength": 23,
+			"ta": "lacnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 17561,
+			"prefix": "45.198.214.0/24",
+			"maxLength": 24,
+			"ta": "afrinic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 54801,
+			"prefix": "45.199.131.0/24",
+			"maxLength": 24,
+			"ta": "afrinic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 141190,
+			"prefix": "45.200.10.0/23",
+			"maxLength": 24,
+			"ta": "afrinic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 1273,
+			"prefix": "46.108.0.0/16",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 31148,
+			"prefix": "46.219.39.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 49895,
+			"prefix": "46.254.74.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 132618,
+			"prefix": "49.237.227.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 39891,
+			"prefix": "51.235.38.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 2856,
+			"prefix": "51.241.3.0/24",
+			"maxLength": 24,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 45753,
+			"prefix": "52.128.254.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 8075,
+			"prefix": "52.160.0.0/11",
+			"maxLength": 11,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 14618,
+			"prefix": "54.156.0.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 14618,
+			"prefix": "54.236.0.0/18",
+			"maxLength": 18,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "54.241.224.0/20",
+			"maxLength": 20,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "54.243.0.0/20",
+			"maxLength": 20,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "56.171.0.0/16",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 46054,
+			"prefix": "58.145.168.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 140292,
+			"prefix": "58.209.146.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 0,
+			"prefix": "59.153.172.0/22",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 9908,
+			"prefix": "61.15.64.0/19",
+			"maxLength": 19,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 203020,
+			"prefix": "62.3.29.0/24",
+			"maxLength": 32,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 12978,
+			"prefix": "62.29.8.0/21",
+			"maxLength": 21,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 136907,
+			"prefix": "62.245.20.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 198148,
+			"prefix": "63.222.105.0/24",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 397239,
+			"prefix": "64.6.64.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 394234,
+			"prefix": "64.56.93.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 30058,
+			"prefix": "64.144.8.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "64.145.80.0/21",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 14593,
+			"prefix": "65.181.0.0/19",
+			"maxLength": 24,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7015,
+			"prefix": "66.30.84.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7015,
+			"prefix": "66.30.120.0/21",
+			"maxLength": 21,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 19551,
+			"prefix": "66.206.199.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 36352,
+			"prefix": "67.215.225.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33287,
+			"prefix": "68.83.254.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33659,
+			"prefix": "69.142.46.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7029,
+			"prefix": "71.29.128.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33363,
+			"prefix": "71.46.208.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33491,
+			"prefix": "71.57.62.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33651,
+			"prefix": "71.202.144.0/21",
+			"maxLength": 21,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 54360,
+			"prefix": "72.10.115.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7155,
+			"prefix": "72.173.110.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7155,
+			"prefix": "72.173.159.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "72.211.143.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33668,
+			"prefix": "73.18.20.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33287,
+			"prefix": "73.30.186.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33662,
+			"prefix": "73.32.16.0/24",
+			"maxLength": 24,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33651,
+			"prefix": "73.93.228.0/23",
+			"maxLength": 23,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 3333,
+			"prefix": "193.0.0.0/21",
+			"maxLength": 21,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 2121,
+			"prefix": "193.0.24.0/21",
+			"maxLength": 21,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 24360,
+			"prefix": "2001:250:4839::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 4538,
+			"prefix": "2001:250:5826::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 24893,
+			"prefix": "2001:470:427::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 15577,
+			"prefix": "2001:470:4bd::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 402567,
+			"prefix": "2001:470:5de::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 396654,
+			"prefix": "2001:503:231d::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 396595,
+			"prefix": "2001:503:39c1::30/128",
+			"maxLength": 128,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7922,
+			"prefix": "2001:558:fefa::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 33667,
+			"prefix": "2001:559:186::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "2001:579:8b4::/46",
+			"maxLength": 46,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "2001:579:8041::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "2001:579:844c::/46",
+			"maxLength": 46,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 22773,
+			"prefix": "2001:579:e080::/41",
+			"maxLength": 41,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 50169,
+			"prefix": "2001:678:280::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 29607,
+			"prefix": "2001:67c:1ec::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 3333,
+			"prefix": "2001:67c:2e8::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 8792,
+			"prefix": "2001:67c:1170::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 8966,
+			"prefix": "2001:8f8:1f30::/46",
+			"maxLength": 46,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 4538,
+			"prefix": "2001:da8:100f::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 24355,
+			"prefix": "2001:da8:6018::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 149241,
+			"prefix": "2001:df0:3b40::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 136698,
+			"prefix": "2001:df4:12c0::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 134934,
+			"prefix": "2001:df6:6100::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 151364,
+			"prefix": "2001:df7:5c0::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 4775,
+			"prefix": "2001:fd8:370::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 25019,
+			"prefix": "2001:16a0:2:2009::/64",
+			"maxLength": 64,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 25019,
+			"prefix": "2001:16a2:f700::/40",
+			"maxLength": 40,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 25019,
+			"prefix": "2001:16a3:c70::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 25019,
+			"prefix": "2001:16a3:d3e::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 39891,
+			"prefix": "2001:16a4:21f::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 5416,
+			"prefix": "2001:1a40:10c8::/47",
+			"maxLength": 47,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 5416,
+			"prefix": "2001:1a40:10e4::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 5416,
+			"prefix": "2001:1a40:15b2::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 5416,
+			"prefix": "2001:1a40:1693::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 16509,
+			"prefix": "2001:3fc7:3000::/48",
+			"maxLength": 48,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 12222,
+			"prefix": "2001:4878:a102::/48",
+			"maxLength": 48,
+			"ta": "arin",
+			"expires": 1796420968
+		},
+		{
+			"asn": 6775,
+			"prefix": "2001:4b28:b300::/40",
+			"maxLength": 40,
+			"ta": "ripe",
+			"expires": 1796420968
+		},
+		{
+			"asn": 45166,
+			"prefix": "2400:1700:301::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 38008,
+			"prefix": "2400:58a0:ce40::/45",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 137964,
+			"prefix": "2400:62a0:c100::/40",
+			"maxLength": 40,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 137964,
+			"prefix": "2400:62a0:cf00::/40",
+			"maxLength": 40,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 139490,
+			"prefix": "2400:7120:2a::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 139490,
+			"prefix": "2400:7120:83::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 139846,
+			"prefix": "2400:71e0::/32",
+			"maxLength": 32,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 4761,
+			"prefix": "2400:8b00:fa0::/44",
+			"maxLength": 44,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 24203,
+			"prefix": "2400:9800:340::/44",
+			"maxLength": 44,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 136255,
+			"prefix": "2400:ac40:823::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 13335,
+			"prefix": "2400:cb00:1380::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 3758,
+			"prefix": "2400:d801:3510::/44",
+			"maxLength": 44,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 136210,
+			"prefix": "2400:ecc0:9000::/36",
+			"maxLength": 36,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 202662,
+			"prefix": "2401:b60:30::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 42960,
+			"prefix": "2401:2660:1000::/36",
+			"maxLength": 36,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 45609,
+			"prefix": "2401:4900:a828::/45",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 138600,
+			"prefix": "2401:84e0:3::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 55862,
+			"prefix": "2401:8900:c300::/40",
+			"maxLength": 40,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 136815,
+			"prefix": "2401:91c0::/32",
+			"maxLength": 32,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 24090,
+			"prefix": "2402:2200:2000::/35",
+			"maxLength": 36,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 7470,
+			"prefix": "2402:2700:10::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 38266,
+			"prefix": "2402:3a80:1fb0::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 18001,
+			"prefix": "2402:4000:23c7::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		},
+		{
+			"asn": 137385,
+			"prefix": "2402:49c0::/48",
+			"maxLength": 48,
+			"ta": "apnic",
+			"expires": 1796420968
+		}
+	]
+}
