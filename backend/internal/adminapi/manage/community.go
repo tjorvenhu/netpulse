@@ -87,6 +87,9 @@ type Trust struct {
 	ASNConcentration   []Concentration `json:"asn_concentration"`
 	OwnerConcentration []Concentration `json:"owner_concentration"`
 	Thresholds         TrustThresholds `json:"thresholds"`
+	// SybilGroups are the groups the trust engine flagged in its last run,
+	// hard flags first, at most 100.
+	SybilGroups []SybilGroup `json:"sybil_groups"`
 }
 
 type TrustLevelCount struct {
@@ -349,7 +352,7 @@ func (a *API) trust(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	out := Trust{Levels: []TrustLevelCount{}, ScoreHistogram: []ScoreBucket{}, SharedPrefixes: []PrefixCluster{},
-		ASNConcentration: []Concentration{}, OwnerConcentration: []Concentration{}, Thresholds: trustThresholds}
+		ASNConcentration: []Concentration{}, OwnerConcentration: []Concentration{}, Thresholds: trustThresholds, SybilGroups: []SybilGroup{}}
 	const inService = `status NOT IN ('revoked', 'retired')`
 
 	rows, err := pool.Query(ctx, `SELECT trust_level, count(*) FROM nodes WHERE `+inService+` GROUP BY trust_level`)
@@ -444,6 +447,9 @@ func (a *API) trust(w http.ResponseWriter, r *http.Request) error {
 		SELECT c.owner_user_id::text, COALESCE(max(u.email::text), ''), count(*), count(*) / t.n
 		FROM c JOIN users u ON u.id = c.owner_user_id, t
 		GROUP BY c.owner_user_id, t.n HAVING count(*) >= $1 AND count(*) / t.n >= $2 ORDER BY count(*) DESC, 1 LIMIT 50`); err != nil {
+		return err
+	}
+	if out.SybilGroups, err = sybilGroups(ctx, pool); err != nil {
 		return err
 	}
 	return httpx.OK(w, out, a.d.Meta())

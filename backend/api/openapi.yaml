@@ -7731,6 +7731,144 @@ components:
         - day
         - rows
       type: object
+    SybilEvidence:
+      properties:
+        asn:
+          type:
+            - integer
+            - "null"
+        fingerprint:
+          type:
+            - string
+            - "null"
+        from:
+          format: date-time
+          type:
+            - string
+            - "null"
+        indicator:
+          type: string
+        members:
+          items:
+            type: string
+          type: array
+        pairs:
+          items:
+            $ref: '#/components/schemas/SybilPair'
+          type: array
+        prefix:
+          type:
+            - string
+            - "null"
+        to:
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - asn
+        - fingerprint
+        - from
+        - indicator
+        - members
+        - pairs
+        - prefix
+        - to
+      type: object
+    SybilGroup:
+      properties:
+        evaluated_at:
+          format: date-time
+          type: string
+        evidence:
+          items:
+            $ref: '#/components/schemas/SybilEvidence'
+          type: array
+        flag:
+          type: string
+        id:
+          type: string
+        indicators:
+          items:
+            type: string
+          type: array
+        members:
+          items:
+            $ref: '#/components/schemas/SybilMember'
+          type: array
+        score:
+          type: number
+        trusted_members:
+          type: integer
+      required:
+        - evaluated_at
+        - evidence
+        - flag
+        - id
+        - indicators
+        - members
+        - score
+        - trusted_members
+      type: object
+    SybilMember:
+      properties:
+        asn:
+          type:
+            - integer
+            - "null"
+        country:
+          type:
+            - string
+            - "null"
+        display_name:
+          type: string
+        health:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        ownership:
+          type: string
+        status:
+          type: string
+        trust_level:
+          type: string
+        trust_score:
+          type: number
+      required:
+        - asn
+        - country
+        - display_name
+        - health
+        - id
+        - name
+        - ownership
+        - status
+        - trust_level
+        - trust_score
+      type: object
+    SybilPair:
+      properties:
+        a:
+          type: string
+        b:
+          type: string
+        offline_jaccard:
+          type:
+            - number
+            - "null"
+        offline_periods:
+          type: integer
+        start_occasions:
+          type: integer
+      required:
+        - a
+        - b
+        - offline_jaccard
+        - offline_periods
+        - start_occasions
+      type: object
     SystemHealth:
       properties:
         commit:
@@ -8313,6 +8451,10 @@ components:
           items:
             $ref: '#/components/schemas/PrefixCluster'
           type: array
+        sybil_groups:
+          items:
+            $ref: '#/components/schemas/SybilGroup'
+          type: array
         thresholds:
           $ref: '#/components/schemas/TrustThresholds'
       required:
@@ -8322,6 +8464,7 @@ components:
         - owner_concentration
         - score_histogram
         - shared_prefixes
+        - sybil_groups
         - thresholds
       type: object
     TrustLevelCount:

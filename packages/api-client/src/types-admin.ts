@@ -1399,6 +1399,49 @@ export interface StorageDay {
   rows: number;
 }
 
+export interface SybilEvidence {
+  asn: number | null;
+  fingerprint: string | null;
+  from: string | null;
+  indicator: string;
+  members: string[];
+  pairs: SybilPair[];
+  prefix: string | null;
+  to: string | null;
+}
+
+export interface SybilGroup {
+  evaluated_at: string;
+  evidence: SybilEvidence[];
+  flag: string;
+  id: string;
+  indicators: string[];
+  members: SybilMember[];
+  score: number;
+  trusted_members: number;
+}
+
+export interface SybilMember {
+  asn: number | null;
+  country: string | null;
+  display_name: string;
+  health: string;
+  id: string;
+  name: string;
+  ownership: string;
+  status: string;
+  trust_level: string;
+  trust_score: number;
+}
+
+export interface SybilPair {
+  a: string;
+  b: string;
+  offline_jaccard: number | null;
+  offline_periods: number;
+  start_occasions: number;
+}
+
 export interface TargetEntityRef {
   id: string;
   kind: string;
@@ -1506,6 +1549,7 @@ export interface Trust {
   owner_concentration: Concentration[];
   score_histogram: ScoreBucket[];
   shared_prefixes: PrefixCluster[];
+  sybil_groups: SybilGroup[];
   thresholds: TrustThresholds;
 }
 

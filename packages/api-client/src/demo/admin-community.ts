@@ -23,6 +23,8 @@ import type {
   PrefixCluster,
   Report,
   ReservedHandle,
+  SybilGroup,
+  SybilMember,
   Trust,
 } from '../types-admin-ops';
 import type { AdminContributor, ContributorNode, CoverageNeed } from '../types-community';
@@ -753,6 +755,79 @@ function concentration(groups: Map<string, { label: string; nodes: number }>, to
     .map((entry) => ({ ...entry, share: round(entry.share, 4) }));
 }
 
+function sybilMember(node: AdminNode): SybilMember {
+  return {
+    id: node.id,
+    name: node.name,
+    display_name: node.display_name,
+    status: node.status,
+    trust_level: node.trust_level,
+    trust_score: node.trust_score,
+    ownership: node.ownership,
+    health: 'suspicious',
+    asn: node.asn,
+    country: node.country,
+  };
+}
+
+/**
+ * The groups the trust engine would flag in the demo world: the nodes of each flagged account
+ * share a prefix (I1). The first account's nodes also run one image (I4) and went offline
+ * together (I5), which makes a hard flag.
+ */
+function sybilGroups(world: World, clustered: DemoContributor[], prefixes: string[]): SybilGroup[] {
+  const evaluatedAt = iso(world.dayStart - 10 * MINUTE);
+  return clustered.flatMap((entry, index): SybilGroup[] => {
+    const own = ownNodes(world, entry)
+      .filter((node) => node.status !== 'revoked' && node.status !== 'retired')
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    const prefix = prefixes[index % prefixes.length];
+    if (own.length < 2 || !prefix) return [];
+    const ids = own.map((node) => node.id);
+    const hard = index === 0;
+    const evidence: SybilGroup['evidence'] = [
+      { indicator: 'I1', members: ids, prefix, asn: null, fingerprint: null, from: null, to: null, pairs: [] },
+    ];
+    if (hard) {
+      const [a, b] = ids;
+      evidence.push({
+        indicator: 'I4',
+        members: ids,
+        prefix: null,
+        asn: null,
+        fingerprint: '9f2c4e81d07b3a65c8e1f4d2b6a9073e5c1d8f2a4b6e9c0d3f7a1b5e8c2d4f60',
+        from: null,
+        to: null,
+        pairs: [],
+      });
+      if (a && b) {
+        evidence.push({
+          indicator: 'I5',
+          members: [a, b],
+          prefix: null,
+          asn: null,
+          fingerprint: null,
+          from: null,
+          to: null,
+          pairs: [{ a, b, offline_jaccard: 0.93, offline_periods: 4, start_occasions: 3 }],
+        });
+      }
+    }
+    return [
+      {
+        id: ids[0] ?? '',
+        flag: hard ? 'hard' : 'soft',
+        score: hard ? 3 : 1.5,
+        indicators: evidence.map((item) => item.indicator),
+        trusted_members: own.filter((node) => node.trust_level === 'trusted').length,
+        evaluated_at: evaluatedAt,
+        members: own.map(sybilMember),
+        evidence,
+      },
+    ];
+  });
+}
+
 function trust(ctx: Ctx): Reply<Trust> {
   const { world } = ctx;
   const inService = world.nodes.filter((node) => node.status !== 'revoked' && node.status !== 'retired');
@@ -801,6 +876,7 @@ function trust(ctx: Ctx): Reply<Trust> {
       asn_concentration: concentration(byAsn, community.length),
       owner_concentration: concentration(byOwner, community.length),
       thresholds: TRUST_THRESHOLDS,
+      sybil_groups: sybilGroups(world, clustered, CLUSTER_PREFIXES),
     },
   };
 }

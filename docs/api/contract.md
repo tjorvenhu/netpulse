@@ -95,7 +95,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Targets | CRUD `/targets`, GET `/targets/pending`, POST `/targets/{id}/review` (`{action, note}`), POST `/targets/{id}/validate`, POST `/targets/merge`, GET `/targets/{id}/history`, `/targets/{id}/nodes`, CRUD `/providers`, GET `/entities`, CRUD `/blocklist`, GET `/discovery/sources`, POST `/discovery/sources/{id}/sync`, GET `/discovery/runs` |
 | Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
 | Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
-| Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters) |
+| Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters, `sybil_groups`: the groups the trust engine flagged in its last run with members and evidence per indicator, `SybilGroup` in `types-admin.ts`) |
 | Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
 
 ## Roles
