@@ -331,8 +331,10 @@ describe('privacy of public shapes', () => {
       expect(Object.keys(row)).toContain('prefix');
       for (const forbidden of ['secret', 'key', 'token', 'hash']) expect(Object.keys(row)).not.toContain(forbidden);
     }
-    const tokens = await client.admin.records('enrollment-tokens');
-    for (const row of tokens.data) expect(String(row.token)).toMatch(/^npe_[0-9a-f]{4}…$/);
+    // The secret of an enrollment token is only part of the answer that creates it.
+    const tokens = await client.admin.enrollmentTokens.list();
+    expect(tokens.data.length).toBeGreaterThan(0);
+    for (const row of tokens.data) expect(Object.keys(row)).not.toContain('token');
   });
 });
 
