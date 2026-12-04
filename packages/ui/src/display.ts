@@ -73,3 +73,8 @@ export { ScoreBreakdown, type ScoreBreakdownProps } from './components/ScoreBrea
 export { UiProvider, type UiProviderProps } from './components/Provider/UiProvider';
 export { AwardList, useAchievementName, type AwardListProps } from './components/Distinction/AwardList';
 export { SignInForm, type SignInFormProps } from './components/SignIn/SignInForm';
+export { TotpSecret, type TotpSecretProps } from './components/SecondFactor/TotpSecret';
+export {
+  RecoveryCodeList,
+  type RecoveryCodeListProps,
+} from './components/SecondFactor/RecoveryCodeList';

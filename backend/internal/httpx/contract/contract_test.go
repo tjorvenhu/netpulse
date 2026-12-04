@@ -87,9 +87,7 @@ var registry = map[string]any{
 
 // additions lists keys the Go types carry on top of types.ts. Every entry is
 // an additive extension that is documented in docs/api/contract.md.
-var additions = map[string][]string{
-	"SessionInfo": {"password_change_required"},
-}
+var additions = map[string][]string{}
 
 // ---------------------------------------------------------------------------
 // TypeScript side

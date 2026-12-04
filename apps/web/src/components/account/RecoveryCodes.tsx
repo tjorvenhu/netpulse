@@ -1,9 +1,7 @@
 'use client';
 
-import { Download } from 'lucide-react';
-
 import { useFormatters } from '@netpulse/i18n/react';
-import { Banner, Button, CopyButton, downloadText } from '@netpulse/ui';
+import { Banner, Button, RecoveryCodeList } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
 
@@ -31,38 +29,20 @@ export function RecoveryCodes({
   const t = useT();
   const fmt = useFormatters();
 
-  const download = () => {
-    const head = t('account.security.recoveryFile', { brand, date: fmt.date(new Date()) });
-    downloadText(
-      'recovery-codes.txt',
-      `${head}\n\n${codes.join('\n')}\n`,
-      'text/plain;charset=utf-8',
-    );
-  };
-
   return (
     <div className={styles.block}>
       <Banner tone="ok">{notice}</Banner>
       {showTitle ? <h3 className={styles.subhead}>{t('account.security.recoveryTitle')}</h3> : null}
       <p className={styles.text}>{t('account.security.recoveryText')}</p>
-      <ul className={styles.codes} aria-label={t('account.security.recoveryTitle')}>
-        {codes.map((entry) => (
-          <li key={entry}>{entry}</li>
-        ))}
-      </ul>
-      <div className={styles.actions}>
-        <Button variant="secondary" iconStart={<Download aria-hidden="true" />} onPress={download}>
-          {t('account.security.recoveryDownload')}
-        </Button>
-        <CopyButton
-          value={codes.join('\n')}
-          label={t('account.security.recoveryTitle')}
-          size="md"
-        />
-        <Button variant="primary" onPress={onDone}>
-          {t('account.security.recoveryDone')}
-        </Button>
-      </div>
+      <RecoveryCodeList
+        codes={codes}
+        fileHeading={t('account.security.recoveryFile', { brand, date: fmt.date(new Date()) })}
+        actions={
+          <Button variant="primary" onPress={onDone}>
+            {t('account.security.recoveryDone')}
+          </Button>
+        }
+      />
     </div>
   );
 }

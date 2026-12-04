@@ -11,8 +11,10 @@ import type { MFAStatus, Passkey } from '../types-public';
 import { DEMO_ADMIN_COOKIE, DEMO_WEB_COOKIE, DEMO_WEB_MFA_COOKIE } from './contract';
 import {
   bodyObject,
+  mfaRequired,
   notFound,
   param,
+  passwordChangeRequired,
   problem,
   stringField,
   unauthenticated,
@@ -23,7 +25,7 @@ import {
 } from './http';
 import type { World } from './model';
 import { DAY, iso, rngFor } from './rng';
-import { readSession } from './session';
+import { readSession, readSetup, setupSteps } from './session';
 
 const PUBLIC = '/api/v1';
 const ADMIN = '/api/admin/v1';
@@ -83,12 +85,18 @@ function webTotp(ctx: Ctx): boolean {
   return header.split(';').some((part) => part.trim() === `${DEMO_WEB_MFA_COOKIE}=on`);
 }
 
+/** The passkeys of the account. The first administrator of the demo has none. */
+function keysOf(ctx: Ctx, site: Site): Passkey[] {
+  if (site === 'admin' && readSetup(ctx.options) !== null) return [];
+  return stateOf(ctx.world)[site];
+}
+
 const status =
   (site: Site) =>
   (ctx: Ctx): Reply<MFAStatus> => {
     session(ctx, site);
-    const keys = stateOf(ctx.world)[site];
-    const totp = site === 'admin' || webTotp(ctx);
+    const keys = keysOf(ctx, site);
+    const totp = site === 'admin' ? !setupSteps(ctx.options).factor : webTotp(ctx);
     return {
       data: {
         totp,
@@ -112,19 +120,24 @@ const listKeys =
   (site: Site) =>
   (ctx: Ctx): Reply<Passkey[]> => {
     session(ctx, site);
-    return { data: stateOf(ctx.world)[site] };
+    return { data: keysOf(ctx, site) };
+  };
+
+/**
+ * Like the API, a passkey is added by a session without a pending code or password change.
+ * Then the demo says why it cannot go on.
+ */
+const register =
+  (site: Site) =>
+  (ctx: Ctx): Reply<never> => {
+    if (session(ctx, site) !== 'ok') throw mfaRequired();
+    if (site === 'admin' && setupSteps(ctx.options).password) throw passwordChangeRequired();
+    return unavailable();
   };
 
 function managed(ctx: Ctx, site: Site): Passkey {
-  if (session(ctx, site) !== 'ok') {
-    throw problem(
-      401,
-      'mfa_required',
-      'Second factor required',
-      'Enter the code of your second factor.',
-    );
-  }
-  const key = stateOf(ctx.world)[site].find((k) => k.id === param(ctx, 'id'));
+  if (session(ctx, site) !== 'ok') throw mfaRequired();
+  const key = keysOf(ctx, site).find((k) => k.id === param(ctx, 'id'));
   if (!key) throw notFound('Passkey not found.');
   return key;
 }
@@ -168,8 +181,8 @@ function routes(base: string, site: Site): DemoRoute[] {
     ['POST', `${base}/auth/passkeys/login/begin`, begin(null)],
     ['POST', `${base}/auth/passkeys/login/finish`, begin(null)],
     ['GET', `${base}/auth/passkeys`, listKeys(site)],
-    ['POST', `${base}/auth/passkeys/register/begin`, begin(site)],
-    ['POST', `${base}/auth/passkeys/register/finish`, begin(site)],
+    ['POST', `${base}/auth/passkeys/register/begin`, register(site)],
+    ['POST', `${base}/auth/passkeys/register/finish`, register(site)],
     ['PATCH', `${base}/auth/passkeys/:id`, rename(site)],
     ['DELETE', `${base}/auth/passkeys/:id`, removeKey(site)],
   ];
@@ -185,4 +198,6 @@ export const PASSKEY_ADMIN_OPEN: readonly string[] = [
   `${ADMIN}/auth/passkeys/login/begin`,
   `${ADMIN}/auth/passkeys/login/finish`,
   `${ADMIN}/auth/passkeys`,
+  `${ADMIN}/auth/passkeys/register/begin`,
+  `${ADMIN}/auth/passkeys/register/finish`,
 ];

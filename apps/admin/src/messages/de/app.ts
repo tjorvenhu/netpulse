@@ -45,6 +45,7 @@ export const login = {
   passkeyDemo:
     'Die Demo kann keine Passkeys anlegen oder prüfen, dafür braucht es einen echten Server. Auf einer echten Seite fragt Ihr Browser an dieser Stelle nach dem Passkey.',
   demoHint: 'Demo-Modus. Melden Sie sich mit {email} und dem Passwort {password} an. Der Code lautet {code}.',
+  demoSetupHint: 'Die erste Anmeldung einer neuen Installation probieren Sie mit {email} aus.',
   apiDown: 'Die API hat nicht geantwortet. Eine Anmeldung ist gerade nicht möglich.',
 };
 

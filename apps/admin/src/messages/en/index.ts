@@ -12,6 +12,7 @@ import { intel } from './intel';
 import { organizations } from './organizations';
 import { platform } from './platform';
 import { security } from './security';
+import { setup } from './setup';
 import { work } from './work';
 
 /**
@@ -42,6 +43,7 @@ export const en = {
   community,
   accounts,
   security,
+  setup,
   organizations,
   dataRights,
 };

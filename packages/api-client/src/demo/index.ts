@@ -137,6 +137,10 @@ route('POST', `${ADMIN}/auth/login`, session.adminLogin);
 route('POST', `${ADMIN}/auth/mfa/verify`, session.adminMfaVerify);
 route('POST', `${ADMIN}/auth/logout`, session.adminLogout);
 route('GET', `${ADMIN}/session`, session.adminSession);
+route('POST', `${ADMIN}/auth/password/change`, session.adminPasswordChange);
+route('POST', `${ADMIN}/auth/mfa/setup`, session.adminMfaSetup);
+route('POST', `${ADMIN}/auth/mfa/enable`, session.adminMfaEnable);
+route('POST', `${ADMIN}/auth/mfa/recovery-codes`, session.adminMfaRecoveryCodes);
 
 // Admin API: typed modules. They stand before the older handlers below and win where both match.
 for (const [method, pattern, handler] of [...INTEL_ROUTES, ...PLATFORM_ROUTES, ...COMMUNITY_ADMIN_ROUTES, ...ACCOUNT_ROUTES]) {
@@ -205,12 +209,18 @@ for (const [method, path, handler] of [...OPS_NODES_ROUTES, ...OPS_PLANNING_ROUT
 for (const resource of RECORD_RESOURCES) route('GET', `${ADMIN}/${resource}`, records(resource));
 for (const resource of DOCUMENT_RESOURCES) route('GET', `${ADMIN}/${resource}`, document(resource));
 
-/** Admin paths that work without a verified session: they create, read or end it. */
+/**
+ * Admin paths that work without a verified session: they create, read or end it, or complete a
+ * first sign-in. Their handlers check the session themselves.
+ */
 const ADMIN_OPEN = new Set([
   `${ADMIN}/auth/login`,
   `${ADMIN}/auth/mfa/verify`,
   `${ADMIN}/auth/logout`,
   `${ADMIN}/session`,
+  `${ADMIN}/auth/password/change`,
+  `${ADMIN}/auth/mfa/setup`,
+  `${ADMIN}/auth/mfa/enable`,
   ...PASSKEY_ADMIN_OPEN,
 ]);
 

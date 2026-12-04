@@ -558,14 +558,17 @@ type TargetUnderObserved struct {
 
 // SessionInfo is returned by the login and session endpoints.
 //
-// PasswordChangeRequired is an additive field (not in types.ts): it is true
-// while the account must set a new password before anything else is allowed.
+// PasswordChangeRequired is true while the account must set a new password
+// before anything else is allowed. MFASetupRequired is true in the
+// operations center while the role needs a second factor and the account has
+// none yet. Both are additive fields.
 type SessionInfo struct {
 	User                   SessionUser `json:"user"`
 	MFAVerified            bool        `json:"mfa_verified"`
 	Permissions            []string    `json:"permissions"`
 	ExpiresAt              Time        `json:"expires_at"`
 	PasswordChangeRequired bool        `json:"password_change_required,omitempty"`
+	MFASetupRequired       bool        `json:"mfa_setup_required,omitempty"`
 }
 
 type SessionUser struct {

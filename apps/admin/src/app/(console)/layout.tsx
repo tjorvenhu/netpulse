@@ -10,11 +10,13 @@ import { Shell } from '@/components/shell/Shell';
 import { SessionProvider } from '@/components/shell/session';
 import { getI18n } from '@/i18n/server';
 import { getApi, getConfig, getSession } from '@/lib/api';
+import { consoleGate } from '@/lib/setup';
 
 /**
  * Route protection of the console. Every page below needs a session with a verified second
  * factor: without a session the operator goes to the sign-in, with a pending second factor to
- * its step. The permissions of the session decide which entries the sidebar shows; each page
+ * its step, with a first sign-in that still needs a new password or a second factor to /setup
+ * (src/lib/setup.ts). The permissions of the session decide which entries the sidebar shows; each page
  * checks its own permission as well (src/components/records/guard.tsx).
  */
 export default async function ConsoleLayout({ children }: { children: ReactNode }) {
@@ -26,10 +28,9 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
     getApi(),
   ]);
 
+  const gate = consoleGate(session);
+  if (gate) redirect(gate);
   if (!session.ok) {
-    const { status, code } = session.problem;
-    if (code === 'mfa_required') redirect('/login?step=mfa');
-    if (status === 401 || code === 'unauthenticated') redirect('/login');
     return (
       <main id="content" className="np-page">
         <ErrorState title={t('errors.sessionTitle')} problem={session.problem} />
@@ -38,7 +39,6 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   }
 
   const info = session.envelope.data;
-  if (info.user.mfa_enabled && !info.mfa_verified) redirect('/login?step=mfa');
 
   // The indicator links to System Health and has to agree with it. Without that permission the
   // public status of the platform is all the operator may see.

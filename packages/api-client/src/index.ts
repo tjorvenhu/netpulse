@@ -52,6 +52,7 @@ export {
   DEMO_LOGIN_EMAIL,
   DEMO_LOGIN_PASSWORD,
   DEMO_MFA_CODE,
+  DEMO_SETUP_EMAIL,
   DEMO_WEB_COOKIE,
   type DemoOptions,
   type DemoSessionState,

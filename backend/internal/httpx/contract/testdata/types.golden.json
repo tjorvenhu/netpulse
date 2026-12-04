@@ -810,7 +810,9 @@
   ],
   "SessionInfo": [
     "expires_at",
+    "mfa_setup_required",
     "mfa_verified",
+    "password_change_required",
     "permissions",
     "user",
     "user.display_name",

@@ -538,6 +538,33 @@ export function createApiClient(transport: Transport) {
     },
   });
 
+  /**
+   * Password and authenticator app of the own account, the same on both sites. All of them work
+   * before the session may do anything else, so a first sign-in can complete itself.
+   */
+  const ownAccountAuth = (base: string) => ({
+    /** Clears password_change_required. Field errors on current_password and new_password. */
+    passwordChange: (
+      body: { current_password: string; new_password: string },
+      o?: RequestOptions,
+    ) => post<SessionInfo>(`${base}/auth/password/change`, body, o),
+    /** A new secret for the authenticator app. 409 when the app is already enabled. */
+    mfaSetup: (o?: RequestOptions) => post<TOTPSetup>(`${base}/auth/mfa/setup`, undefined, o),
+    /** The first code of the app turns it on. The recovery codes come back once. */
+    mfaEnable: (code: string, o?: RequestOptions) =>
+      post<MFAEnabledResponse>(`${base}/auth/mfa/enable`, { code }, o),
+    /**
+     * Needs a TOTP code, or a passkey check (mfaPasskeyBegin, then the assertion here with an
+     * empty code). The old recovery codes stop working.
+     */
+    mfaRecoveryCodes: (code: string | RecoveryCodesRequest, o?: RequestOptions) =>
+      post<RecoveryCodesResponse>(
+        `${base}/auth/mfa/recovery-codes`,
+        typeof code === 'string' ? { code } : code,
+        o,
+      ),
+  });
+
   const publicApi = {
     meta: (o?: RequestOptions) => get<SiteMeta>(`${PUBLIC}/meta`, undefined, o),
     status: (o?: RequestOptions) => get<PlatformStatus>(`${PUBLIC}/status`, undefined, o),
@@ -622,28 +649,12 @@ export function createApiClient(transport: Transport) {
         post<StatusResponse>(`${PUBLIC}/auth/password/forgot`, { email }, o),
       passwordReset: (body: { token: string; new_password: string }, o?: RequestOptions) =>
         post<void>(`${PUBLIC}/auth/password/reset`, body, o),
-      passwordChange: (
-        body: { current_password: string; new_password: string },
-        o?: RequestOptions,
-      ) => post<SessionInfo>(`${PUBLIC}/auth/password/change`, body, o),
       mfaVerify: (body: MfaVerifyRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/mfa/verify`, body, o),
-      mfaSetup: (o?: RequestOptions) => post<TOTPSetup>(`${PUBLIC}/auth/mfa/setup`, undefined, o),
-      mfaEnable: (code: string, o?: RequestOptions) =>
-        post<MFAEnabledResponse>(`${PUBLIC}/auth/mfa/enable`, { code }, o),
       /** Not for roles that require a second factor (409). A recovery code works as code. */
       mfaDisable: (body: MFADisableRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/mfa/disable`, body, o),
-      /**
-       * Needs a TOTP code, or a passkey check (mfaPasskeyBegin, then the assertion here with an
-       * empty code). The old recovery codes stop working.
-       */
-      mfaRecoveryCodes: (code: string | RecoveryCodesRequest, o?: RequestOptions) =>
-        post<RecoveryCodesResponse>(
-          `${PUBLIC}/auth/mfa/recovery-codes`,
-          typeof code === 'string' ? { code } : code,
-          o,
-        ),
+      ...ownAccountAuth(PUBLIC),
       ...passkeyAuth(PUBLIC),
       sessions: {
         list: (o?: RequestOptions) => get<SessionView[]>(`${PUBLIC}/auth/sessions`, undefined, o),
@@ -936,6 +947,7 @@ export function createApiClient(transport: Transport) {
         post<SessionInfo>(`${ADMIN}/auth/mfa/verify`, body, o),
       logout: (o?: RequestOptions) => post<void>(`${ADMIN}/auth/logout`, undefined, o),
       session: (o?: RequestOptions) => get<SessionInfo>(`${ADMIN}/session`, undefined, o),
+      ...ownAccountAuth(ADMIN),
       ...passkeyAuth(ADMIN),
     },
     /** Organizations of contributors: read with community.read, moderate with community.write. */

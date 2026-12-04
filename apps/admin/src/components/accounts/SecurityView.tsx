@@ -2,28 +2,15 @@
 
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 
-import {
-  createPasskey,
-  isDemoMode,
-  PasskeyError,
-  passkeysSupported,
-  toApiError,
-  type Envelope,
-  type MFAStatus,
-  type Passkey,
-  type PasskeyRegistered,
-  type Problem,
-} from '@netpulse/api-client';
+import { passkeysSupported, type Envelope, type MFAStatus, type Passkey } from '@netpulse/api-client';
 import { useApiClient, useQuery } from '@netpulse/api-client/react';
 import {
   Banner,
   Button,
-  CodeBlock,
   DataTable,
   DefinitionList,
-  Dialog,
   IconButton,
   Input,
   NoData,
@@ -35,12 +22,20 @@ import {
   type DataTableColumn,
 } from '@netpulse/ui';
 
-import { FormDialog, fieldErrors } from '@/components/work/FormDialog';
+import { FormDialog } from '@/components/work/FormDialog';
 import { ProblemView } from '@/components/work/ProblemView';
 import workStyles from '@/components/work/work.module.css';
 import { useT } from '@/i18n/client';
 
 import styles from './accounts.module.css';
+import {
+  AddPasskeyDialog,
+  AppSetup,
+  PasswordForm,
+  RecoveryCodesDialog,
+  RenewCodesDialog,
+} from './OwnAccount';
+import ownStyles from './ownAccount.module.css';
 import { Mark } from './parts';
 
 const noSubscription = () => () => {};
@@ -49,15 +44,17 @@ const noSubscription = () => () => {};
 const NAME_MAX = 60;
 
 export interface SecurityViewProps {
+  brandName: string;
   initialStatus: Envelope<MFAStatus> | undefined;
   initialPasskeys: Envelope<Passkey[]> | undefined;
 }
 
 /**
- * Second factors of the signed-in operator: the overview of /auth/mfa and the passkeys, with
- * add, rename and delete. Every operator sees this page for the own account.
+ * Password and second factors of the signed-in operator: the overview of /auth/mfa, the
+ * authenticator app and the passkeys, with add, rename and delete. Every operator sees this
+ * page for the own account.
  */
-export function SecurityView({ initialStatus, initialPasskeys }: SecurityViewProps) {
+export function SecurityView({ brandName, initialStatus, initialPasskeys }: SecurityViewProps) {
   const t = useT();
   const router = useRouter();
   const factors = useQuery<MFAStatus>(
@@ -78,6 +75,8 @@ export function SecurityView({ initialStatus, initialPasskeys }: SecurityViewPro
   const [removing, setRemoving] = useState<Passkey | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  const toast = useToast();
 
   const status = factors.data;
   const site = status?.passkey_site ?? '';
@@ -222,6 +221,43 @@ export function SecurityView({ initialStatus, initialPasskeys }: SecurityViewPro
         )}
       </Section>
 
+      <Section title={t('security.change.title')} description={t('security.change.text')}>
+        <PasswordForm
+          onChanged={() => {
+            toast.ok(t('security.change.done'));
+            router.refresh();
+          }}
+        />
+      </Section>
+
+      <Section
+        title={t('security.app.title')}
+        aside={
+          status?.totp ? (
+            <Button variant="secondary" onPress={() => setRenewing(true)}>
+              {t('security.app.renew')}
+            </Button>
+          ) : null
+        }
+      >
+        {status ? (
+          status.totp ? (
+            <p className={ownStyles.text}>{t('security.app.on')}</p>
+          ) : (
+            <AppSetup
+              intro={<p className={ownStyles.text}>{t('security.app.off')}</p>}
+              onEnabled={(created) => {
+                setCodes(created);
+                toast.ok(t('security.app.enabled'));
+                changed();
+              }}
+            />
+          )
+        ) : (
+          <Skeleton variant="block" height={60} />
+        )}
+      </Section>
+
       <Section
         title={t('security.passkeys.title')}
         description={
@@ -298,7 +334,16 @@ export function SecurityView({ initialStatus, initialPasskeys }: SecurityViewPro
           onDone={changed}
         />
       ) : null}
-      <RecoveryCodesDialog codes={codes} onClose={() => setCodes(null)} />
+      <RenewCodesDialog
+        isOpen={renewing}
+        onOpenChange={setRenewing}
+        onRenewed={(created) => {
+          setCodes(created);
+          toast.ok(t('security.app.renewed'));
+          void reloadFactors();
+        }}
+      />
+      <RecoveryCodesDialog codes={codes} brandName={brandName} onClose={() => setCodes(null)} />
     </>
   );
 }
@@ -362,151 +407,6 @@ function FactorList({ status }: { status: MFAStatus }) {
         },
       ]}
     />
-  );
-}
-
-interface AddPasskeyDialogProps {
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** The server cannot run the ceremony (503), e.g. in the demo. Its words. */
-  onUnavailable: (detail: string) => void;
-  onAdded: (registered: PasskeyRegistered) => void;
-}
-
-/**
- * Password, name, then the browser creates the passkey. Not a FormDialog: a closed browser
- * dialog keeps the form open without an error, and a 503 is a note, not a failure.
- */
-function AddPasskeyDialog({ isOpen, onOpenChange, onUnavailable, onAdded }: AddPasskeyDialogProps) {
-  const t = useT();
-  const api = useApiClient();
-  const toast = useToast();
-  const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
-  const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [browserError, setBrowserError] = useState<string | null>(null);
-
-  const valid = name.trim() !== '' && password !== '';
-  const errors = fieldErrors(problem);
-
-  const close = () => {
-    setName('');
-    setPassword('');
-    setProblem(null);
-    setBrowserError(null);
-    onOpenChange(false);
-  };
-
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (pending || !valid) return;
-    setPending(true);
-    setProblem(null);
-    setBrowserError(null);
-    try {
-      const options = await api.admin.auth.passkeys.registerBegin(password);
-      const credential = await createPasskey(options.data.public_key);
-      const registered = await api.admin.auth.passkeys.registerFinish({
-        challenge_id: options.data.challenge_id,
-        name: name.trim(),
-        credential,
-      });
-      toast.ok(t('security.passkeys.added', { name: registered.data.passkey.name }));
-      close();
-      onAdded(registered.data);
-    } catch (error) {
-      if (error instanceof PasskeyError) {
-        if (error.code === 'unsupported')
-          setBrowserError(t('security.passkeys.browserUnsupported'));
-        else if (error.code === 'failed') setBrowserError(t('security.passkeys.browserFailed'));
-        return;
-      }
-      const failed = toApiError(error).problem;
-      if (failed.status === 503) {
-        close();
-        onUnavailable(
-          isDemoMode
-            ? t('security.passkeys.demoText')
-            : failed.detail || t('security.passkeys.unavailableText'),
-        );
-        return;
-      }
-      setProblem(failed);
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <Dialog
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (pending) return;
-        if (open) onOpenChange(true);
-        else close();
-      }}
-      title={t('security.passkeys.addTitle')}
-      description={t('security.passkeys.addText')}
-      size="md"
-      isDismissable={!pending}
-      isKeyboardDismissDisabled={pending}
-      footer={(dismiss) => (
-        <>
-          <Button onPress={dismiss} isDisabled={pending}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="submit"
-            form="add-passkey"
-            variant="primary"
-            loading={pending}
-            isDisabled={!valid}
-          >
-            {t('security.passkeys.addSubmit')}
-          </Button>
-        </>
-      )}
-    >
-      <form
-        id="add-passkey"
-        className={workStyles.form}
-        onSubmit={(event) => void submit(event)}
-        noValidate
-      >
-        {problem ? (
-          <Banner tone="crit" title={t('work.failed')}>
-            {problem.detail || problem.title}
-          </Banner>
-        ) : null}
-        {browserError ? (
-          <Banner tone="warn" title={t('security.passkeys.browserTitle')}>
-            {browserError}
-          </Banner>
-        ) : null}
-        <Input
-          label={t('security.passkeys.name')}
-          description={t('security.passkeys.nameHint')}
-          value={name}
-          onChange={setName}
-          maxLength={NAME_MAX}
-          isRequired
-          isDisabled={pending}
-          errorMessage={errors.name}
-        />
-        <Input
-          label={t('security.password')}
-          description={t('security.passwordHint')}
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={setPassword}
-          isRequired
-          isDisabled={pending}
-          errorMessage={errors.password}
-        />
-      </form>
-    </Dialog>
   );
 }
 
@@ -592,32 +492,5 @@ function RemoveDialog({ passkey, onClose, onDone }: PasskeyDialogProps) {
         />
       )}
     </FormDialog>
-  );
-}
-
-function RecoveryCodesDialog({ codes, onClose }: { codes: string[] | null; onClose: () => void }) {
-  const t = useT();
-  return (
-    <Dialog
-      isOpen={codes !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title={t('security.codes.title')}
-      size="md"
-      isDismissable={false}
-      footer={
-        <Button variant="primary" onPress={onClose}>
-          {t('security.codes.done')}
-        </Button>
-      }
-    >
-      {codes ? (
-        <div className={styles.secret}>
-          <Banner tone="warn">{t('security.codes.text')}</Banner>
-          <CodeBlock code={codes.join('\n')} title={t('security.codes.label')} />
-        </div>
-      ) : null}
-    </Dialog>
   );
 }

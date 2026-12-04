@@ -9,17 +9,16 @@ import { useFormatters } from '@netpulse/i18n/react';
 import {
   Banner,
   Button,
-  CopyButton,
   Dialog,
   ErrorState,
   Input,
-  Link,
   PageHeader,
   Section,
   Skeleton,
   Tag,
   TimeAgo,
   toast,
+  TotpSecret,
   useConfirm,
 } from '@netpulse/ui';
 
@@ -351,11 +350,6 @@ function DisableForm({
   );
 }
 
-/** The key in groups of four, easier to type into an app by hand. */
-function groupKey(secret: string): string[] {
-  return secret.match(/.{1,4}/g) ?? [secret];
-}
-
 /** The authenticator app (TOTP). Passkeys are a second factor of their own, see PasskeyList. */
 function SecondFactor({
   enabled,
@@ -481,13 +475,7 @@ function SecondFactor({
       <ol className={styles.steps}>
         <li>
           <span>{t('account.security.mfaStep1')}</span>
-          <div className={styles.key} aria-label={t('account.security.mfaKey')}>
-            {groupKey(setup.secret).map((group, index) => (
-              <span key={`${group}-${index}`}>{group}</span>
-            ))}
-            <CopyButton value={setup.secret} label={t('account.security.mfaCopyKey')} />
-          </div>
-          <Link href={setup.provisioning_uri}>{t('account.security.mfaOpenApp')}</Link>
+          <TotpSecret secret={setup.secret} uri={setup.provisioning_uri} />
         </li>
         <li>
           <span>{t('account.security.mfaStep2')}</span>

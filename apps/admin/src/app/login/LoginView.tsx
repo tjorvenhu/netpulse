@@ -7,6 +7,7 @@ import {
   DEMO_LOGIN_EMAIL,
   DEMO_LOGIN_PASSWORD,
   DEMO_MFA_CODE,
+  DEMO_SETUP_EMAIL,
   getPasskey,
   PasskeyError,
   passkeysSupported,
@@ -23,6 +24,7 @@ import { useApiClient, useMutation, useQuery } from '@netpulse/api-client/react'
 import { Banner, Logo, SignInForm } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
+import { needsSetup } from '@/lib/setup';
 
 import styles from './login.module.css';
 
@@ -83,7 +85,10 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
     const result = await login.run({ email, password });
     if (!result) return;
     if (result.data.user.mfa_enabled && !result.data.mfa_verified) setStep('mfa');
-    else enter();
+    else if (needsSetup(result.data)) {
+      router.replace('/setup');
+      router.refresh();
+    } else enter();
   };
 
   const onCode = async (code: string) => {
@@ -219,11 +224,11 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
           problem={mfaRequired ? null : problem}
           hint={
             demo
-              ? t('login.demoHint', {
+              ? `${t('login.demoHint', {
                   email: DEMO_LOGIN_EMAIL,
                   password: DEMO_LOGIN_PASSWORD,
                   code: DEMO_MFA_CODE,
-                })
+                })} ${t('login.demoSetupHint', { email: DEMO_SETUP_EMAIL })}`
               : undefined
           }
         />

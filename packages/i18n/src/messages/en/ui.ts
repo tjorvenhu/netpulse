@@ -75,6 +75,15 @@ export const ui = {
   code: {
     label: 'Code',
   },
+  secondFactor: {
+    key: 'Key',
+    copyKey: 'Copy key',
+    link: 'Setup link',
+    openApp: 'Open in authenticator app',
+    codes: 'Recovery codes',
+    copyCodes: 'Copy recovery codes',
+    download: 'Download as text file',
+  },
   distinction: {
     grade: 'Grade {grade}',
     limited: 'Limited distinction. It can no longer be earned.',

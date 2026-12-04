@@ -42,6 +42,18 @@ export const mfaRequired = (): ApiError =>
 
 export const conflict = (detail: string): ApiError => problem(409, 'conflict', 'Conflict', detail);
 
+export const passwordChangeRequired = (): ApiError =>
+  problem(403, 'password_change_required', 'Password change required', 'Set a new password before using this account.');
+
+/** The answer of the API to an account whose role needs a second factor it does not have yet. */
+export const mfaSetupRequired = (): ApiError =>
+  problem(
+    401,
+    'mfa_required',
+    'Second factor required',
+    'This role requires a second factor. Set it up before using the operations center.',
+  );
+
 // ---------------------------------------------------------------------------
 // Query
 // ---------------------------------------------------------------------------
