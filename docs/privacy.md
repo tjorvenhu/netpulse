@@ -40,8 +40,10 @@ This part is written so that it can be shown on the Join page.
 - The services your node measures see your IP address, as they do with any request from your
   connection.
 - In a region or network with very few nodes, an aggregate can describe a single node. The
-  platform withholds small groups, but this protection has limits. They are listed at the end
-  of this document.
+  platform therefore publishes nothing about a country, region or network until enough community
+  nodes of enough different operators are in it, three of each unless the installation sets
+  another number. This protection has limits.
+  They are listed at the end of this document.
 
 ## Who is responsible
 
@@ -194,6 +196,7 @@ and abuse handling. The owner does not get the history through the contributor A
 | What | Form |
 |---|---|
 | Community nodes on the map | counts per grid cell of at least 1 degree: nodes, nodes online, IPv6, network types, median latency, loss. Small cells are merged or withheld. Rules: `api/privacy-aggregation.md` |
+| Groups of nodes | every breakdown by country, region, continent, network or network type needs at least `NETPULSE_PRIVACY_MIN_GROUP` (default 3) community nodes of as many operators. Smaller groups are left out or marked `suppressed`, and the answer counts them in `meta.privacy`. History is judged by the snapshot of its time. Rules: `api/privacy-aggregation.md` |
 | Platform anchors | shown at city precision. They are servers in public data centers operated by the platform |
 | Measurements | aggregates per target, type, country and network over time |
 | Country and network pages | counts of nodes and networks, state, latency, incidents |
@@ -434,8 +437,18 @@ places. A contributor who wants no public trace of a node keeps the profile priv
 Each switch is harmless alone. Together they can describe one household: a list of countries, a
 list of networks, the month of joining and the time of a distinction such as "first node in
 country X" can match the moment a cell appeared on the public map. Somebody who opts in fully
-can be found by a determined observer. The interface should warn before a switch exposes a
-group of one (proposed). `security/threat-model.md` lists this as threat C-5.
+can be found by a determined observer. `security/threat-model.md` lists this as threat C-5.
+
+Where the user is the only operator of community nodes in a country or a network, a public list
+would tie every node there to the profile. The dashboard (`GET /api/v1/me/contributor`) names
+those groups in `exposure`, and the profile page asks for confirmation, naming them, before it
+saves a profile that newly lists them. Platform nodes do not count as someone else. Nodes the
+owner has hidden are on no public list and are not named. The answer tells the user that
+nobody else runs a community node in those groups, which is the warning itself.
+
+The public map and the other breakdowns withhold such groups anyway (see "Limits", item 1). A
+profile that lists them publishes what the map withholds. Unnamed feed events about a country
+below the minimum group are not shown.
 
 The member number is sequential. It shows the order in which contributors joined.
 
@@ -470,9 +483,14 @@ own data. Node addresses are part of it, because they are the caller's own data.
 Stated here so that nobody has to find them out.
 
 1. **Small groups.** Where a country, a network or a cell has one or two nodes, an aggregate
-   describes those nodes. Cells below a minimum count are merged or withheld. The same rule is
-   needed for every breakdown by network and for history. It is owned by
-   `api/privacy-aggregation.md` and is not complete until every public query applies it.
+   describes those nodes. Every public breakdown and the replay of the past therefore withhold
+   groups below `NETPULSE_PRIVACY_MIN_GROUP` community nodes or operators (default 3,
+   `api/privacy-aggregation.md`). What remains: the rule counts operators, and an operator is an
+   account, an organization or, for unclaimed nodes, a /24 or /48. One household with two
+   accounts counts twice. A group that grows past the minimum is published from then on, also
+   in the past where the snapshot of that time allowed it. Platform totals are not a breakdown
+   and are not gated. Incidents follow their own thresholds. Snapshots written before ClickHouse
+   migration 0011 publish no cells and no counts per country.
 2. **Aggregates cannot forget one node.** The rollups per target hold no node ID, so a deleted
    node cannot be subtracted from them. For a combination of country and network with a single
    node, those rollup rows describe that node's connection without naming it.

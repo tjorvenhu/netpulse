@@ -26,15 +26,18 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | GET `/community/leaderboard?board=&period=&limit=` | `Leaderboard` | boards `overall, reliability, coverage, newcomers`. 404 with code `disabled` when rankings are switched off |
 | GET `/community/contributors/{handle}` | `PublicContributor` | 404 for private, hidden or unknown handles, with identical body and timing |
 | GET `/community/achievements` | `AchievementDefinition[]` | the full catalog with criteria |
-| GET `/community/coverage-map` | `CoverageMap` | with a session, needs carry `pledged_by_me` |
-| GET `/community/needs?country=&scope_type=&level=` | `CoverageNeed[]` | paginated |
-| GET `/community/needs/{id}` | `CoverageNeed` | |
+| GET `/community/coverage-map` | `CoverageMap` | with a session, needs carry `pledged_by_me`. A country below the minimum group has `suppressed: true` and zero counts, network types below it are left out |
+| GET `/community/needs?country=&scope_type=&level=` | `CoverageNeed[]` | paginated. A need whose scope is below the minimum group has `suppressed: true` and `nodes_current: 0` |
+| GET `/community/needs/{id}` | `CoverageNeed` | as above |
+
+The minimum group is the rule of `privacy-aggregation.md` (`NETPULSE_PRIVACY_MIN_GROUP`). The feed
+of `GET /community` leaves out unnamed events about a country below it.
 
 ## Signed in (`/api/v1/me`)
 
 | Method and path | Returns | Notes |
 |---|---|---|
-| GET `/me/contributor` | `ContributorDashboard` | |
+| GET `/me/contributor` | `ContributorDashboard` | `exposure`: countries and networks of the own public nodes in which nobody else runs a community node. The website asks before a profile lists them (threat C-5) |
 | PUT `/me/contributor/profile` | `ContributorProfileSettings` | creates or updates. Handle rules: 3 to 30 characters, `a-z 0-9 -`, not reserved, not the brand name, change interval enforced. `409 conflict` when taken. Rate limited together with DELETE and the pledge routes: 20 writes per minute and account, then `429 rate_limited` with `Retry-After` |
 | DELETE `/me/contributor/profile` | 204 | removes profile, awards stay recorded privately, handle is released after 90 days |
 | GET `/me/contributor/nodes` | `ContributorNode[]` | |
