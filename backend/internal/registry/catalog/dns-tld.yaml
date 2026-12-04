@@ -1,0 +1,635 @@
+# Authoritative name servers of ten large TLDs: com, net, org, de, uk, nl, fr,
+# jp, br, au. Per TLD the first two name servers of the IANA list, each with
+# its IPv4 and IPv6 address. com and net share the gtld-servers.net set: com
+# takes a and b, net takes c and d.
+#
+# Researched on 2026-12-03. Names, addresses and registry operators:
+#   https://www.iana.org/domains/root/db/<tld>.html
+# IPv6 addresses are written in the compressed form of RFC 5952; IANA prints
+# them with all zero groups.
+#
+# Very low frequency: one SOA query for the server's own zone per node every
+# 30 minutes, without recursion and with NSID.
+#
+# anycast is true only where the registry operator documents it. The source
+# is named above each block. Where no statement of the operator was found,
+# the target says anycast: false with scope: global. That means "not
+# documented", not "known to be unicast".
+#
+# The provider verisign is defined in dns-root.yaml.
+
+defaults:
+  category: dns_tld
+  scope: global
+  protocols: [dns]
+  ports: [53]
+  priority: 40
+  max_requests_per_min: 4
+  max_nodes: 8
+  min_nodes: 2
+  approval_basis: public_service
+  approval_note: >-
+    Authoritative TLD name server listed in the IANA root zone database.
+    Answering queries for its zone from anyone is its public function in the
+    DNS. Asked here for the SOA record of its own zone, without recursion and
+    with NSID, at a very low rate: one query per node every 30 minutes.
+
+providers:
+  - slug: pir
+    name: Public Interest Registry (PIR)
+    kind: dns
+    website: https://pir.org
+    country: US
+
+  - slug: denic
+    name: DENIC eG
+    kind: dns
+    website: https://www.denic.de
+    country: DE
+
+  - slug: nominet
+    name: Nominet UK
+    kind: dns
+    website: https://nominet.uk
+    country: GB
+
+  - slug: sidn
+    name: SIDN (Stichting Internet Domeinregistratie Nederland)
+    kind: dns
+    website: https://www.sidn.nl
+    country: NL
+
+  - slug: afnic
+    name: Afnic (Association Francaise pour le Nommage Internet en Cooperation)
+    kind: dns
+    website: https://www.afnic.fr
+    country: FR
+
+  - slug: jprs
+    name: Japan Registry Services Co., Ltd. (JPRS)
+    kind: dns
+    website: https://jprs.jp
+    country: JP
+
+  # IANA names the Comite Gestor da Internet no Brasil as manager and
+  # Registro .br as technical contact.
+  - slug: registro-br
+    name: Registro.br (Comite Gestor da Internet no Brasil)
+    kind: dns
+    website: https://registro.br
+    country: BR
+
+  - slug: auda
+    name: .au Domain Administration (auDA)
+    kind: dns
+    website: https://www.auda.org.au
+    country: AU
+
+entities:
+  - kind: dns_tld
+    slug: tld-com
+    name: .com
+    provider: verisign
+    source_url: https://www.iana.org/domains/root/db/com.html
+
+  - kind: dns_tld
+    slug: tld-net
+    name: .net
+    provider: verisign
+    source_url: https://www.iana.org/domains/root/db/net.html
+
+  - kind: dns_tld
+    slug: tld-org
+    name: .org
+    provider: pir
+    source_url: https://www.iana.org/domains/root/db/org.html
+
+  - kind: dns_tld
+    slug: tld-de
+    name: .de
+    provider: denic
+    country: DE
+    source_url: https://www.iana.org/domains/root/db/de.html
+
+  - kind: dns_tld
+    slug: tld-uk
+    name: .uk
+    provider: nominet
+    country: GB
+    source_url: https://www.iana.org/domains/root/db/uk.html
+
+  - kind: dns_tld
+    slug: tld-nl
+    name: .nl
+    provider: sidn
+    country: NL
+    source_url: https://www.iana.org/domains/root/db/nl.html
+
+  - kind: dns_tld
+    slug: tld-fr
+    name: .fr
+    provider: afnic
+    country: FR
+    source_url: https://www.iana.org/domains/root/db/fr.html
+
+  - kind: dns_tld
+    slug: tld-jp
+    name: .jp
+    provider: jprs
+    country: JP
+    source_url: https://www.iana.org/domains/root/db/jp.html
+
+  - kind: dns_tld
+    slug: tld-br
+    name: .br
+    provider: registro-br
+    country: BR
+    source_url: https://www.iana.org/domains/root/db/br.html
+
+  - kind: dns_tld
+    slug: tld-au
+    name: .au
+    provider: auda
+    country: AU
+    source_url: https://www.iana.org/domains/root/db/au.html
+
+targets:
+  # .com and .net (Verisign). Anycast: Verisign states that the 13
+  # authoritative servers for .com and .net are served from "more than 100
+  # globally distributed internet resolution sites" and that its regional
+  # nodes announce the prefixes of b.gtld-servers.net over BGP
+  # (https://www.verisign.com/what-we-do/regional-internet-resolution-service/).
+  # The page does not use the word anycast.
+  - slug: tld-com-a-gtld-v4
+    name: a.gtld-servers.net (.com, IPv4)
+    provider: verisign
+    entity: dns_tld/tld-com
+    host: 192.5.6.30
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "com.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/com.html
+
+  - slug: tld-com-a-gtld-v6
+    name: a.gtld-servers.net (.com, IPv6)
+    provider: verisign
+    entity: dns_tld/tld-com
+    host: "2001:503:a83e::2:30"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "com.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/com.html
+
+  - slug: tld-com-b-gtld-v4
+    name: b.gtld-servers.net (.com, IPv4)
+    provider: verisign
+    entity: dns_tld/tld-com
+    host: 192.33.14.30
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "com.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/com.html
+
+  - slug: tld-com-b-gtld-v6
+    name: b.gtld-servers.net (.com, IPv6)
+    provider: verisign
+    entity: dns_tld/tld-com
+    host: "2001:503:231d::2:30"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "com.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/com.html
+
+  - slug: tld-net-c-gtld-v4
+    name: c.gtld-servers.net (.net, IPv4)
+    provider: verisign
+    entity: dns_tld/tld-net
+    host: 192.26.92.30
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "net.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/net.html
+
+  - slug: tld-net-c-gtld-v6
+    name: c.gtld-servers.net (.net, IPv6)
+    provider: verisign
+    entity: dns_tld/tld-net
+    host: "2001:503:83eb::30"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "net.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/net.html
+
+  - slug: tld-net-d-gtld-v4
+    name: d.gtld-servers.net (.net, IPv4)
+    provider: verisign
+    entity: dns_tld/tld-net
+    host: 192.31.80.30
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "net.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/net.html
+
+  - slug: tld-net-d-gtld-v6
+    name: d.gtld-servers.net (.net, IPv6)
+    provider: verisign
+    entity: dns_tld/tld-net
+    host: "2001:500:856e::30"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "net.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/net.html
+
+  # .org (Public Interest Registry; technical contact Identity Digital).
+  # The pir-ns.org names are in the IANA record since 2026-11-13. No page of
+  # PIR that describes these servers was found, so anycast is not documented.
+  - slug: tld-org-v0n0-v4
+    name: v0n0.pir-ns.org (.org, IPv4)
+    provider: pir
+    entity: dns_tld/tld-org
+    host: 199.19.56.1
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "org.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/org.html
+
+  - slug: tld-org-v0n0-v6
+    name: v0n0.pir-ns.org (.org, IPv6)
+    provider: pir
+    entity: dns_tld/tld-org
+    host: "2001:500:e::1"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "org.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/org.html
+
+  - slug: tld-org-v0n1-v4
+    name: v0n1.pir-ns.org (.org, IPv4)
+    provider: pir
+    entity: dns_tld/tld-org
+    host: 199.19.54.1
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "org.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/org.html
+
+  - slug: tld-org-v0n1-v6
+    name: v0n1.pir-ns.org (.org, IPv6)
+    provider: pir
+    entity: dns_tld/tld-org
+    host: "2001:500:c::1"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "org.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/org.html
+
+  # .de (DENIC). Anycast: DENIC lists a.nic.de and f.nic.de among its six
+  # anycast clusters
+  # (https://www.denic.de/en/products/knowledge-about-de/dns-und-nameservice/).
+  - slug: tld-de-a-nic-v4
+    name: a.nic.de (.de, IPv4)
+    provider: denic
+    entity: dns_tld/tld-de
+    host: 194.0.0.53
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "de.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/de.html
+
+  - slug: tld-de-a-nic-v6
+    name: a.nic.de (.de, IPv6)
+    provider: denic
+    entity: dns_tld/tld-de
+    host: "2001:678:2::53"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "de.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/de.html
+
+  - slug: tld-de-f-nic-v4
+    name: f.nic.de (.de, IPv4)
+    provider: denic
+    entity: dns_tld/tld-de
+    host: 81.91.164.5
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "de.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/de.html
+
+  - slug: tld-de-f-nic-v6
+    name: f.nic.de (.de, IPv6)
+    provider: denic
+    entity: dns_tld/tld-de
+    host: "2a02:568:0:2::53"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "de.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/de.html
+
+  # .uk (Nominet). Nominet describes its DNS services as having "anycast
+  # nodes in the UK and abroad" (https://nominet.uk/dns-services/), but no
+  # page was found that says so for the .uk name servers by name. Not
+  # documented, therefore anycast: false.
+  - slug: tld-uk-dns1-v4
+    name: dns1.nic.uk (.uk, IPv4)
+    provider: nominet
+    entity: dns_tld/tld-uk
+    host: 213.248.216.1
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "uk.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/uk.html
+
+  - slug: tld-uk-dns1-v6
+    name: dns1.nic.uk (.uk, IPv6)
+    provider: nominet
+    entity: dns_tld/tld-uk
+    host: "2a01:618:400::1"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "uk.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/uk.html
+
+  - slug: tld-uk-dns2-v4
+    name: dns2.nic.uk (.uk, IPv4)
+    provider: nominet
+    entity: dns_tld/tld-uk
+    host: 103.49.80.1
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "uk.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/uk.html
+
+  - slug: tld-uk-dns2-v6
+    name: dns2.nic.uk (.uk, IPv6)
+    provider: nominet
+    entity: dns_tld/tld-uk
+    host: "2401:fd80:400::1"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "uk.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/uk.html
+
+  # .nl (SIDN). Anycast: SIDN runs ns1.dns.nl (194.0.28.53) on its own
+  # anycast platform
+  # (https://www.sidnlabs.nl/en/news-and-blogs/our-dns-infrastructure-in-focus).
+  # The other .nl name servers are operated by its partners CIRA and nic.at,
+  # which SIDN describes as third-party DNS anycast services
+  # (https://www.sidn.nl/en/news-and-blogs/independent-dns-anycast-for-an-accessible-nl-domain).
+  # SIDN does not name ns3.dns.nl on these pages: its flag rests on the
+  # statement about the partners.
+  - slug: tld-nl-ns1-v4
+    name: ns1.dns.nl (.nl, IPv4)
+    provider: sidn
+    entity: dns_tld/tld-nl
+    host: 194.0.28.53
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "nl.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/nl.html
+
+  - slug: tld-nl-ns1-v6
+    name: ns1.dns.nl (.nl, IPv6)
+    provider: sidn
+    entity: dns_tld/tld-nl
+    host: "2001:678:2c:0:194:0:28:53"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "nl.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/nl.html
+
+  - slug: tld-nl-ns3-v4
+    name: ns3.dns.nl (.nl, IPv4)
+    provider: sidn
+    entity: dns_tld/tld-nl
+    host: 194.0.25.24
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "nl.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/nl.html
+
+  - slug: tld-nl-ns3-v6
+    name: ns3.dns.nl (.nl, IPv6)
+    provider: sidn
+    entity: dns_tld/tld-nl
+    host: "2001:678:20::24"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "nl.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/nl.html
+
+  # .fr (Afnic). Anycast: Afnic states that d.nic.fr uses the same address
+  # at sites in Paris, Lyon, Saint-Denis, New York and others
+  # (https://www.afnic.fr/en/observatory-and-resources/expert-papers/new-fr-name-server-added-in-prague/).
+  # No statement of Afnic about f.ext.nic.fr was found.
+  - slug: tld-fr-d-nic-v4
+    name: d.nic.fr (.fr, IPv4)
+    provider: afnic
+    entity: dns_tld/tld-fr
+    host: 194.0.9.1
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "fr.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/fr.html
+
+  - slug: tld-fr-d-nic-v6
+    name: d.nic.fr (.fr, IPv6)
+    provider: afnic
+    entity: dns_tld/tld-fr
+    host: "2001:678:c::1"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "fr.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/fr.html
+
+  - slug: tld-fr-f-ext-v4
+    name: f.ext.nic.fr (.fr, IPv4)
+    provider: afnic
+    entity: dns_tld/tld-fr
+    host: 194.146.106.46
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "fr.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/fr.html
+
+  - slug: tld-fr-f-ext-v6
+    name: f.ext.nic.fr (.fr, IPv6)
+    provider: afnic
+    entity: dns_tld/tld-fr
+    host: "2001:67c:1010:11::53"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "fr.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/fr.html
+
+  # .jp (JPRS). Anycast: JPRS operates a.dns.jp "using IP Anycast technology"
+  # (https://jprs.jp/tech/jp-dns-info/a-dns-jp-en.html). b.dns.jp is operated
+  # by JPNIC; JPRS says that five of the eight JP DNS servers use anycast
+  # but does not say which (https://jprs.co.jp/press/2021/210714.html).
+  - slug: tld-jp-a-dns-v4
+    name: a.dns.jp (.jp, IPv4)
+    provider: jprs
+    entity: dns_tld/tld-jp
+    host: 203.119.1.1
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "jp.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/jp.html
+
+  - slug: tld-jp-a-dns-v6
+    name: a.dns.jp (.jp, IPv6)
+    provider: jprs
+    entity: dns_tld/tld-jp
+    host: "2001:dc4::1"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "jp.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/jp.html
+
+  - slug: tld-jp-b-dns-v4
+    name: b.dns.jp (.jp, IPv4)
+    provider: jprs
+    entity: dns_tld/tld-jp
+    host: 202.12.30.131
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "jp.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/jp.html
+
+  - slug: tld-jp-b-dns-v6
+    name: b.dns.jp (.jp, IPv6)
+    provider: jprs
+    entity: dns_tld/tld-jp
+    host: "2001:dc2::1"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "jp.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/jp.html
+
+  # .br (Registro.br). The technical page of Registro.br is rendered in the
+  # browser and could not be read. No statement about anycast was found.
+  - slug: tld-br-a-dns-v4
+    name: a.dns.br (.br, IPv4)
+    provider: registro-br
+    entity: dns_tld/tld-br
+    host: 200.219.148.10
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "br.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/br.html
+
+  - slug: tld-br-a-dns-v6
+    name: a.dns.br (.br, IPv6)
+    provider: registro-br
+    entity: dns_tld/tld-br
+    host: "2001:12f8:6::10"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "br.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/br.html
+
+  - slug: tld-br-b-dns-v4
+    name: b.dns.br (.br, IPv4)
+    provider: registro-br
+    entity: dns_tld/tld-br
+    host: 200.189.41.10
+    ip_version: 4
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "br.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/br.html
+
+  - slug: tld-br-b-dns-v6
+    name: b.dns.br (.br, IPv6)
+    provider: registro-br
+    entity: dns_tld/tld-br
+    host: "2001:12f8:8::10"
+    ip_version: 6
+    anycast: false
+    measurement_config:
+      dns: {params: {qname: "br.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/br.html
+
+  # .au (auDA; registry operator Identity Digital Australia). Anycast: auDA
+  # reports "DNS availability per Anycast node" for a.au (operated by auDA)
+  # in its quarterly report Q4 2019
+  # (https://files.auda.org.au/documents/auDA-QuarterlyReport-Q4-2019.pdf)
+  # and for q.au in its registry statistics of August 2026
+  # (https://files.auda.org.au/documents/Registry-Monthly-Stats-August-2026.pdf).
+  - slug: tld-au-a-v4
+    name: a.au (.au, IPv4)
+    provider: auda
+    entity: dns_tld/tld-au
+    host: 58.65.254.1
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "au.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/au.html
+
+  - slug: tld-au-a-v6
+    name: a.au (.au, IPv6)
+    provider: auda
+    entity: dns_tld/tld-au
+    host: "2407:6e00:254::1"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "au.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/au.html
+
+  - slug: tld-au-q-v4
+    name: q.au (.au, IPv4)
+    provider: auda
+    entity: dns_tld/tld-au
+    host: 65.22.196.1
+    ip_version: 4
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "au.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/au.html
+
+  - slug: tld-au-q-v6
+    name: q.au (.au, IPv6)
+    provider: auda
+    entity: dns_tld/tld-au
+    host: "2a01:8840:be::1"
+    ip_version: 6
+    anycast: true
+    measurement_config:
+      dns: {params: {qname: "au.", qtype: SOA, recursive: false, nsid: true}, interval_sec: 1800}
+    source_url: https://www.iana.org/domains/root/db/au.html

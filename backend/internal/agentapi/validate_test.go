@@ -146,25 +146,30 @@ func TestPlanTargetPort(t *testing.T) {
 		target planTarget
 		mtype  string
 		params string
+		port   int // the port column of the assignment
 		want   int
 	}{
-		{"first allowed port of the target", planTarget{id: id, ports: []int32{25, 853, 443}}, "tls", `{}`, 853},
-		{"port in params wins", planTarget{id: id, ports: []int32{443}}, "tcp", `{"port": 8443}`, 8443},
-		{"no usable port: module default", planTarget{id: id, ports: []int32{25}}, "http", `{}`, 0},
-		{"anchor may use any port", planTarget{id: id, ports: []int32{5201}, anchor: true}, "tcp", ``, 5201},
-		{"ping has no port", planTarget{id: id, ports: []int32{443}}, "ping", `{}`, 0},
-		{"nonsense port in params ignored", planTarget{id: id, ports: []int32{443}}, "tcp", `{"port": 700000}`, 443},
+		{"first allowed port of the target", planTarget{id: id, ports: []int32{25, 853, 443}}, "tls", `{}`, 0, 853},
+		{"port in params wins", planTarget{id: id, ports: []int32{443}}, "tcp", `{"port": 8443}`, 80, 8443},
+		{"no usable port: module default", planTarget{id: id, ports: []int32{25}}, "http", `{}`, 0, 0},
+		{"anchor may use any port", planTarget{id: id, ports: []int32{5201}, anchor: true}, "tcp", ``, 0, 5201},
+		{"ping has no port", planTarget{id: id, ports: []int32{443}}, "ping", `{}`, 0, 0},
+		{"nonsense port in params ignored", planTarget{id: id, ports: []int32{443}}, "tcp", `{"port": 700000}`, 0, 443},
+		{"scheduler's port wins over the target's first", planTarget{id: id, ports: []int32{53, 853, 443}}, "dns", `{}`, 853, 853},
+		{"UDP traceroute base port", planTarget{id: id, ports: []int32{443}}, "traceroute", `{"method": "udp"}`, 33434, 33434},
+		{"scheduler's port not allowed for the type", planTarget{id: id, ports: []int32{443}}, "tls", `{}`, 53, 443},
+		{"anchor takes the scheduler's port", planTarget{id: id, ports: []int32{5201, 5202}, anchor: true}, "tcp", `{}`, 5202, 5202},
 	}
 	for _, tc := range tests {
-		if got := tc.target.target(tc.mtype, 0, []byte(tc.params)).Port; got != tc.want {
+		if got := tc.target.target(tc.mtype, 0, []byte(tc.params), tc.port).Port; got != tc.want {
 			t.Errorf("%s: port %d, want %d", tc.name, got, tc.want)
 		}
 	}
 	// The target's own address family applies when the assignment leaves it open.
-	if v := (planTarget{id: id, ipVersion: 6}).target("ping", 0, nil).IPVersion; v != 6 {
+	if v := (planTarget{id: id, ipVersion: 6}).target("ping", 0, nil, 0).IPVersion; v != 6 {
 		t.Errorf("ip version = %d, want 6", v)
 	}
-	if v := (planTarget{id: id, ipVersion: 6}).target("ping", 4, nil).IPVersion; v != 4 {
+	if v := (planTarget{id: id, ipVersion: 6}).target("ping", 4, nil, 0).IPVersion; v != 4 {
 		t.Errorf("ip version = %d, want 4", v)
 	}
 }

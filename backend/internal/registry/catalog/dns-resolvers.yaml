@@ -1,0 +1,1744 @@
+# Public DNS resolvers that their operators run for the general public.
+#
+# Researched on 2026-12-03 and 2026-12-04 on the operators' own pages. Every
+# address, TLS name and DoH path below was read on the page named in
+# source_url. Origin ASNs were checked against the RIPEstat routing data
+# (stat.ripe.net, network-info) on the same days.
+#
+# Modelling:
+#   - One target per IP address. Port 853 is listed only where the operator
+#     documents DNS over TLS for that address, together with the TLS name.
+#   - DNS over HTTPS is a separate target whose host is the documented DoH
+#     hostname (ip_version 0, port 443). Where the operator documents DoT only
+#     by the same hostname (Google, FDN), that one hostname target carries
+#     853 and 443, because a host may appear only once per ip_version.
+#   - Only the default variant of each service. Tag "filtering" means the
+#     default variant blocks something (malware, legally required blocks).
+#   - Services whose terms forbid automated queries, benchmarking or anything
+#     but personal use are not measured. They are listed under "excluded".
+#
+# A measurement_config.dns on a target replaces the file default as a whole,
+# so every target that sets params repeats interval_sec.
+
+defaults:
+  category: dns_resolver
+  protocols: [dns]
+  priority: 50
+  max_requests_per_min: 20
+  max_nodes: 20
+  min_nodes: 3
+  approval_basis: public_service
+  measurement_config:
+    dns: {interval_sec: 300}
+
+providers:
+  - slug: cloudflare
+    name: Cloudflare
+    kind: cdn
+    website: https://www.cloudflare.com
+    status_page_url: https://www.cloudflarestatus.com
+    status_api_url: https://www.cloudflarestatus.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  # Google has no status page for Google Public DNS (the FAQ states there is
+  # no SLA). The page below is the Google Cloud dashboard with its JSON feed.
+  # It is set because this provider is shared with other catalog files.
+  - slug: google
+    name: Google
+    kind: content
+    website: https://www.google.com
+    status_page_url: https://status.cloud.google.com/
+    status_api_url: https://status.cloud.google.com/incidents.json
+    status_api_kind: custom
+    country: US
+
+  # uptime.quad9.net is a hosted status page without a Statuspage API.
+  - slug: quad9
+    name: Quad9 Foundation
+    kind: dns
+    website: https://quad9.net
+    status_page_url: https://uptime.quad9.net/
+    country: CH
+
+  # system.opendns.com redirects to the Cisco cloud security status page.
+  - slug: cisco-opendns
+    name: Cisco OpenDNS
+    kind: dns
+    website: https://www.opendns.com
+    status_page_url: https://status.umbrella.cisco.com
+    status_api_url: https://status.umbrella.cisco.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  - slug: cznic
+    name: CZ.NIC
+    kind: dns
+    website: https://www.nic.cz
+    country: CZ
+
+  - slug: twnic
+    name: Taiwan Network Information Center (TWNIC)
+    kind: dns
+    website: https://twnic.tw
+    country: TW
+
+  - slug: digitale-gesellschaft
+    name: Digitale Gesellschaft (Switzerland)
+    kind: dns
+    website: https://www.digitale-gesellschaft.ch
+    country: CH
+
+  - slug: dns-watch
+    name: DNS.WATCH
+    kind: dns
+    website: https://dns.watch
+    country: DE
+
+  - slug: applied-privacy
+    name: Foundation for Applied Privacy
+    kind: dns
+    website: https://applied-privacy.net
+    country: AT
+
+  - slug: wikimedia
+    name: Wikimedia Foundation
+    kind: dns
+    website: https://wikimediafoundation.org
+    status_page_url: https://www.wikimediastatus.net
+    status_api_url: https://www.wikimediastatus.net/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  - slug: fdn
+    name: French Data Network (FDN)
+    kind: dns
+    website: https://www.fdn.fr
+    country: FR
+
+  # status.libreops.cc is linked from libredns.gr and redirects to a hosted
+  # uptime page.
+  - slug: libredns
+    name: LibreDNS (LibreOps)
+    kind: dns
+    website: https://libredns.gr
+    status_page_url: https://status.libreops.cc/
+    country: GR
+
+  - slug: digitalcourage
+    name: Digitalcourage
+    kind: dns
+    website: https://digitalcourage.de
+    status_page_url: https://status.digitalcourage.de/
+    country: DE
+
+  - slug: restena
+    name: Restena Foundation
+    kind: dns
+    website: https://restena.lu
+    country: LU
+
+entities:
+  - kind: dns_resolver
+    slug: cloudflare-dns
+    name: Cloudflare 1.1.1.1
+    provider: cloudflare
+    asn: 13335
+    website: https://one.one.one.one
+    source_url: https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+
+  - kind: dns_resolver
+    slug: google-public-dns
+    name: Google Public DNS
+    provider: google
+    asn: 15169
+    website: https://developers.google.com/speed/public-dns
+    source_url: https://developers.google.com/speed/public-dns/docs/using
+
+  - kind: dns_resolver
+    slug: quad9-dns
+    name: Quad9 (9.9.9.9, malware blocking and DNSSEC validation)
+    provider: quad9
+    asn: 19281
+    website: https://quad9.net
+    tags: [filtering]
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  - kind: dns_resolver
+    slug: opendns
+    name: OpenDNS
+    provider: cisco-opendns
+    asn: 36692
+    website: https://www.opendns.com
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - kind: dns_resolver
+    slug: cznic-odvr
+    name: CZ.NIC ODVR (open DNSSEC validating resolvers)
+    provider: cznic
+    asn: 20701
+    country: CZ
+    continent: EU
+    website: https://www.nic.cz/odvr/
+    source_url: https://www.nic.cz/odvr/
+
+  - kind: dns_resolver
+    slug: quad101
+    name: Quad101 (TWNIC)
+    provider: twnic
+    asn: 131621
+    country: TW
+    continent: AS
+    website: https://101.101.101.101/index_en.html
+    tags: [filtering]
+    source_url: https://101.101.101.101/index_en.html
+
+  - kind: dns_resolver
+    slug: digitale-gesellschaft-dns
+    name: Digitale Gesellschaft public DNS (encrypted only)
+    provider: digitale-gesellschaft
+    asn: 57118
+    country: CH
+    continent: EU
+    website: https://www.digitale-gesellschaft.ch/dns/
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  - kind: dns_resolver
+    slug: dns-watch
+    name: DNS.WATCH
+    provider: dns-watch
+    asn: 44066
+    country: DE
+    continent: EU
+    website: https://dns.watch
+    source_url: https://dns.watch/
+
+  - kind: dns_resolver
+    slug: applied-privacy-dns
+    name: Foundation for Applied Privacy DNS (encrypted only)
+    provider: applied-privacy
+    asn: 47692
+    country: AT
+    continent: EU
+    city: Vienna
+    website: https://applied-privacy.net/services/dns/
+    source_url: https://applied-privacy.net/services/dns/
+
+  - kind: dns_resolver
+    slug: wikimedia-dns
+    name: Wikimedia DNS (encrypted only, beta)
+    provider: wikimedia
+    asn: 14907
+    website: https://meta.wikimedia.org/wiki/Wikimedia_DNS
+    source_url: https://meta.wikimedia.org/wiki/Wikimedia_DNS
+
+  - kind: dns_resolver
+    slug: fdn-dns
+    name: FDN public DNS (DoT and DoH)
+    provider: fdn
+    asn: 20766
+    country: FR
+    continent: EU
+    website: https://www.fdn.fr/actions/dns/
+    source_url: https://www.fdn.fr/actions/dns/
+
+  # Hosted in the Hetzner network (AS24940).
+  - kind: dns_resolver
+    slug: libredns
+    name: LibreDNS (encrypted only)
+    provider: libredns
+    asn: 24940
+    country: DE
+    continent: EU
+    website: https://libredns.gr
+    source_url: https://libredns.gr/
+
+  # Hosted in the Hetzner network (AS24940).
+  - kind: dns_resolver
+    slug: digitalcourage-dns
+    name: Digitalcourage dns3 (DoT only)
+    provider: digitalcourage
+    asn: 24940
+    country: DE
+    continent: EU
+    website: https://digitalcourage.de/support/zensurfreier-dns-server
+    source_url: https://digitalcourage.de/support/zensurfreier-dns-server
+
+  - kind: dns_resolver
+    slug: restena-dns
+    name: Restena public DNS resolver (encrypted only)
+    provider: restena
+    asn: 2602
+    country: LU
+    continent: EU
+    website: https://restena.lu/en/service/public-dns-resolver
+    source_url: https://restena.lu/en/service/public-dns-resolver
+
+targets:
+  # ---------------------------------------------------------------- Cloudflare
+  - slug: cloudflare-dns-v4-primary
+    name: Cloudflare 1.1.1.1 (IPv4 primary)
+    provider: cloudflare
+    entity: dns_resolver/cloudflare-dns
+    host: 1.1.1.1
+    ip_version: 4
+    asn: 13335
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: one.one.one.one}}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cloudflare documents this address for its free public resolver, which
+      runs on its network in hundreds of cities, and DNS over TLS on port 853
+      with the name one.one.one.one. The Website and Online Services Terms
+      cover the resolver and forbid use that could overburden Cloudflare
+      servers. ICMP echo to the address is used as a low-rate reachability
+      reference.
+    source_url: https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+
+  - slug: cloudflare-dns-v4-secondary
+    name: Cloudflare 1.0.0.1 (IPv4 secondary)
+    provider: cloudflare
+    entity: dns_resolver/cloudflare-dns
+    host: 1.0.0.1
+    ip_version: 4
+    asn: 13335
+    scope: global
+    anycast: true
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: one.one.one.one}}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cloudflare documents this address as the second IPv4 address of its free
+      public resolver and DNS over TLS on port 853 with the name
+      one.one.one.one. The Website and Online Services Terms cover the
+      resolver and forbid use that could overburden Cloudflare servers.
+    source_url: https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+
+  - slug: cloudflare-dns-v6-primary
+    name: Cloudflare 1.1.1.1 (IPv6 primary)
+    provider: cloudflare
+    entity: dns_resolver/cloudflare-dns
+    host: 2606:4700:4700::1111
+    ip_version: 6
+    asn: 13335
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: one.one.one.one}}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cloudflare documents this IPv6 address for its free public resolver and
+      DNS over TLS on port 853 with the name one.one.one.one. The Website and
+      Online Services Terms cover the resolver and forbid use that could
+      overburden Cloudflare servers. ICMP echo to the address is used as a
+      low-rate reachability reference.
+    source_url: https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+
+  - slug: cloudflare-dns-v6-secondary
+    name: Cloudflare 1.0.0.1 (IPv6 secondary)
+    provider: cloudflare
+    entity: dns_resolver/cloudflare-dns
+    host: 2606:4700:4700::1001
+    ip_version: 6
+    asn: 13335
+    scope: global
+    anycast: true
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: one.one.one.one}}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cloudflare documents this as the second IPv6 address of its free public
+      resolver and DNS over TLS on port 853 with the name one.one.one.one. The
+      Website and Online Services Terms cover the resolver and forbid use that
+      could overburden Cloudflare servers.
+    source_url: https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+
+  - slug: cloudflare-doh
+    name: Cloudflare 1.1.1.1 (DoH)
+    provider: cloudflare
+    entity: dns_resolver/cloudflare-dns
+    host: cloudflare-dns.com
+    ip_version: 0
+    asn: 13335
+    scope: global
+    anycast: true
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      Cloudflare documents https://cloudflare-dns.com/dns-query as the DoH
+      endpoint of its public resolver; no authentication is required. The
+      Website and Online Services Terms forbid use that could overburden
+      Cloudflare servers.
+    source_url: https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/
+
+  # -------------------------------------------------------------------- Google
+  # Google documents DoT only by the name dns.google, not for the IP
+  # addresses, so the addresses carry port 53 only.
+  - slug: google-dns-v4-primary
+    name: Google Public DNS 8.8.8.8 (IPv4 primary)
+    provider: google
+    entity: dns_resolver/google-public-dns
+    host: 8.8.8.8
+    ip_version: 4
+    asn: 15169
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Google documents this address for Google Public DNS and states that
+      anycast routing sends queries to the closest server. Google applies
+      per-client-IP rate limits (the ISP guide names 1500 QPS) and gives no
+      SLA. ICMP echo to the address is used as a low-rate reachability
+      reference.
+    source_url: https://developers.google.com/speed/public-dns/docs/using
+
+  - slug: google-dns-v4-secondary
+    name: Google Public DNS 8.8.4.4 (IPv4 secondary)
+    provider: google
+    entity: dns_resolver/google-public-dns
+    host: 8.8.4.4
+    ip_version: 4
+    asn: 15169
+    scope: global
+    anycast: true
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Google documents this as the second IPv4 address of Google Public DNS,
+      reached by anycast routing. Google applies per-client-IP rate limits
+      (the ISP guide names 1500 QPS) and gives no SLA.
+    source_url: https://developers.google.com/speed/public-dns/docs/using
+
+  - slug: google-dns-v6-primary
+    name: Google Public DNS 2001:4860:4860::8888 (IPv6 primary)
+    provider: google
+    entity: dns_resolver/google-public-dns
+    host: 2001:4860:4860::8888
+    ip_version: 6
+    asn: 15169
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Google documents this IPv6 address for Google Public DNS, reached by
+      anycast routing. Google applies rate limits per IPv6 /64 prefix and
+      gives no SLA. ICMP echo to the address is used as a low-rate
+      reachability reference.
+    source_url: https://developers.google.com/speed/public-dns/docs/using
+
+  - slug: google-dns-v6-secondary
+    name: Google Public DNS 2001:4860:4860::8844 (IPv6 secondary)
+    provider: google
+    entity: dns_resolver/google-public-dns
+    host: 2001:4860:4860::8844
+    ip_version: 6
+    asn: 15169
+    scope: global
+    anycast: true
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Google documents this as the second IPv6 address of Google Public DNS,
+      reached by anycast routing. Google applies rate limits per IPv6 /64
+      prefix and gives no SLA.
+    source_url: https://developers.google.com/speed/public-dns/docs/using
+
+  - slug: google-doh-dot
+    name: Google Public DNS dns.google (DoH and DoT)
+    provider: google
+    entity: dns_resolver/google-public-dns
+    host: dns.google
+    ip_version: 0
+    asn: 15169
+    scope: global
+    anycast: true
+    ports: [443, 853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      Google documents https://dns.google/dns-query as its RFC 8484 DoH
+      endpoint and dns.google on port 853 as its DoT resolver name. Clients
+      that receive 429 must pause as told by Retry-After; idle DoT
+      connections may be closed.
+    source_url: https://developers.google.com/speed/public-dns/docs/doh
+
+  # --------------------------------------------------------------------- Quad9
+  - slug: quad9-dns-v4-primary
+    name: Quad9 9.9.9.9 (IPv4 primary)
+    provider: quad9
+    entity: dns_resolver/quad9-dns
+    host: 9.9.9.9
+    ip_version: 4
+    asn: 19281
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: dns.quad9.net}}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    tags: [filtering]
+    approval_note: >-
+      Quad9 documents this address for its recommended service (malware
+      blocking, DNSSEC validation) with DoT name dns.quad9.net, and states
+      that it uses anycast. Quad9 asks to be contacted above 500 queries per
+      second from one address. ICMP echo to the address is used as a low-rate
+      reachability reference.
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  - slug: quad9-dns-v4-secondary
+    name: Quad9 149.112.112.112 (IPv4 secondary)
+    provider: quad9
+    entity: dns_resolver/quad9-dns
+    host: 149.112.112.112
+    ip_version: 4
+    asn: 19281
+    scope: global
+    anycast: true
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: dns.quad9.net}}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    tags: [filtering]
+    approval_note: >-
+      Quad9 documents this as the second IPv4 address of its recommended
+      service (malware blocking, DNSSEC validation) with DoT name
+      dns.quad9.net. Quad9 asks to be contacted above 500 queries per second
+      from one address.
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  - slug: quad9-dns-v6-primary
+    name: Quad9 2620:fe::fe (IPv6 primary)
+    provider: quad9
+    entity: dns_resolver/quad9-dns
+    host: 2620:fe::fe
+    ip_version: 6
+    asn: 19281
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: dns.quad9.net}}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    tags: [filtering]
+    approval_note: >-
+      Quad9 documents this IPv6 address for its recommended service (malware
+      blocking, DNSSEC validation) with DoT name dns.quad9.net, and states
+      that it uses anycast. Quad9 asks to be contacted above 500 queries per
+      second from one address. ICMP echo to the address is used as a low-rate
+      reachability reference.
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  - slug: quad9-dns-v6-secondary
+    name: Quad9 2620:fe::9 (IPv6 secondary)
+    provider: quad9
+    entity: dns_resolver/quad9-dns
+    host: 2620:fe::9
+    ip_version: 6
+    asn: 19281
+    scope: global
+    anycast: true
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 120, params: {tls_server_name: dns.quad9.net}}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    tags: [filtering]
+    approval_note: >-
+      Quad9 documents this as the second IPv6 address of its recommended
+      service (malware blocking, DNSSEC validation) with DoT name
+      dns.quad9.net. Quad9 asks to be contacted above 500 queries per second
+      from one address.
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  - slug: quad9-doh
+    name: Quad9 (DoH)
+    provider: quad9
+    entity: dns_resolver/quad9-dns
+    host: dns.quad9.net
+    ip_version: 0
+    asn: 19281
+    scope: global
+    anycast: true
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    tags: [filtering]
+    approval_note: >-
+      Quad9 documents https://dns.quad9.net/dns-query as the DoH endpoint of
+      its recommended service (malware blocking, DNSSEC validation). Quad9
+      asks to be contacted above 500 queries per second from one address.
+    source_url: https://quad9.net/service/service-addresses-and-features/
+
+  # ------------------------------------------------------------------- OpenDNS
+  # Cisco announces DoT on all resolvers but documents no TLS name, so the
+  # addresses carry port 53 only.
+  - slug: opendns-v4-primary
+    name: OpenDNS 208.67.222.222 (IPv4 primary)
+    provider: cisco-opendns
+    entity: dns_resolver/opendns
+    host: 208.67.222.222
+    ip_version: 4
+    asn: 36692
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cisco lists this as one of the well-known anycast addresses of OpenDNS
+      and the setup guide names it as an OpenDNS nameserver. Cisco marks the
+      former OpenDNS terms as expired; no current terms for the free resolver
+      were found. ICMP echo to the address is used as a low-rate reachability
+      reference.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - slug: opendns-v4-secondary
+    name: OpenDNS 208.67.220.220 (IPv4 secondary)
+    provider: cisco-opendns
+    entity: dns_resolver/opendns
+    host: 208.67.220.220
+    ip_version: 4
+    asn: 36692
+    scope: global
+    anycast: true
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cisco lists this as one of the well-known anycast addresses of OpenDNS
+      and the setup guide names it as an OpenDNS nameserver. Cisco marks the
+      former OpenDNS terms as expired; no current terms for the free resolver
+      were found.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - slug: opendns-v6-primary
+    name: OpenDNS 2620:119:35::35 (IPv6 primary)
+    provider: cisco-opendns
+    entity: dns_resolver/opendns
+    host: 2620:119:35::35
+    ip_version: 6
+    asn: 36692
+    scope: global
+    anycast: true
+    protocols: [dns, ping, traceroute]
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+      ping: {interval_sec: 60}
+      traceroute: {interval_sec: 1800}
+    priority: 80
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cisco lists this as one of the well-known anycast IPv6 addresses of
+      OpenDNS. Cisco marks the former OpenDNS terms as expired; no current
+      terms for the free resolver were found. ICMP echo to the address is
+      used as a low-rate reachability reference.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - slug: opendns-v6-secondary
+    name: OpenDNS 2620:119:53::53 (IPv6 secondary)
+    provider: cisco-opendns
+    entity: dns_resolver/opendns
+    host: 2620:119:53::53
+    ip_version: 6
+    asn: 36692
+    scope: global
+    anycast: true
+    ports: [53]
+    measurement_config:
+      dns: {interval_sec: 120}
+    priority: 70
+    max_requests_per_min: 60
+    max_nodes: 40
+    min_nodes: 5
+    approval_note: >-
+      Cisco lists this as one of the well-known anycast IPv6 addresses of
+      OpenDNS. Cisco marks the former OpenDNS terms as expired; no current
+      terms for the free resolver were found.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - slug: opendns-doh
+    name: OpenDNS (DoH)
+    provider: cisco-opendns
+    entity: dns_resolver/opendns
+    host: dns.opendns.com
+    ip_version: 0
+    asn: 36692
+    scope: global
+    anycast: true
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      Cisco documents https://dns.opendns.com/dns-query as the DoH endpoint
+      of OpenDNS on its well-known anycast addresses. Cisco marks the former
+      OpenDNS terms as expired; no current terms for the free resolver were
+      found.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  # --------------------------------------------------------------- CZ.NIC ODVR
+  # The page does not say whether the addresses are anycast, so they are
+  # modelled as regional (Czech Republic, operator seat Prague).
+  - slug: cznic-odvr-v4-primary
+    name: CZ.NIC ODVR 193.17.47.1 (IPv4 primary)
+    provider: cznic
+    entity: dns_resolver/cznic-odvr
+    host: 193.17.47.1
+    ip_version: 4
+    asn: 20701
+    country: CZ
+    continent: EU
+    latitude: 50.08
+    longitude: 14.44
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: odvr.nic.cz}}
+    approval_note: >-
+      CZ.NIC documents this address as an open DNSSEC validating resolver
+      that is free to use instead of the provider's resolvers, with DoT on
+      port 853 under the name odvr.nic.cz. The servers are monitored for
+      abuse and unusual activity may lead to countermeasures.
+    source_url: https://www.nic.cz/odvr/
+
+  - slug: cznic-odvr-v4-secondary
+    name: CZ.NIC ODVR 185.43.135.1 (IPv4 secondary)
+    provider: cznic
+    entity: dns_resolver/cznic-odvr
+    host: 185.43.135.1
+    ip_version: 4
+    asn: 20701
+    country: CZ
+    continent: EU
+    latitude: 50.08
+    longitude: 14.44
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: odvr.nic.cz}}
+    approval_note: >-
+      CZ.NIC documents this as the second address of its open DNSSEC
+      validating resolvers, with DoT on port 853 under the name odvr.nic.cz.
+      The servers are monitored for abuse and unusual activity may lead to
+      countermeasures.
+    source_url: https://www.nic.cz/odvr/
+
+  - slug: cznic-odvr-v6-primary
+    name: CZ.NIC ODVR 2001:148f:ffff::1 (IPv6 primary)
+    provider: cznic
+    entity: dns_resolver/cznic-odvr
+    host: 2001:148f:ffff::1
+    ip_version: 6
+    asn: 20701
+    country: CZ
+    continent: EU
+    latitude: 50.08
+    longitude: 14.44
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: odvr.nic.cz}}
+    approval_note: >-
+      CZ.NIC documents this IPv6 address as an open DNSSEC validating
+      resolver, with DoT on port 853 under the name odvr.nic.cz. The servers
+      are monitored for abuse and unusual activity may lead to
+      countermeasures.
+    source_url: https://www.nic.cz/odvr/
+
+  - slug: cznic-odvr-v6-secondary
+    name: CZ.NIC ODVR 2001:148f:fffe::1 (IPv6 secondary)
+    provider: cznic
+    entity: dns_resolver/cznic-odvr
+    host: 2001:148f:fffe::1
+    ip_version: 6
+    asn: 20701
+    country: CZ
+    continent: EU
+    latitude: 50.08
+    longitude: 14.44
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [53, 853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: odvr.nic.cz}}
+    approval_note: >-
+      CZ.NIC documents this as the second IPv6 address of its open DNSSEC
+      validating resolvers, with DoT on port 853 under the name odvr.nic.cz.
+      The servers are monitored for abuse and unusual activity may lead to
+      countermeasures.
+    source_url: https://www.nic.cz/odvr/
+
+  - slug: cznic-odvr-doh
+    name: CZ.NIC ODVR (DoH)
+    provider: cznic
+    entity: dns_resolver/cznic-odvr
+    host: odvr.nic.cz
+    ip_version: 0
+    asn: 20701
+    country: CZ
+    continent: EU
+    latitude: 50.08
+    longitude: 14.44
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      CZ.NIC documents https://odvr.nic.cz/dns-query as the DoH endpoint of
+      its open resolvers and states that it supports HTTP/2 only. The servers
+      are monitored for abuse.
+    source_url: https://www.nic.cz/odvr/
+
+  # ------------------------------------------------------------------- Quad101
+  # The page names DoH and DoT support but gives no hostname or URL, so only
+  # port 53 is listed.
+  - slug: quad101-v4-primary
+    name: Quad101 101.101.101.101 (IPv4 primary)
+    provider: twnic
+    entity: dns_resolver/quad101
+    host: 101.101.101.101
+    ip_version: 4
+    asn: 131621
+    scope: global
+    anycast: true
+    ports: [53]
+    tags: [filtering]
+    approval_note: >-
+      TWNIC documents this address for Quad101, a public recursive resolver
+      for general use with DNS nodes in multiple global regions and built-in
+      threat and legal-compliance filtering. The terms forbid disrupting the
+      service, tunneling, amplification and enumeration.
+    source_url: https://101.101.101.101/index_en.html
+
+  - slug: quad101-v4-secondary
+    name: Quad101 101.102.103.104 (IPv4 secondary)
+    provider: twnic
+    entity: dns_resolver/quad101
+    host: 101.102.103.104
+    ip_version: 4
+    asn: 131621
+    scope: global
+    anycast: true
+    ports: [53]
+    tags: [filtering]
+    approval_note: >-
+      TWNIC documents this as the second IPv4 address of Quad101, a public
+      recursive resolver for general use with threat and legal-compliance
+      filtering. The terms forbid disrupting the service, tunneling,
+      amplification and enumeration.
+    source_url: https://101.101.101.101/index_en.html
+
+  - slug: quad101-v6-primary
+    name: Quad101 2001:de4::101 (IPv6 primary)
+    provider: twnic
+    entity: dns_resolver/quad101
+    host: 2001:de4::101
+    ip_version: 6
+    asn: 131621
+    scope: global
+    anycast: true
+    ports: [53]
+    tags: [filtering]
+    approval_note: >-
+      TWNIC documents this IPv6 address for Quad101, a public recursive
+      resolver for general use with threat and legal-compliance filtering.
+      The terms forbid disrupting the service, tunneling, amplification and
+      enumeration.
+    source_url: https://101.101.101.101/index_en.html
+
+  - slug: quad101-v6-secondary
+    name: Quad101 2001:de4::102 (IPv6 secondary)
+    provider: twnic
+    entity: dns_resolver/quad101
+    host: 2001:de4::102
+    ip_version: 6
+    asn: 131621
+    scope: global
+    anycast: true
+    ports: [53]
+    tags: [filtering]
+    approval_note: >-
+      TWNIC documents this as the second IPv6 address of Quad101, a public
+      recursive resolver for general use with threat and legal-compliance
+      filtering. The terms forbid disrupting the service, tunneling,
+      amplification and enumeration.
+    source_url: https://101.101.101.101/index_en.html
+
+  # ------------------------------------------- Digitale Gesellschaft (Switzerland)
+  # Encrypted DNS only; port 53 is deliberately not offered. Location: a
+  # Swiss data centre, city not published.
+  - slug: digitale-gesellschaft-v4-primary
+    name: Digitale Gesellschaft DNS 185.95.218.42 (DoT, IPv4 primary)
+    provider: digitale-gesellschaft
+    entity: dns_resolver/digitale-gesellschaft-dns
+    host: 185.95.218.42
+    ip_version: 4
+    asn: 57118
+    country: CH
+    continent: EU
+    latitude: 46.8
+    longitude: 8.23
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns.digitale-gesellschaft.ch}}
+    approval_note: >-
+      Digitale Gesellschaft documents this address of its DNS servers, which
+      anyone may use free of charge and without registration, with DoT on
+      port 853 under the name dns.digitale-gesellschaft.ch. Rate limiting
+      protects the servers; the service is best effort.
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  - slug: digitale-gesellschaft-v4-secondary
+    name: Digitale Gesellschaft DNS 185.95.218.43 (DoT, IPv4 secondary)
+    provider: digitale-gesellschaft
+    entity: dns_resolver/digitale-gesellschaft-dns
+    host: 185.95.218.43
+    ip_version: 4
+    asn: 57118
+    country: CH
+    continent: EU
+    latitude: 46.8
+    longitude: 8.23
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns.digitale-gesellschaft.ch}}
+    approval_note: >-
+      Digitale Gesellschaft documents this second address of its DNS servers,
+      free to use without registration, with DoT on port 853 under the name
+      dns.digitale-gesellschaft.ch. Rate limiting protects the servers; the
+      service is best effort.
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  - slug: digitale-gesellschaft-v6-primary
+    name: Digitale Gesellschaft DNS 2a05:fc84::42 (DoT, IPv6 primary)
+    provider: digitale-gesellschaft
+    entity: dns_resolver/digitale-gesellschaft-dns
+    host: 2a05:fc84::42
+    ip_version: 6
+    asn: 57118
+    country: CH
+    continent: EU
+    latitude: 46.8
+    longitude: 8.23
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns.digitale-gesellschaft.ch}}
+    approval_note: >-
+      Digitale Gesellschaft documents this IPv6 address of its DNS servers,
+      free to use without registration, with DoT on port 853 under the name
+      dns.digitale-gesellschaft.ch. Rate limiting protects the servers; the
+      service is best effort.
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  - slug: digitale-gesellschaft-v6-secondary
+    name: Digitale Gesellschaft DNS 2a05:fc84::43 (DoT, IPv6 secondary)
+    provider: digitale-gesellschaft
+    entity: dns_resolver/digitale-gesellschaft-dns
+    host: 2a05:fc84::43
+    ip_version: 6
+    asn: 57118
+    country: CH
+    continent: EU
+    latitude: 46.8
+    longitude: 8.23
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns.digitale-gesellschaft.ch}}
+    approval_note: >-
+      Digitale Gesellschaft documents this second IPv6 address of its DNS
+      servers, free to use without registration, with DoT on port 853 under
+      the name dns.digitale-gesellschaft.ch. Rate limiting protects the
+      servers; the service is best effort.
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  - slug: digitale-gesellschaft-doh
+    name: Digitale Gesellschaft DNS (DoH)
+    provider: digitale-gesellschaft
+    entity: dns_resolver/digitale-gesellschaft-dns
+    host: dns.digitale-gesellschaft.ch
+    ip_version: 0
+    asn: 57118
+    country: CH
+    continent: EU
+    latitude: 46.8
+    longitude: 8.23
+    geo_accuracy_km: 300
+    scope: regional
+    anycast: false
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      Digitale Gesellschaft documents
+      https://dns.digitale-gesellschaft.ch/dns-query as its DoH endpoint,
+      free to use without registration. Rate limiting protects the servers;
+      the service is best effort.
+    source_url: https://www.digitale-gesellschaft.ch/dns/
+
+  # ----------------------------------------------------------------- DNS.WATCH
+  # The page gives no location. Country from the routing registry data of
+  # the addresses (Germany), hence the wide accuracy.
+  - slug: dns-watch-v4-primary
+    name: DNS.WATCH resolver1 84.200.69.80 (IPv4 primary)
+    provider: dns-watch
+    entity: dns_resolver/dns-watch
+    host: 84.200.69.80
+    ip_version: 4
+    asn: 44066
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [53]
+    approval_note: >-
+      DNS.WATCH documents this address as resolver1.dns.watch and states that
+      all its resolvers can be used free of charge by everyone. No usage
+      limits or terms are published.
+    source_url: https://dns.watch/
+
+  - slug: dns-watch-v4-secondary
+    name: DNS.WATCH resolver2 84.200.70.40 (IPv4 secondary)
+    provider: dns-watch
+    entity: dns_resolver/dns-watch
+    host: 84.200.70.40
+    ip_version: 4
+    asn: 44066
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [53]
+    approval_note: >-
+      DNS.WATCH documents this address as resolver2.dns.watch and states that
+      all its resolvers can be used free of charge by everyone. No usage
+      limits or terms are published.
+    source_url: https://dns.watch/
+
+  - slug: dns-watch-v6-primary
+    name: DNS.WATCH resolver1 (IPv6 primary)
+    provider: dns-watch
+    entity: dns_resolver/dns-watch
+    host: 2001:1608:10:25::1c04:b12f
+    ip_version: 6
+    asn: 44066
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [53]
+    approval_note: >-
+      DNS.WATCH documents this IPv6 address as resolver1.dns.watch and states
+      that all its resolvers can be used free of charge by everyone. No usage
+      limits or terms are published.
+    source_url: https://dns.watch/
+
+  - slug: dns-watch-v6-secondary
+    name: DNS.WATCH resolver2 (IPv6 secondary)
+    provider: dns-watch
+    entity: dns_resolver/dns-watch
+    host: 2001:1608:10:25::9249:d69b
+    ip_version: 6
+    asn: 44066
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [53]
+    approval_note: >-
+      DNS.WATCH documents this IPv6 address as resolver2.dns.watch and states
+      that all its resolvers can be used free of charge by everyone. No usage
+      limits or terms are published.
+    source_url: https://dns.watch/
+
+  # -------------------------------------------- Foundation for Applied Privacy
+  # Encrypted DNS only, one server in Vienna.
+  - slug: applied-privacy-dot-v4
+    name: Applied Privacy dot1 146.255.56.98 (DoT, IPv4)
+    provider: applied-privacy
+    entity: dns_resolver/applied-privacy-dns
+    host: 146.255.56.98
+    ip_version: 4
+    asn: 47692
+    country: AT
+    continent: EU
+    city: Vienna
+    latitude: 48.21
+    longitude: 16.37
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dot1.applied-privacy.net}}
+    approval_note: >-
+      The Foundation for Applied Privacy documents this address of its public
+      DoT server in Vienna (port 853, name dot1.applied-privacy.net) and
+      states that everyone is free to use its resolvers. Plain DNS on port 53
+      is not offered.
+    source_url: https://applied-privacy.net/services/dns/
+
+  - slug: applied-privacy-dot-v6
+    name: Applied Privacy dot1 2a02:1b8:10:234::2 (DoT, IPv6)
+    provider: applied-privacy
+    entity: dns_resolver/applied-privacy-dns
+    host: 2a02:1b8:10:234::2
+    ip_version: 6
+    asn: 47692
+    country: AT
+    continent: EU
+    city: Vienna
+    latitude: 48.21
+    longitude: 16.37
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dot1.applied-privacy.net}}
+    approval_note: >-
+      The Foundation for Applied Privacy documents this IPv6 address of its
+      public DoT server in Vienna (port 853, name dot1.applied-privacy.net)
+      and states that everyone is free to use its resolvers. Plain DNS on
+      port 53 is not offered.
+    source_url: https://applied-privacy.net/services/dns/
+
+  - slug: applied-privacy-doh
+    name: Applied Privacy (DoH)
+    provider: applied-privacy
+    entity: dns_resolver/applied-privacy-dns
+    host: doh.applied-privacy.net
+    ip_version: 0
+    asn: 47692
+    country: AT
+    continent: EU
+    city: Vienna
+    latitude: 48.21
+    longitude: 16.37
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      The Foundation for Applied Privacy documents
+      https://doh.applied-privacy.net/query as its DoH server for the general
+      public and calls it an experimental service run on a best effort basis.
+    source_url: https://applied-privacy.net/services/dns/
+
+  # ------------------------------------------------------------- Wikimedia DNS
+  # Encrypted DNS only. Small-scale beta without availability guarantee.
+  - slug: wikimedia-dns-v4
+    name: Wikimedia DNS 185.71.138.138 (DoT, IPv4)
+    provider: wikimedia
+    entity: dns_resolver/wikimedia-dns
+    host: 185.71.138.138
+    ip_version: 4
+    asn: 14907
+    scope: global
+    anycast: true
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: wikimedia-dns.org}}
+    approval_note: >-
+      The Wikimedia Foundation documents this address of Wikimedia DNS, an
+      anycasted public DoH and DoT service that can be used by anyone, with
+      the name wikimedia-dns.org. It is a small-scale beta without any
+      guarantee of availability.
+    source_url: https://meta.wikimedia.org/wiki/Wikimedia_DNS
+
+  - slug: wikimedia-dns-v6
+    name: Wikimedia DNS 2001:67c:930::1 (DoT, IPv6)
+    provider: wikimedia
+    entity: dns_resolver/wikimedia-dns
+    host: 2001:67c:930::1
+    ip_version: 6
+    asn: 14907
+    scope: global
+    anycast: true
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: wikimedia-dns.org}}
+    approval_note: >-
+      The Wikimedia Foundation documents this IPv6 address of Wikimedia DNS,
+      an anycasted public DoH and DoT service that can be used by anyone,
+      with the name wikimedia-dns.org. It is a small-scale beta without any
+      guarantee of availability.
+    source_url: https://meta.wikimedia.org/wiki/Wikimedia_DNS
+
+  - slug: wikimedia-doh
+    name: Wikimedia DNS (DoH)
+    provider: wikimedia
+    entity: dns_resolver/wikimedia-dns
+    host: wikimedia-dns.org
+    ip_version: 0
+    asn: 14907
+    scope: global
+    anycast: true
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      The Wikimedia Foundation documents https://wikimedia-dns.org/dns-query
+      as the DoH endpoint of Wikimedia DNS, a public service that can be used
+      by anyone. It is a small-scale beta without any guarantee of
+      availability.
+    source_url: https://meta.wikimedia.org/wiki/Wikimedia_DNS
+
+  # ----------------------------------------------------------------------- FDN
+  # Since an attack in 2025 plain DNS is restricted to members of the FDN
+  # and FFDN networks. DoT and DoH stay open to everyone and are documented
+  # by hostname only, so there are no IP targets. Location: France, city not
+  # published.
+  - slug: fdn-ns0
+    name: FDN ns0.fdn.fr (DoT and DoH)
+    provider: fdn
+    entity: dns_resolver/fdn-dns
+    host: ns0.fdn.fr
+    ip_version: 0
+    asn: 20766
+    country: FR
+    continent: EU
+    latitude: 46.6
+    longitude: 2.4
+    geo_accuracy_km: 600
+    scope: regional
+    anycast: false
+    ports: [853, 443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      FDN documents DoT on ns0.fdn.fr port 853 and DoH at
+      https://ns0.fdn.fr/dns-query as usable by everyone. Plain DNS on its
+      addresses is restricted to members since a long attack in 2025, so
+      only the encrypted endpoints are measured.
+    source_url: https://www.fdn.fr/actions/dns/
+
+  - slug: fdn-ns1
+    name: FDN ns1.fdn.fr (DoT and DoH)
+    provider: fdn
+    entity: dns_resolver/fdn-dns
+    host: ns1.fdn.fr
+    ip_version: 0
+    asn: 20766
+    country: FR
+    continent: EU
+    latitude: 46.6
+    longitude: 2.4
+    geo_accuracy_km: 600
+    scope: regional
+    anycast: false
+    ports: [853, 443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      FDN documents DoT on ns1.fdn.fr port 853 and DoH at
+      https://ns1.fdn.fr/dns-query as usable by everyone. Plain DNS on its
+      addresses is restricted to members since a long attack in 2025, so
+      only the encrypted endpoints are measured.
+    source_url: https://www.fdn.fr/actions/dns/
+
+  # ------------------------------------------------------------------ LibreDNS
+  # Encrypted DNS only. The page gives no location; the addresses are routed
+  # by Hetzner (Germany).
+  - slug: libredns-dot-v4
+    name: LibreDNS 116.202.176.26 (DoT, IPv4)
+    provider: libredns
+    entity: dns_resolver/libredns
+    host: 116.202.176.26
+    ip_version: 4
+    asn: 24940
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dot.libredns.gr}}
+    approval_note: >-
+      LibreDNS documents this address for DNS over TLS on port 853 with the
+      domain dot.libredns.gr and describes itself as a public encrypted DNS
+      service. No usage limits or terms are published.
+    source_url: https://libredns.gr/
+
+  - slug: libredns-dot-v6
+    name: LibreDNS 2a01:4f8:1c0c:8274::1 (DoT, IPv6)
+    provider: libredns
+    entity: dns_resolver/libredns
+    host: 2a01:4f8:1c0c:8274::1
+    ip_version: 6
+    asn: 24940
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dot.libredns.gr}}
+    approval_note: >-
+      LibreDNS documents this IPv6 address for DNS over TLS on port 853 with
+      the domain dot.libredns.gr and describes itself as a public encrypted
+      DNS service. No usage limits or terms are published.
+    source_url: https://libredns.gr/
+
+  - slug: libredns-doh
+    name: LibreDNS (DoH)
+    provider: libredns
+    entity: dns_resolver/libredns
+    host: doh.libredns.gr
+    ip_version: 0
+    asn: 24940
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      LibreDNS documents https://doh.libredns.gr/dns-query as its DoH
+      endpoint and describes itself as a public encrypted DNS service. No
+      usage limits or terms are published.
+    source_url: https://libredns.gr/
+
+  # ------------------------------------------------------------ Digitalcourage
+  # DoT only (no port 53, no DoH). Location: an external German data centre.
+  - slug: digitalcourage-dot-v4
+    name: Digitalcourage dns3 5.9.164.112 (DoT, IPv4)
+    provider: digitalcourage
+    entity: dns_resolver/digitalcourage-dns
+    host: 5.9.164.112
+    ip_version: 4
+    asn: 24940
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns3.digitalcourage.de}}
+    approval_note: >-
+      Digitalcourage documents this address of its uncensored DNS server for
+      DoT on port 853 with the name dns3.digitalcourage.de. Requests are
+      limited to about 50 per second per IP so that many people can use the
+      service.
+    source_url: https://digitalcourage.de/support/zensurfreier-dns-server
+
+  - slug: digitalcourage-dot-v6
+    name: Digitalcourage dns3 2a01:4f8:251:554::2 (DoT, IPv6)
+    provider: digitalcourage
+    entity: dns_resolver/digitalcourage-dns
+    host: 2a01:4f8:251:554::2
+    ip_version: 6
+    asn: 24940
+    country: DE
+    continent: EU
+    latitude: 51.16
+    longitude: 10.45
+    geo_accuracy_km: 500
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dns3.digitalcourage.de}}
+    approval_note: >-
+      Digitalcourage documents this IPv6 address of its uncensored DNS server
+      for DoT on port 853 with the name dns3.digitalcourage.de. Requests are
+      limited to about 50 per second per IP so that many people can use the
+      service.
+    source_url: https://digitalcourage.de/support/zensurfreier-dns-server
+
+  # ------------------------------------------------------------------- Restena
+  # Encrypted DNS only, operated by the Luxembourg research network.
+  - slug: restena-dot-v4
+    name: Restena dnspub 158.64.1.29 (DoT, IPv4)
+    provider: restena
+    entity: dns_resolver/restena-dns
+    host: 158.64.1.29
+    ip_version: 4
+    asn: 2602
+    country: LU
+    continent: EU
+    latitude: 49.61
+    longitude: 6.13
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dnspub.restena.lu}}
+    approval_note: >-
+      Restena documents this address of its public DNS resolver for DoT on
+      port 853 with the server name dnspub.restena.lu and states that the
+      resolver is open to the general public. It is reachable over DoT and
+      DoH only.
+    source_url: https://restena.lu/en/document/190-configuring-your-server-public-dns-resolver
+
+  - slug: restena-dot-v6
+    name: Restena dnspub 2001:a18:1::29 (DoT, IPv6)
+    provider: restena
+    entity: dns_resolver/restena-dns
+    host: 2001:a18:1::29
+    ip_version: 6
+    asn: 2602
+    country: LU
+    continent: EU
+    latitude: 49.61
+    longitude: 6.13
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [853]
+    measurement_config:
+      dns: {interval_sec: 300, params: {tls_server_name: dnspub.restena.lu}}
+    approval_note: >-
+      Restena documents this IPv6 address of its public DNS resolver for DoT
+      on port 853 with the server name dnspub.restena.lu and states that the
+      resolver is open to the general public. It is reachable over DoT and
+      DoH only.
+    source_url: https://restena.lu/en/document/190-configuring-your-server-public-dns-resolver
+
+  - slug: restena-doh
+    name: Restena dnspub (DoH)
+    provider: restena
+    entity: dns_resolver/restena-dns
+    host: dnspub.restena.lu
+    ip_version: 0
+    asn: 2602
+    country: LU
+    continent: EU
+    latitude: 49.61
+    longitude: 6.13
+    geo_accuracy_km: 100
+    scope: regional
+    anycast: false
+    ports: [443]
+    measurement_config:
+      dns: {interval_sec: 300, params: {doh_path: /dns-query}}
+    max_requests_per_min: 10
+    approval_note: >-
+      Restena documents https://dnspub.restena.lu/dns-query as the DoH query
+      URL of its public DNS resolver, which is open to the general public.
+    source_url: https://restena.lu/en/document/190-configuring-your-server-public-dns-resolver
+
+excluded:
+  - name: AdGuard DNS (default servers)
+    host: 94.140.14.14
+    reason: >-
+      Terms do not fit. Section 4 of the AdGuard DNS EULA, which also covers
+      the public servers, forbids using automated agents to generate
+      automated requests and running or disclosing benchmark tests or
+      analyses without written consent. Addresses were verified
+      (94.140.14.14, 94.140.15.15, 2a10:50c0::ad1:ff, 2a10:50c0::ad2:ff,
+      dns.adguard-dns.com) in case consent is obtained later.
+    source_url: https://adguard-dns.io/en/eula.html
+
+  - name: DNS.SB
+    host: 185.222.222.222
+    reason: >-
+      Terms do not fit. The Terms of Service license the resolvers for
+      personal and non-commercial use on personal devices and home networks;
+      other use requires prior authorization by xTom GmbH. Addresses were
+      verified (185.222.222.222, 45.11.45.11, 2a09::, 2a11::, dot.sb,
+      doh.dns.sb) in case authorization is obtained later.
+    source_url: https://dns.sb/tos/
+
+  - name: CleanBrowsing (free filters)
+    host: 185.228.168.9
+    reason: >-
+      Terms forbid it. Section 2.2 of the Terms of Service prohibits
+      introducing automated agents or scripts to generate automated
+      searches, requests or queries, and performing or publishing benchmark
+      tests or analyses without written consent.
+    source_url: https://cleanbrowsing.org/terms
+
+  - name: Control D (free resolvers)
+    host: 76.76.2.0
+    reason: >-
+      Terms do not fit. Section 6 of the Terms of Use names "using Control D
+      in a datacenter environment" as a reason to restrict access, and
+      probes run in datacenters cannot be kept away from a target.
+      Addresses were verified (76.76.2.0, 76.76.10.0, 2606:1a40::,
+      2606:1a40:1::, p0.freedns.controld.com,
+      https://freedns.controld.com/p0); a judgment call that can be
+      revisited.
+    source_url: https://controld.com/terms
+
+  - name: DNS4EU public resolvers
+    host: 86.54.11.1
+    reason: >-
+      Not a service for anyone. The Terms of Use make it available to
+      individuals strictly for use in a personal capacity, designed for
+      manual configuration, and not eligible for enterprises or connectivity
+      providers. The public page adds that it is rate limited and for
+      individual citizens in Europe.
+    source_url: https://legal-documents-dns4eu.s3.fr-par.scw.cloud/DNS4EU-Public-Resolver-Terms-of-Use.pdf
+
+  - name: Mullvad public encrypted DNS
+    host: dns.mullvad.net
+    reason: >-
+      Shut down. Mullvad announced on 2026-09-03 that the public encrypted
+      DNS service is discontinued on 2026-11-02.
+    source_url: https://mullvad.net/en/blog/2026/9/3/shutting-down-our-public-encrypted-dns-servers-and-sponsoring-quad9-instead/
+
+  - name: Yandex DNS (basic)
+    host: 77.88.8.8
+    reason: >-
+      Terms do not fit. Section 2.6 of the Yandex DNS terms provides the
+      service for personal noncommercial use; any other use needs prior
+      written consent of Yandex.
+    source_url: https://yandex.com/legal/dns_termsofuse/
+
+  - name: Alibaba Public DNS (AliDNS, free edition)
+    host: 223.5.5.5
+    reason: >-
+      Terms forbid it. The disclaimer for the free DNS services says "Do not
+      attack, stress-test, scan, or probe Alibaba Cloud DNS nodes" and
+      describes the free edition as meant for verification, testing and
+      low-volume non-critical use.
+    source_url: https://www.alibabacloud.com/help/doc-detail/3062393.html
+
+  - name: DNSPod Public DNS (Tencent, free edition)
+    host: 119.29.29.29
+    reason: >-
+      Terms could not be reviewed. The free edition page documents the
+      endpoints (119.29.29.29, 2402:4e00::, 2402:4e00:1::,
+      https://doh.pub/dns-query, dot.pub) and a limit of 20 QPS per domain,
+      but the governing Tencent Cloud terms were not read. Left out until
+      they are checked, because the comparable Alibaba service forbids
+      probing.
+    source_url: https://cloud.tencent.com/document/product/302/110786
+
+  - name: 114DNS
+    host: 114.114.114.114
+    reason: >-
+      Could not be verified on an official source. The official site
+      www.114dns.com does not present a certificate that validates, so no
+      HTTPS page of the operator could be read.
+
+  - name: dns0.eu
+    host: dns0.eu
+    reason: >-
+      Shut down in October 2025. The operator's domain www.dns0.eu no longer
+      resolves; the discontinuation is reported by the press.
+    source_url: https://www.techzine.eu/news/privacy-compliance/135590/dns0-eu-shuts-down-due-to-lack-of-funds
+
+  - name: UncensoredDNS
+    host: 91.239.100.100
+    reason: >-
+      Operation could not be confirmed. The operator documents the service
+      as available for use by anyone (anycast 91.239.100.100 and
+      2001:67c:28a4::, unicast 89.233.43.71 and 2a01:3a0:53:53::), but
+      single test queries on 2026-12-03 and 2026-12-04 over UDP 53 to both
+      IPv4 addresses and over DoH timed out. Re-check before adding; it is
+      run by one private individual.
+    source_url: https://blog.uncensoreddns.org/dns-servers/
+
+  - name: CIRA Canadian Shield (private)
+    host: 149.112.121.10
+    reason: >-
+      Terms could not be reviewed and the audience is national. CIRA
+      presents the service as free protection built for Canadians and
+      households; a terms of use page could not be found. Addresses were
+      verified (149.112.121.10, 149.112.122.10, 2620:10a:80bb::10,
+      2620:10a:80bc::10, private.canadianshield.cira.ca).
+    source_url: https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/
+
+  - name: SWITCH Public DNS (beta)
+    host: dns.switch.ch
+    reason: >-
+      Terms do not fit without contact. The service is for the Swiss
+      Internet community; the terms of service say it is free for any user
+      but ask business organisations to contact SWITCH first. It could be
+      added with explicit permission.
+    source_url: https://portal.switch.ch/pub/public-dns/
+
+  - name: IIJ Public DNS (beta)
+    host: public.dns.iij.jp
+    reason: >-
+      Trial service with an end date and terms that were not fully read.
+      The policy page limits the trial to 2027-03-31 and refers to a
+      separate list of prohibited acts that was not reviewed.
+    source_url: https://policy.public.dns.iij.jp/
+
+  - name: Gcore Public DNS
+    host: 95.85.95.85
+    reason: >-
+      Terms could not be reviewed. The public DNS page documents the
+      anycast addresses (95.85.95.85, 2.56.220.2, 2a03:90c0:999d::1,
+      2a03:90c0:9992::1), but the Acceptable Use Policy that governs all
+      Gcore services could not be read.
+    source_url: https://gcore.com/public-dns
+
+  - name: Freifunk Muenchen DNS
+    host: 5.1.66.255
+    reason: >-
+      Terms could not be reviewed. The wiki documents the addresses
+      (5.1.66.255, 185.150.99.255, 2001:678:e68:f000::, 2001:678:ed0:f000::,
+      dot.ffmuc.net, https://doh.ffmuc.net/dns-query) and links terms of use
+      that were not read.
+    source_url: https://ffmuc.net/wiki/doku.php?id=knb:dohdot
+
+  - name: dnsforge.de
+    host: dnsforge.de
+    reason: >-
+      Not added in this pass. The default variant filters ads, trackers and
+      malware and is served from four address pairs without a documented
+      primary; the linked legal and privacy pages were not reviewed. The
+      operator states a limit of 100 requests per 10 seconds.
+    source_url: https://dnsforge.de/
+
+  - name: OpenDNS DNS over TLS
+    host: 208.67.222.222
+    reason: >-
+      Port 853 left off the OpenDNS addresses. Cisco announces DoT on all
+      resolvers, but the TLS name could not be verified on an official
+      source.
+    source_url: https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https
+
+  - name: Quad101 DNS over HTTPS and DNS over TLS
+    host: 101.101.101.101
+    reason: >-
+      The Quad101 page states DoH and DoT support but names no hostname or
+      URL, so the encrypted endpoints could not be verified on an official
+      source.
+    source_url: https://101.101.101.101/index_en.html

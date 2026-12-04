@@ -1,0 +1,871 @@
+# Amazon Web Services: one target per commercial Region of the aws partition.
+#
+# Region list: the "Available AWS Regions" table of the AWS documentation
+# (34 Regions on 2026-12-03). Endpoint: the regional DynamoDB endpoint
+# dynamodb.<region>.amazonaws.com, which the AWS General Reference lists for
+# every one of these Regions. An unauthenticated GET / answers 200 with the
+# text "healthy: <hostname>" (checked on 2026-12-03 against eu-central-1,
+# us-east-1 and ap-southeast-6, one request each).
+#
+# Every target is a hostname, so ip_version is 0 (not set).
+# Coordinates are approximations of the metro area. Where AWS only names a
+# state or a country (N. Virginia, Ohio, Oregon, Ireland, Spain, ...), the
+# city is left empty and geo_accuracy_km is 300; the point is then a best
+# guess inside the named area. Bahrain is smaller than a metro area and keeps
+# 100.
+
+defaults:
+  category: cloud
+  provider: aws
+  scope: regional
+  anycast: false
+  protocols: [http, tcp, tls]
+  ports: [443]
+  measurement_config:
+    http:
+      params: {path: "/", expect_status: [200]}
+      interval_sec: 300
+    tcp: {interval_sec: 300}
+    tls: {interval_sec: 21600}
+  priority: 55
+  max_requests_per_min: 10
+  max_nodes: 20
+  min_nodes: 3
+  geo_accuracy_km: 100
+  approval_basis: operator_documented
+  approval_note: >-
+    The AWS General Reference lists dynamodb.<region>.amazonaws.com as the
+    public DynamoDB service endpoint of this Region. NetPulse sends one
+    unauthenticated GET / per node every five minutes, without credentials;
+    the endpoint answers 200 with a short health text.
+  source_url: https://docs.aws.amazon.com/general/latest/gr/ddb.html
+
+providers:
+  - slug: aws
+    name: Amazon Web Services
+    kind: cloud
+    website: https://aws.amazon.com/
+    status_page_url: https://health.aws.amazon.com/health/status
+    country: US
+
+entities:
+  - kind: cloud_provider
+    slug: aws
+    name: Amazon Web Services
+    provider: aws
+    website: https://aws.amazon.com/
+  - kind: cloud_region
+    slug: aws-us-east-1
+    name: AWS us-east-1 (N. Virginia)
+    provider: aws
+    parent: cloud_provider/aws
+    country: US
+    continent: NA
+    region_name: us-east-1
+    latitude: 38.95
+    longitude: -77.45
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-us-east-2
+    name: AWS us-east-2 (Ohio)
+    provider: aws
+    parent: cloud_provider/aws
+    country: US
+    continent: NA
+    region_name: us-east-2
+    latitude: 40.00
+    longitude: -83.00
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-us-west-1
+    name: AWS us-west-1 (N. California)
+    provider: aws
+    parent: cloud_provider/aws
+    country: US
+    continent: NA
+    region_name: us-west-1
+    latitude: 37.40
+    longitude: -121.90
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-us-west-2
+    name: AWS us-west-2 (Oregon)
+    provider: aws
+    parent: cloud_provider/aws
+    country: US
+    continent: NA
+    region_name: us-west-2
+    latitude: 45.80
+    longitude: -119.70
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-af-south-1
+    name: AWS af-south-1 (Cape Town)
+    provider: aws
+    parent: cloud_provider/aws
+    country: ZA
+    continent: AF
+    region_name: af-south-1
+    city: Cape Town
+    latitude: -33.92
+    longitude: 18.42
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-east-1
+    name: AWS ap-east-1 (Hong Kong)
+    provider: aws
+    parent: cloud_provider/aws
+    country: HK
+    continent: AS
+    region_name: ap-east-1
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-south-2
+    name: AWS ap-south-2 (Hyderabad)
+    provider: aws
+    parent: cloud_provider/aws
+    country: IN
+    continent: AS
+    region_name: ap-south-2
+    city: Hyderabad
+    latitude: 17.39
+    longitude: 78.49
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-3
+    name: AWS ap-southeast-3 (Jakarta)
+    provider: aws
+    parent: cloud_provider/aws
+    country: ID
+    continent: AS
+    region_name: ap-southeast-3
+    city: Jakarta
+    latitude: -6.21
+    longitude: 106.85
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-5
+    name: AWS ap-southeast-5 (Malaysia)
+    provider: aws
+    parent: cloud_provider/aws
+    country: MY
+    continent: AS
+    region_name: ap-southeast-5
+    latitude: 3.10
+    longitude: 101.70
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-4
+    name: AWS ap-southeast-4 (Melbourne)
+    provider: aws
+    parent: cloud_provider/aws
+    country: AU
+    continent: OC
+    region_name: ap-southeast-4
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-south-1
+    name: AWS ap-south-1 (Mumbai)
+    provider: aws
+    parent: cloud_provider/aws
+    country: IN
+    continent: AS
+    region_name: ap-south-1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-6
+    name: AWS ap-southeast-6 (New Zealand)
+    provider: aws
+    parent: cloud_provider/aws
+    country: NZ
+    continent: OC
+    region_name: ap-southeast-6
+    latitude: -36.85
+    longitude: 174.76
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-northeast-3
+    name: AWS ap-northeast-3 (Osaka)
+    provider: aws
+    parent: cloud_provider/aws
+    country: JP
+    continent: AS
+    region_name: ap-northeast-3
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-northeast-2
+    name: AWS ap-northeast-2 (Seoul)
+    provider: aws
+    parent: cloud_provider/aws
+    country: KR
+    continent: AS
+    region_name: ap-northeast-2
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-1
+    name: AWS ap-southeast-1 (Singapore)
+    provider: aws
+    parent: cloud_provider/aws
+    country: SG
+    continent: AS
+    region_name: ap-southeast-1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-2
+    name: AWS ap-southeast-2 (Sydney)
+    provider: aws
+    parent: cloud_provider/aws
+    country: AU
+    continent: OC
+    region_name: ap-southeast-2
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-east-2
+    name: AWS ap-east-2 (Taipei)
+    provider: aws
+    parent: cloud_provider/aws
+    country: TW
+    continent: AS
+    region_name: ap-east-2
+    city: Taipei
+    latitude: 25.03
+    longitude: 121.57
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-southeast-7
+    name: AWS ap-southeast-7 (Thailand)
+    provider: aws
+    parent: cloud_provider/aws
+    country: TH
+    continent: AS
+    region_name: ap-southeast-7
+    latitude: 13.76
+    longitude: 100.50
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ap-northeast-1
+    name: AWS ap-northeast-1 (Tokyo)
+    provider: aws
+    parent: cloud_provider/aws
+    country: JP
+    continent: AS
+    region_name: ap-northeast-1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ca-central-1
+    name: AWS ca-central-1 (Canada Central)
+    provider: aws
+    parent: cloud_provider/aws
+    country: CA
+    continent: NA
+    region_name: ca-central-1
+    latitude: 45.50
+    longitude: -73.57
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-ca-west-1
+    name: AWS ca-west-1 (Calgary)
+    provider: aws
+    parent: cloud_provider/aws
+    country: CA
+    continent: NA
+    region_name: ca-west-1
+    city: Calgary
+    latitude: 51.05
+    longitude: -114.07
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-central-1
+    name: AWS eu-central-1 (Frankfurt)
+    provider: aws
+    parent: cloud_provider/aws
+    country: DE
+    continent: EU
+    region_name: eu-central-1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-west-1
+    name: AWS eu-west-1 (Ireland)
+    provider: aws
+    parent: cloud_provider/aws
+    country: IE
+    continent: EU
+    region_name: eu-west-1
+    latitude: 53.35
+    longitude: -6.26
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-west-2
+    name: AWS eu-west-2 (London)
+    provider: aws
+    parent: cloud_provider/aws
+    country: GB
+    continent: EU
+    region_name: eu-west-2
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-south-1
+    name: AWS eu-south-1 (Milan)
+    provider: aws
+    parent: cloud_provider/aws
+    country: IT
+    continent: EU
+    region_name: eu-south-1
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-west-3
+    name: AWS eu-west-3 (Paris)
+    provider: aws
+    parent: cloud_provider/aws
+    country: FR
+    continent: EU
+    region_name: eu-west-3
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-south-2
+    name: AWS eu-south-2 (Spain)
+    provider: aws
+    parent: cloud_provider/aws
+    country: ES
+    continent: EU
+    region_name: eu-south-2
+    latitude: 41.65
+    longitude: -0.89
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-north-1
+    name: AWS eu-north-1 (Stockholm)
+    provider: aws
+    parent: cloud_provider/aws
+    country: SE
+    continent: EU
+    region_name: eu-north-1
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-eu-central-2
+    name: AWS eu-central-2 (Zurich)
+    provider: aws
+    parent: cloud_provider/aws
+    country: CH
+    continent: EU
+    region_name: eu-central-2
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-il-central-1
+    name: AWS il-central-1 (Tel Aviv)
+    provider: aws
+    parent: cloud_provider/aws
+    country: IL
+    continent: AS
+    region_name: il-central-1
+    city: Tel Aviv
+    latitude: 32.09
+    longitude: 34.78
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-mx-central-1
+    name: AWS mx-central-1 (Mexico Central)
+    provider: aws
+    parent: cloud_provider/aws
+    country: MX
+    continent: NA
+    region_name: mx-central-1
+    latitude: 20.59
+    longitude: -100.39
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-me-south-1
+    name: AWS me-south-1 (Bahrain)
+    provider: aws
+    parent: cloud_provider/aws
+    country: BH
+    continent: AS
+    region_name: me-south-1
+    latitude: 26.07
+    longitude: 50.56
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-me-central-1
+    name: AWS me-central-1 (UAE)
+    provider: aws
+    parent: cloud_provider/aws
+    country: AE
+    continent: AS
+    region_name: me-central-1
+    latitude: 24.90
+    longitude: 55.00
+    geo_accuracy_km: 300
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - kind: cloud_region
+    slug: aws-sa-east-1
+    name: AWS sa-east-1 (Sao Paulo)
+    provider: aws
+    parent: cloud_provider/aws
+    country: BR
+    continent: SA
+    region_name: sa-east-1
+    city: Sao Paulo
+    latitude: -23.55
+    longitude: -46.63
+    geo_accuracy_km: 100
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+
+targets:
+  - slug: aws-us-east-1
+    name: AWS us-east-1 (N. Virginia), DynamoDB endpoint
+    host: dynamodb.us-east-1.amazonaws.com
+    entity: cloud_region/aws-us-east-1
+    country: US
+    continent: NA
+    region_name: us-east-1
+    latitude: 38.95
+    longitude: -77.45
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: aws-us-east-2
+    name: AWS us-east-2 (Ohio), DynamoDB endpoint
+    host: dynamodb.us-east-2.amazonaws.com
+    entity: cloud_region/aws-us-east-2
+    country: US
+    continent: NA
+    region_name: us-east-2
+    latitude: 40.00
+    longitude: -83.00
+    geo_accuracy_km: 300
+  - slug: aws-us-west-1
+    name: AWS us-west-1 (N. California), DynamoDB endpoint
+    host: dynamodb.us-west-1.amazonaws.com
+    entity: cloud_region/aws-us-west-1
+    country: US
+    continent: NA
+    region_name: us-west-1
+    latitude: 37.40
+    longitude: -121.90
+    geo_accuracy_km: 300
+  - slug: aws-us-west-2
+    name: AWS us-west-2 (Oregon), DynamoDB endpoint
+    host: dynamodb.us-west-2.amazonaws.com
+    entity: cloud_region/aws-us-west-2
+    country: US
+    continent: NA
+    region_name: us-west-2
+    latitude: 45.80
+    longitude: -119.70
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: aws-af-south-1
+    name: AWS af-south-1 (Cape Town), DynamoDB endpoint
+    host: dynamodb.af-south-1.amazonaws.com
+    entity: cloud_region/aws-af-south-1
+    country: ZA
+    continent: AF
+    region_name: af-south-1
+    city: Cape Town
+    latitude: -33.92
+    longitude: 18.42
+  - slug: aws-ap-east-1
+    name: AWS ap-east-1 (Hong Kong), DynamoDB endpoint
+    host: dynamodb.ap-east-1.amazonaws.com
+    entity: cloud_region/aws-ap-east-1
+    country: HK
+    continent: AS
+    region_name: ap-east-1
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+  - slug: aws-ap-south-2
+    name: AWS ap-south-2 (Hyderabad), DynamoDB endpoint
+    host: dynamodb.ap-south-2.amazonaws.com
+    entity: cloud_region/aws-ap-south-2
+    country: IN
+    continent: AS
+    region_name: ap-south-2
+    city: Hyderabad
+    latitude: 17.39
+    longitude: 78.49
+  - slug: aws-ap-southeast-3
+    name: AWS ap-southeast-3 (Jakarta), DynamoDB endpoint
+    host: dynamodb.ap-southeast-3.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-3
+    country: ID
+    continent: AS
+    region_name: ap-southeast-3
+    city: Jakarta
+    latitude: -6.21
+    longitude: 106.85
+  - slug: aws-ap-southeast-5
+    name: AWS ap-southeast-5 (Malaysia), DynamoDB endpoint
+    host: dynamodb.ap-southeast-5.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-5
+    country: MY
+    continent: AS
+    region_name: ap-southeast-5
+    latitude: 3.10
+    longitude: 101.70
+    geo_accuracy_km: 300
+  - slug: aws-ap-southeast-4
+    name: AWS ap-southeast-4 (Melbourne), DynamoDB endpoint
+    host: dynamodb.ap-southeast-4.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-4
+    country: AU
+    continent: OC
+    region_name: ap-southeast-4
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+  - slug: aws-ap-south-1
+    name: AWS ap-south-1 (Mumbai), DynamoDB endpoint
+    host: dynamodb.ap-south-1.amazonaws.com
+    entity: cloud_region/aws-ap-south-1
+    country: IN
+    continent: AS
+    region_name: ap-south-1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+  - slug: aws-ap-southeast-6
+    name: AWS ap-southeast-6 (New Zealand), DynamoDB endpoint
+    host: dynamodb.ap-southeast-6.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-6
+    country: NZ
+    continent: OC
+    region_name: ap-southeast-6
+    latitude: -36.85
+    longitude: 174.76
+    geo_accuracy_km: 300
+  - slug: aws-ap-northeast-3
+    name: AWS ap-northeast-3 (Osaka), DynamoDB endpoint
+    host: dynamodb.ap-northeast-3.amazonaws.com
+    entity: cloud_region/aws-ap-northeast-3
+    country: JP
+    continent: AS
+    region_name: ap-northeast-3
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+  - slug: aws-ap-northeast-2
+    name: AWS ap-northeast-2 (Seoul), DynamoDB endpoint
+    host: dynamodb.ap-northeast-2.amazonaws.com
+    entity: cloud_region/aws-ap-northeast-2
+    country: KR
+    continent: AS
+    region_name: ap-northeast-2
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+  - slug: aws-ap-southeast-1
+    name: AWS ap-southeast-1 (Singapore), DynamoDB endpoint
+    host: dynamodb.ap-southeast-1.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-1
+    country: SG
+    continent: AS
+    region_name: ap-southeast-1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: aws-ap-southeast-2
+    name: AWS ap-southeast-2 (Sydney), DynamoDB endpoint
+    host: dynamodb.ap-southeast-2.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-2
+    country: AU
+    continent: OC
+    region_name: ap-southeast-2
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+  - slug: aws-ap-east-2
+    name: AWS ap-east-2 (Taipei), DynamoDB endpoint
+    host: dynamodb.ap-east-2.amazonaws.com
+    entity: cloud_region/aws-ap-east-2
+    country: TW
+    continent: AS
+    region_name: ap-east-2
+    city: Taipei
+    latitude: 25.03
+    longitude: 121.57
+  - slug: aws-ap-southeast-7
+    name: AWS ap-southeast-7 (Thailand), DynamoDB endpoint
+    host: dynamodb.ap-southeast-7.amazonaws.com
+    entity: cloud_region/aws-ap-southeast-7
+    country: TH
+    continent: AS
+    region_name: ap-southeast-7
+    latitude: 13.76
+    longitude: 100.50
+    geo_accuracy_km: 300
+  - slug: aws-ap-northeast-1
+    name: AWS ap-northeast-1 (Tokyo), DynamoDB endpoint
+    host: dynamodb.ap-northeast-1.amazonaws.com
+    entity: cloud_region/aws-ap-northeast-1
+    country: JP
+    continent: AS
+    region_name: ap-northeast-1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+  - slug: aws-ca-central-1
+    name: AWS ca-central-1 (Canada Central), DynamoDB endpoint
+    host: dynamodb.ca-central-1.amazonaws.com
+    entity: cloud_region/aws-ca-central-1
+    country: CA
+    continent: NA
+    region_name: ca-central-1
+    latitude: 45.50
+    longitude: -73.57
+    geo_accuracy_km: 300
+  - slug: aws-ca-west-1
+    name: AWS ca-west-1 (Calgary), DynamoDB endpoint
+    host: dynamodb.ca-west-1.amazonaws.com
+    entity: cloud_region/aws-ca-west-1
+    country: CA
+    continent: NA
+    region_name: ca-west-1
+    city: Calgary
+    latitude: 51.05
+    longitude: -114.07
+  - slug: aws-eu-central-1
+    name: AWS eu-central-1 (Frankfurt), DynamoDB endpoint
+    host: dynamodb.eu-central-1.amazonaws.com
+    entity: cloud_region/aws-eu-central-1
+    country: DE
+    continent: EU
+    region_name: eu-central-1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    priority: 60
+  - slug: aws-eu-west-1
+    name: AWS eu-west-1 (Ireland), DynamoDB endpoint
+    host: dynamodb.eu-west-1.amazonaws.com
+    entity: cloud_region/aws-eu-west-1
+    country: IE
+    continent: EU
+    region_name: eu-west-1
+    latitude: 53.35
+    longitude: -6.26
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: aws-eu-west-2
+    name: AWS eu-west-2 (London), DynamoDB endpoint
+    host: dynamodb.eu-west-2.amazonaws.com
+    entity: cloud_region/aws-eu-west-2
+    country: GB
+    continent: EU
+    region_name: eu-west-2
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+  - slug: aws-eu-south-1
+    name: AWS eu-south-1 (Milan), DynamoDB endpoint
+    host: dynamodb.eu-south-1.amazonaws.com
+    entity: cloud_region/aws-eu-south-1
+    country: IT
+    continent: EU
+    region_name: eu-south-1
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+  - slug: aws-eu-west-3
+    name: AWS eu-west-3 (Paris), DynamoDB endpoint
+    host: dynamodb.eu-west-3.amazonaws.com
+    entity: cloud_region/aws-eu-west-3
+    country: FR
+    continent: EU
+    region_name: eu-west-3
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: aws-eu-south-2
+    name: AWS eu-south-2 (Spain), DynamoDB endpoint
+    host: dynamodb.eu-south-2.amazonaws.com
+    entity: cloud_region/aws-eu-south-2
+    country: ES
+    continent: EU
+    region_name: eu-south-2
+    latitude: 41.65
+    longitude: -0.89
+    geo_accuracy_km: 300
+  - slug: aws-eu-north-1
+    name: AWS eu-north-1 (Stockholm), DynamoDB endpoint
+    host: dynamodb.eu-north-1.amazonaws.com
+    entity: cloud_region/aws-eu-north-1
+    country: SE
+    continent: EU
+    region_name: eu-north-1
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+  - slug: aws-eu-central-2
+    name: AWS eu-central-2 (Zurich), DynamoDB endpoint
+    host: dynamodb.eu-central-2.amazonaws.com
+    entity: cloud_region/aws-eu-central-2
+    country: CH
+    continent: EU
+    region_name: eu-central-2
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+  - slug: aws-il-central-1
+    name: AWS il-central-1 (Tel Aviv), DynamoDB endpoint
+    host: dynamodb.il-central-1.amazonaws.com
+    entity: cloud_region/aws-il-central-1
+    country: IL
+    continent: AS
+    region_name: il-central-1
+    city: Tel Aviv
+    latitude: 32.09
+    longitude: 34.78
+  - slug: aws-mx-central-1
+    name: AWS mx-central-1 (Mexico Central), DynamoDB endpoint
+    host: dynamodb.mx-central-1.amazonaws.com
+    entity: cloud_region/aws-mx-central-1
+    country: MX
+    continent: NA
+    region_name: mx-central-1
+    latitude: 20.59
+    longitude: -100.39
+    geo_accuracy_km: 300
+  - slug: aws-me-south-1
+    name: AWS me-south-1 (Bahrain), DynamoDB endpoint
+    host: dynamodb.me-south-1.amazonaws.com
+    entity: cloud_region/aws-me-south-1
+    country: BH
+    continent: AS
+    region_name: me-south-1
+    latitude: 26.07
+    longitude: 50.56
+  - slug: aws-me-central-1
+    name: AWS me-central-1 (UAE), DynamoDB endpoint
+    host: dynamodb.me-central-1.amazonaws.com
+    entity: cloud_region/aws-me-central-1
+    country: AE
+    continent: AS
+    region_name: me-central-1
+    latitude: 24.90
+    longitude: 55.00
+    geo_accuracy_km: 300
+  - slug: aws-sa-east-1
+    name: AWS sa-east-1 (Sao Paulo), DynamoDB endpoint
+    host: dynamodb.sa-east-1.amazonaws.com
+    entity: cloud_region/aws-sa-east-1
+    country: BR
+    continent: SA
+    region_name: sa-east-1
+    city: Sao Paulo
+    latitude: -23.55
+    longitude: -46.63
+
+excluded:
+  - name: AWS GovCloud (US) Regions (us-gov-east-1, us-gov-west-1)
+    host: dynamodb.us-gov-east-1.amazonaws.com
+    reason: >-
+      Separate partition for US government workloads with its own accounts.
+      The DynamoDB endpoint table lists these Regions, but the catalog only
+      covers the commercial Regions of the aws partition.
+    source_url: https://docs.aws.amazon.com/general/latest/gr/ddb.html
+  - name: AWS China Regions (Beijing, Ningxia)
+    reason: >-
+      Separate partition: the AWS Regions page states that an Amazon AWS
+      (China) account provides access to the Beijing and Ningxia Regions only
+      and that they cannot be reached from an AWS account. Left out on
+      purpose.
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - name: AWS partitions other than aws
+    reason: >-
+      Only the 34 Regions that the AWS Regions page lists for an AWS account
+      are included. Any other partition was not evaluated.
+    source_url: https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html
+  - name: "DynamoDB dual-stack endpoints (dynamodb.<region>.api.aws)"
+    host: dynamodb.eu-central-1.api.aws
+    reason: >-
+      Documented for most Regions, but the table has no api.aws endpoint for
+      me-south-1 and me-central-1. The classic endpoint is used for every
+      Region so that all targets are the same kind of endpoint. Because of
+      that no target carries the dual_stack tag.
+    source_url: https://docs.aws.amazon.com/general/latest/gr/ddb.html
+  - name: DynamoDB FIPS, account-based, DAX and Streams endpoints
+    host: dynamodb-fips.us-east-1.amazonaws.com
+    reason: >-
+      Variants of the same service (dynamodb-fips.*, account-id.ddb.*, dax.*,
+      streams.dynamodb.*). Account-based endpoints contain a customer account
+      id. One endpoint per Region is enough.
+    source_url: https://docs.aws.amazon.com/general/latest/gr/ddb.html
+  - name: "EC2 regional endpoints (ec2.<region>.amazonaws.com)"
+    reason: >-
+      Planned as the fallback for Regions without a DynamoDB endpoint. Not
+      needed: every Region of the list has one.
+    source_url: https://docs.aws.amazon.com/general/latest/gr/ec2-service.html

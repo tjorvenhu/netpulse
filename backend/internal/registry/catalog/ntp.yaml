@@ -1,0 +1,577 @@
+# Public NTP services whose operators state that the service is open to the
+# public and whose terms do not forbid low-rate automated queries.
+#
+# Researched on 2026-12-03 from the operators' own pages (source_url of each
+# target). The measurement is one NTP exchange per node every 15 minutes
+# (4 requests per hour per node). That is below every rate rule found:
+#   NIST  at most one request every 4 seconds, poll interval 256 s or longer
+#   NICT  at most 20 requests per hour on average per client
+# NIST and the NTP Pool ask clients not to query at fixed clock times (top
+# of the hour or minute). The scheduler should spread the start times.
+#
+# Hostnames are measured as documented (ip_version 0), never as hard-coded
+# addresses: NIST and others say that addresses may change.
+#
+# Coordinates are the approximate position of the institute, not taken from
+# the operator's page. geo_accuracy_km is 50 where the operator names the
+# site and larger where it does not.
+#
+# The providers cloudflare and google are defined in another catalog file,
+# netnod in dns-root.yaml.
+#
+# Looked at and left out: see "excluded" at the end.
+
+defaults:
+  category: ntp
+  protocols: [ntp]
+  ports: [123]
+  measurement_config:
+    ntp:
+      params: {samples: 1}
+      interval_sec: 900
+  priority: 40
+  max_requests_per_min: 4
+  max_nodes: 8
+  min_nodes: 2
+  approval_basis: public_service
+
+providers:
+  - slug: nist
+    name: National Institute of Standards and Technology (NIST)
+    kind: research
+    website: https://www.nist.gov
+    country: US
+
+  - slug: ptb
+    name: Physikalisch-Technische Bundesanstalt (PTB)
+    kind: research
+    website: https://www.ptb.de
+    country: DE
+
+  - slug: npl
+    name: National Physical Laboratory (NPL)
+    kind: research
+    website: https://www.npl.co.uk
+    country: GB
+
+  - slug: metas
+    name: Federal Institute of Metrology METAS
+    kind: research
+    website: https://www.metas.admin.ch
+    country: CH
+
+  - slug: inrim
+    name: Istituto Nazionale di Ricerca Metrologica (INRiM)
+    kind: research
+    website: https://www.inrim.it
+    country: IT
+
+  - slug: nict
+    name: National Institute of Information and Communications Technology (NICT)
+    kind: research
+    website: https://www.nict.go.jp
+    country: JP
+
+  - slug: roa
+    name: Real Instituto y Observatorio de la Armada (ROA)
+    kind: research
+    website: https://armada.defensa.gob.es
+    country: ES
+
+  - slug: meta
+    name: Meta Platforms
+    kind: content
+    website: https://about.meta.com
+    country: US
+
+entities:
+  - kind: service
+    slug: ntp-cloudflare
+    name: Cloudflare Time Services (NTP)
+    provider: cloudflare
+    source_url: https://developers.cloudflare.com/time-services/ntp/
+
+  - kind: service
+    slug: ntp-google
+    name: Google Public NTP
+    provider: google
+    source_url: https://developers.google.com/time
+
+  - kind: service
+    slug: ntp-nist
+    name: NIST Internet Time Service
+    provider: nist
+    country: US
+    continent: NA
+    source_url: https://www.nist.gov/pml/time-and-frequency-division/time-distribution/internet-time-service-its
+
+  - kind: service
+    slug: ntp-ptb
+    name: PTB time servers
+    provider: ptb
+    country: DE
+    continent: EU
+    source_url: https://www.ptb.de/cms/en/ptb/fachabteilungen/abt9/gruppe-95/ref-952/time-synchronization-of-computers-using-the-network-time-protocol-ntp.html
+
+  - kind: service
+    slug: ntp-npl
+    name: NPL Network Time Protocol service
+    provider: npl
+    country: GB
+    continent: EU
+    source_url: https://www.npl.co.uk/products-services/time-frequency/network-time-protocol
+
+  - kind: service
+    slug: ntp-metas
+    name: METAS NTP time service
+    provider: metas
+    country: CH
+    continent: EU
+    source_url: https://www.metas.admin.ch/en/time-dissemination-via-ntp
+
+  - kind: service
+    slug: ntp-inrim
+    name: INRiM NTP service
+    provider: inrim
+    country: IT
+    continent: EU
+    source_url: https://www.inrim.it/en/research/scientific-sectors/time-and-frequency/ntp-network-time-protocol
+
+  - kind: service
+    slug: ntp-netnod
+    name: Swedish Distributed Time Service (Netnod)
+    provider: netnod
+    country: SE
+    continent: EU
+    asn: 57021
+    source_url: https://www.netnod.se/regular-page/swedish-distributed-time-service
+
+  - kind: service
+    slug: ntp-nict
+    name: NICT Public NTP Service
+    provider: nict
+    country: JP
+    continent: AS
+    source_url: https://jjy.nict.go.jp/tsp/PubNtp/index-e.html
+
+  - kind: service
+    slug: ntp-roa
+    name: ROA NTP service
+    provider: roa
+    country: ES
+    continent: EU
+    source_url: https://armada.defensa.gob.es/ArmadaPortal/page/Portal/ArmadaEspannola/cienciaobservatorio/prefLang-es/06Hora
+
+  - kind: service
+    slug: ntp-meta
+    name: Meta public NTP service
+    provider: meta
+    source_url: https://engineering.fb.com/2020/03/18/production-engineering/ntp-service/
+
+targets:
+  - slug: ntp-cloudflare
+    name: Cloudflare NTP (time.cloudflare.com)
+    provider: cloudflare
+    entity: service/ntp-cloudflare
+    host: time.cloudflare.com
+    ip_version: 0
+    scope: global
+    anycast: true
+    source_url: https://developers.cloudflare.com/time-services/ntp/usage/
+    approval_note: >-
+      Cloudflare "offers its version of NTP for free" on its "global anycast
+      network" and documents time.cloudflare.com as the server name for any
+      device. No rate rule is published for the time service; the Cloudflare
+      website terms only forbid use that overburdens or disrupts its servers.
+      Our rate is one request per node every 15 minutes.
+
+  # Google does not call the service anycast: "time.google.com will
+  # automatically select an appropriate Google server nearby", implemented
+  # "with our load balancers". Therefore anycast: false with scope: global.
+  - slug: ntp-google
+    name: Google Public NTP (time.google.com)
+    provider: google
+    entity: service/ntp-google
+    host: time.google.com
+    ip_version: 0
+    scope: global
+    anycast: false
+    source_url: https://developers.google.com/time/faq
+    approval_note: >-
+      Google Public NTP is "a free, global time service", "available to
+      Internet users around the world" without an account and without an
+      SLA; the FAQ says "We can accept traffic from any number of NTP
+      clients". It is covered by the Google APIs Terms of Service, which
+      contain no rule against low-rate client queries. The service answers
+      only client time queries and serves leap-smeared time. Our rate is one
+      request per node every 15 minutes.
+
+  # time.nist.gov resolves to servers in Gaithersburg (Maryland), Boulder
+  # and Fort Collins (Colorado). The coordinates are those of NIST Boulder;
+  # geo_accuracy_km covers the distance to Gaithersburg.
+  - slug: ntp-nist
+    name: NIST Internet Time Service (time.nist.gov)
+    provider: nist
+    entity: service/ntp-nist
+    host: time.nist.gov
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: US
+    continent: NA
+    latitude: 39.995
+    longitude: -105.262
+    geo_accuracy_km: 2500
+    source_url: https://www.nist.gov/pml/time-and-frequency-division/time-distribution/internet-time-service-its
+    approval_note: >-
+      NIST servers "reply to public requests for time". Rate rule: software
+      must never query a server more often than once every 4 seconds, or
+      service is refused; NIST also asks for a poll interval of 256 seconds
+      or longer and discourages queries scheduled at the top of the hour or
+      minute. Our rate is one request per node every 15 minutes. NIST
+      encourages the generic name time.nist.gov, which is resolved to all
+      of its servers in turn.
+
+  - slug: ntp-ptb-1
+    name: PTB time server 1 (ptbtime1.ptb.de)
+    provider: ptb
+    entity: service/ntp-ptb
+    host: ptbtime1.ptb.de
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: DE
+    continent: EU
+    city: Braunschweig
+    latitude: 52.295
+    longitude: 10.461
+    geo_accuracy_km: 50
+    source_url: https://www.ptb.de/cms/en/ptb/fachabteilungen/abt9/gruppe-95/ref-952/time-synchronization-of-computers-using-the-network-time-protocol-ntp.html
+    approval_note: >-
+      PTB offers its time servers "for the time synchronization of computers
+      via the Internet" and says users "are free to use the service without
+      charge and registering". The servers run in the PTB data processing
+      center in Braunschweig. No rate rule is published and availability is
+      not guaranteed. Our rate is one request per node every 15 minutes.
+
+  - slug: ntp-ptb-2
+    name: PTB time server 2 (ptbtime2.ptb.de)
+    provider: ptb
+    entity: service/ntp-ptb
+    host: ptbtime2.ptb.de
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: DE
+    continent: EU
+    city: Braunschweig
+    latitude: 52.295
+    longitude: 10.461
+    geo_accuracy_km: 50
+    source_url: https://www.ptb.de/cms/en/ptb/fachabteilungen/abt9/gruppe-95/ref-952/time-synchronization-of-computers-using-the-network-time-protocol-ntp.html
+    approval_note: >-
+      PTB offers its time servers "for the time synchronization of computers
+      via the Internet" and says users "are free to use the service without
+      charge and registering". The servers run in the PTB data processing
+      center in Braunschweig. No rate rule is published and availability is
+      not guaranteed. Our rate is one request per node every 15 minutes.
+
+  # NPL does not name the server sites ("Location A", "Location B"). The
+  # coordinates are those of NPL in Teddington, to which the sites are linked
+  # by fibre; the real position is not published, hence the wide accuracy.
+  - slug: ntp-npl-1
+    name: NPL NTP server 1 (ntp1.npl.co.uk)
+    provider: npl
+    entity: service/ntp-npl
+    host: ntp1.npl.co.uk
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: GB
+    continent: EU
+    latitude: 51.424
+    longitude: -0.344
+    geo_accuracy_km: 300
+    source_url: https://www.npl.co.uk/products-services/time-frequency/network-time-protocol/user-guide
+    approval_note: >-
+      NPL invites users to synchronise their computers to UTC(NPL) through
+      its NTP service "at no charge" and lists ntp1 to ntp5.npl.co.uk in its
+      user guide. No rate rule and no terms that restrict use are published.
+      ntp1 is at "Location A", which NPL does not name. Our rate is one
+      request per node every 15 minutes.
+
+  - slug: ntp-npl-4
+    name: NPL NTP server 4 (ntp4.npl.co.uk)
+    provider: npl
+    entity: service/ntp-npl
+    host: ntp4.npl.co.uk
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: GB
+    continent: EU
+    latitude: 51.424
+    longitude: -0.344
+    geo_accuracy_km: 300
+    source_url: https://www.npl.co.uk/products-services/time-frequency/network-time-protocol/user-guide
+    approval_note: >-
+      NPL invites users to synchronise their computers to UTC(NPL) through
+      its NTP service "at no charge" and lists ntp1 to ntp5.npl.co.uk in its
+      user guide. No rate rule and no terms that restrict use are published.
+      ntp4 is at "Location B", which NPL does not name. Our rate is one
+      request per node every 15 minutes.
+
+  - slug: ntp-metas-11
+    name: METAS NTP server 11 (ntp11.metas.ch)
+    provider: metas
+    entity: service/ntp-metas
+    host: ntp11.metas.ch
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: CH
+    continent: EU
+    city: Bern
+    latitude: 46.924
+    longitude: 7.464
+    geo_accuracy_km: 50
+    source_url: https://www.metas.admin.ch/en/time-dissemination-via-ntp
+    approval_note: >-
+      METAS offers "a free NTP dissemination service" and operates "three
+      public stratum 1 NTP servers in open access policy": ntp11, ntp12 and
+      ntp13.metas.ch. No rate rule is published. Our rate is one request per
+      node every 15 minutes.
+
+  - slug: ntp-metas-12
+    name: METAS NTP server 12 (ntp12.metas.ch)
+    provider: metas
+    entity: service/ntp-metas
+    host: ntp12.metas.ch
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: CH
+    continent: EU
+    city: Bern
+    latitude: 46.924
+    longitude: 7.464
+    geo_accuracy_km: 50
+    source_url: https://www.metas.admin.ch/en/time-dissemination-via-ntp
+    approval_note: >-
+      METAS offers "a free NTP dissemination service" and operates "three
+      public stratum 1 NTP servers in open access policy": ntp11, ntp12 and
+      ntp13.metas.ch. No rate rule is published. Our rate is one request per
+      node every 15 minutes.
+
+  - slug: ntp-inrim-1
+    name: INRiM NTP server 1 (ntp1.inrim.it)
+    provider: inrim
+    entity: service/ntp-inrim
+    host: ntp1.inrim.it
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: IT
+    continent: EU
+    city: Torino
+    latitude: 45.015
+    longitude: 7.639
+    geo_accuracy_km: 50
+    source_url: https://www.inrim.it/en/research/scientific-sectors/time-and-frequency/ntp-network-time-protocol
+    approval_note: >-
+      INRiM "provides a synchronization service for informatics system
+      connected to the Internet" and says its NTP servers "are freely
+      available to users". ntp1.inrim.it and ntp2.inrim.it are listed for
+      NTP. No rate rule is published. Our rate is one request per node every
+      15 minutes.
+
+  - slug: ntp-inrim-2
+    name: INRiM NTP server 2 (ntp2.inrim.it)
+    provider: inrim
+    entity: service/ntp-inrim
+    host: ntp2.inrim.it
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: IT
+    continent: EU
+    city: Torino
+    latitude: 45.015
+    longitude: 7.639
+    geo_accuracy_km: 50
+    source_url: https://www.inrim.it/en/research/scientific-sectors/time-and-frequency/ntp-network-time-protocol
+    approval_note: >-
+      INRiM "provides a synchronization service for informatics system
+      connected to the Internet" and says its NTP servers "are freely
+      available to users". ntp1.inrim.it and ntp2.inrim.it are listed for
+      NTP. No rate rule is published. Our rate is one request per node every
+      15 minutes.
+
+  # Anycast inside Sweden only (time nodes in Stockholm, Gothenburg, Malmo,
+  # Sundsvall and Lulea), hence scope continental and not global.
+  - slug: ntp-netnod
+    name: Netnod NTP, Swedish Distributed Time Service (ntp.se)
+    provider: netnod
+    entity: service/ntp-netnod
+    host: ntp.se
+    ip_version: 0
+    scope: continental
+    anycast: true
+    country: SE
+    continent: EU
+    asn: 57021
+    source_url: https://www.netnod.se/regular-page/swedish-distributed-time-service
+    approval_note: >-
+      Netnod: "The NTP service is free to use for anyone anywhere." ntp.se is
+      documented as the anycast address that directs a client to the closest
+      available server of the time nodes in Sweden. The service is financed
+      by the Swedish Post and Telecom Authority. No rate rule is published.
+      Our rate is one request per node every 15 minutes.
+
+  # ntp.nict.jp answers from Koganei (Tokyo) or from the Kobe sub-station.
+  # The coordinates are those of NICT in Koganei; geo_accuracy_km covers Kobe.
+  - slug: ntp-nict
+    name: NICT Public NTP (ntp.nict.jp)
+    provider: nict
+    entity: service/ntp-nict
+    host: ntp.nict.jp
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: JP
+    continent: AS
+    latitude: 35.708
+    longitude: 139.488
+    geo_accuracy_km: 500
+    source_url: https://jjy.nict.go.jp/tsp/PubNtp/index-e.html
+    approval_note: >-
+      NICT Public NTP Service distributes Japan Standard Time over the
+      Internet under the name ntp.nict.jp, free of charge for anyone with an
+      Internet connection. Rate rule in the Q and A
+      (jjy.nict.go.jp/tsp/PubNtp/qa.html): no more than 20 requests per hour
+      on average per client, more only after contacting NICT; clients that
+      exceed it without notice may be refused. Our rate is 4 requests per
+      hour per node.
+
+  - slug: ntp-roa-hora
+    name: ROA NTP server (hora.roa.es)
+    provider: roa
+    entity: service/ntp-roa
+    host: hora.roa.es
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: ES
+    continent: EU
+    city: San Fernando
+    latitude: 36.465
+    longitude: -6.206
+    geo_accuracy_km: 50
+    source_url: https://armada.defensa.gob.es/ArmadaPortal/page/Portal/ArmadaEspannola/cienciaobservatorio/prefLang-es/06Hora
+    approval_note: >-
+      The Real Observatorio de la Armada provides an NTP synchronisation
+      service ("no certificado") and states that it maintains two servers
+      open to the public ("abiertos al publico"): hora.roa.es and
+      minuto.roa.es, fed with UTC(ROA). No rate rule is published. Our rate
+      is one request per node every 15 minutes.
+
+  - slug: ntp-roa-minuto
+    name: ROA NTP server (minuto.roa.es)
+    provider: roa
+    entity: service/ntp-roa
+    host: minuto.roa.es
+    ip_version: 0
+    scope: regional
+    anycast: false
+    country: ES
+    continent: EU
+    city: San Fernando
+    latitude: 36.465
+    longitude: -6.206
+    geo_accuracy_km: 50
+    source_url: https://armada.defensa.gob.es/ArmadaPortal/page/Portal/ArmadaEspannola/cienciaobservatorio/prefLang-es/06Hora
+    approval_note: >-
+      The Real Observatorio de la Armada provides an NTP synchronisation
+      service ("no certificado") and states that it maintains two servers
+      open to the public ("abiertos al publico"): hora.roa.es and
+      minuto.roa.es, fed with UTC(ROA). No rate rule is published. Our rate
+      is one request per node every 15 minutes.
+
+  # The only operator source is an engineering blog post of 2020. Meta does
+  # not call time.facebook.com anycast, therefore anycast: false.
+  - slug: ntp-meta
+    name: Meta public NTP (time.facebook.com)
+    provider: meta
+    entity: service/ntp-meta
+    host: time.facebook.com
+    ip_version: 0
+    scope: global
+    anycast: false
+    source_url: https://engineering.fb.com/2020/03/18/production-engineering/ntp-service/
+    approval_note: >-
+      Meta (Facebook engineering blog): "we launched a public NTP service,
+      which can be used by setting time.facebook.com as the NTP server", run
+      from its network points of presence. No terms and no rate rule are
+      published for the service. It serves leap-smeared time. Our rate is one
+      request per node every 15 minutes.
+
+excluded:
+  - name: NTP Pool (pool.ntp.org)
+    host: pool.ntp.org
+    reason: >-
+      Not what the pool is for, and the terms forbid our interval. Terms of
+      service, section 4: the user will not "request time from the Services
+      more than once every thirty (30) minutes (ideally at even longer
+      intervals), if using SNTP" and will not "set up a regular time sync
+      interval". Our plan queries every 15 minutes at a fixed interval. The
+      vendor guidelines add: "You must get approval from the server operator
+      before you hardcode any IP addresses or hostnames" and "You must
+      absolutely not use the default pool.ntp.org zone names as the default
+      configuration in your application or appliance". The use page says:
+      "Be friendly. Many servers are provided by volunteers". See also
+      https://www.ntppool.org/en/use.html and
+      https://www.ntppool.org/en/vendors.html.
+    source_url: https://www.ntppool.org/tos.html
+
+  - name: NRC Canada (time.nrc.ca, time.chu.nrc.ca)
+    host: time.nrc.ca
+    reason: >-
+      Could not be verified on an official source: the NRC page about its
+      NTP service answered HTTP 403 to every request on 2026-12-03, so
+      neither the hostnames nor the terms of use could be read.
+    source_url: https://nrc.canada.ca/en/certifications-evaluations-standards/canadas-official-time/network-time-protocol-ntp
+
+  - name: US Naval Observatory (tick.usno.navy.mil, tock.usno.navy.mil)
+    host: tick.usno.navy.mil
+    reason: >-
+      Could not be verified on an official source: the USNO page about its
+      NTP servers answered HTTP 403 on 2026-12-03 and tycho.usno.navy.mil
+      did not resolve, so neither the hostnames nor the access policy could
+      be read.
+    source_url: https://www.cnmoc.usff.navy.mil/Our-Commands/United-States-Naval-Observatory/Precise-Time-Department/Network-Time-Protocol-NTP/
+
+  - name: VSL Netherlands (ntp.vsl.nl)
+    host: ntp.vsl.nl
+    reason: >-
+      Could not be verified on an official source: the VSL pages describe
+      access to UTC(VSL) over fibre connections and through partners, but
+      name no public NTP server and state no terms. ntp.vsl.nl appears only
+      in third-party lists.
+    source_url: https://www.vsl.nl/en/areas-of-expertise/time-and-frequency/
+
+  - name: Apple time servers (time.apple.com)
+    host: time.apple.com
+    reason: >-
+      Not offered as a public service. Apple lists time.apple.com only in
+      its document for network administrators as a host "used by devices to
+      set their date and time", that is by Apple devices. No statement
+      allows use by third parties.
+    source_url: https://support.apple.com/en-us/101555
+
+  - name: Microsoft time server (time.windows.com)
+    host: time.windows.com
+    reason: >-
+      Not offered as a public service. Microsoft documents time.windows.com
+      as the default time source of Windows computers that are not joined to
+      a domain. No statement allows use by other clients.
+    source_url: https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/how-the-windows-time-service-works

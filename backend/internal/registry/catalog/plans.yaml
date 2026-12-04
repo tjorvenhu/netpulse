@@ -1,0 +1,218 @@
+# Built-in measurement plans. Seeded as rows of measurement_plans with
+# built_in = true. An administrator may edit them; edited fields are kept when
+# a newer catalog version is loaded.
+#
+# A plan picks targets by category, tag and country, and only targets that
+# list the plan's measurement type in their protocols and offer the port the
+# type needs (DNS over TLS needs 853, DNS over HTTPS needs 443).
+# Params here are the base; a target's measurement_config adds what only the
+# target knows (TLS server name, DoH path, the zone of an authoritative server).
+
+plans:
+  - slug: resolvers-dns-udp
+    name: Public resolvers, DNS over UDP
+    description: >-
+      Resolves a stable, widely cached name through every public resolver
+      over UDP. Shows whether a resolver answers and how fast, per network
+      and region.
+    measurement_type: dns
+    params: {transport: udp, qname: example.com, qtype: A}
+    interval_sec: 120
+    timeout_ms: 5000
+    priority: 70
+    bucket: global_reference
+    target_selector: {categories: [dns_resolver]}
+    nodes_per_target: 12
+    min_distinct_asns: 6
+    ip_versions: [4, 6]
+
+  - slug: resolvers-dns-dot
+    name: Public resolvers, encrypted DNS (DoT)
+    description: >-
+      The same query over DNS over TLS on port 853, for resolvers that
+      document a DoT endpoint.
+    measurement_type: dns
+    params: {transport: dot, qname: example.com, qtype: A}
+    interval_sec: 300
+    timeout_ms: 8000
+    priority: 55
+    bucket: global_reference
+    target_selector: {categories: [dns_resolver]}
+    nodes_per_target: 8
+    min_distinct_asns: 4
+    ip_versions: [4, 6]
+
+  - slug: resolvers-dns-doh
+    name: Public resolvers, encrypted DNS (DoH)
+    description: >-
+      The same query over DNS over HTTPS on port 443, for resolvers that
+      document a DoH endpoint.
+    measurement_type: dns
+    params: {transport: doh, qname: example.com, qtype: A}
+    interval_sec: 300
+    timeout_ms: 8000
+    priority: 55
+    bucket: global_reference
+    target_selector: {categories: [dns_resolver]}
+    nodes_per_target: 8
+    min_distinct_asns: 4
+    ip_versions: [4, 6]
+
+  - slug: root-servers-dns
+    name: Root servers
+    description: >-
+      Asks each root server letter for the NS set of the root zone, without
+      recursion and with NSID, so the answering anycast instance is known.
+    measurement_type: dns
+    params: {transport: udp, qname: ".", qtype: NS, nsid: true, recursive: false}
+    interval_sec: 300
+    timeout_ms: 5000
+    priority: 75
+    bucket: global_reference
+    target_selector: {categories: [dns_root]}
+    nodes_per_target: 15
+    min_distinct_asns: 8
+    ip_versions: [4, 6]
+
+  - slug: tld-servers-dns
+    name: TLD name servers
+    description: >-
+      Asks the authoritative servers of a few large TLDs for the SOA record
+      of their zone. Very low frequency. Every target sets its own zone as
+      qname.
+    measurement_type: dns
+    params: {transport: udp, qname: ".", qtype: SOA, nsid: true, recursive: false}
+    interval_sec: 1800
+    timeout_ms: 5000
+    priority: 40
+    bucket: global_reference
+    target_selector: {categories: [dns_tld]}
+    nodes_per_target: 6
+    min_distinct_asns: 4
+    ip_versions: [4, 6]
+
+  - slug: reference-ping
+    name: Reference ping
+    description: >-
+      ICMP echo to the reference targets that answer it. The baseline for
+      reachability, latency and packet loss.
+    measurement_type: ping
+    params: {count: 5}
+    interval_sec: 60
+    timeout_ms: 10000
+    priority: 80
+    bucket: global_reference
+    target_selector: {categories: [dns_resolver, dns_root, reference]}
+    nodes_per_target: 12
+    min_distinct_asns: 6
+    ip_versions: [4, 6]
+
+  - slug: cloud-regions-https
+    name: Cloud regions, HTTPS
+    description: >-
+      One small HTTPS request to the documented public endpoint of each cloud
+      region, from nodes in the region's wider area.
+    measurement_type: http
+    params: {scheme: https, method: GET, max_body_bytes: 4096, max_redirects: -1}
+    interval_sec: 300
+    timeout_ms: 15000
+    priority: 60
+    bucket: regional
+    target_selector: {categories: [cloud]}
+    nodes_per_target: 6
+    min_distinct_asns: 3
+    max_distance_km: 3000
+    ip_versions: [4, 6]
+
+  - slug: cloud-regions-tcp
+    name: Cloud regions, TCP connect
+    description: >-
+      TCP connect to each cloud region endpoint from other regions and
+      continents. Separates "the region is down" from "the region is
+      unreachable from far away".
+    measurement_type: tcp
+    interval_sec: 300
+    timeout_ms: 10000
+    priority: 50
+    bucket: supra_regional
+    target_selector: {categories: [cloud]}
+    nodes_per_target: 8
+    min_distinct_asns: 4
+    ip_versions: [4, 6]
+
+  - slug: cdn-reference-https
+    name: Connectivity check endpoints, HTTPS
+    description: >-
+      Requests the connectivity check or trace endpoints that CDN operators
+      publish for this purpose.
+    measurement_type: http
+    params: {scheme: https, method: GET, max_body_bytes: 4096, max_redirects: -1}
+    interval_sec: 300
+    timeout_ms: 15000
+    priority: 60
+    bucket: global_reference
+    target_selector: {categories: [cdn, reference]}
+    nodes_per_target: 12
+    min_distinct_asns: 6
+    ip_versions: [4, 6]
+
+  - slug: tls-certificates
+    name: TLS certificates
+    description: >-
+      TLS handshake against every target that lists TLS, to watch certificate
+      validity and expiry. Every six hours from a few nodes.
+    measurement_type: tls
+    interval_sec: 21600
+    timeout_ms: 15000
+    priority: 30
+    bucket: global_reference
+    nodes_per_target: 3
+    min_distinct_asns: 2
+    ip_versions: [4, 6]
+
+  - slug: traceroute-reference
+    name: Traceroute to reference targets
+    description: >-
+      Path measurement to the reference targets every 30 minutes, to detect
+      path changes and to locate where packets are lost.
+    measurement_type: traceroute
+    params: {method: icmp, max_ttl: 30, probes_per_hop: 2}
+    interval_sec: 1800
+    timeout_ms: 60000
+    priority: 45
+    bucket: global_reference
+    target_selector: {categories: [dns_resolver, dns_root, reference, cdn]}
+    nodes_per_target: 8
+    min_distinct_asns: 5
+    ip_versions: [4, 6]
+
+  - slug: ntp-servers
+    name: NTP
+    description: >-
+      One NTP exchange with public time services whose operators allow it.
+    measurement_type: ntp
+    params: {samples: 1}
+    interval_sec: 900
+    timeout_ms: 5000
+    priority: 40
+    bucket: global_reference
+    target_selector: {categories: [ntp]}
+    nodes_per_target: 6
+    min_distinct_asns: 3
+    ip_versions: [4, 6]
+
+  - slug: anchors-ping
+    name: Anchors, node to node ping
+    description: >-
+      ICMP echo between nodes and NetPulse anchors. Only nodes whose operator
+      allows node-to-node measurements take part.
+    measurement_type: ping
+    params: {count: 5}
+    interval_sec: 60
+    timeout_ms: 10000
+    priority: 50
+    bucket: node_to_node
+    target_selector: {categories: [anchor]}
+    nodes_per_target: 10
+    min_distinct_asns: 4
+    ip_versions: [4, 6]

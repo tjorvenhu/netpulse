@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
+	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
@@ -24,7 +26,9 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
+	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
 )
 
 // modules builds the parts of the server this process runs, by role. It is
@@ -100,6 +104,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		mods = append(mods, module{name: "routing", run: svc.Run})
 	}
 
+	if a.cfg.Has(config.RoleScheduler) {
+		if err := a.schedulerModules(ctx, &mods); err != nil {
+			return nil, err
+		}
+	}
+
 	if a.cfg.Has(config.RoleNotify) {
 		engine, err := notify.New(
 			notify.Deps{Pool: a.pool, Logger: a.logger.With("module", "notify"), Clock: a.clock, Sealer: a.sealer, Events: busEvents{a.bus}},
@@ -121,17 +131,19 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	// system_settings (intelligence.*, incidents.*) at every pass and run
 	// single-flight across processes through PostgreSQL advisory locks.
 	// Platform health is derived from the data (age of the newest
-	// measurement, nodes that went offline together). Diagnostics stay off
-	// until the scheduler implements incidents.Diagnostics.
+	// measurement, nodes that went offline together). Diagnostics go to the
+	// scheduler (incidentDiagnostics), bounded by the incidents.diagnostics_*
+	// settings.
 	if a.cfg.Has(config.RoleIntelligence) {
 		instance, _ := os.Hostname()
 		det := intelligence.New(intelligence.Deps{
 			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "intelligence"),
 			Now: a.clock.Now, Events: a.bus, Instance: instance,
 		})
+		sched, _, _ := a.plannerServices()
 		eng := incidents.New(incidents.Deps{
 			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "incidents"),
-			Now: a.clock.Now, Events: a.bus, Instance: instance,
+			Now: a.clock.Now, Events: a.bus, Instance: instance, Diagnostics: incidentDiagnostics{sched},
 		})
 		a.intelligence, a.incidents = det, eng
 		a.health.Register("intelligence", loopHealth(a.clock.Now, det.Status, func() time.Duration { return det.Config().Interval }))
@@ -223,6 +235,51 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	}
 
 	return mods, nil
+}
+
+// schedulerModules wires the target registry, the scheduler and the coverage
+// engine. The registry's changes trigger a scheduler run, and so do node
+// events that change what a node can measure. The built-in target catalog is
+// loaded before the first run; a catalog that fails to load is logged and the
+// scheduler plans with what the database holds.
+func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
+	sched := scheduler.New(scheduler.Deps{
+		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now,
+	})
+	reg := registry.New(registry.Deps{
+		Pool: a.pool, Logger: a.logger.With("module", "registry"), Now: a.clock.Now,
+		Resolver: net.DefaultResolver, OnPlanChange: sched.Trigger,
+	})
+	cov := coverage.New(coverage.Deps{
+		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "coverage"), Now: a.clock.Now,
+	})
+	a.scheduler, a.registry, a.coverage = sched, reg, cov
+
+	for _, kind := range []string{bus.NodeEventStatus, bus.NodeEventNetwork, bus.NodeEventLocation, bus.NodeEventCapabilities, bus.NodeEventRetired} {
+		if _, err := a.bus.Subscribe(ctx, bus.NodeSubject(kind), func(context.Context, bus.Message) error {
+			sched.Trigger(scheduler.TriggerNodeChange)
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+
+	*mods = append(*mods,
+		module{name: "scheduler", run: func(ctx context.Context) error {
+			if report, err := reg.LoadEmbeddedCatalog(ctx); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				a.logger.Error("target catalog not loaded", "module", "registry", "error", err)
+			} else {
+				a.logger.Info("target catalog loaded", "module", "registry", "report", report)
+			}
+			return sched.Run(ctx)
+		}},
+		module{name: "registry", run: func(ctx context.Context) error { return reg.Run(ctx, 0) }},
+		module{name: "coverage", run: cov.Run},
+	)
+	return nil
 }
 
 // geoHealth reports the location databases as one component. Without any

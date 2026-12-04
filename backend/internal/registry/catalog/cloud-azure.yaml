@@ -1,0 +1,1180 @@
+# Microsoft Azure: public cloud regions.
+#
+# Region list: the "List of Azure regions" page (60 rows on 2026-12-03). The
+# 57 generally available regions are entities here; the three preview regions
+# are listed under excluded. Regions that Microsoft marks as restricted
+# (access only for specific customer scenarios) carry the tag
+# restricted_access.
+#
+# Endpoint: the regional Speech service endpoint
+# <region>.tts.speech.microsoft.com. The text to speech REST reference lists
+# it per region ("Standard voices" table: 33 public regions). Microsoft
+# documents no per-region endpoint that exists in every region (see
+# excluded), so 24 regions have an entity but no target. qatarcentral is in
+# the table but is left out, see excluded.
+#
+# An unauthenticated GET / answers 404 with an empty body (checked on
+# 2026-12-03 against westeurope, eastus and qatarcentral, one request each).
+# The name of each of the 32 hosts resolved on that day to an ingress in its
+# own region (<...>.<region>.cloudapp.azure.com).
+#
+# Every target is a hostname, so ip_version is 0 (not set). Coordinates are
+# approximations. Where Microsoft only names a state or a country (Virginia,
+# Iowa, Ireland, Netherlands, ...), the city is left empty and
+# geo_accuracy_km is 300 (500 for California and Texas); the point is then a
+# best guess inside the named area.
+
+defaults:
+  category: cloud
+  provider: microsoft-azure
+  scope: regional
+  anycast: false
+  protocols: [http, tcp, tls]
+  ports: [443]
+  measurement_config:
+    http:
+      params: {path: "/", expect_status: [404]}
+      interval_sec: 300
+    tcp: {interval_sec: 300}
+    tls: {interval_sec: 21600}
+  priority: 55
+  max_requests_per_min: 10
+  max_nodes: 20
+  min_nodes: 3
+  geo_accuracy_km: 100
+  approval_basis: operator_documented
+  approval_note: >-
+    The Azure Speech text to speech REST reference lists
+    <region>.tts.speech.microsoft.com as the public regional endpoint of this
+    region. NetPulse sends one unauthenticated GET / per node every five
+    minutes, without credentials or a resource key; the endpoint answers 404.
+  source_url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech
+
+providers:
+  - slug: microsoft-azure
+    name: Microsoft Azure
+    kind: cloud
+    website: https://azure.microsoft.com/
+    status_page_url: https://azure.status.microsoft/en-us/status
+    country: US
+
+entities:
+  - kind: cloud_provider
+    slug: microsoft-azure
+    name: Microsoft Azure
+    provider: microsoft-azure
+    website: https://azure.microsoft.com/
+  - kind: cloud_region
+    slug: microsoft-azure-australiacentral
+    name: Azure australiacentral (Australia Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AU
+    continent: OC
+    region_name: australiacentral
+    city: Canberra
+    latitude: -35.28
+    longitude: 149.13
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-australiacentral2
+    name: Azure australiacentral2 (Australia Central 2)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AU
+    continent: OC
+    region_name: australiacentral2
+    city: Canberra
+    latitude: -35.28
+    longitude: 149.13
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-australiaeast
+    name: Azure australiaeast (Australia East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AU
+    continent: OC
+    region_name: australiaeast
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-australiasoutheast
+    name: Azure australiasoutheast (Australia Southeast)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AU
+    continent: OC
+    region_name: australiasoutheast
+    latitude: -37.81
+    longitude: 144.96
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-austriaeast
+    name: Azure austriaeast (Austria East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AT
+    continent: EU
+    region_name: austriaeast
+    city: Vienna
+    latitude: 48.21
+    longitude: 16.37
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-belgiumcentral
+    name: Azure belgiumcentral (Belgium Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: BE
+    continent: EU
+    region_name: belgiumcentral
+    city: Brussels
+    latitude: 50.85
+    longitude: 4.35
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-brazilsouth
+    name: Azure brazilsouth (Brazil South)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: BR
+    continent: SA
+    region_name: brazilsouth
+    latitude: -23.55
+    longitude: -46.63
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-brazilsoutheast
+    name: Azure brazilsoutheast (Brazil Southeast)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: BR
+    continent: SA
+    region_name: brazilsoutheast
+    city: Rio de Janeiro
+    latitude: -22.91
+    longitude: -43.17
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-canadacentral
+    name: Azure canadacentral (Canada Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: CA
+    continent: NA
+    region_name: canadacentral
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-canadaeast
+    name: Azure canadaeast (Canada East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: CA
+    continent: NA
+    region_name: canadaeast
+    latitude: 46.81
+    longitude: -71.21
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-centralindia
+    name: Azure centralindia (Central India)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IN
+    continent: AS
+    region_name: centralindia
+    city: Pune
+    latitude: 18.52
+    longitude: 73.86
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-centralus
+    name: Azure centralus (Central US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: centralus
+    latitude: 41.59
+    longitude: -93.62
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-chilecentral
+    name: Azure chilecentral (Chile Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: CL
+    continent: SA
+    region_name: chilecentral
+    city: Santiago
+    latitude: -33.45
+    longitude: -70.67
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-denmarkeast
+    name: Azure denmarkeast (Denmark East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: DK
+    continent: EU
+    region_name: denmarkeast
+    city: Copenhagen
+    latitude: 55.68
+    longitude: 12.57
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-eastasia
+    name: Azure eastasia (East Asia)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: HK
+    continent: AS
+    region_name: eastasia
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-eastus
+    name: Azure eastus (East US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: eastus
+    latitude: 37.50
+    longitude: -78.60
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-eastus2
+    name: Azure eastus2 (East US 2)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: eastus2
+    latitude: 37.50
+    longitude: -78.60
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-francecentral
+    name: Azure francecentral (France Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: FR
+    continent: EU
+    region_name: francecentral
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-francesouth
+    name: Azure francesouth (France South)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: FR
+    continent: EU
+    region_name: francesouth
+    city: Marseille
+    latitude: 43.30
+    longitude: 5.37
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-germanynorth
+    name: Azure germanynorth (Germany North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: DE
+    continent: EU
+    region_name: germanynorth
+    city: Berlin
+    latitude: 52.52
+    longitude: 13.40
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-germanywestcentral
+    name: Azure germanywestcentral (Germany West Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: DE
+    continent: EU
+    region_name: germanywestcentral
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-indiasouthcentral
+    name: Azure indiasouthcentral (India South Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IN
+    continent: AS
+    region_name: indiasouthcentral
+    city: Hyderabad
+    latitude: 17.39
+    longitude: 78.49
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-indonesiacentral
+    name: Azure indonesiacentral (Indonesia Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: ID
+    continent: AS
+    region_name: indonesiacentral
+    city: Jakarta
+    latitude: -6.21
+    longitude: 106.85
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-israelcentral
+    name: Azure israelcentral (Israel Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IL
+    continent: AS
+    region_name: israelcentral
+    latitude: 32.00
+    longitude: 34.90
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-italynorth
+    name: Azure italynorth (Italy North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IT
+    continent: EU
+    region_name: italynorth
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-japaneast
+    name: Azure japaneast (Japan East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: JP
+    continent: AS
+    region_name: japaneast
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-japanwest
+    name: Azure japanwest (Japan West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: JP
+    continent: AS
+    region_name: japanwest
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-koreacentral
+    name: Azure koreacentral (Korea Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: KR
+    continent: AS
+    region_name: koreacentral
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-koreasouth
+    name: Azure koreasouth (Korea South)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: KR
+    continent: AS
+    region_name: koreasouth
+    city: Busan
+    latitude: 35.18
+    longitude: 129.08
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-malaysiawest
+    name: Azure malaysiawest (Malaysia West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: MY
+    continent: AS
+    region_name: malaysiawest
+    city: Kuala Lumpur
+    latitude: 3.14
+    longitude: 101.69
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-mexicocentral
+    name: Azure mexicocentral (Mexico Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: MX
+    continent: NA
+    region_name: mexicocentral
+    latitude: 20.59
+    longitude: -100.39
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-newzealandnorth
+    name: Azure newzealandnorth (New Zealand North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: NZ
+    continent: OC
+    region_name: newzealandnorth
+    city: Auckland
+    latitude: -36.85
+    longitude: 174.76
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-northcentralus
+    name: Azure northcentralus (North Central US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: northcentralus
+    latitude: 41.88
+    longitude: -87.63
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-northeurope
+    name: Azure northeurope (North Europe)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IE
+    continent: EU
+    region_name: northeurope
+    latitude: 53.35
+    longitude: -6.26
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-norwayeast
+    name: Azure norwayeast (Norway East)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: "NO"
+    continent: EU
+    region_name: norwayeast
+    latitude: 59.91
+    longitude: 10.75
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-norwaywest
+    name: Azure norwaywest (Norway West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: "NO"
+    continent: EU
+    region_name: norwaywest
+    latitude: 58.97
+    longitude: 5.73
+    geo_accuracy_km: 300
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-polandcentral
+    name: Azure polandcentral (Poland Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: PL
+    continent: EU
+    region_name: polandcentral
+    city: Warsaw
+    latitude: 52.23
+    longitude: 21.01
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-qatarcentral
+    name: Azure qatarcentral (Qatar Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: QA
+    continent: AS
+    region_name: qatarcentral
+    city: Doha
+    latitude: 25.29
+    longitude: 51.53
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-southafricanorth
+    name: Azure southafricanorth (South Africa North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: ZA
+    continent: AF
+    region_name: southafricanorth
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-southafricawest
+    name: Azure southafricawest (South Africa West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: ZA
+    continent: AF
+    region_name: southafricawest
+    city: Cape Town
+    latitude: -33.92
+    longitude: 18.42
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-southcentralus
+    name: Azure southcentralus (South Central US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: southcentralus
+    latitude: 29.42
+    longitude: -98.49
+    geo_accuracy_km: 500
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-southindia
+    name: Azure southindia (South India)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IN
+    continent: AS
+    region_name: southindia
+    city: Chennai
+    latitude: 13.08
+    longitude: 80.27
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-southeastasia
+    name: Azure southeastasia (Southeast Asia)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: SG
+    continent: AS
+    region_name: southeastasia
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-spaincentral
+    name: Azure spaincentral (Spain Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: ES
+    continent: EU
+    region_name: spaincentral
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-swedencentral
+    name: Azure swedencentral (Sweden Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: SE
+    continent: EU
+    region_name: swedencentral
+    city: Gavle
+    latitude: 60.67
+    longitude: 17.14
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-switzerlandnorth
+    name: Azure switzerlandnorth (Switzerland North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: CH
+    continent: EU
+    region_name: switzerlandnorth
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-switzerlandwest
+    name: Azure switzerlandwest (Switzerland West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: CH
+    continent: EU
+    region_name: switzerlandwest
+    city: Geneva
+    latitude: 46.20
+    longitude: 6.14
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-uaecentral
+    name: Azure uaecentral (UAE Central)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AE
+    continent: AS
+    region_name: uaecentral
+    city: Abu Dhabi
+    latitude: 24.45
+    longitude: 54.38
+    geo_accuracy_km: 100
+    tags: [restricted_access]
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-uaenorth
+    name: Azure uaenorth (UAE North)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: AE
+    continent: AS
+    region_name: uaenorth
+    city: Dubai
+    latitude: 25.20
+    longitude: 55.27
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-uksouth
+    name: Azure uksouth (UK South)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: GB
+    continent: EU
+    region_name: uksouth
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-ukwest
+    name: Azure ukwest (UK West)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: GB
+    continent: EU
+    region_name: ukwest
+    city: Cardiff
+    latitude: 51.48
+    longitude: -3.18
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westcentralus
+    name: Azure westcentralus (West Central US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: westcentralus
+    latitude: 41.14
+    longitude: -104.82
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westeurope
+    name: Azure westeurope (West Europe)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: NL
+    continent: EU
+    region_name: westeurope
+    latitude: 52.37
+    longitude: 4.90
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westindia
+    name: Azure westindia (West India)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: IN
+    continent: AS
+    region_name: westindia
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westus
+    name: Azure westus (West US)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: westus
+    latitude: 37.40
+    longitude: -121.90
+    geo_accuracy_km: 500
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westus2
+    name: Azure westus2 (West US 2)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: westus2
+    latitude: 47.23
+    longitude: -119.85
+    geo_accuracy_km: 300
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - kind: cloud_region
+    slug: microsoft-azure-westus3
+    name: Azure westus3 (West US 3)
+    provider: microsoft-azure
+    parent: cloud_provider/microsoft-azure
+    country: US
+    continent: NA
+    region_name: westus3
+    city: Phoenix
+    latitude: 33.45
+    longitude: -112.07
+    geo_accuracy_km: 100
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+
+targets:
+  - slug: microsoft-azure-australiaeast
+    name: Azure australiaeast (Australia East), Speech endpoint
+    host: australiaeast.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-australiaeast
+    country: AU
+    continent: OC
+    region_name: australiaeast
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-brazilsouth
+    name: Azure brazilsouth (Brazil South), Speech endpoint
+    host: brazilsouth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-brazilsouth
+    country: BR
+    continent: SA
+    region_name: brazilsouth
+    latitude: -23.55
+    longitude: -46.63
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-canadacentral
+    name: Azure canadacentral (Canada Central), Speech endpoint
+    host: canadacentral.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-canadacentral
+    country: CA
+    continent: NA
+    region_name: canadacentral
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+  - slug: microsoft-azure-canadaeast
+    name: Azure canadaeast (Canada East), Speech endpoint
+    host: canadaeast.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-canadaeast
+    country: CA
+    continent: NA
+    region_name: canadaeast
+    latitude: 46.81
+    longitude: -71.21
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-centralindia
+    name: Azure centralindia (Central India), Speech endpoint
+    host: centralindia.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-centralindia
+    country: IN
+    continent: AS
+    region_name: centralindia
+    city: Pune
+    latitude: 18.52
+    longitude: 73.86
+  - slug: microsoft-azure-centralus
+    name: Azure centralus (Central US), Speech endpoint
+    host: centralus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-centralus
+    country: US
+    continent: NA
+    region_name: centralus
+    latitude: 41.59
+    longitude: -93.62
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-eastasia
+    name: Azure eastasia (East Asia), Speech endpoint
+    host: eastasia.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-eastasia
+    country: HK
+    continent: AS
+    region_name: eastasia
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+  - slug: microsoft-azure-eastus
+    name: Azure eastus (East US), Speech endpoint
+    host: eastus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-eastus
+    country: US
+    continent: NA
+    region_name: eastus
+    latitude: 37.50
+    longitude: -78.60
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: microsoft-azure-eastus2
+    name: Azure eastus2 (East US 2), Speech endpoint
+    host: eastus2.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-eastus2
+    country: US
+    continent: NA
+    region_name: eastus2
+    latitude: 37.50
+    longitude: -78.60
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: microsoft-azure-francecentral
+    name: Azure francecentral (France Central), Speech endpoint
+    host: francecentral.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-francecentral
+    country: FR
+    continent: EU
+    region_name: francecentral
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: microsoft-azure-germanywestcentral
+    name: Azure germanywestcentral (Germany West Central), Speech endpoint
+    host: germanywestcentral.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-germanywestcentral
+    country: DE
+    continent: EU
+    region_name: germanywestcentral
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+  - slug: microsoft-azure-italynorth
+    name: Azure italynorth (Italy North), Speech endpoint
+    host: italynorth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-italynorth
+    country: IT
+    continent: EU
+    region_name: italynorth
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+  - slug: microsoft-azure-japaneast
+    name: Azure japaneast (Japan East), Speech endpoint
+    host: japaneast.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-japaneast
+    country: JP
+    continent: AS
+    region_name: japaneast
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+  - slug: microsoft-azure-japanwest
+    name: Azure japanwest (Japan West), Speech endpoint
+    host: japanwest.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-japanwest
+    country: JP
+    continent: AS
+    region_name: japanwest
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+  - slug: microsoft-azure-koreacentral
+    name: Azure koreacentral (Korea Central), Speech endpoint
+    host: koreacentral.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-koreacentral
+    country: KR
+    continent: AS
+    region_name: koreacentral
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+  - slug: microsoft-azure-northcentralus
+    name: Azure northcentralus (North Central US), Speech endpoint
+    host: northcentralus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-northcentralus
+    country: US
+    continent: NA
+    region_name: northcentralus
+    latitude: 41.88
+    longitude: -87.63
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-northeurope
+    name: Azure northeurope (North Europe), Speech endpoint
+    host: northeurope.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-northeurope
+    country: IE
+    continent: EU
+    region_name: northeurope
+    latitude: 53.35
+    longitude: -6.26
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: microsoft-azure-norwayeast
+    name: Azure norwayeast (Norway East), Speech endpoint
+    host: norwayeast.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-norwayeast
+    country: "NO"
+    continent: EU
+    region_name: norwayeast
+    latitude: 59.91
+    longitude: 10.75
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-southafricanorth
+    name: Azure southafricanorth (South Africa North), Speech endpoint
+    host: southafricanorth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-southafricanorth
+    country: ZA
+    continent: AF
+    region_name: southafricanorth
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+  - slug: microsoft-azure-southcentralus
+    name: Azure southcentralus (South Central US), Speech endpoint
+    host: southcentralus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-southcentralus
+    country: US
+    continent: NA
+    region_name: southcentralus
+    latitude: 29.42
+    longitude: -98.49
+    geo_accuracy_km: 500
+  - slug: microsoft-azure-southeastasia
+    name: Azure southeastasia (Southeast Asia), Speech endpoint
+    host: southeastasia.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-southeastasia
+    country: SG
+    continent: AS
+    region_name: southeastasia
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: microsoft-azure-swedencentral
+    name: Azure swedencentral (Sweden Central), Speech endpoint
+    host: swedencentral.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-swedencentral
+    country: SE
+    continent: EU
+    region_name: swedencentral
+    city: Gavle
+    latitude: 60.67
+    longitude: 17.14
+  - slug: microsoft-azure-switzerlandnorth
+    name: Azure switzerlandnorth (Switzerland North), Speech endpoint
+    host: switzerlandnorth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-switzerlandnorth
+    country: CH
+    continent: EU
+    region_name: switzerlandnorth
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+  - slug: microsoft-azure-switzerlandwest
+    name: Azure switzerlandwest (Switzerland West), Speech endpoint
+    host: switzerlandwest.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-switzerlandwest
+    country: CH
+    continent: EU
+    region_name: switzerlandwest
+    city: Geneva
+    latitude: 46.20
+    longitude: 6.14
+  - slug: microsoft-azure-uaenorth
+    name: Azure uaenorth (UAE North), Speech endpoint
+    host: uaenorth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-uaenorth
+    country: AE
+    continent: AS
+    region_name: uaenorth
+    city: Dubai
+    latitude: 25.20
+    longitude: 55.27
+  - slug: microsoft-azure-uksouth
+    name: Azure uksouth (UK South), Speech endpoint
+    host: uksouth.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-uksouth
+    country: GB
+    continent: EU
+    region_name: uksouth
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+  - slug: microsoft-azure-ukwest
+    name: Azure ukwest (UK West), Speech endpoint
+    host: ukwest.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-ukwest
+    country: GB
+    continent: EU
+    region_name: ukwest
+    city: Cardiff
+    latitude: 51.48
+    longitude: -3.18
+  - slug: microsoft-azure-westcentralus
+    name: Azure westcentralus (West Central US), Speech endpoint
+    host: westcentralus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-westcentralus
+    country: US
+    continent: NA
+    region_name: westcentralus
+    latitude: 41.14
+    longitude: -104.82
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-westeurope
+    name: Azure westeurope (West Europe), Speech endpoint
+    host: westeurope.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-westeurope
+    country: NL
+    continent: EU
+    region_name: westeurope
+    latitude: 52.37
+    longitude: 4.90
+    geo_accuracy_km: 300
+    priority: 60
+  - slug: microsoft-azure-westus
+    name: Azure westus (West US), Speech endpoint
+    host: westus.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-westus
+    country: US
+    continent: NA
+    region_name: westus
+    latitude: 37.40
+    longitude: -121.90
+    geo_accuracy_km: 500
+  - slug: microsoft-azure-westus2
+    name: Azure westus2 (West US 2), Speech endpoint
+    host: westus2.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-westus2
+    country: US
+    continent: NA
+    region_name: westus2
+    latitude: 47.23
+    longitude: -119.85
+    geo_accuracy_km: 300
+  - slug: microsoft-azure-westus3
+    name: Azure westus3 (West US 3), Speech endpoint
+    host: westus3.tts.speech.microsoft.com
+    entity: cloud_region/microsoft-azure-westus3
+    country: US
+    continent: NA
+    region_name: westus3
+    city: Phoenix
+    latitude: 33.45
+    longitude: -112.07
+
+excluded:
+  - name: Azure Government (US Gov) and Azure operated by 21Vianet (China)
+    host: usgovvirginia.tts.speech.azure.us
+    reason: >-
+      Sovereign clouds with their own region lists and domains. Left out on
+      purpose.
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - name: Azure regions without a documented regional Speech endpoint
+    reason: >-
+      These 24 regions of the public region list are not in the endpoint table
+      of the Speech REST reference, and no other documented per-region
+      endpoint was found for them. They have an entity but no target:
+      australiacentral, australiacentral2, australiasoutheast, austriaeast,
+      belgiumcentral, brazilsoutheast, chilecentral, denmarkeast, francesouth,
+      germanynorth, indiasouthcentral, indonesiacentral, israelcentral,
+      koreasouth, malaysiawest, mexicocentral, newzealandnorth, norwaywest,
+      polandcentral, southafricawest, southindia, spaincentral, uaecentral,
+      westindia.
+    source_url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech
+  - name: Azure Qatar Central Speech endpoint
+    host: qatarcentral.tts.speech.microsoft.com
+    reason: >-
+      Listed in the endpoint table, but on 2026-12-03 the name resolved to the
+      Speech ingress of UAE North (a cloudapp.azure.com name in uaenorth). It
+      would measure Dubai and not Doha. This is an observation from DNS, not a
+      statement by Microsoft; check again later.
+    source_url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech
+  - name: Azure preview regions (Saudi Arabia East, Southeast Asia 3, Taiwan North)
+    reason: >-
+      Marked as preview on the region list. No entity and no target until they
+      are generally available. Sweden South and Taiwan Northwest appear on the
+      page only as paired regions without a row of their own.
+    source_url: https://learn.microsoft.com/en-us/azure/reliability/regions-list
+  - name: "Regional Azure Resource Manager endpoints (<region>.management.azure.com)"
+    reason: >-
+      Not documented for the public cloud. The Resource Manager documentation
+      names only the global endpoint management.azure.com and recommends it.
+    source_url: https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/overview
+  - name: "Regional Foundry Tools (Cognitive Services) endpoints (<region>.api.cognitive.microsoft.com)"
+    host: westeurope.api.cognitive.microsoft.com
+    reason: >-
+      Documented in a table of 21 public regions, all of which are also in the
+      Speech table. The Speech table covers more regions, and one service is
+      used for all targets.
+    source_url: https://learn.microsoft.com/en-us/azure/ai-services/cognitive-services-custom-subdomains
+  - name: "Application Insights regional ingestion ({region}.in.applicationinsights.azure.com)"
+    reason: >-
+      Microsoft documents the pattern (and that it supports IPv4 and IPv6) but
+      no list of the regions in which it exists, so the hostnames cannot be
+      verified on an official page. Candidate for wider coverage once
+      Microsoft lists them.
+    source_url: https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/azure-monitor-network-access
+  - name: azurespeed.com and similar test sites
+    reason: >-
+      Third-party sites that use customer storage accounts, not operated or
+      documented by Microsoft.

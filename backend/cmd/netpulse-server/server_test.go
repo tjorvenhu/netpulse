@@ -160,7 +160,9 @@ func get(t *testing.T, url string) (int, http.Header, string) {
 // the pieces of this package set wired, and walks an agent through the API:
 // the server alone serves the agent API from enrollment to ClickHouse.
 func TestServerEndToEnd(t *testing.T) {
-	s := startServer(t, nil)
+	// Every role but the scheduler: the test writes its own assignment for a
+	// pending node, which a scheduler run would take away again.
+	s := startServer(t, map[string]string{"NETPULSE_ROLES": "api,ingest,intelligence,routing,discovery,notify"})
 	ctx := context.Background()
 
 	if status, _, body := get(t, s.base+"/healthz"); status != 200 || !strings.Contains(body, `"ok"`) {
@@ -203,7 +205,7 @@ func TestServerEndToEnd(t *testing.T) {
 		t.Fatalf("heartbeat: %+v (%v)", hb, err)
 	}
 
-	// What the scheduler will do once it exists: a target and an assignment.
+	// What the scheduler does (TestServerSchedulerRole): a target and an assignment.
 	pool, err := platform.OpenPostgres(ctx, s.cfg.DatabaseURL, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -360,4 +362,99 @@ func TestServerRoles(t *testing.T) {
 	if !strings.Contains(body, "netpulse_ingest_backlog") || strings.Contains(body, "netpulse_enrollments_total") {
 		t.Fatal("metrics do not match the role: want ingest metrics and no agent API metrics")
 	}
+}
+
+// TestServerSchedulerRole: the scheduler role loads the built-in target
+// catalog, plans at start and plans again after a node event. With the agent
+// API in the same process, an enrolled node then gets a plan from the
+// catalog with the ports the scheduler chose.
+func TestServerSchedulerRole(t *testing.T) {
+	s := startServer(t, map[string]string{"NETPULSE_ROLES": "api,scheduler"})
+	ctx := context.Background()
+	pool, err := platform.OpenPostgres(ctx, s.cfg.DatabaseURL, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	count := func(sql string) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, sql).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitFor := func(what, sql string) {
+		t.Helper()
+		deadline := time.Now().Add(60 * time.Second)
+		for count(sql) == 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s did not happen\n%s", what, s.logs.String())
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	waitFor("first scheduler run", `SELECT count(*) FROM scheduler_runs WHERE status = 'success'`)
+	if n := count(`SELECT count(*) FROM targets WHERE status = 'approved' AND enabled`); n < 50 {
+		t.Fatalf("%d approved catalog targets after start, want the built-in catalog", n)
+	}
+	if n := count(`SELECT count(*) FROM measurement_plans WHERE built_in`); n == 0 {
+		t.Fatal("no built-in measurement plans after start")
+	}
+
+	b, err := bus.Connect(bus.Options{URL: s.cfg.NATSURL, Prefix: s.cfg.NATSPrefix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := b.Publish(ctx, bus.NodeSubject(bus.NodeEventStatus), map[string]any{"node_id": platform.NewID()}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("run after a node event", `SELECT count(*) FROM scheduler_runs WHERE trigger LIKE '%node_change%' AND status = 'success'`)
+
+	// An approved node in Frankfurt. No GeoIP provider runs in tests, so the
+	// place is set directly.
+	token := "npt_" + platform.NewID().String()
+	if _, err := pool.Exec(ctx, `INSERT INTO enrollment_tokens (id, token_hash, ownership, auto_approve) VALUES ($1, $2, 'platform', true)`,
+		platform.NewID(), platform.HashToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	agent := agenttest.New(s.base, s.cfg.AgentAudience())
+	enrolled, err := agent.Enroll(ctx, token)
+	if err != nil || enrolled.Status != protocol.NodeOnline {
+		t.Fatalf("enroll: %+v (%v)", enrolled, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE nodes SET latitude = 50.11, longitude = 8.68, country = 'DE', continent = 'EU', asn = 3320, network_type = 'RES' WHERE id = $1`,
+		agent.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Publish(ctx, bus.NodeSubject(bus.NodeEventLocation), map[string]any{"node_id": agent.NodeID}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("assignments for the new node", `SELECT count(*) FROM measurement_assignments WHERE active AND node_id = '`+agent.NodeID+`'`)
+	signed, err := agent.Plan(ctx)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if len(signed.Tasks) == 0 {
+		t.Fatal("plan without tasks")
+	}
+	withPort := 0
+	for _, task := range signed.Tasks {
+		var port int
+		if err := pool.QueryRow(ctx, `SELECT port FROM measurement_assignments WHERE id = $1`, task.ID).Scan(&port); err != nil {
+			t.Fatalf("task %s: %v", task.ID, err)
+		}
+		if port == 0 {
+			continue // ICMP: the agent ignores the port
+		}
+		withPort++
+		if task.Target.Port != port {
+			t.Errorf("task %s (%s %s): port %d on the wire, the scheduler chose %d", task.ID, task.Type, task.Target.Host, task.Target.Port, port)
+		}
+	}
+	if withPort == 0 {
+		t.Errorf("none of %d tasks has a port", len(signed.Tasks))
+	}
+	t.Logf("%d tasks, %d with a port", len(signed.Tasks), withPort)
 }
