@@ -1,7 +1,6 @@
 package ops
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -58,16 +57,6 @@ type DiscoveryRun struct {
 type DiscoverySyncStarted struct {
 	SourceID string `json:"source_id"`
 	RunID    string `json:"run_id"`
-}
-
-// sourceSyncer is what the sync route needs from Deps.Discovery.
-//
-// core.DiscoverySyncer.Sync takes a uuid.UUID, but the key of
-// external_sources is text ("peeringdb"), so a source cannot be named through
-// it. Until the interface in core is corrected, the route asks the wired
-// value for this method and answers 503 when it is missing.
-type sourceSyncer interface {
-	SyncSource(ctx context.Context, sourceID string) (uuid.UUID, error)
 }
 
 var sourceIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -128,10 +117,6 @@ func (a *API) syncSource(w http.ResponseWriter, r *http.Request) error {
 	if a.d.Discovery == nil {
 		return core.NotWired("The discovery connectors", "Discovery")
 	}
-	syncer, ok := a.d.Discovery.(sourceSyncer)
-	if !ok {
-		return httpx.Unavailable("The discovery connectors cannot start a sync by source name (adminapi.Deps.Discovery lacks SyncSource(ctx, sourceID string)).")
-	}
 	pool, err := a.pool()
 	if err != nil {
 		return err
@@ -152,7 +137,7 @@ func (a *API) syncSource(w http.ResponseWriter, r *http.Request) error {
 	if !enabled {
 		return httpx.Conflict("The source is disabled.")
 	}
-	runID, err := syncer.SyncSource(ctx, id)
+	runID, err := a.d.Discovery.SyncSource(ctx, id)
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,6 @@ package ops
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -187,18 +186,10 @@ type fakeDiscovery struct {
 	got string
 }
 
-func (f *fakeDiscovery) Sync(context.Context, uuid.UUID) (uuid.UUID, error) {
-	return uuid.Nil, errors.New("a source has no UUID")
-}
-
 func (f *fakeDiscovery) SyncSource(_ context.Context, id string) (uuid.UUID, error) {
 	f.got = id
 	return f.run, nil
 }
-
-type uuidOnlyDiscovery struct{}
-
-func (uuidOnlyDiscovery) Sync(context.Context, uuid.UUID) (uuid.UUID, error) { return uuid.Nil, nil }
 
 func seedSources(e *env) {
 	e.exec(`INSERT INTO external_sources (id, name, kind, url, license, attribution, enabled, health, config) VALUES
@@ -240,14 +231,6 @@ func TestDiscovery(t *testing.T) {
 	out := op.mutate(503, "POST", "/discovery/sources/peeringdb/sync", nil)
 	if out["code"] != "unavailable" || !strings.Contains(out["detail"].(string), "Discovery") {
 		t.Fatalf("sync without connectors: %v", out)
-	}
-
-	// Connectors that only take a UUID cannot be told which source to sync.
-	e = newEnv(t, withDeps(func(d *core.Deps) { d.Discovery = uuidOnlyDiscovery{} }))
-	seedSources(e)
-	op = e.signIn(auth.RoleOperator)
-	if out := op.mutate(503, "POST", "/discovery/sources/peeringdb/sync", nil); !strings.Contains(out["detail"].(string), "SyncSource") {
-		t.Fatalf("sync with a UUID-only connector: %v", out)
 	}
 
 	fake := &fakeDiscovery{run: core.NewID()}

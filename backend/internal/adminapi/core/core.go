@@ -88,9 +88,10 @@ type CoverageScorer interface {
 
 // DiscoverySyncer starts a sync of an external source (POST
 // /discovery/sources/{id}/sync) and returns the ID of its source_sync_runs
-// row. Implemented by the discovery connectors.
+// row. sourceID is the text key of external_sources ("peeringdb").
+// Implemented by the discovery connectors.
 type DiscoverySyncer interface {
-	Sync(ctx context.Context, sourceID uuid.UUID) (uuid.UUID, error)
+	SyncSource(ctx context.Context, sourceID string) (uuid.UUID, error)
 }
 
 // TargetValidation is the result of validating a target.
