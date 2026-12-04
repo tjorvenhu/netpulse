@@ -741,8 +741,24 @@ export type NodeAction =
   | { action: "retire" }
   | { action: "refresh_plan" }
   | { action: "set_location"; country: string; city: string; latitude: number; longitude: number }
+  /** A place of GET /geo/cities: the server takes country, city, region and coordinates from it. */
+  | { action: "set_location"; city_id: number }
   | { action: "set_role"; role: "probe" | "anchor" }
   | { action: "diagnostic"; measurement_type: MeasurementType; target_id: string };
+
+/** One place of the gazetteer (GeoNames, CC BY 4.0), GET /api/admin/v1/geo/cities. */
+export interface GeoCity {
+  /** GeoNames id, the city_id of set_location. */
+  id: number;
+  name: string;
+  /** First-level subdivision (state, province), "" where GeoNames has none. */
+  admin1: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  /** null where GeoNames has no number. */
+  population: number | null;
+}
 
 // ---------------------------------------------------------------------------
 // Admin: overview and system health

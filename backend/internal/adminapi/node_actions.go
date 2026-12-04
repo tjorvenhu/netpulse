@@ -17,6 +17,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/nodectl"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/rules"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/geo"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/protocol"
@@ -37,18 +38,25 @@ const (
 // NodeActionRequest is the body of POST /nodes/{id}/actions: the union
 // NodeAction of types.ts. Which fields are read depends on Action.
 type NodeActionRequest struct {
-	Action          string   `json:"action"`
-	DisplayName     *string  `json:"display_name,omitempty"`
-	Tags            []string `json:"tags,omitempty"`
-	Reason          string   `json:"reason,omitempty"`
-	Enabled         *bool    `json:"enabled,omitempty"`
-	Country         string   `json:"country,omitempty"`
-	City            string   `json:"city,omitempty"`
-	Latitude        *float64 `json:"latitude,omitempty"`
-	Longitude       *float64 `json:"longitude,omitempty"`
-	Role            string   `json:"role,omitempty"`
-	MeasurementType string   `json:"measurement_type,omitempty"`
-	TargetID        string   `json:"target_id,omitempty"`
+	Action      string   `json:"action"`
+	DisplayName *string  `json:"display_name,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Reason      string   `json:"reason,omitempty"`
+	Enabled     *bool    `json:"enabled,omitempty"`
+	Country     string   `json:"country,omitempty"`
+	City        string   `json:"city,omitempty"`
+	Latitude    *float64 `json:"latitude,omitempty"`
+	Longitude   *float64 `json:"longitude,omitempty"`
+	// CityID is a GeoNames id from GET /geo/cities. With it, set_location
+	// takes country, city, region and coordinates from the gazetteer and
+	// ignores the other location fields.
+	CityID          *int64 `json:"city_id,omitempty"`
+	Role            string `json:"role,omitempty"`
+	MeasurementType string `json:"measurement_type,omitempty"`
+	TargetID        string `json:"target_id,omitempty"`
+
+	// regionName is the first-level subdivision of the gazetteer entry.
+	regionName string
 }
 
 // NodeActionResult is the answer to a node action: the node as it is now
@@ -232,6 +240,15 @@ func (in *NodeActionRequest) normalize() error {
 			return missing("enabled")
 		}
 	case "set_location":
+		if in.CityID != nil {
+			c, ok := geo.CityByID(*in.CityID)
+			if !ok {
+				return httpx.Validation("The city is not known.", httpx.Field("city_id", "must be the id of a place from GET /geo/cities"))
+			}
+			lat, lon := c.Latitude, c.Longitude
+			in.Country, in.City, in.Latitude, in.Longitude, in.regionName = c.Country, c.Name, &lat, &lon, c.Admin1
+			return nil
+		}
 		if in.Latitude == nil {
 			return missing("latitude")
 		}
@@ -363,6 +380,9 @@ func (a *API) runNodeAction(ctx context.Context, tx pgx.Tx, r *http.Request, in 
 	if in.Reason != "" {
 		details["reason"] = in.Reason
 	}
+	if in.Action == "set_location" && in.CityID != nil {
+		details["city_id"] = *in.CityID
+	}
 	fresh, stale := []uuid.UUID{}, []uuid.UUID{}
 	for _, id := range ids {
 		if before[id].heartbeatFresh {
@@ -481,14 +501,15 @@ func shortList(items []string) string {
 }
 
 // setNodeLocation stores an operator correction of the location. The region
-// is not part of the action, so the old one is cleared. The continent is
-// taken from what the registry already knows about the country.
+// name comes from the gazetteer when the city was picked from it, otherwise
+// the old region is cleared. The continent comes from the country table, and
+// for a code it does not know from what the registry knows about the country.
 func setNodeLocation(ctx context.Context, tx pgx.Tx, in *NodeActionRequest, ids []uuid.UUID) error {
-	if _, err := tx.Exec(ctx, `UPDATE nodes n SET country = $2, city = $3, latitude = $4, longitude = $5, region_code = '', region_name = '',
-			continent = COALESCE((SELECT o.continent FROM nodes o WHERE o.country = $2 AND o.continent IS NOT NULL LIMIT 1),
+	if _, err := tx.Exec(ctx, `UPDATE nodes n SET country = $2, city = $3, latitude = $4, longitude = $5, region_code = '', region_name = $6,
+			continent = COALESCE(NULLIF($7, ''), (SELECT o.continent FROM nodes o WHERE o.country = $2 AND o.continent IS NOT NULL LIMIT 1),
 				(SELECT t.continent FROM targets t WHERE t.country = $2 AND t.continent IS NOT NULL LIMIT 1)),
 			location_override = true, geo_source = 'operator', geo_confidence = 1, geo_accuracy_km = NULL, geo_updated_at = now(), updated_at = now()
-		WHERE n.id = ANY($1)`, ids, in.Country, in.City, *in.Latitude, *in.Longitude); err != nil {
+		WHERE n.id = ANY($1)`, ids, in.Country, in.City, *in.Latitude, *in.Longitude, in.regionName, geo.ContinentOf(in.Country)); err != nil {
 		return err
 	}
 	for _, id := range ids {

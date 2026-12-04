@@ -378,6 +378,15 @@
     "newest_data_at",
     "state"
   ],
+  "GeoCity": [
+    "admin1",
+    "country",
+    "id",
+    "latitude",
+    "longitude",
+    "name",
+    "population"
+  ],
   "GlobeBgpEvent": [
     "at",
     "estimated",

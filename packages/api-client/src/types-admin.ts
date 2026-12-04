@@ -874,6 +874,7 @@ export interface ManageRuleFilter {
 export interface NodeActionRequest {
   action: string;
   city?: string;
+  city_id?: number | null;
   country?: string;
   display_name?: string | null;
   enabled?: boolean | null;

@@ -78,6 +78,7 @@ var registry = map[string]any{
 	"NodeEvent":              NodeEvent{},
 	"NodeAssignment":         NodeAssignment{},
 	"MeasurementRow":         MeasurementRow{},
+	"GeoCity":                GeoCity{},
 	"AdminOverview":          AdminOverview{},
 	"AdminAlert":             AdminAlert{},
 	"SystemHealth":           SystemHealth{},
