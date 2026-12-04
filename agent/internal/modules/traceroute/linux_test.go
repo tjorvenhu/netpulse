@@ -313,6 +313,9 @@ func TestLinuxRateLimitedHop(t *testing.T) {
 	for _, method := range []string{"icmp", "udp", "tcp"} {
 		for _, paris := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/paris=%v", method, paris), func(t *testing.T) {
+				if reason, missing := Capabilities().Missing[method]; missing {
+					t.Skipf("%s not available: %s", method, reason)
+				}
 				time.Sleep(1100 * time.Millisecond)
 				res := runModule(t, &Module{}, localEnv(testNet), protocol.Target{Host: "192.0.2.1"},
 					protocol.TracerouteParams{Method: method, MaxTTL: 1, ProbesPerHop: 3, HopTimeoutMs: 1500, Paris: &paris}, 20*time.Second)
