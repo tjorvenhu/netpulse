@@ -18,6 +18,9 @@ const (
 	domainPlan    = "NP1-PLAN"
 	domainKeys    = "NP1-KEYS"
 	domainRelease = "NP1-RELEASE"
+	// Added 2026-12: signed controller responses and node key rotation.
+	domainResponse = "NP1-RESPONSE"
+	domainRotate   = "NP1-ROTATE"
 )
 
 // ErrBadSignature is returned when a signature does not verify.

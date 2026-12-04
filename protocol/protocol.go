@@ -32,9 +32,14 @@ const (
 	PathControllerKey = "/agent/v1/controller-keys"
 	PathRelease       = "/agent/v1/release"
 	PathDeregister    = "/agent/v1/deregister"
+	// PathRotateKey replaces the node key (RotateKeyRequest). Added 2026-12.
+	PathRotateKey = "/agent/v1/rotate-key"
 )
 
 // Headers of a signed agent request. See signing.go for the canonical string.
+// The controller answers with the headers of a signed response (response.go).
+// An agent also sends HeaderNonce with its enrollment, so that the answer is
+// bound to it.
 const (
 	HeaderNode      = "X-NP-Node"
 	HeaderTimestamp = "X-NP-Timestamp"
@@ -782,7 +787,12 @@ type ReleaseArtifact struct {
 
 // ErrorResponse is the body of every non-2xx agent API response.
 type ErrorResponse struct {
-	Code       string    `json:"code"` // bad_signature, clock_skew, replay, revoked, rate_limited, too_large, unsupported_protocol, invalid, unknown_node, unavailable
+	// Code is one of bad_signature, clock_skew, replay, revoked,
+	// rate_limited, too_large, unsupported_protocol, invalid, unknown_node,
+	// unavailable, no_release, key_replaced, key_reused. Like every answer
+	// of the controller, an error is signed (response.go): an agent acts on
+	// revoked only when the signature verifies.
+	Code       string    `json:"code"`
 	Message    string    `json:"message"`
 	ServerTime time.Time `json:"server_time"`
 	RetryAfter int       `json:"retry_after_sec,omitempty"`
