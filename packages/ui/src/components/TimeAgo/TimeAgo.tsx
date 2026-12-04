@@ -55,10 +55,15 @@ export function TimeAgo({ at, timeZone = 'UTC', emptyLabel, className }: TimeAgo
   if (!at) return <NoData className={className} {...(emptyLabel ? { label: emptyLabel } : {})} />;
 
   const absolute = fmt.stamp(at, { timeZone, seconds: true });
+  // The shared clock is up to one tick old. A time that arrived since the last tick is not in
+  // the future: measure it against itself instead of showing "in 5 seconds".
+  const stamp = Date.parse(at);
+  const reference =
+    current !== null && stamp > current && stamp - current <= TICK_MS + 1000 ? stamp : current;
   return (
     <time className={cx(styles.time, className)} dateTime={at} title={absolute} suppressHydrationWarning>
       {/* On the server there is no "now" that the browser would agree with: show the absolute time. */}
-      {current === null ? fmt.stamp(at, { timeZone }) : fmt.relative(at, current)}
+      {reference === null ? fmt.stamp(at, { timeZone }) : fmt.relative(at, reference)}
       <span className="np-visually-hidden">, {absolute}</span>
     </time>
   );
