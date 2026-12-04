@@ -192,20 +192,6 @@
   word-break: break-all;
 }
 
-.codes {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: var(--np-space-2) var(--np-space-8);
-  margin: 0;
-  padding: var(--np-space-4);
-  border: 1px solid var(--np-line);
-  border-radius: var(--np-radius-md);
-  background: var(--np-surface);
-  font-family: var(--np-font-mono);
-  font-size: var(--np-text-md);
-  list-style: none;
-}
-
 .steps {
   display: grid;
   gap: var(--np-space-5);
@@ -359,11 +345,5 @@
 @media (max-width: 640px) {
   .formGrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 480px) {
-  .codes {
-    grid-template-columns: max-content;
   }
 }

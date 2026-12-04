@@ -77,6 +77,15 @@ export const ui: Shape<typeof en> = {
   code: {
     label: 'Code',
   },
+  secondFactor: {
+    key: 'Schlüssel',
+    copyKey: 'Schlüssel kopieren',
+    link: 'Einrichtungslink',
+    openApp: 'In Authenticator-App öffnen',
+    codes: 'Wiederherstellungscodes',
+    copyCodes: 'Wiederherstellungscodes kopieren',
+    download: 'Als Textdatei herunterladen',
+  },
   distinction: {
     grade: 'Stufe {grade}',
     limited: 'Limitierte Auszeichnung. Sie kann nicht mehr erworben werden.',
