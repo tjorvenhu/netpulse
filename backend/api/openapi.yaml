@@ -2276,6 +2276,8 @@ components:
           type: array
         state:
           type: string
+        suppressed:
+          type: boolean
       required:
         - asns
         - code
@@ -2358,6 +2360,8 @@ components:
           type: integer
         state:
           type: string
+        suppressed:
+          type: boolean
       required:
         - asns
         - code
@@ -2400,6 +2404,8 @@ components:
           type: integer
         state:
           type: string
+        suppressed:
+          type: boolean
       required:
         - asns
         - code
@@ -4920,6 +4926,10 @@ components:
         generated_at:
           format: date-time
           type: string
+        privacy:
+          anyOf:
+            - $ref: '#/components/schemas/PrivacyNote'
+            - type: "null"
         sources:
           items:
             $ref: '#/components/schemas/SourceRef'
@@ -4993,6 +5003,8 @@ components:
           type: array
         state:
           type: string
+        suppressed:
+          type: boolean
         website:
           type: string
       required:
@@ -5049,6 +5061,8 @@ components:
             - "null"
         state:
           type: string
+        suppressed:
+          type: boolean
       required:
         - asn
         - country
@@ -6204,6 +6218,16 @@ components:
         - owners
         - prefix
       type: object
+    PrivacyNote:
+      properties:
+        min_group:
+          type: integer
+        suppressed:
+          type: integer
+      required:
+        - min_group
+        - suppressed
+      type: object
     ProbeCell:
       properties:
         country:
@@ -6277,6 +6301,8 @@ components:
       type: object
     ProblemField:
       properties:
+        code:
+          type: string
         field:
           type: string
         message:

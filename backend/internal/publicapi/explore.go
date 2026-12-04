@@ -17,6 +17,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // ExploreRow is one group of GET /measurements. Dimension fields that were
@@ -161,32 +162,76 @@ func (a *API) parseExplore(ctx context.Context, r *http.Request, now time.Time) 
 	return e, err
 }
 
+// exploreOutcome is what explore returns besides the rows.
+type exploreOutcome struct {
+	Total chq.Row
+	Now   time.Time
+	// Note counts the groups withheld by the privacy gate.
+	Note privacy.Note
+}
+
 // explore runs the Explore query: one aggregation over the rollup that fits
-// the time range, grouped by whitelisted dimensions only.
-func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, chq.Row, time.Time, error) {
+// the time range, grouped by whitelisted dimensions only. A row that
+// describes a country, a network or a network inside a country (by its own
+// dimensions or by the filter) is published only when its groups pass the
+// privacy gate and it rests on at least k nodes.
+func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, exploreOutcome, error) {
 	now := a.now()
+	o := exploreOutcome{Now: now}
 	if err := a.needBoth(); err != nil {
-		return nil, chq.Row{}, now, err
+		return nil, o, err
 	}
 	e, err := a.parseExplore(ctx, r, now)
 	if err != nil {
-		return nil, chq.Row{}, now, err
+		return nil, o, err
 	}
+	view, err := a.nodeView(ctx)
+	if err != nil {
+		return nil, o, err
+	}
+	gate := view.Gate
+	o.Note.K = gate.K()
 	res := chq.Pick(e.tr.From, e.tr.To, now, chq.MaxPoints)
 	from := e.tr.From.Truncate(res.Step())
 	total, err := a.ch.One(ctx, res, from, e.tr.To, e.filter.Filter, false)
 	if err != nil {
-		return nil, chq.Row{}, now, err
+		return nil, o, err
 	}
 	grouped := map[chq.Dim]bool{}
 	for _, d := range e.dims {
 		grouped[d] = true
 	}
+	// rowScope is the set of groups one row describes.
+	rowScope := func(row chq.Row) scope {
+		s := e.filter.scope()
+		if grouped[chq.DimCountry] {
+			s.countries = []string{row.Country}
+			if row.Country == "" {
+				s.countries = nil
+			}
+		}
+		if grouped[chq.DimASN] {
+			s.asns = []int64{int64(row.ASN)}
+			if row.ASN == 0 {
+				s.asns = nil
+			}
+		}
+		return s
+	}
+	published := func(row chq.Row) bool { return rowScope(row).allowsMeasured(gate, row.Nodes) }
+	if !e.filter.scope().allowsMeasured(gate, total.Nodes) && total.Total > 0 {
+		// The filter itself names a group that is too small: nothing about
+		// it is published, not even its coverage.
+		o.Note.Withhold()
+		return &ExploreResult{Range: e.tr.Label, Resolution: string(res), GroupBy: names(e.dims, func(d chq.Dim) string { return string(d) }),
+			Metrics: names(e.metrics, func(m exploreMetric) string { return m.name }), Rows: []ExploreRow{}}, o, nil
+	}
+	o.Total = total
 	singleASN := e.filter.SingleASN || grouped[chq.DimASN]
 	limit := e.limit
 	// Over time, coverage is judged per series and not per bucket: a single
 	// minute rarely holds enough nodes, the series as a whole may.
-	seriesWithheld := map[string]bool{}
+	seriesWithheld, seriesPrivate := map[string]bool{}, map[string]bool{}
 	if e.byTime {
 		// A time series query answers at most MaxSeries series of MaxPoints
 		// points. More series are refused, not cut: a cut would silently drop
@@ -196,20 +241,24 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, chq
 		if len(e.dims) > 1 {
 			groups, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: from, To: e.tr.To, Filter: e.filter.Filter, GroupBy: e.dims[1:], Limit: MaxSeries + 1})
 			if err != nil {
-				return nil, chq.Row{}, now, err
+				return nil, o, err
 			}
 			if len(groups) > MaxSeries {
-				return nil, chq.Row{}, now, httpx.Validation("The query yields more than 20 series. Add filters or remove a dimension.",
+				return nil, o, httpx.Validation("The query yields more than 20 series. Add filters or remove a dimension.",
 					httpx.Field("group_by", fmt.Sprintf("yields more than %d series over time", MaxSeries)))
 			}
 			for _, g := range groups {
 				seriesWithheld[seriesKey(g)] = insufficient(g, singleASN)
+				if !published(g) {
+					seriesPrivate[seriesKey(g)] = true
+					o.Note.Withhold()
+				}
 			}
 		}
 	}
 	rows, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: from, To: e.tr.To, Filter: e.filter.Filter, GroupBy: e.dims, Order: e.order, Limit: limit + 1})
 	if err != nil {
-		return nil, chq.Row{}, now, err
+		return nil, o, err
 	}
 	out := &ExploreResult{Range: e.tr.Label, Resolution: string(res), GroupBy: names(e.dims, func(d chq.Dim) string { return string(d) }),
 		Metrics: names(e.metrics, func(m exploreMetric) string { return m.name })}
@@ -219,10 +268,20 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, chq
 	slugs := map[uuid.UUID]string{}
 	if grouped[chq.DimTarget] {
 		if slugs, err = a.publicSlugs(ctx, rows); err != nil {
-			return nil, chq.Row{}, now, err
+			return nil, o, err
 		}
 	}
 	for _, row := range rows {
+		if e.byTime {
+			series := row
+			series.Time = time.Time{}
+			if seriesPrivate[seriesKey(series)] {
+				continue
+			}
+		} else if !published(row) {
+			o.Note.Withhold()
+			continue
+		}
 		x := ExploreRow{Values: map[string]*float64{}, Nodes: row.Nodes, CoverageLevel: row.Coverage().Level}
 		if grouped[chq.DimTarget] {
 			slug, public := slugs[row.Target]
@@ -264,7 +323,7 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, chq
 		}
 		out.Rows = append(out.Rows, x)
 	}
-	return out, total, now, nil
+	return out, o, nil
 }
 
 // seriesKey identifies the series a time bucket belongs to: its dimensions
@@ -371,7 +430,7 @@ func (a *API) measurements(w http.ResponseWriter, r *http.Request) error {
 	const ttl = 30 * time.Second
 	if wantsCSV(r) {
 		return a.cache.ServeRaw(w, r, key+"|csv", ttl, func(ctx context.Context) (*httpx.Body, error) {
-			res, _, _, err := a.explore(ctx, r)
+			res, _, err := a.explore(ctx, r)
 			if err != nil {
 				return nil, err
 			}
@@ -383,14 +442,15 @@ func (a *API) measurements(w http.ResponseWriter, r *http.Request) error {
 		})
 	}
 	return a.cache.Serve(w, r, key, ttl, func(ctx context.Context) (httpx.Result, error) {
-		res, total, now, err := a.explore(ctx, r)
+		res, o, err := a.explore(ctx, r)
 		if err != nil {
 			return httpx.Result{}, err
 		}
-		m, err := a.aggMeta(ctx, now, total.Coverage())
+		m, err := a.aggMeta(ctx, o.Now, o.Total.Coverage())
 		if err != nil {
 			return httpx.Result{}, err
 		}
+		withholding(&m, o.Note.K, o.Note.Suppressed)
 		return httpx.Result{Data: res, Meta: m}, nil
 	})
 }

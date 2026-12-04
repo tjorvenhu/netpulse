@@ -15,6 +15,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // targetPublic is the condition every target query of the public API
@@ -272,7 +273,16 @@ func (a *API) targetDetail(categories []string) buildFunc {
 		if err != nil {
 			return httpx.Result{}, err
 		}
+		view, err := a.nodeView(ctx)
+		if err != nil {
+			return httpx.Result{}, err
+		}
+		withheld := 0
 		for _, row := range regions {
+			if row.Country != "" && !view.Gate.AllowsMeasured(privacy.Country(row.Country), row.Nodes) {
+				withheld++
+				continue
+			}
 			n := numbersOf(row, false)
 			d.ByRegion = append(d.ByRegion, contract.TargetRegionStat{Continent: continentOf(row.Country), Country: contract.SNE(row.Country),
 				MedianLatencyMs: n.P50, SuccessRate: n.SuccessRate, Nodes: row.Nodes})
@@ -312,6 +322,7 @@ func (a *API) targetDetail(categories []string) buildFunc {
 		if err != nil {
 			return httpx.Result{}, err
 		}
+		withholding(&m, view.Gate.K(), withheld)
 		return httpx.Result{Data: d, Meta: m}, nil
 	}
 }

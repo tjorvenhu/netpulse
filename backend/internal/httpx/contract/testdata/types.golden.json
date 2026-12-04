@@ -289,7 +289,8 @@
     "regions.code",
     "regions.name",
     "regions.nodes_online",
-    "state"
+    "state",
+    "suppressed"
   ],
   "CountryState": [
     "asns",
@@ -299,7 +300,8 @@
     "loss_pct",
     "median_latency_ms",
     "nodes_online",
-    "state"
+    "state",
+    "suppressed"
   ],
   "CountrySummary": [
     "asns",
@@ -313,7 +315,8 @@
     "name",
     "networks",
     "nodes_online",
-    "state"
+    "state",
+    "suppressed"
   ],
   "CoverageReport": [
     "components",
@@ -563,6 +566,7 @@
     "demo",
     "freshness",
     "generated_at",
+    "privacy",
     "sources"
   ],
   "NetworkDetail": [
@@ -590,6 +594,7 @@
     "rir",
     "routing_events",
     "state",
+    "suppressed",
     "website"
   ],
   "NetworkSummary": [
@@ -603,7 +608,8 @@
     "org_name",
     "prefixes_v4",
     "prefixes_v6",
-    "state"
+    "state",
+    "suppressed"
   ],
   "NodeAssignment": [
     "bucket",
@@ -701,6 +707,10 @@
     "t",
     "v"
   ],
+  "PrivacyNote": [
+    "min_group",
+    "suppressed"
+  ],
   "ProbeCell": [
     "country",
     "id",
@@ -718,6 +728,7 @@
     "code",
     "detail",
     "errors",
+    "errors.code",
     "errors.field",
     "errors.message",
     "retry_after_sec",

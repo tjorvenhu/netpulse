@@ -2,10 +2,15 @@ package coverage
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sort"
 	"time"
 
@@ -13,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/geo"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // Deps are the dependencies of the coverage service.
@@ -71,16 +77,17 @@ var ErrNoClickHouse = errors.New("coverage: no ClickHouse connection")
 // A node counts as online while it reports: status online or degraded. Nodes
 // that are offline, in maintenance or updating are part of the fleet but not
 // online.
-const nodeSQL = `
+var nodeSQL = `
 SELECT id::text, status, coalesce(country::text, ''), coalesce(continent::text, ''), latitude, longitude,
        coalesce(asn, 0), as_name, network_type, has_ipv6,
-       public_visibility = 'hidden', ownership = 'platform' AND role = 'anchor'
+       public_visibility = 'hidden', ownership = 'platform' AND role = 'anchor',
+       ` + privacy.OperatorSQL("nodes") + `, ` + privacy.PlatformSQL("nodes") + `, ` + privacy.MemberSQL("nodes", "$1") + `
 FROM nodes
 WHERE status NOT IN ('pending', 'quarantined', 'revoked', 'retired')
 ORDER BY id`
 
 func (s *Service) loadNodes(ctx context.Context) ([]Node, error) {
-	rows, err := s.pool.Query(ctx, nodeSQL)
+	rows, err := s.pool.Query(ctx, nodeSQL, s.now().Add(-privacy.MemberWindow))
 	if err != nil {
 		return nil, fmt.Errorf("coverage: load nodes: %w", err)
 	}
@@ -90,7 +97,8 @@ func (s *Service) loadNodes(ctx context.Context) ([]Node, error) {
 		var n Node
 		var status string
 		var lat, lon *float64
-		if err := rows.Scan(&n.ID, &status, &n.Country, &n.Continent, &lat, &lon, &n.ASN, &n.ASName, &n.NetworkType, &n.HasIPv6, &n.Hidden, &n.Anchor); err != nil {
+		if err := rows.Scan(&n.ID, &status, &n.Country, &n.Continent, &lat, &lon, &n.ASN, &n.ASName, &n.NetworkType, &n.HasIPv6, &n.Hidden, &n.Anchor,
+			&n.Operator, &n.Platform, &n.Member); err != nil {
 			return nil, fmt.Errorf("coverage: load nodes: %w", err)
 		}
 		n.Online = status == "online" || status == "degraded"
@@ -251,6 +259,10 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	return BuildMap(nodes, s.grid, s.k), nil
 }
 
+// SnapshotPrivacyVersion marks rows that carry community counts and
+// operator tokens (ClickHouse migration 0011). Rows without them are 0.
+const SnapshotPrivacyVersion = 1
+
 // SnapshotRow is one row of the ClickHouse table coverage_snapshots: the
 // nodes of one country and network type.
 type SnapshotRow struct {
@@ -269,26 +281,64 @@ type SnapshotRow struct {
 	// public output.
 	Cells      []uint32
 	CellCounts []uint16
+	// CommunityNodes are the members of the row the platform does not own,
+	// Operators the tokens of their distinct operators. CellCommunity and
+	// CellOperators are the same per cell, parallel to Cells. A token is a
+	// keyed hash of the operator with a key drawn for each snapshot
+	// (OperatorToken), so tokens of two snapshots cannot be matched.
+	PrivacyVersion uint8
+	CommunityNodes uint32
+	Operators      []uint64
+	CellCommunity  []uint16
+	CellOperators  [][]uint64
 }
 
-// BuildSnapshot groups the fleet by country and network type. It is pure.
-func BuildSnapshot(nodes []Node) []SnapshotRow {
-	type key struct{ country, networkType string }
-	type group struct {
-		row   SnapshotRow
-		asns  map[int64]bool
-		cells map[uint32]int
+// OperatorToken is the token of an operator under the key of one snapshot.
+func OperatorToken(key []byte, operator string) uint64 {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(operator))
+	return binary.BigEndian.Uint64(mac.Sum(nil))
+}
+
+func sortedTokens(set map[uint64]bool) []uint64 {
+	out := make([]uint64, 0, len(set))
+	for t := range set {
+		out = append(out, t)
 	}
-	groups := map[key]*group{}
+	slices.Sort(out)
+	return out
+}
+
+// BuildSnapshot groups the fleet by country and network type. key is the
+// key of the operator tokens of this snapshot. It is pure.
+func BuildSnapshot(nodes []Node, key []byte) []SnapshotRow {
+	type gkey struct{ country, networkType string }
+	type cell struct {
+		count, community int
+		operators        map[uint64]bool
+	}
+	type group struct {
+		row       SnapshotRow
+		asns      map[int64]bool
+		cells     map[uint32]*cell
+		operators map[uint64]bool
+	}
+	groups := map[gkey]*group{}
 	for i := range nodes {
 		n := &nodes[i]
-		k := key{n.Country, n.NetworkType}
+		k := gkey{n.Country, n.NetworkType}
 		g := groups[k]
 		if g == nil {
-			g = &group{row: SnapshotRow{Country: n.Country, Continent: n.Continent, NetworkType: n.NetworkType}, asns: map[int64]bool{}, cells: map[uint32]int{}}
+			g = &group{row: SnapshotRow{Country: n.Country, Continent: n.Continent, NetworkType: n.NetworkType, PrivacyVersion: SnapshotPrivacyVersion},
+				asns: map[int64]bool{}, cells: map[uint32]*cell{}, operators: map[uint64]bool{}}
 			groups[k] = g
 		}
 		g.row.NodesTotal++
+		community := n.Member && !n.Platform
+		if community {
+			g.row.CommunityNodes++
+			g.operators[OperatorToken(key, n.Operator)] = true
+		}
 		if !n.Online {
 			continue
 		}
@@ -303,12 +353,22 @@ func BuildSnapshot(nodes []Node) []SnapshotRow {
 			continue
 		}
 		if idx, ok := geo.CellIndex(n.Lat, n.Lon); ok {
-			g.cells[idx]++
+			c := g.cells[idx]
+			if c == nil {
+				c = &cell{operators: map[uint64]bool{}}
+				g.cells[idx] = c
+			}
+			c.count++
+			if !n.Platform {
+				c.community++
+				c.operators[OperatorToken(key, n.Operator)] = true
+			}
 		}
 	}
 	rows := make([]SnapshotRow, 0, len(groups))
 	for _, g := range groups {
 		g.row.ASNs = uint32(len(g.asns))
+		g.row.Operators = sortedTokens(g.operators)
 		nums := make([]uint32, 0, len(g.cells))
 		for num := range g.cells {
 			nums = append(nums, num)
@@ -316,8 +376,13 @@ func BuildSnapshot(nodes []Node) []SnapshotRow {
 		sort.Slice(nums, func(a, b int) bool { return nums[a] < nums[b] })
 		g.row.Cells = nums
 		g.row.CellCounts = make([]uint16, len(nums))
+		g.row.CellCommunity = make([]uint16, len(nums))
+		g.row.CellOperators = make([][]uint64, len(nums))
 		for i, num := range nums {
-			g.row.CellCounts[i] = uint16(min(g.cells[num], 65535))
+			c := g.cells[num]
+			g.row.CellCounts[i] = uint16(min(c.count, 65535))
+			g.row.CellCommunity[i] = uint16(min(c.community, 65535))
+			g.row.CellOperators[i] = sortedTokens(c.operators)
 		}
 		rows = append(rows, g.row)
 	}
@@ -340,17 +405,24 @@ func (s *Service) WriteSnapshot(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	rows := BuildSnapshot(nodes)
+	// The key of the operator tokens lives for this snapshot only.
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return 0, fmt.Errorf("coverage: snapshot key: %w", err)
+	}
+	rows := BuildSnapshot(nodes, key)
 	if len(rows) == 0 {
 		return 0, nil
 	}
 	at := s.now().UTC().Truncate(time.Second)
-	batch, err := s.ch.PrepareBatch(ctx, `INSERT INTO coverage_snapshots (at, country, continent, network_type, nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts)`)
+	batch, err := s.ch.PrepareBatch(ctx, `INSERT INTO coverage_snapshots (at, country, continent, network_type, nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts,
+		privacy_version, community_nodes, operators, cell_community, cell_operators)`)
 	if err != nil {
 		return 0, fmt.Errorf("coverage: snapshot: %w", err)
 	}
 	for _, r := range rows {
-		if err := batch.Append(at, r.Country, r.Continent, r.NetworkType, r.NodesOnline, r.NodesTotal, r.NodesIPv6, r.ASNs, r.Cells, r.CellCounts); err != nil {
+		if err := batch.Append(at, r.Country, r.Continent, r.NetworkType, r.NodesOnline, r.NodesTotal, r.NodesIPv6, r.ASNs, r.Cells, r.CellCounts,
+			r.PrivacyVersion, r.CommunityNodes, r.Operators, r.CellCommunity, r.CellOperators); err != nil {
 			_ = batch.Abort()
 			return 0, fmt.Errorf("coverage: snapshot: %w", err)
 		}

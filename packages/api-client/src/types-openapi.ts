@@ -719,6 +719,7 @@ export interface CountryDetail {
   providers: CountryProvider[];
   regions: CountryRegion[];
   state: string;
+  suppressed?: boolean;
 }
 
 export interface CountryProvider {
@@ -745,6 +746,7 @@ export interface CountryState {
   median_latency_ms: number | null;
   nodes_online: number;
   state: string;
+  suppressed?: boolean;
 }
 
 export interface CountrySummary {
@@ -760,6 +762,7 @@ export interface CountrySummary {
   networks: number;
   nodes_online: number;
   state: string;
+  suppressed?: boolean;
 }
 
 export interface CoverageComponent {
@@ -1559,6 +1562,7 @@ export interface Meta {
   demo?: boolean;
   freshness?: Freshness | null;
   generated_at: string;
+  privacy?: PrivacyNote | null;
   sources?: SourceRef[];
 }
 
@@ -1585,6 +1589,7 @@ export interface NetworkDetail {
   rir: string;
   routing_events: RoutingEventSummary[];
   state: string;
+  suppressed?: boolean;
   website: string;
 }
 
@@ -1600,6 +1605,7 @@ export interface NetworkSummary {
   prefixes_v4: number | null;
   prefixes_v6: number | null;
   state: string;
+  suppressed?: boolean;
 }
 
 export interface NodeActionRequest {
@@ -2021,6 +2027,11 @@ export interface PrefixCluster {
   prefix: string;
 }
 
+export interface PrivacyNote {
+  min_group: number;
+  suppressed: number;
+}
+
 export interface ProbeCell {
   country: string | null;
   id: string;
@@ -2046,6 +2057,7 @@ export interface Problem {
 }
 
 export interface ProblemField {
+  code?: string;
   field: string;
   message: string;
 }

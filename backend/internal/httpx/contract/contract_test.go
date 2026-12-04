@@ -34,6 +34,7 @@ const (
 var registry = map[string]any{
 	"Envelope":            Envelope{},
 	"Meta":                Meta{},
+	"PrivacyNote":         PrivacyNote{},
 	"Freshness":           Freshness{},
 	"CoverageSummary":     CoverageSummary{},
 	"SourceRef":           SourceRef{},

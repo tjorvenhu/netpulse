@@ -3,9 +3,11 @@ package publicapi
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +75,25 @@ func (e *env) seedExtras(t *testing.T) {
 		online, total, ipv6 uint32
 		asns                map[int64]bool
 		cells               map[uint32]uint16
+		community           uint32
+		operators           map[uint64]bool
+		cellCommunity       map[uint32]uint16
+		cellOperators       map[uint32]map[uint64]bool
+	}
+	// Operator tokens as the coverage engine draws them: one per owner.
+	token := func(n testworld.Node) uint64 {
+		if n.Owner == nil {
+			return 0
+		}
+		return binary.BigEndian.Uint64(n.Owner.ID[:8])
+	}
+	tokens := func(set map[uint64]bool) []uint64 {
+		out := make([]uint64, 0, len(set))
+		for t := range set {
+			out = append(out, t)
+		}
+		slices.Sort(out)
+		return out
 	}
 	rows := map[key]*row{}
 	for _, n := range e.world.Nodes {
@@ -82,10 +103,16 @@ func (e *env) seedExtras(t *testing.T) {
 		k := key{n.Country, n.NetworkType}
 		r := rows[k]
 		if r == nil {
-			r = &row{asns: map[int64]bool{}, cells: map[uint32]uint16{}}
+			r = &row{asns: map[int64]bool{}, cells: map[uint32]uint16{}, operators: map[uint64]bool{},
+				cellCommunity: map[uint32]uint16{}, cellOperators: map[uint32]map[uint64]bool{}}
 			rows[k] = r
 		}
 		r.total++
+		community := n.Ownership != "platform" && n.Status != "quarantined"
+		if community {
+			r.community++
+			r.operators[token(n)] = true
+		}
 		if !n.Online() {
 			continue
 		}
@@ -97,17 +124,28 @@ func (e *env) seedExtras(t *testing.T) {
 		if n.Visibility != "hidden" {
 			idx, _ := CellIndex(n.Lat, n.Lon)
 			r.cells[idx]++
+			if n.Ownership != "platform" {
+				r.cellCommunity[idx]++
+				if r.cellOperators[idx] == nil {
+					r.cellOperators[idx] = map[uint64]bool{}
+				}
+				r.cellOperators[idx][token(n)] = true
+			}
 		}
 	}
 	for _, at := range []time.Time{e.now.Add(-10 * time.Minute), e.now.Add(-24*time.Hour - 10*time.Minute)} {
 		for k, r := range rows {
 			var cells []uint32
-			var counts []uint16
+			var counts, community []uint16
+			var operators [][]uint64
 			for idx, c := range r.cells {
 				cells, counts = append(cells, idx), append(counts, c)
+				community, operators = append(community, r.cellCommunity[idx]), append(operators, tokens(r.cellOperators[idx]))
 			}
-			if err := e.ch.Exec(ctx, `INSERT INTO coverage_snapshots (at, country, continent, network_type, nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, at, k.country, continentOf(k.country), k.ntype, r.online, r.total, r.ipv6, uint32(len(r.asns)), cells, counts); err != nil {
+			if err := e.ch.Exec(ctx, `INSERT INTO coverage_snapshots (at, country, continent, network_type, nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts,
+					privacy_version, community_nodes, operators, cell_community, cell_operators)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, at, k.country, continentOf(k.country), k.ntype, r.online, r.total, r.ipv6, uint32(len(r.asns)), cells, counts,
+				r.community, tokens(r.operators), community, operators); err != nil {
 				t.Fatalf("seed coverage snapshot: %v", err)
 			}
 		}
@@ -129,7 +167,7 @@ func (e *env) api(t *testing.T, mod func(*Deps)) (*API, http.Handler) {
 	d := Deps{Pool: e.pool, CH: e.ch, Clock: func() time.Time { return e.now }, Options: Options{
 		PublicURL: "https://netpulse.example", AdminURL: "https://admin.netpulse.example", APIURL: "https://api.netpulse.example",
 		AgentURL: "https://agent.netpulse.example", BrandName: "NetPulse", AgentImage: "ghcr.io/example/netpulse-agent",
-		AnonRatePerMin: 1_000_000}}
+		AnonRatePerMin: 1_000_000, MinGroup: 2}}
 	if mod != nil {
 		mod(&d)
 	}

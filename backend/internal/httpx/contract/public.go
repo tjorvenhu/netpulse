@@ -199,6 +199,10 @@ type CountryState struct {
 	LossPct         *float64 `json:"loss_pct"`
 	IPv6NodeShare   *float64 `json:"ipv6_node_share"`
 	Incidents       int      `json:"incidents"`
+	// Suppressed is true when the country holds too few nodes or operators
+	// to be described: node counts are then 0 and mean "withheld", and the
+	// measured values are null (docs/api/privacy-aggregation.md).
+	Suppressed bool `json:"suppressed,omitempty"`
 }
 
 type GlobeBgpEvent struct {
@@ -443,6 +447,10 @@ type NetworkSummary struct {
 	LossPct         *float64 `json:"loss_pct"`
 	PrefixesV4      *int64   `json:"prefixes_v4"`
 	PrefixesV6      *int64   `json:"prefixes_v6"`
+	// Suppressed is true when the network holds too few nodes or operators
+	// to be described: nodes_online is then 0 and means "withheld", and the
+	// measured values are null.
+	Suppressed bool `json:"suppressed,omitempty"`
 }
 
 // NetworkDetail is GET /api/v1/networks/{asn}.

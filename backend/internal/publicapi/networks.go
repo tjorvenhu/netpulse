@@ -16,6 +16,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 const maxASN = 4294967295
@@ -36,10 +37,12 @@ func scanNetwork(row pgx.CollectableRow) (networkRow, error) {
 }
 
 // networkStats fills the measured values of networks from the rollups of the
-// last hour (measurements made by nodes in the network).
-func (a *API) networkStats(ctx context.Context, now time.Time, view *nodeView, list []networkRow) (chq.Row, error) {
+// last hour (measurements made by nodes in the network). A network the gate
+// withholds is marked as suppressed, with no count and no numbers. The
+// second result is the number of such networks.
+func (a *API) networkStats(ctx context.Context, now time.Time, view *nodeView, list []networkRow) (chq.Row, int, error) {
 	if len(list) == 0 {
-		return chq.Row{}, nil
+		return chq.Row{}, 0, nil
 	}
 	asns := make([]int64, len(list))
 	for i, n := range list {
@@ -49,24 +52,45 @@ func (a *API) networkStats(ctx context.Context, now time.Time, view *nodeView, l
 	res, from, to := window(now, statsWindow)
 	rows, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: from, To: to, Filter: f, GroupBy: []chq.Dim{chq.DimASN}, Limit: len(list) + 10})
 	if err != nil {
-		return chq.Row{}, err
+		return chq.Row{}, 0, err
 	}
 	total, err := a.ch.One(ctx, res, from, to, f, false)
 	if err != nil {
-		return chq.Row{}, err
+		return chq.Row{}, 0, err
 	}
 	by := map[int64]chq.Row{}
 	for _, r := range rows {
 		by[int64(r.ASN)] = r
 	}
+	withheld := 0
 	for i := range list {
-		n := numbersOf(by[list[i].ASN], true)
+		key := privacy.ASN(list[i].ASN)
+		if !view.Gate.Allows(key) {
+			list[i].State, list[i].Suppressed = contract.StateInsufficient, true
+			withheld++
+			continue
+		}
+		n := gatedNumbers(view.Gate, key, by[list[i].ASN], true)
 		list[i].State, list[i].MedianLatencyMs, list[i].LossPct = n.State, n.P50, n.Loss
 		if as := view.ASNs[list[i].ASN]; as != nil {
 			list[i].NodesOnline = as.Online
 		}
 	}
-	return total, nil
+	return total, withheld, nil
+}
+
+// onlineOrderSQL is the number of online nodes of network a.asn as the list
+// sorts and pages by it. A network the gate would withhold sorts as 0: the
+// order and the cursor must not carry the count either.
+func onlineOrderSQL(k int, cutoff time.Time) string {
+	return fmt.Sprintf(`coalesce((SELECT CASE
+			WHEN count(*) FILTER (WHERE NOT g.platform) = 0
+				OR (count(*) FILTER (WHERE NOT g.platform) >= %[1]d AND count(DISTINCT g.operator) FILTER (WHERE NOT g.platform) >= %[1]d)
+			THEN count(*) FILTER (WHERE g.online) ELSE 0 END
+		FROM (SELECT %[2]s AS platform, %[3]s AS operator, n.status IN ('online', 'degraded') AS online
+			FROM nodes n WHERE n.asn = a.asn AND %[4]s) g), 0)`,
+		k, privacy.PlatformSQL("n"), privacy.OperatorSQL("n"),
+		privacy.MemberSQL("n", "'"+cutoff.UTC().Format(time.RFC3339Nano)+"'::timestamptz"))
 }
 
 func likePattern(q string) string {
@@ -85,7 +109,7 @@ func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, erro
 	if err := q.Err(); err != nil {
 		return httpx.Result{}, err
 	}
-	online := `coalesce((SELECT count(*) FROM nodes n WHERE n.asn = a.asn AND n.status IN ('online', 'degraded')), 0)`
+	online := onlineOrderSQL(a.d.Options.MinGroup, a.now().Add(-privacy.MemberWindow))
 	var conds []string
 	var args []any
 	if search != "" {
@@ -123,7 +147,7 @@ func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, erro
 	if err != nil {
 		return httpx.Result{}, err
 	}
-	total, err := a.networkStats(ctx, now, view, list)
+	total, withheld, err := a.networkStats(ctx, now, view, list)
 	if err != nil {
 		return httpx.Result{}, err
 	}
@@ -145,6 +169,7 @@ func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, erro
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, view.Gate.K(), withheld)
 	page := httpx.NextPage(limit, next, nil)
 	return httpx.Result{Data: out, Meta: m, Page: &page}, nil
 }
@@ -175,9 +200,14 @@ func (a *API) networkDetail(ctx context.Context, r *http.Request) (httpx.Result,
 		return httpx.Result{}, err
 	}
 	list := []networkRow{n}
-	total, err := a.networkStats(ctx, now, view, list)
+	total, withheld, err := a.networkStats(ctx, now, view, list)
 	if err != nil {
 		return httpx.Result{}, err
+	}
+	suppressed := withheld > 0
+	if suppressed {
+		// meta.coverage would count the nodes of the network.
+		total = chq.Row{}
 	}
 	d := contract.NetworkDetail{NetworkSummary: list[0].NetworkSummary, Website: n.website, RIR: n.rir}
 	if n.peeringDB != nil {
@@ -186,13 +216,19 @@ func (a *API) networkDetail(ctx context.Context, r *http.Request) (httpx.Result,
 
 	f := chq.Filter{ASNs: []uint32{uint32(asn)}}
 	res, from, to := window(now, statsWindow)
-	versions, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: from, To: to, Filter: f, GroupBy: []chq.Dim{chq.DimIPVersion}, Limit: 10})
-	if err != nil {
-		return httpx.Result{}, err
-	}
-	for _, row := range versions {
-		nums := numbersOf(row, true)
-		d.ByIPVersion = append(d.ByIPVersion, contract.IPVersionStat{IPVersion: row.IPVersion, MedianLatencyMs: nums.P50, SuccessRate: nums.SuccessRate, Nodes: row.Nodes})
+	if !suppressed {
+		versions, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: from, To: to, Filter: f, GroupBy: []chq.Dim{chq.DimIPVersion}, Limit: 10})
+		if err != nil {
+			return httpx.Result{}, err
+		}
+		for _, row := range versions {
+			if !view.Gate.AllowsMeasured(privacy.ASN(asn), row.Nodes) {
+				withheld++
+				continue
+			}
+			nums := numbersOf(row, true)
+			d.ByIPVersion = append(d.ByIPVersion, contract.IPVersionStat{IPVersion: row.IPVersion, MedianLatencyMs: nums.P50, SuccessRate: nums.SuccessRate, Nodes: row.Nodes})
+		}
 	}
 	sort.Slice(d.ByIPVersion, func(i, j int) bool { return d.ByIPVersion[i].IPVersion < d.ByIPVersion[j].IPVersion })
 
@@ -225,5 +261,6 @@ func (a *API) networkDetail(ctx context.Context, r *http.Request) (httpx.Result,
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, view.Gate.K(), withheld)
 	return httpx.Result{Data: d, Meta: m}, nil
 }

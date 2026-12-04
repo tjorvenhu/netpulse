@@ -78,6 +78,12 @@ type Node struct {
 	// Anchor is a platform anchor (ownership 'platform', role 'anchor'). The
 	// public API shows anchors one by one, so they are in no cell either.
 	Anchor bool
+	// Operator, Platform and Member describe the node for the privacy rule
+	// of public groups (package privacy): who runs it, whether the platform
+	// owns it, and whether it counts as a member of its groups.
+	Operator string
+	Platform bool
+	Member   bool
 }
 
 // TargetObservation is a measurable target with the number of online nodes

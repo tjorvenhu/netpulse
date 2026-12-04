@@ -2,10 +2,27 @@ package publicapi
 
 import (
 	"math"
+	"strconv"
 	"testing"
 )
 
+var nextOperator int
+
+// at is one community node with an operator of its own.
 func at(lat, lon float64, country string) Placement {
+	nextOperator++
+	return Placement{Lat: lat, Lon: lon, HasPosition: true, Country: country, Community: 1, Operators: []string{"op" + strconv.Itoa(nextOperator)}}
+}
+
+// by is one community node of the given operator.
+func by(operator string, lat, lon float64, country string) Placement {
+	p := at(lat, lon, country)
+	p.Operators = []string{operator}
+	return p
+}
+
+// platform is one node owned by the platform.
+func platform(lat, lon float64, country string) Placement {
 	return Placement{Lat: lat, Lon: lon, HasPosition: true, Country: country}
 }
 
@@ -94,25 +111,74 @@ func TestAssignCellsMergeSteps(t *testing.T) {
 		at(50.11, 8.68, "DE"), at(50.12, 8.65, "DE"), at(50.09, 8.70, "DE"),
 		// Two cells of one and two nodes inside one 5 degree cell: merged there.
 		at(40.71, -74.006, "US"), at(40.73, -73.98, "US"), at(40.74, -73.98, "US"),
-		// Two nodes alone in their 5 degree cell: country centroid.
-		at(52.52, 13.41, "DE"), at(52.49, 13.37, "DE"),
-		// A single node: country centroid, even alone.
-		at(-23.55, -46.63, "BR"),
-		// No coordinates but a country: country centroid.
-		{Country: "FR"},
+		// Three nodes far apart in one country: country centroid.
+		at(-23.55, -46.63, "BR"), at(-3.1, -60.0, "BR"), at(-30.0, -51.2, "BR"),
+		// Two nodes alone in their 5 degree cell and in their country: no cell.
+		at(52.52, 13.41, "NL"), at(52.49, 13.37, "NL"),
+		// A single node: no cell, not even its country.
+		at(35.67, 139.65, "JP"),
+		// No coordinates but a country: counted with the country.
+		{Country: "FR", Community: 1, Operators: []string{"fr1"}}, at(48.85, 2.35, "FR"), at(43.3, 5.4, "FR"),
 		// Isolated and without a known country: no cell.
-		at(10.5, 10.5, ""), {Country: "ZZ"},
+		at(10.5, 10.5, ""), {Country: "ZZ", Community: 1, Operators: []string{"zz"}},
 	}
-	got := AssignCells(nodes, 3)
+	got := AssignCells(nodes, 3, 3)
 	want := []string{
 		fineCellID(50.5, 8.5), fineCellID(50.5, 8.5), fineCellID(50.5, 8.5),
 		coarseCellID(42, -73), coarseCellID(42, -73), coarseCellID(42, -73),
-		"cc-DE", "cc-DE", "cc-BR", "cc-FR", "", "",
+		"cc-BR", "cc-BR", "cc-BR",
+		"", "",
+		"",
+		"cc-FR", "cc-FR", "cc-FR",
+		"", "",
 	}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("node %d: cell %q, want %q", i, got[i], want[i])
 		}
+	}
+	// NL, JP, the node without a country and ZZ.
+	if n := withheldCells(nodes, got); n != 4 {
+		t.Errorf("withheld groups = %d, want 4", n)
+	}
+}
+
+func TestAssignCellsOperators(t *testing.T) {
+	tests := []struct {
+		name     string
+		nodes    []Placement
+		minGroup int
+		want     []string
+	}{
+		{"three nodes of one operator are no cell", []Placement{
+			by("u1", 50.11, 8.68, "DE"), by("u1", 50.12, 8.65, "DE"), by("u1", 50.09, 8.70, "DE"),
+		}, 3, []string{"", "", ""}},
+		{"three nodes of two operators are no cell", []Placement{
+			by("u1", 50.11, 8.68, "DE"), by("u1", 50.12, 8.65, "DE"), by("u2", 50.09, 8.70, "DE"),
+		}, 3, []string{"", "", ""}},
+		{"a small operator group merges into a coarser cell", []Placement{
+			by("u1", 50.11, 8.68, "DE"), by("u1", 50.12, 8.65, "DE"), by("u2", 50.09, 8.70, "DE"),
+			by("u3", 51.4, 8.69, "DE"),
+		}, 3, []string{coarseCellID(50.5, 8.5), coarseCellID(50.5, 8.5), coarseCellID(50.5, 8.5), coarseCellID(50.5, 8.5)}},
+		{"platform nodes alone need no operators", []Placement{
+			platform(50.11, 8.68, "DE"), platform(50.12, 8.65, "DE"), platform(50.09, 8.70, "DE"),
+		}, 3, []string{fineCellID(50.5, 8.5), fineCellID(50.5, 8.5), fineCellID(50.5, 8.5)}},
+		{"platform nodes do not lift a community node", []Placement{
+			platform(50.11, 8.68, "DE"), platform(50.12, 8.65, "DE"), by("u1", 50.09, 8.70, "DE"),
+		}, 3, []string{"", "", ""}},
+		{"k of two", []Placement{
+			by("u1", 50.11, 8.68, "DE"), by("u2", 50.12, 8.65, "DE"),
+		}, 2, []string{fineCellID(50.5, 8.5), fineCellID(50.5, 8.5)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := AssignCells(tt.nodes, 2, tt.minGroup)
+			for i := range tt.want {
+				if got[i] != tt.want[i] {
+					t.Errorf("node %d: cell %q, want %q", i, got[i], tt.want[i])
+				}
+			}
+		})
 	}
 }
 
@@ -120,32 +186,35 @@ func TestAssignCellsHiddenNodes(t *testing.T) {
 	hidden := at(50.16, 8.61, "DE")
 	hidden.Hidden = true
 	// Two visible nodes and a hidden one: the hidden node must not lift the
-	// cell over the threshold, and it gets no cell itself.
-	got := AssignCells([]Placement{at(50.11, 8.68, "DE"), at(50.12, 8.65, "DE"), hidden}, 3)
-	if got[2] != "" {
-		t.Errorf("hidden node was placed in %q", got[2])
-	}
-	if got[0] != "cc-DE" || got[1] != "cc-DE" {
-		t.Errorf("visible nodes = %q, %q: a hidden node counted towards the threshold", got[0], got[1])
+	// cell, or the country, over the threshold, and it gets no cell itself.
+	got := AssignCells([]Placement{at(50.11, 8.68, "DE"), at(50.12, 8.65, "DE"), hidden}, 3, 3)
+	for i, id := range got {
+		if id != "" {
+			t.Errorf("node %d was placed in %q: a hidden node counted towards the threshold", i, id)
+		}
 	}
 }
 
 func TestAssignCellsWeightsAndFloor(t *testing.T) {
 	group := at(48.85, 2.35, "FR")
-	group.Weight = 4
-	got := AssignCells([]Placement{group, at(35.67, 139.65, "JP")}, 3)
+	group.Weight, group.Community, group.Operators = 4, 4, []string{"a", "b", "c", "d"}
+	got := AssignCells([]Placement{group, at(35.67, 139.65, "JP")}, 3, 3)
 	if got[0] != fineCellID(48.5, 2.5) {
 		t.Errorf("a group of four must stay in its 1 degree cell, got %q", got[0])
 	}
-	if got[1] != "cc-JP" {
-		t.Errorf("single node = %q, want cc-JP", got[1])
+	if got[1] != "" {
+		t.Errorf("single node = %q, want no cell", got[1])
 	}
-	// A threshold below 2 would publish single nodes: it is raised.
-	if got := AssignCells([]Placement{at(35.67, 139.65, "JP")}, 1); got[0] != "cc-JP" {
-		t.Errorf("threshold 1 published a single node at %q", got[0])
+	// A node threshold below 2 would publish single nodes: it is raised.
+	if got := AssignCells([]Placement{platform(35.67, 139.65, "JP")}, 1, 3); got[0] != "cc-JP" {
+		t.Errorf("threshold 1 published a single node at %q, want the country", got[0])
 	}
-	if got := AssignCells([]Placement{at(35.67, 139.65, "JP"), at(35.68, 139.69, "JP")}, 0); got[0] != fineCellID(35.5, 139.5) {
+	if got := AssignCells([]Placement{at(35.67, 139.65, "JP"), at(35.68, 139.69, "JP")}, 0, 2); got[0] != fineCellID(35.5, 139.5) {
 		t.Errorf("threshold 0 is raised to 2, got %q", got[0])
+	}
+	// A group threshold below 2 selects the default of 3.
+	if got := AssignCells([]Placement{at(35.67, 139.65, "JP"), at(35.68, 139.69, "JP")}, 2, 1); got[0] != "" {
+		t.Errorf("group threshold 1 published two operators at %q", got[0])
 	}
 }
 
