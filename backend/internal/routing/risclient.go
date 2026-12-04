@@ -506,26 +506,25 @@ func (c *risClient) dispatch(raw []byte) {
 
 // risStatus is a snapshot for Status.
 type risStatus struct {
-	State           risState
-	ConnectedSince  time.Time
-	LastMessageAt   time.Time
-	LastError       string
-	LastErrorAt     time.Time
-	NextAttemptAt   time.Time
-	Messages        uint64
-	Bytes           uint64
-	ParseErrors     uint64
-	RISErrors       uint64
-	Connects        uint64
-	Disconnects     uint64
-	SilentResets    uint64
-	PingsSent       uint64
-	Pongs           uint64
-	Wanted          int
-	Sent            int
-	Acknowledged    int
-	Subscriptions   []Subscription
-	subscriptionCap int
+	State          risState
+	ConnectedSince time.Time
+	LastMessageAt  time.Time
+	LastError      string
+	LastErrorAt    time.Time
+	NextAttemptAt  time.Time
+	Messages       uint64
+	Bytes          uint64
+	ParseErrors    uint64
+	RISErrors      uint64
+	Connects       uint64
+	Disconnects    uint64
+	SilentResets   uint64
+	PingsSent      uint64
+	Pongs          uint64
+	Wanted         int
+	Sent           int
+	Acknowledged   int
+	Subscriptions  []Subscription
 }
 
 func unixNano(v int64) time.Time {

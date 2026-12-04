@@ -201,6 +201,19 @@ func (t *stateTable) peerDown(key peerKey) (removed int) {
 	return removed
 }
 
+// reset forgets all routes but keeps the prefixes and what the detectors know
+// about them. It is used after an interruption of the stream that was long
+// enough to make the routes guesswork; a new RIB snapshot or the stream
+// fills the table again.
+func (t *stateTable) reset() {
+	for _, ps := range t.prefixes {
+		ps.routes = map[peerKey]*route{}
+		ps.carrying = 0
+		ps.seeded = false
+	}
+	t.routes = 0
+}
+
 // forget drops routes that were withdrawn long ago, so that a peer that
 // stopped carrying a prefix for good leaves the baseline. Prefixes that are
 // currently reported as lost keep their peers.

@@ -1,0 +1,209 @@
+{
+ "messages": [],
+ "see_also": [],
+ "version": "2.1",
+ "data_call_name": "looking-glass",
+ "data_call_status": "supported",
+ "cached": false,
+ "query_id": "20261203215316-800d328c-91ee-43e9-8f26-49feac5ccfe0",
+ "process_time": 390,
+ "server_id": "app170",
+ "build_version": "v0.12.5-2026.12.02",
+ "pipeline": "1551086",
+ "status": "ok",
+ "status_code": 200,
+ "time": "2026-12-03T21:53:17.384091",
+ "data": {
+  "rrcs": [
+   {
+    "rrc": "RRC01",
+    "location": "London, GB",
+    "scope": "LINX / LONAP",
+    "peers": [
+     {
+      "asn_origin": "3333",
+      "as_path": "15692 2914 12859 3333",
+      "community": "2914:410 2914:1201 2914:2202 2914:3200 12859:4000 15692:2000 15692:2100",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-11-30T06:27:48.660000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.57.80.113",
+      "origin": "IGP",
+      "next_hop": "5.57.80.113",
+      "latest_time": "2026-12-03T21:53:13.680000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "8218 3333",
+      "community": "8218:102 8218:20000 8218:20110",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-11-21T10:30:16.800000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.57.80.210",
+      "origin": "IGP",
+      "next_hop": "5.57.80.210",
+      "latest_time": "2026-12-03T21:53:13.680000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "48070 20562 1103 1103 3333",
+      "community": "",
+      "largeCommunity": "48070:10:200 48070:15:34 48070:20:8550 48070:25:53",
+      "extendedCommunity": "",
+      "last_updated": "2026-12-02T06:47:32.070000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.57.81.127",
+      "origin": "IGP",
+      "next_hop": "5.57.80.6",
+      "latest_time": "2026-12-03T21:53:05.820000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "6894 20562 1103 1103 3333",
+      "community": "",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-10-24T07:02:28.210000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.57.81.186",
+      "origin": "IGP",
+      "next_hop": "5.57.81.186",
+      "latest_time": "2026-12-03T21:53:12.810000"
+     }
+    ]
+   },
+   {
+    "rrc": "RRC00",
+    "location": "Amsterdam, NL",
+    "scope": "RIPE-NCC Multihop",
+    "peers": [
+     {
+      "asn_origin": "3333",
+      "as_path": "59919 9002 3333",
+      "community": "9002:9002 9002:64657",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-11-25T14:56:57.490000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.178.95.254",
+      "origin": "IGP",
+      "next_hop": "5.178.95.254",
+      "latest_time": "2026-12-03T21:53:14.870000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "202365 50673 1136 3333",
+      "community": "50673:3000",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-12-02T19:27:20.210000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.255.90.109",
+      "origin": "IGP",
+      "next_hop": "5.255.90.109",
+      "latest_time": "2026-12-03T21:53:13.880000",
+      "peer_location": "Dronten, NL"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "7018 1299 1273 3333",
+      "community": "7018:5000 7018:37232",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-12-03T06:43:07.680000",
+      "prefix": "193.0.0.0/21",
+      "peer": "12.0.1.63",
+      "origin": "IGP",
+      "next_hop": "12.0.1.63",
+      "latest_time": "2026-12-03T21:53:14.870000",
+      "peer_location": "New York, US"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "49134 53356 6939 3333",
+      "community": "53356:20003",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-11-16T17:38:37.060000",
+      "prefix": "193.0.0.0/21",
+      "peer": "23.129.32.61",
+      "origin": "IGP",
+      "next_hop": "23.129.32.61",
+      "latest_time": "2026-12-03T21:53:14.880000",
+      "peer_location": "Fremont, US"
+     }
+    ]
+   },
+   {
+    "rrc": "RRC24",
+    "location": "Montevideo, UY",
+    "scope": "LACNIC Multihop",
+    "peers": [
+     {
+      "asn_origin": "3333",
+      "as_path": "46997 38008 38008 3491 1273 3333",
+      "community": "1273:12528 1273:43001 3491:4000 3491:4015 3491:9002 38008:103 38008:2403 38008:3000",
+      "largeCommunity": "",
+      "extendedCommunity": "38008:103",
+      "last_updated": "2026-12-03T11:41:25.420000",
+      "prefix": "193.0.0.0/21",
+      "peer": "5.188.4.211",
+      "origin": "IGP",
+      "next_hop": "5.188.4.211",
+      "latest_time": "2026-12-03T21:53:15.130000",
+      "peer_location": "Fremont, US"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "265721 64126 1299 1273 3333",
+      "community": "",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-11-30T19:20:05.150000",
+      "prefix": "193.0.0.0/21",
+      "peer": "45.65.244.1",
+      "origin": "IGP",
+      "next_hop": "45.65.244.1",
+      "latest_time": "2026-12-03T21:53:14.120000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "61573 37468 3333",
+      "community": "61573:61573",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-12-01T05:18:59.080000",
+      "prefix": "193.0.0.0/21",
+      "peer": "138.122.60.1",
+      "origin": "IGP",
+      "next_hop": "138.122.60.1",
+      "latest_time": "2026-12-03T21:53:00.160000"
+     },
+     {
+      "asn_origin": "3333",
+      "as_path": "53046 61626 14840 1103 3333",
+      "community": "",
+      "largeCommunity": "",
+      "extendedCommunity": "",
+      "last_updated": "2026-12-03T01:29:43.670000",
+      "prefix": "193.0.0.0/21",
+      "peer": "177.101.16.80",
+      "origin": "IGP",
+      "next_hop": "177.101.16.80",
+      "latest_time": "2026-12-03T21:53:11.130000",
+      "peer_location": "Ponta Grossa, BR"
+     }
+    ]
+   }
+  ],
+  "query_time": "2026-12-03T21:53:17",
+  "latest_time": "2026-12-03T21:53:01",
+  "parameters": {
+   "resource": "193.0.0.0/21",
+   "look_back_limit": 86400,
+   "cache": null
+  }
+ }
+}
