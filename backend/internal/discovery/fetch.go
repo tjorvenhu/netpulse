@@ -235,6 +235,14 @@ func redact(raw string) string {
 	return u.String()
 }
 
+// SetMinInterval changes the pause between requests, for a connector whose
+// limit depends on whether it has a key.
+func (f *Fetcher) SetMinInterval(d time.Duration) {
+	f.mu.Lock()
+	f.o.MinInterval = d
+	f.mu.Unlock()
+}
+
 func (f *Fetcher) pace(ctx context.Context) error {
 	f.mu.Lock()
 	now := f.o.Now()

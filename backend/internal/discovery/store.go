@@ -52,7 +52,10 @@ type Entity struct {
 	Latitude      *float64
 	Longitude     *float64
 	GeoAccuracyKm *int64
-	Website       string
+	// KeepLocation leaves latitude, longitude and accuracy alone: the
+	// position of this entity comes from somewhere else (FillEntityLocation).
+	KeepLocation bool
+	Website      string
 	// ExternalIDs identify the row in its source, e.g. {"peeringdb_ix": 26}.
 	ExternalIDs map[string]any
 	Attributes  map[string]any
@@ -262,12 +265,13 @@ func (s *Store) entityOps(r *entityRow, e Entity, attrs map[string]any) []fieldO
 		{"continent", deref(r.continent), e.Continent, func() { r.continent = strPtr(e.Continent) }},
 		{"region_name", r.regionName, e.RegionName, func() { r.regionName = e.RegionName }},
 		{"city", r.city, e.City, func() { r.city = e.City }},
-		{"location", canonFloat(r.lat) + "," + canonFloat(r.lon) + "," + canonInt(r.acc),
-			canonFloat(e.Latitude) + "," + canonFloat(e.Longitude) + "," + canonInt(e.GeoAccuracyKm),
-			func() { r.lat, r.lon, r.acc = e.Latitude, e.Longitude, e.GeoAccuracyKm }},
 		{"website", r.website, e.Website, func() { r.website = e.Website }},
 		{"tags", canonTags(r.tags), canonTags(e.Tags), func() { r.tags = append([]string{}, e.Tags...) }},
 		{"active", fmt.Sprint(r.active), fmt.Sprint(!e.Inactive), func() { r.active = !e.Inactive }},
+	}
+	if !e.KeepLocation {
+		ops = append(ops, fieldOp{"location", canonLocation(r.lat, r.lon, r.acc), canonLocation(e.Latitude, e.Longitude, e.GeoAccuracyKm),
+			func() { r.lat, r.lon, r.acc = e.Latitude, e.Longitude, e.GeoAccuracyKm }})
 	}
 	for _, k := range sortedKeys(e.Attributes) {
 		if k == importKey {
@@ -389,6 +393,54 @@ func (s *Store) mergeEntity(ctx context.Context, tx pgx.Tx, sourceID string, r *
 	}
 	res.Updated = true
 	return res, nil
+}
+
+func canonLocation(lat, lon *float64, acc *int64) string {
+	return canonFloat(lat) + "," + canonFloat(lon) + "," + canonInt(acc)
+}
+
+// FillEntityLocation gives an entity a position if it has none. It records the
+// import hash and where the position came from (attributes.location_source).
+// An entity that already has coordinates, imported or edited, is left alone.
+func (s *Store) FillEntityLocation(ctx context.Context, sourceID string, id uuid.UUID, lat, lon float64, accuracyKm int64, origin string) (bool, error) {
+	if !validCoordinates(lat, lon) {
+		return false, nil
+	}
+	changed := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var raw []byte
+		var curLat *float64
+		err := tx.QueryRow(ctx, `SELECT latitude, attributes FROM infrastructure_entities WHERE id = $1 FOR UPDATE`, id).Scan(&curLat, &raw)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && curLat != nil) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		attrs := map[string]any{}
+		_ = json.Unmarshal(raw, &attrs)
+		imp, _ := attrs[importKey].(map[string]any)
+		if imp == nil {
+			imp = map[string]any{"source": sourceID}
+		}
+		h, _ := imp["h"].(map[string]any)
+		if h == nil {
+			h = map[string]any{}
+		}
+		h["location"] = valueHash(canonLocation(&lat, &lon, &accuracyKm))
+		h["attr:location_source"] = valueHash(canonJSON(origin))
+		imp["h"], imp["at"] = h, s.now().UTC().Format(time.RFC3339)
+		attrs[importKey], attrs["location_source"] = imp, origin
+		b, _ := json.Marshal(attrs)
+		_, err = tx.Exec(ctx, `UPDATE infrastructure_entities SET latitude=$2, longitude=$3, geo_accuracy_km=$4,
+			attributes=$5::jsonb, updated_at=$6 WHERE id=$1`, id, lat, lon, accuracyKm, string(b), s.now().UTC())
+		changed = err == nil
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("discovery: fill location: %w", err)
+	}
+	return changed, nil
 }
 
 // EntityRef is a lightweight view of an entity for joins inside a connector.
