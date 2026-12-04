@@ -103,6 +103,7 @@ export function RetentionSection({
       {canWrite && changing ? (
         <RetentionForm
           settings={settings}
+          clickhouseTables={clickhouseTables}
           onClose={() => setChanging(false)}
           onDone={(next) => {
             setResult(next);
@@ -184,7 +185,7 @@ function RetentionTable({
         header: t('platform.storage.retentionColumns.range'),
         accessor: (row) => row.max_days,
         cell: (row) => rangeText(t, row),
-        width: 190,
+        width: 240,
       },
       {
         id: 'source',
@@ -258,11 +259,13 @@ function ResultBanner({
 
 function RetentionForm({
   settings,
+  clickhouseTables,
   onClose,
   onDone,
   onFailed,
 }: {
   settings: RetentionSetting[];
+  clickhouseTables: readonly string[];
   onClose: () => void;
   onDone: (result: RetentionResult) => void;
   onFailed: () => void;
@@ -312,7 +315,9 @@ function RetentionForm({
         shorter.length > 0
           ? t('platform.storage.confirmDeleteTitle')
           : t('platform.storage.confirmTitle'),
-      description: <ConfirmText changes={plan.changes} shorter={shorter} />,
+      description: (
+        <ConfirmText changes={plan.changes} shorter={shorter} clickhouseTables={clickhouseTables} />
+      ),
       confirmLabel:
         shorter.length > 0 ? t('platform.storage.confirmDelete') : t('platform.storage.confirm'),
       tone: shorter.length > 0 ? 'danger' : 'default',
@@ -394,10 +399,20 @@ function RetentionForm({
 }
 
 /** The body of the confirmation: every change, then in plain words what shortening deletes. */
-function ConfirmText({ changes, shorter }: { changes: RetentionEdit[]; shorter: RetentionEdit[] }) {
+function ConfirmText({
+  changes,
+  shorter,
+  clickhouseTables,
+}: {
+  changes: RetentionEdit[];
+  shorter: RetentionEdit[];
+  clickhouseTables: readonly string[];
+}) {
   const t = useT();
+  const inClickHouse = shorter.some((change) => clickhouseTables.includes(change.setting.table));
+  const inPostgres = shorter.some((change) => !clickhouseTables.includes(change.setting.table));
   return (
-    <>
+    <div className={workStyles.form}>
       <ul className={workStyles.notes}>
         {changes.map((change) => (
           <li key={change.setting.key}>
@@ -409,13 +424,17 @@ function ConfirmText({ changes, shorter }: { changes: RetentionEdit[]; shorter: 
           </li>
         ))}
       </ul>
-      <p>
-        {shorter.length > 0
-          ? t('platform.storage.confirmShorter', {
-              tables: shorter.map((change) => change.setting.table).join(', '),
-            })
-          : t('platform.storage.confirmLonger')}
-      </p>
-    </>
+      {shorter.length > 0 ? (
+        <p>
+          {t('platform.storage.confirmShorter', {
+            tables: shorter.map((change) => change.setting.table).join(', '),
+          })}
+          {inClickHouse ? ` ${t('platform.storage.confirmClickHouse')}` : null}
+          {inPostgres ? ` ${t('platform.storage.confirmAuditLog')}` : null}
+        </p>
+      ) : (
+        <p>{t('platform.storage.confirmLonger')}</p>
+      )}
+    </div>
   );
 }
