@@ -24,15 +24,22 @@ the document of their topic:
 | `postgres/0012_component_health.sql` | `component_health` | `../operations/monitoring.md` |
 | `postgres/0013_agent_updates.sql` | `agent_rollout_nodes` | `../security/security-concept.md` |
 | `postgres/0014_node_key_rotation.sql` | `node_identities.replaced_by`, `node_key_rotations` | `components.md`, `../security/security-concept.md` |
+| `postgres/0015_user_saved_views.sql` | `user_saved_views`, saved Explore views of website accounts | this document, `../api/contract.md` |
+| `postgres/0016_data_rights.sql` | scheduled account deletion on `users`, `user_tokens.purpose` `step_up` and `cancel_deletion`, `measurement_erasures` | `../privacy.md`, `data-retention.md` |
+| `postgres/0017_throughput_targets.sql` | target category `throughput` for the platform's throughput endpoints | `throughput.md` |
+| `postgres/0018_passkeys_organizations.sql` | relying party and flags of `webauthn_credentials`, `webauthn_challenges`, `organization_invitations` | `../api/authentication.md`, `../api/organizations.md` |
 | `postgres/0019_external_signals.sql` | `external_signals` (IODA, Cloudflare Radar) | `../data-sources.md` |
+| `postgres/0020_ops_monitoring.sql` | `platform_problems`, platform problems with a beginning and an end (silent processes, mass offline, trust stop) | `../operations/monitoring.md`, `notifications.md` |
 | `postgres/0022_trust_agent_starts.sql` | `node_agent_starts` (trust indicator I5) | `../trust.md` |
 | `postgres/0024_routing_archive_positions.sql` | `routing_archive_positions`, the last RouteViews archive file read per collector | `routing.md` |
 | `clickhouse/0002_core.sql` | `agg_node_target_1m` | this document, section ClickHouse |
 | `clickhouse/0005_intelligence.sql` | `agg_perspective_1m` | this document, `intelligence.md` |
 | `clickhouse/0006_routing.sql` | AS_SET flag, `routing_stats_in` | `routing.md` |
+| `clickhouse/0007_throughput.sql` | `throughputs` | `throughput.md` |
+| `clickhouse/0008_data_rights.sql` | index on the node id of `traceroutes` and `throughputs` for erasures | `../privacy.md` |
 | `clickhouse/0011_snapshot_privacy.sql` | community node and operator counts in `coverage_snapshots` for the minimum group of replays | `../api/privacy-aggregation.md` |
 
-PostgreSQL number 0006 is not used.
+PostgreSQL numbers 0006, 0021 and 0023 are not used, ClickHouse numbers 0003, 0004, 0009 and 0010 neither: they were reserved during parallel work. A new migration takes the number after the highest one, not a gap.
 
 ## Conventions
 
