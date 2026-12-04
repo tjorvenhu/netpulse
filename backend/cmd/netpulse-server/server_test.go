@@ -335,9 +335,11 @@ func TestServerRoles(t *testing.T) {
 }
 
 // TestServerSchedulerRole: the scheduler role loads the built-in target
-// catalog, plans at start and plans again after a node event.
+// catalog, plans at start and plans again after a node event. With the agent
+// API in the same process, an enrolled node then gets a plan from the
+// catalog with the ports the scheduler chose.
 func TestServerSchedulerRole(t *testing.T) {
-	s := startServer(t, map[string]string{"NETPULSE_ROLES": "scheduler"})
+	s := startServer(t, map[string]string{"NETPULSE_ROLES": "api,scheduler"})
 	ctx := context.Background()
 	pool, err := platform.OpenPostgres(ctx, s.cfg.DatabaseURL, 2)
 	if err != nil {
@@ -379,4 +381,50 @@ func TestServerSchedulerRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor("run after a node event", `SELECT count(*) FROM scheduler_runs WHERE trigger LIKE '%node_change%' AND status = 'success'`)
+
+	// An approved node in Frankfurt. No GeoIP provider runs in tests, so the
+	// place is set directly.
+	token := "npt_" + platform.NewID().String()
+	if _, err := pool.Exec(ctx, `INSERT INTO enrollment_tokens (id, token_hash, ownership, auto_approve) VALUES ($1, $2, 'platform', true)`,
+		platform.NewID(), platform.HashToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	agent := agenttest.New(s.base, s.cfg.AgentAudience())
+	enrolled, err := agent.Enroll(ctx, token)
+	if err != nil || enrolled.Status != protocol.NodeOnline {
+		t.Fatalf("enroll: %+v (%v)", enrolled, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE nodes SET latitude = 50.11, longitude = 8.68, country = 'DE', continent = 'EU', asn = 3320, network_type = 'RES' WHERE id = $1`,
+		agent.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Publish(ctx, bus.NodeSubject(bus.NodeEventLocation), map[string]any{"node_id": agent.NodeID}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor("assignments for the new node", `SELECT count(*) FROM measurement_assignments WHERE active AND node_id = '`+agent.NodeID+`'`)
+	signed, err := agent.Plan(ctx)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if len(signed.Tasks) == 0 {
+		t.Fatal("plan without tasks")
+	}
+	withPort := 0
+	for _, task := range signed.Tasks {
+		var port int
+		if err := pool.QueryRow(ctx, `SELECT port FROM measurement_assignments WHERE id = $1`, task.ID).Scan(&port); err != nil {
+			t.Fatalf("task %s: %v", task.ID, err)
+		}
+		if port == 0 {
+			continue // ICMP: the agent ignores the port
+		}
+		withPort++
+		if task.Target.Port != port {
+			t.Errorf("task %s (%s %s): port %d on the wire, the scheduler chose %d", task.ID, task.Type, task.Target.Host, task.Target.Port, port)
+		}
+	}
+	if withPort == 0 {
+		t.Errorf("none of %d tasks has a port", len(signed.Tasks))
+	}
+	t.Logf("%d tasks, %d with a port", len(signed.Tasks), withPort)
 }
