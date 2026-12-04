@@ -169,6 +169,65 @@ export function VerifyEmailForm({ token }: { token: string | null }) {
   );
 }
 
+/**
+ * Cancels a requested account deletion with the token of the confirmation mail. Nothing happens
+ * on opening the page: a mail scanner that follows the link must not cancel anything.
+ */
+export function CancelDeletionForm({ token }: { token: string | null }) {
+  const t = useT();
+  const cancel = useMutation((api, value: string) => api.public.me.cancelDeletion(value));
+  const [done, setDone] = useState(false);
+
+  if (!token) {
+    return (
+      <div className={styles.narrow}>
+        <Banner tone="warn">{t('auth.cancelDeletion.missingToken')}</Banner>
+        <p className={styles.links}>
+          <Link href="/login">{t('auth.register.toSignIn')}</Link>
+        </p>
+      </div>
+    );
+  }
+  if (done) {
+    return (
+      <div className={styles.narrow}>
+        <Banner tone="ok" title={t('auth.cancelDeletion.doneTitle')}>
+          {t('auth.cancelDeletion.doneText')}
+        </Banner>
+        <p className={styles.links}>
+          <Link href="/login">{t('auth.register.toSignIn')}</Link>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.narrow}>
+      {cancel.error ? (
+        <Banner tone="crit">
+          {cancel.error.problem.detail ?? t('ui.error.generic')}{' '}
+          {t('auth.cancelDeletion.failedHint')}
+        </Banner>
+      ) : null}
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          loading={cancel.isPending}
+          onPress={() => {
+            void cancel.run(token).then((result) => {
+              if (result) setDone(true);
+            });
+          }}
+        >
+          {t('auth.cancelDeletion.submit')}
+        </Button>
+      </div>
+      <p className={styles.links}>
+        <Link href="/login">{t('auth.register.toSignIn')}</Link>
+      </p>
+    </div>
+  );
+}
+
 /** Asks for a reset link. The answer is the same whether the address has an account or not. */
 export function ForgotPasswordForm() {
   const t = useT();
