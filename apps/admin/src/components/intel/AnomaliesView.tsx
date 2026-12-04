@@ -89,12 +89,14 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
       {
         id: 'detected_at',
         header: t('intel.anomalies.columns.detected'),
+        sortable: true,
         cell: (row) => <TimeAgo at={row.detected_at} />,
         width: 140,
       },
       {
         id: 'kind',
         header: t('intel.anomalies.columns.kind'),
+        sortable: true,
         accessor: (row) => word('intel.anomalyKind', row.kind),
         hideable: false,
         width: 200,
@@ -102,12 +104,15 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
       {
         id: 'scope',
         header: t('intel.anomalies.columns.scope'),
+        sortable: true,
+        sortKey: 'scope_type',
         cell: (row) => <Scope anomaly={row} />,
         width: 240,
       },
       {
         id: 'severity',
         header: t('intel.anomalies.columns.severity'),
+        sortable: true,
         cell: (row) => <SeverityLabel severity={row.severity} />,
         width: 130,
       },
@@ -128,6 +133,7 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
       {
         id: 'deviation',
         header: t('intel.anomalies.columns.deviation'),
+        sortable: true,
         cell: (row) => (
           <Value
             value={row.deviation}
@@ -141,6 +147,8 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
       {
         id: 'nodes',
         header: t('intel.anomalies.columns.nodes'),
+        sortable: true,
+        sortKey: 'nodes_affected',
         accessor: (row) =>
           t('intel.anomalies.nodesValue', {
             affected: fmt.integer(row.nodes_affected),
@@ -152,6 +160,7 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
       {
         id: 'status',
         header: t('intel.anomalies.columns.status'),
+        sortable: true,
         cell: (row) => <AnomalyStatusText status={row.status} />,
         width: 130,
       },
@@ -174,6 +183,9 @@ export function useAnomalyColumns({ withIncident }: { withIncident: boolean }): 
     return columns;
   }, [t, word, fmt, withIncident]);
 }
+
+/** The order of the server without ?sort=, which the first page from the server component has. */
+const ANOMALY_DEFAULT_SORT = { id: 'detected_at', desc: true };
 
 function toParams(filters: Record<string, string[]>): AnomalyListParams {
   return {
@@ -198,8 +210,9 @@ export function AnomaliesView({ initial, problem }: AnomaliesViewProps) {
   const params = useMemo(() => toParams(filters), [filters]);
   const { table, list } = useListTable(
     'admin/anomalies',
-    (client, request, signal) => client.admin.anomalies({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.anomalies({ ...params, ...request, sort: request.sort as AnomalyListParams['sort'] }, { signal }),
+    { initial, params, defaultSort: ANOMALY_DEFAULT_SORT },
   );
   const columns = useAnomalyColumns({ withIncident: true });
 

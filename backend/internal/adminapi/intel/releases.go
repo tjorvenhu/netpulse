@@ -169,7 +169,7 @@ type RolloutPatch struct {
 
 func (a *API) mountReleases(rt *httpx.Router) {
 	route(rt, "GET", "/releases", auth.PermReleasesRead, a.listReleases, httpx.Doc{Summary: "List agent releases", Tag: tagReleases,
-		Query: []string{"channel", "status", "q", "limit", "cursor"}, Response: []Release{}})
+		Query: []string{"channel", "status", "q", "sort", "limit", "cursor"}, Sort: releaseSorts.Values(), SortDefault: releaseSorts.Default, Response: []Release{}})
 	route(rt, "POST", "/releases", auth.PermReleasesWrite, a.createRelease, httpx.Doc{Summary: "Register an agent release", Tag: tagReleases,
 		Body: ReleaseCreate{}, Response: Release{}, Status: 201})
 	route(rt, "GET", "/releases/{id}", auth.PermReleasesRead, a.getRelease, httpx.Doc{Summary: "Agent release", Tag: tagReleases, Response: Release{}})
@@ -179,7 +179,7 @@ func (a *API) mountReleases(rt *httpx.Router) {
 		Tag: tagReleases, Status: 204})
 
 	route(rt, "GET", "/rollouts", auth.PermReleasesRead, a.listRollouts, httpx.Doc{Summary: "List rollouts", Tag: tagReleases,
-		Query: []string{"status", "release", "group", "limit", "cursor"}, Response: []Rollout{}})
+		Query: []string{"status", "release", "group", "sort", "limit", "cursor"}, Sort: rolloutSorts.Values(), SortDefault: rolloutSorts.Default, Response: []Rollout{}})
 	route(rt, "POST", "/rollouts", auth.PermReleasesWrite, a.createRollout, httpx.Doc{Summary: "Create a rollout of a release", Tag: tagReleases,
 		Body: RolloutCreate{}, Response: Rollout{}, Status: 201})
 	route(rt, "GET", "/rollouts/{id}", auth.PermReleasesRead, a.getRollout, httpx.Doc{Summary: "Rollout", Tag: tagReleases, Response: Rollout{}})
@@ -193,15 +193,32 @@ func (a *API) mountReleases(rt *httpx.Router) {
 // Releases
 // ---------------------------------------------------------------------------
 
-const releaseSelect = `SELECT r.id::text, r.version, r.channel, r.min_protocol, r.released_at, r.notes, r.manifest, r.manifest_signature, r.status, r.created_at,
+const releaseColumns = `r.id::text, r.version, r.channel, r.min_protocol, r.released_at, r.notes, r.manifest, r.manifest_signature, r.status, r.created_at,
 	(SELECT count(*) FROM agent_rollouts o WHERE o.release_id = r.id)::int,
-	(SELECT count(*) FROM nodes n WHERE n.agent_version = r.version)::int
-	FROM agent_releases r`
+	(SELECT count(*) FROM nodes n WHERE n.agent_version = r.version)::int`
 
-func (a *API) scanRelease(row pgx.Row) (Release, error) {
+const releaseSelect = `SELECT ` + releaseColumns + ` FROM agent_releases r`
+
+// releaseSorts are the orders of GET /releases. Versions are not sorted as
+// text ("1.10.0" before "1.9.0"): released_at gives the order of versions.
+var releaseSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"released_at":  {Expr: "r.released_at", Kind: httpx.KeyTime},
+		"created_at":   {Expr: "r.created_at", Kind: httpx.KeyTime},
+		"channel":      {Expr: rankExpr("r.channel", releaseChannels), Kind: httpx.KeyInt},
+		"status":       {Expr: "r.status", Kind: httpx.KeyText},
+		"min_protocol": {Expr: "r.min_protocol::bigint", Kind: httpx.KeyInt},
+		"nodes":        {Expr: "(SELECT count(*) FROM nodes n WHERE n.agent_version = r.version)", Kind: httpx.KeyInt},
+	},
+	Default: "-released_at",
+	ID:      "r.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+func (a *API) scanRelease(row pgx.Row, extra ...any) (Release, error) {
 	var x Release
-	err := row.Scan(&x.ID, &x.Version, &x.Channel, &x.MinProtocol, &x.ReleasedAt, &x.Notes, &x.Manifest, &x.ManifestSignature, &x.Status, &x.CreatedAt,
-		&x.Rollouts, &x.Nodes)
+	err := row.Scan(append([]any{&x.ID, &x.Version, &x.Channel, &x.MinProtocol, &x.ReleasedAt, &x.Notes, &x.Manifest, &x.ManifestSignature, &x.Status, &x.CreatedAt,
+		&x.Rollouts, &x.Nodes}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, httpx.NotFound("Release")
 	}
@@ -325,6 +342,7 @@ func (a *API) listReleases(w http.ResponseWriter, r *http.Request) error {
 	channels := q.Enums("channel", releaseChannels...)
 	statuses := q.Enums("status", releaseStatuses...)
 	term := q.String("q")
+	k := q.Keyset(releaseSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -340,25 +358,25 @@ func (a *API) listReleases(w http.ResponseWriter, r *http.Request) error {
 		c.add(`(r.version ILIKE ? ESCAPE '\' OR r.notes ILIKE ? ESCAPE '\')`, p, p)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(r.released_at, r.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), releaseSelect+c.where()+` ORDER BY r.released_at DESC, r.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT `+releaseColumns+`, `+k.Expr()+` FROM agent_releases r`+c.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []Release{}
+	var keys []any
 	for rows.Next() {
-		x, err := a.scanRelease(rows)
+		key := k.NewKey()
+		x, err := a.scanRelease(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, x)
+		out, keys = append(out, x), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -366,7 +384,7 @@ func (a *API) listReleases(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].ReleasedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -587,14 +605,35 @@ func (a *API) deleteRelease(w http.ResponseWriter, r *http.Request) error {
 // Rollouts
 // ---------------------------------------------------------------------------
 
-const rolloutSelect = `SELECT o.id::text, o.release_id::text, r.version, r.channel, o.group_id::text, g.name, o.group_scoped AND o.group_id IS NULL, o.status, o.percent, o.max_failure_pct,
-	o.started_at, o.finished_at, o.stats, o.created_by::text, o.created_at
-	FROM agent_rollouts o JOIN agent_releases r ON r.id = o.release_id LEFT JOIN node_groups g ON g.id = o.group_id`
+const rolloutColumns = `o.id::text, o.release_id::text, r.version, r.channel, o.group_id::text, g.name, o.group_scoped AND o.group_id IS NULL, o.status, o.percent, o.max_failure_pct,
+	o.started_at, o.finished_at, o.stats, o.created_by::text, o.created_at`
 
-func scanRollout(row pgx.Row) (Rollout, error) {
+const rolloutFrom = ` FROM agent_rollouts o JOIN agent_releases r ON r.id = o.release_id LEFT JOIN node_groups g ON g.id = o.group_id`
+
+const rolloutSelect = `SELECT ` + rolloutColumns + rolloutFrom
+
+// rolloutSorts are the orders of GET /rollouts. Status sorts by the life of a
+// rollout (draft to aborted), release by the release date of its version.
+var rolloutSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at":      {Expr: "o.created_at", Kind: httpx.KeyTime},
+		"started_at":      {Expr: "o.started_at", Kind: httpx.KeyTime, Nullable: true},
+		"finished_at":     {Expr: "o.finished_at", Kind: httpx.KeyTime, Nullable: true},
+		"status":          {Expr: rankExpr("o.status", rolloutStatuses), Kind: httpx.KeyInt},
+		"percent":         {Expr: "o.percent::bigint", Kind: httpx.KeyInt},
+		"max_failure_pct": {Expr: "o.max_failure_pct::bigint", Kind: httpx.KeyInt},
+		"release":         {Expr: "r.released_at", Kind: httpx.KeyTime},
+		"group":           {Expr: "g.name", Kind: httpx.KeyText, Nullable: true},
+	},
+	Default: "-created_at",
+	ID:      "o.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+func scanRollout(row pgx.Row, extra ...any) (Rollout, error) {
 	var x Rollout
-	err := row.Scan(&x.ID, &x.ReleaseID, &x.ReleaseVersion, &x.ReleaseChannel, &x.GroupID, &x.GroupName, &x.GroupMissing, &x.Status, &x.Percent, &x.MaxFailurePct,
-		&x.StartedAt, &x.FinishedAt, &x.Stats, &x.CreatedBy, &x.CreatedAt)
+	err := row.Scan(append([]any{&x.ID, &x.ReleaseID, &x.ReleaseVersion, &x.ReleaseChannel, &x.GroupID, &x.GroupName, &x.GroupMissing, &x.Status, &x.Percent, &x.MaxFailurePct,
+		&x.StartedAt, &x.FinishedAt, &x.Stats, &x.CreatedBy, &x.CreatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, httpx.NotFound("Rollout")
 	}
@@ -639,6 +678,7 @@ func (a *API) listRollouts(w http.ResponseWriter, r *http.Request) error {
 	statuses := q.Enums("status", rolloutStatuses...)
 	release := q.UUID("release")
 	group := q.UUID("group")
+	k := q.Keyset(rolloutSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -653,25 +693,25 @@ func (a *API) listRollouts(w http.ResponseWriter, r *http.Request) error {
 		c.add("o.group_id = ?", *group)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(o.created_at, o.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), rolloutSelect+c.where()+` ORDER BY o.created_at DESC, o.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT `+rolloutColumns+`, `+k.Expr()+rolloutFrom+c.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []Rollout{}
+	var keys []any
 	for rows.Next() {
-		x, err := scanRollout(rows)
+		key := k.NewKey()
+		x, err := scanRollout(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, x)
+		out, keys = append(out, x), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -679,7 +719,7 @@ func (a *API) listRollouts(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

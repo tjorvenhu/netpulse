@@ -172,8 +172,8 @@ type IncidentEventCreate struct {
 
 func (a *API) mountIncidents(rt *httpx.Router) {
 	route(rt, "GET", "/incidents", auth.PermIncidentsRead, a.listIncidents, httpx.Doc{Summary: "List incidents including internal ones", Tag: tagIncidents,
-		Query:    []string{"status", "severity", "category", "country", "asn", "public", "origin", "from", "to", "q", "limit", "cursor"},
-		Response: []AdminIncident{}})
+		Query: []string{"status", "severity", "category", "country", "asn", "public", "origin", "from", "to", "q", "sort", "limit", "cursor"},
+		Sort:  incidentSorts.Values(), SortDefault: incidentSorts.Default, Response: []AdminIncident{}})
 	route(rt, "POST", "/incidents", auth.PermIncidentsWrite, a.createIncident, httpx.Doc{Summary: "Create a manual incident", Tag: tagIncidents,
 		Body: IncidentCreate{}, Response: AdminIncident{}, Status: 201})
 	route(rt, "GET", "/incidents/{id}", auth.PermIncidentsRead, a.getIncident, httpx.Doc{Summary: "Incident by ID or public ID with timeline, evidence and internal fields",
@@ -182,6 +182,30 @@ func (a *API) mountIncidents(rt *httpx.Router) {
 		Tag: tagIncidents, Body: IncidentPatch{}, Response: AdminIncident{}})
 	route(rt, "POST", "/incidents/{id}/events", auth.PermIncidentsWrite, a.addIncidentEvent, httpx.Doc{Summary: "Add a note or a status change to the timeline of an incident",
 		Tag: tagIncidents, Body: IncidentEventCreate{}, Response: AdminIncidentEvent{}, Status: 201})
+}
+
+// incidentSorts are the orders of GET /incidents. Severity and status sort by
+// their rank (informational to critical, suspected to false_positive), not
+// alphabetically.
+var incidentSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"started_at":      {Expr: "i.started_at", Kind: httpx.KeyTime},
+		"detected_at":     {Expr: "i.detected_at", Kind: httpx.KeyTime},
+		"updated_at":      {Expr: "i.updated_at", Kind: httpx.KeyTime},
+		"resolved_at":     {Expr: "i.resolved_at", Kind: httpx.KeyTime, Nullable: true},
+		"severity":        {Expr: rankExpr("i.severity", severities), Kind: httpx.KeyInt},
+		"status":          {Expr: rankExpr("i.status", incidentStatuses), Kind: httpx.KeyInt},
+		"category":        {Expr: "i.category", Kind: httpx.KeyText},
+		"title":           {Expr: "i.title", Kind: httpx.KeyText},
+		"public_id":       {Expr: "i.public_id", Kind: httpx.KeyText},
+		"confidence":      {Expr: "i.confidence::float8", Kind: httpx.KeyFloat},
+		"nodes_affected":  {Expr: "i.nodes_affected::bigint", Kind: httpx.KeyInt},
+		"nodes_observing": {Expr: "i.nodes_observing::bigint", Kind: httpx.KeyInt},
+		"asns_affected":   {Expr: "i.asns_affected::bigint", Kind: httpx.KeyInt},
+	},
+	Default: "-started_at",
+	ID:      "i.id",
+	IDKind:  httpx.KeyUUID,
 }
 
 const incidentColumns = `i.id::text, i.public_id, i.title, i.category, i.status, i.severity, i.impact,
@@ -225,6 +249,7 @@ func (a *API) listIncidents(w http.ResponseWriter, r *http.Request) error {
 	origins := q.Enums("origin", "automatic", "manual")
 	from, to := q.Time("from"), q.Time("to")
 	term := q.String("q")
+	k := q.Keyset(incidentSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -266,27 +291,26 @@ func (a *API) listIncidents(w http.ResponseWriter, r *http.Request) error {
 		c.add(`(i.title ILIKE ? ESCAPE '\' OR i.public_id ILIKE ? ESCAPE '\' OR i.summary ILIKE ? ESCAPE '\')`, p, p, p)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(i.started_at, i.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), `SELECT `+incidentColumns+` FROM incidents i`+c.where()+
-		` ORDER BY i.started_at DESC, i.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT `+incidentColumns+`, `+k.Expr()+` FROM incidents i`+c.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []AdminIncident{}
+	var keys []any
 	for rows.Next() {
 		var s AdminIncident
-		if err := rows.Scan(incidentDest(&s)...); err != nil {
+		key := k.NewKey()
+		if err := rows.Scan(append(incidentDest(&s), key)...); err != nil {
 			return err
 		}
 		s.Public = s.Visibility == visibilityPublic
-		out = append(out, s)
+		out, keys = append(out, s), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -294,7 +318,7 @@ func (a *API) listIncidents(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].StartedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -359,7 +383,7 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request) error {
 
 	attached := &conds{}
 	attached.add("a.incident_id = ?", d.ID)
-	if d.Anomalies, err = queryAnomalies(ctx, pool, attached, 200); err != nil {
+	if d.Anomalies, _, err = queryAnomalies(ctx, pool, attached, nil, 200); err != nil {
 		return err
 	}
 

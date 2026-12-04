@@ -9,6 +9,7 @@ import type {
   Problem,
   AdminRoutingEventListParams,
   WatchlistEntry,
+  WatchlistListParams,
 } from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
@@ -253,6 +254,9 @@ function EventsTab({ initial, problem }: { initial: Envelope<AdminRoutingEvent[]
   );
 }
 
+/** The order of the server without ?sort=, which the first page from the server component has. */
+const WATCH_DEFAULT_SORT = { id: 'prefix', desc: false };
+
 function WatchlistTab({ initial, problem }: { initial: Envelope<WatchlistEntry[]> | undefined; problem: Problem | undefined }) {
   const t = useT();
   const word = useWord();
@@ -263,8 +267,12 @@ function WatchlistTab({ initial, problem }: { initial: Envelope<WatchlistEntry[]
   const params = useMemo(() => ({ q: q || undefined }), [q]);
   const { table, list } = useListTable(
     'admin/routing/watchlist',
-    (client, request, signal) => client.admin.routing.watchlist.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.routing.watchlist.list(
+        { ...params, ...request, sort: request.sort as WatchlistListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: WATCH_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -298,6 +306,7 @@ function WatchlistTab({ initial, problem }: { initial: Envelope<WatchlistEntry[]
       {
         id: 'prefix',
         header: t('intel.routing.watchColumns.prefix'),
+        sortable: true,
         accessor: (row) => row.prefix,
         mono: true,
         hideable: false,
@@ -321,6 +330,7 @@ function WatchlistTab({ initial, problem }: { initial: Envelope<WatchlistEntry[]
       {
         id: 'label',
         header: t('intel.routing.watchColumns.label'),
+        sortable: true,
         accessor: (row) => row.label || null,
         minWidth: 180,
         width: 280,
@@ -328,12 +338,14 @@ function WatchlistTab({ initial, problem }: { initial: Envelope<WatchlistEntry[]
       {
         id: 'origin',
         header: t('intel.routing.watchColumns.origin'),
+        sortable: true,
         accessor: (row) => word('intel.origin', row.origin),
         width: 130,
       },
       {
         id: 'updated_at',
         header: t('intel.routing.watchColumns.updated'),
+        sortable: true,
         cell: (row) => <TimeAgo at={row.updated_at} />,
         width: 140,
       },

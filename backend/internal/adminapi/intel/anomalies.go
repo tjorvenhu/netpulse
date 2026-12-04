@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
-	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
@@ -114,39 +111,73 @@ type ExternalStatusEvent struct {
 
 func (a *API) mountIntelligence(rt *httpx.Router) {
 	route(rt, "GET", "/anomalies", auth.PermIncidentsRead, a.listAnomalies, httpx.Doc{Summary: "List anomalies", Tag: tagIntelligence,
-		Query:    []string{"status", "kind", "severity", "scope_type", "target", "country", "asn", "incident", "attached", "from", "to", "limit", "cursor"},
-		Response: []Anomaly{}})
+		Query: []string{"status", "kind", "severity", "scope_type", "target", "country", "asn", "incident", "attached", "from", "to", "sort", "limit", "cursor"},
+		Sort:  anomalySorts.Values(), SortDefault: anomalySorts.Default, Response: []Anomaly{}})
 	route(rt, "GET", "/correlation", auth.PermIncidentsRead, a.getCorrelation, httpx.Doc{Summary: "State of anomaly detection and correlation as the tables show it",
 		Tag: tagIntelligence, Response: Correlation{}})
 	route(rt, "GET", "/external-status", auth.PermIncidentsRead, a.listExternalStatus, httpx.Doc{Summary: "List entries of official status pages", Tag: tagIntelligence,
-		Query: []string{"provider", "status", "resolved", "from", "to", "q", "limit", "cursor"}, Response: []ExternalStatusEvent{}})
+		Query: []string{"provider", "status", "resolved", "from", "to", "q", "sort", "limit", "cursor"},
+		Sort:  externalSorts.Values(), SortDefault: externalSorts.Default, Response: []ExternalStatusEvent{}})
 }
 
-const anomalySelect = `SELECT a.id::text, a.detected_at, a.window_start, a.window_end, a.kind, a.metric, a.scope_type, a.scope_id, t.name, a.dimension,
+const anomalyColumns = `a.id::text, a.detected_at, a.window_start, a.window_end, a.kind, a.metric, a.scope_type, a.scope_id, t.name, a.dimension,
 	a.observed, a.baseline, a.deviation, a.severity, a.nodes_affected, a.nodes_observing, a.asns_affected, a.countries_affected, a.status, a.closed_at,
-	a.incident_id::text, i.public_id, a.fingerprint, a.details
+	a.incident_id::text, i.public_id, a.fingerprint, a.details`
+
+const anomalyFrom = `
 	FROM anomalies a LEFT JOIN incidents i ON i.id = a.incident_id
 	LEFT JOIN targets t ON a.scope_type = 'target' AND t.id::text = a.scope_id`
 
-// queryAnomalies runs anomalySelect with a WHERE clause built by conds and
-// returns up to limit rows, newest first.
-func queryAnomalies(ctx context.Context, q auth.Querier, c *conds, limit int) ([]Anomaly, error) {
-	rows, err := q.Query(ctx, anomalySelect+c.where()+` ORDER BY a.detected_at DESC, a.id DESC LIMIT `+c.arg(limit), c.args...)
+// anomalySorts are the orders of GET /anomalies. Severity and status sort by
+// their rank, not alphabetically.
+var anomalySorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"detected_at":     {Expr: "a.detected_at", Kind: httpx.KeyTime},
+		"window_start":    {Expr: "a.window_start", Kind: httpx.KeyTime},
+		"closed_at":       {Expr: "a.closed_at", Kind: httpx.KeyTime, Nullable: true},
+		"severity":        {Expr: rankExpr("a.severity", severities), Kind: httpx.KeyInt},
+		"status":          {Expr: rankExpr("a.status", anomalyStatuses), Kind: httpx.KeyInt},
+		"kind":            {Expr: "a.kind", Kind: httpx.KeyText},
+		"scope_type":      {Expr: "a.scope_type", Kind: httpx.KeyText},
+		"deviation":       {Expr: "a.deviation", Kind: httpx.KeyFloat, Nullable: true},
+		"nodes_affected":  {Expr: "a.nodes_affected::bigint", Kind: httpx.KeyInt},
+		"asns_affected":   {Expr: "a.asns_affected::bigint", Kind: httpx.KeyInt},
+		"nodes_observing": {Expr: "a.nodes_observing::bigint", Kind: httpx.KeyInt},
+	},
+	Default: "-detected_at",
+	ID:      "a.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+// queryAnomalies selects anomalies with a WHERE clause built by conds and
+// returns up to limit rows in the order of k, newest first without k. keys
+// holds the sort key of each row when k is given.
+func queryAnomalies(ctx context.Context, q auth.Querier, c *conds, k *httpx.Keyset, limit int) (out []Anomaly, keys []any, err error) {
+	cols, order := anomalyColumns, "a.detected_at DESC, a.id DESC"
+	if k != nil {
+		cols, order = anomalyColumns+", "+k.Expr(), k.OrderBy()
+	}
+	rows, err := q.Query(ctx, `SELECT `+cols+anomalyFrom+c.where()+` ORDER BY `+order+` LIMIT `+c.arg(limit), c.args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := []Anomaly{}
+	out = []Anomaly{}
 	for rows.Next() {
 		var x Anomaly
-		if err := rows.Scan(&x.ID, &x.DetectedAt, &x.WindowStart, &x.WindowEnd, &x.Kind, &x.Metric, &x.ScopeType, &x.ScopeID, &x.ScopeLabel, &x.Dimension,
+		dst := []any{&x.ID, &x.DetectedAt, &x.WindowStart, &x.WindowEnd, &x.Kind, &x.Metric, &x.ScopeType, &x.ScopeID, &x.ScopeLabel, &x.Dimension,
 			&x.Observed, &x.Baseline, &x.Deviation, &x.Severity, &x.NodesAffected, &x.NodesObserving, &x.ASNsAffected, &x.CountriesAffected, &x.Status,
-			&x.ClosedAt, &x.IncidentID, &x.IncidentPublicID, &x.Fingerprint, &x.Details); err != nil {
-			return nil, err
+			&x.ClosedAt, &x.IncidentID, &x.IncidentPublicID, &x.Fingerprint, &x.Details}
+		if k != nil {
+			key := k.NewKey()
+			dst, keys = append(dst, key), append(keys, key)
+		}
+		if err := rows.Scan(dst...); err != nil {
+			return nil, nil, err
 		}
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	return out, keys, rows.Err()
 }
 
 func (a *API) listAnomalies(w http.ResponseWriter, r *http.Request) error {
@@ -166,6 +197,7 @@ func (a *API) listAnomalies(w http.ResponseWriter, r *http.Request) error {
 	incident := q.UUID("incident")
 	attached := q.Bool("attached")
 	from, to := q.Time("from"), q.Time("to")
+	k := q.Keyset(anomalySorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -218,21 +250,18 @@ func (a *API) listAnomalies(w http.ResponseWriter, r *http.Request) error {
 		c.add("a.detected_at < ?", *to)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(a.detected_at, a.id) < (?, ?)", at, id)
 	}
-	out, err := queryAnomalies(r.Context(), pool, c, limit+1)
+	out, keys, err := queryAnomalies(r.Context(), pool, c, &k, limit+1)
 	if err != nil {
 		return err
 	}
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].DetectedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -326,6 +355,22 @@ func (a *API) getCorrelation(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, out, a.d.Meta())
 }
 
+// externalSorts are the orders of GET /external-status.
+var externalSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"updated_at":  {Expr: "e.updated_at", Kind: httpx.KeyTime},
+		"started_at":  {Expr: "e.started_at", Kind: httpx.KeyTime, Nullable: true},
+		"resolved_at": {Expr: "e.resolved_at", Kind: httpx.KeyTime, Nullable: true},
+		"provider":    {Expr: "p.slug::text", Kind: httpx.KeyText},
+		"title":       {Expr: "e.title", Kind: httpx.KeyText},
+		"status":      {Expr: "e.status", Kind: httpx.KeyText},
+		"impact":      {Expr: "e.impact", Kind: httpx.KeyText},
+	},
+	Default: "-updated_at",
+	ID:      "e.id",
+	IDKind:  httpx.KeyUUID,
+}
+
 func (a *API) listExternalStatus(w http.ResponseWriter, r *http.Request) error {
 	pool, err := a.pool()
 	if err != nil {
@@ -338,6 +383,7 @@ func (a *API) listExternalStatus(w http.ResponseWriter, r *http.Request) error {
 	resolved := q.Bool("resolved")
 	from, to := q.Time("from"), q.Time("to")
 	term := q.String("q")
+	k := q.Keyset(externalSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -366,29 +412,28 @@ func (a *API) listExternalStatus(w http.ResponseWriter, r *http.Request) error {
 		c.add(`e.title ILIKE ? ESCAPE '\'`, like(term))
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(e.updated_at, e.id) < (?, ?)", at, id)
 	}
 	rows, err := pool.Query(r.Context(), `SELECT e.id::text, p.id::text, p.slug::text, p.name, e.external_id, e.title, e.status, e.impact, e.url,
-		e.started_at, e.resolved_at, e.updated_at
+		e.started_at, e.resolved_at, e.updated_at, `+k.Expr()+`
 		FROM external_status_events e JOIN providers p ON p.id = e.provider_id`+c.where()+
-		` ORDER BY e.updated_at DESC, e.id DESC LIMIT `+c.arg(limit+1), c.args...)
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []ExternalStatusEvent{}
+	var keys []any
 	for rows.Next() {
 		var x ExternalStatusEvent
+		key := k.NewKey()
 		if err := rows.Scan(&x.ID, &x.ProviderID, &x.Provider, &x.ProviderName, &x.ExternalID, &x.Title, &x.Status, &x.Impact, &x.URL,
-			&x.StartedAt, &x.ResolvedAt, &x.UpdatedAt); err != nil {
+			&x.StartedAt, &x.ResolvedAt, &x.UpdatedAt, key); err != nil {
 			return err
 		}
-		out = append(out, x)
+		out, keys = append(out, x), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -396,7 +441,7 @@ func (a *API) listExternalStatus(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].UpdatedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

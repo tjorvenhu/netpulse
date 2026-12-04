@@ -179,6 +179,39 @@ function adminIncident(world: World, incident: DemoIncident): AdminIncident {
 // Incidents
 // ---------------------------------------------------------------------------
 
+/** The ranks the server sorts by (lifecycle order), not the alphabet. */
+const INCIDENT_STATUS_ORDER = ['suspected', 'investigating', 'confirmed', 'monitoring', 'resolved', 'false_positive'];
+const ANOMALY_STATUS_ORDER = ['open', 'closed', 'dismissed'];
+
+function rank(order: readonly string[], value: string): number {
+  return order.indexOf(value) + 1;
+}
+
+/**
+ * A text key that orders prefixes like PostgreSQL orders cidr: IPv4 before IPv6, then by address,
+ * then by prefix length.
+ */
+export function prefixKey(prefix: string): string {
+  const [address = '', length = '0'] = prefix.split('/');
+  let family = '4';
+  let hex = '';
+  if (address.includes(':')) {
+    family = '6';
+    const [head = '', tail = ''] = address.split('::');
+    const left = head ? head.split(':') : [];
+    const right = address.includes('::') && tail ? tail.split(':') : [];
+    const fill = address.includes('::') ? 8 - left.length - right.length : 0;
+    const groups = [...left, ...Array<string>(Math.max(0, fill)).fill('0'), ...right];
+    hex = groups.map((group) => group.padStart(4, '0')).join('');
+  } else {
+    hex = address
+      .split('.')
+      .map((octet) => Number(octet).toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${family}${hex.toLowerCase()}/${length.padStart(3, '0')}`;
+}
+
 const INCIDENT_LIST: ListSpec<AdminIncident> = {
   filters: {
     status: (item, values) => oneOf(item.status, values),
@@ -190,7 +223,25 @@ const INCIDENT_LIST: ListSpec<AdminIncident> = {
     origin: (item, values) => oneOf(item.origin, values),
   },
   search: (item) => [item.title, item.public_id],
-  sort: { severity: (item) => SEVERITY_RANK[item.severity as Severity] },
+  sortable: [
+    'started_at',
+    'detected_at',
+    'updated_at',
+    'resolved_at',
+    'severity',
+    'status',
+    'category',
+    'title',
+    'public_id',
+    'confidence',
+    'nodes_affected',
+    'nodes_observing',
+    'asns_affected',
+  ],
+  sort: {
+    severity: (item) => SEVERITY_RANK[item.severity as Severity],
+    status: (item) => rank(INCIDENT_STATUS_ORDER, item.status),
+  },
   defaultSort: '-started_at',
 };
 
@@ -714,6 +765,23 @@ const ANOMALY_LIST: ListSpec<Anomaly> = {
     incident: (item, values) => oneOf(item.incident_id, values) || oneOf(item.incident_public_id, values),
     attached: (item, values) => values.some((value) => (value === 'true') === (item.incident_id !== null)),
   },
+  sortable: [
+    'detected_at',
+    'window_start',
+    'closed_at',
+    'severity',
+    'status',
+    'kind',
+    'scope_type',
+    'deviation',
+    'nodes_affected',
+    'nodes_observing',
+    'asns_affected',
+  ],
+  sort: {
+    severity: (item) => SEVERITY_RANK[item.severity as Severity],
+    status: (item) => rank(ANOMALY_STATUS_ORDER, item.status),
+  },
   defaultSort: '-detected_at',
 };
 
@@ -842,6 +910,7 @@ const EXTERNAL_LIST: ListSpec<ExternalStatusEvent> = {
     resolved: (item, values) => values.some((value) => (value === 'true') === (item.resolved_at !== null)),
   },
   search: (item) => [item.title, item.provider_name, item.provider],
+  sortable: ['updated_at', 'started_at', 'resolved_at', 'provider', 'title', 'status', 'impact'],
   defaultSort: '-updated_at',
 };
 
@@ -952,6 +1021,8 @@ const WATCH_LIST: ListSpec<WatchlistEntry> = {
     asn: (item, values) => item.expected_origins.some((asn) => oneOf(asn, values)),
   },
   search: (item) => [item.label, item.prefix],
+  sortable: ['prefix', 'label', 'origin', 'created_at', 'updated_at'],
+  sort: { prefix: (item) => prefixKey(item.prefix) },
   defaultSort: 'prefix',
 };
 
