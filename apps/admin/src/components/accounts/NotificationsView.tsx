@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import type {
   ChannelConfig,
   Delivery,
+  DeliveryListParams,
   Envelope,
   ManageChannel,
   ManageRule,
@@ -1113,6 +1114,9 @@ function deliveryMark(status: string): 'ok' | 'crit' | 'pending' | 'off' | 'bund
   return 'off';
 }
 
+/** The order of the server without ?sort=: newest deliveries first. */
+const DELIVERY_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 function DeliveriesTable({
   initial,
   channels,
@@ -1134,10 +1138,15 @@ function DeliveriesTable({
     'admin/notifications/deliveries',
     (client, request, signal) =>
       client.admin.notifications.deliveries(
-        { ...params, cursor: request.cursor, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor,
+          limit: request.limit,
+          sort: request.sort as DeliveryListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: DELIVERY_DEFAULT_SORT },
   );
 
   const filterDefs = useMemo<FilterDefinition[]>(
@@ -1164,6 +1173,7 @@ function DeliveriesTable({
     () => [
       {
         id: 'created_at',
+        sortable: true,
         header: t('accounts.notifications.deliveries.columns.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,
@@ -1183,6 +1193,8 @@ function DeliveriesTable({
       },
       {
         id: 'event',
+        sortable: true,
+        sortKey: 'event_type',
         header: t('accounts.notifications.deliveries.columns.event'),
         accessor: (row) => row.event_type,
         cell: (row) => eventLabel(t, row.event_type),
@@ -1190,12 +1202,14 @@ function DeliveriesTable({
       },
       {
         id: 'subject',
+        sortable: true,
         header: t('accounts.notifications.deliveries.columns.subject'),
         accessor: (row) => row.subject,
         width: 320,
       },
       {
         id: 'status',
+        sortable: true,
         header: t('accounts.notifications.deliveries.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => (
@@ -1212,6 +1226,7 @@ function DeliveriesTable({
       },
       {
         id: 'attempts',
+        sortable: true,
         header: t('accounts.notifications.deliveries.columns.attempts'),
         accessor: (row) => row.attempts,
         cell: (row) => <Value value={row.attempts} />,

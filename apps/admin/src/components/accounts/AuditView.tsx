@@ -3,7 +3,7 @@
 import { Filter, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { AuditLog, Envelope } from '@netpulse/api-client';
+import type { AuditListParams, AuditLog, Envelope } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   Button,
@@ -54,6 +54,9 @@ function actorTone(type: string): 'neutral' | 'accent' | 'info' {
   return type === 'user' ? 'neutral' : type === 'api_key' ? 'accent' : 'info';
 }
 
+/** The order of the server without ?sort=: newest entries first. */
+const AUDIT_DEFAULT_SORT = { id: 'at', desc: true };
+
 export interface AuditViewProps {
   initial: Envelope<AuditLog[]> | undefined;
 }
@@ -85,8 +88,16 @@ export function AuditView({ initial }: AuditViewProps) {
   const { table } = useListTable(
     'admin/audit-logs',
     (client, request, signal) =>
-      client.admin.audit({ ...params, cursor: request.cursor, limit: request.limit }, { signal }),
-    { initial, params },
+      client.admin.audit(
+        {
+          ...params,
+          cursor: request.cursor,
+          limit: request.limit,
+          sort: request.sort as AuditListParams['sort'],
+        },
+        { signal },
+      ),
+    { initial, params, defaultSort: AUDIT_DEFAULT_SORT },
   );
 
   const filterDefs = useMemo<FilterDefinition[]>(
@@ -126,6 +137,7 @@ export function AuditView({ initial }: AuditViewProps) {
     () => [
       {
         id: 'at',
+        sortable: true,
         header: t('accounts.audit.columns.at'),
         accessor: (row) => row.at,
         cell: (row) => <TimeAgo at={row.at} />,
@@ -133,12 +145,15 @@ export function AuditView({ initial }: AuditViewProps) {
       },
       {
         id: 'actor',
+        sortable: true,
+        sortKey: 'actor_label',
         header: t('accounts.audit.columns.actor'),
         accessor: (row) => row.actor_label,
         width: 230,
       },
       {
         id: 'actor_type',
+        sortable: true,
         header: t('accounts.audit.columns.actorType'),
         accessor: (row) => row.actor_type,
         cell: (row) =>
@@ -147,6 +162,7 @@ export function AuditView({ initial }: AuditViewProps) {
       },
       {
         id: 'action',
+        sortable: true,
         header: t('accounts.audit.columns.action'),
         accessor: (row) => row.action,
         cell: (row) => (
@@ -158,6 +174,7 @@ export function AuditView({ initial }: AuditViewProps) {
       },
       {
         id: 'entity_type',
+        sortable: true,
         header: t('accounts.audit.entityType'),
         accessor: (row) => row.entity_type,
         mono: true,
@@ -165,6 +182,8 @@ export function AuditView({ initial }: AuditViewProps) {
       },
       {
         id: 'entity',
+        sortable: true,
+        sortKey: 'entity_id',
         header: t('accounts.audit.entityId'),
         accessor: (row) => row.entity_id,
         cell: (row) =>

@@ -7,6 +7,7 @@ import {
   toApiError,
   type AdminOrganization,
   type AdminOrganizationDetail,
+  type AdminOrganizationListParams,
   type AdminOrganizationMember,
   type AdminOrganizationNode,
   type AdminOrganizationUpdate,
@@ -110,6 +111,9 @@ function PublicLabel({ org }: { org: AdminOrganization }) {
   );
 }
 
+/** The order of the server without ?sort=: newest organizations first. */
+const ORG_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 export interface OrganizationsViewProps {
   initial: Envelope<AdminOrganization[]> | undefined;
 }
@@ -138,10 +142,15 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
     'admin/organizations',
     (client, request, signal) =>
       client.admin.organizations.list(
-        { ...params, cursor: request.cursor, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor,
+          limit: request.limit,
+          sort: request.sort as AdminOrganizationListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: ORG_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -217,6 +226,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
     return [
       {
         id: 'name',
+        sortable: true,
         header: t('organizations.columns.name'),
         accessor: (row) => row.name,
         hideable: false,
@@ -224,6 +234,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'slug',
+        sortable: true,
         header: t('organizations.columns.slug'),
         accessor: (row) => row.slug,
         mono: true,
@@ -231,6 +242,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'kind',
+        sortable: true,
         header: t('organizations.columns.kind'),
         accessor: (row) => row.kind,
         cell: (row) => (
@@ -254,6 +266,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'members',
+        sortable: true,
         header: t('organizations.columns.members'),
         accessor: (row) => row.members,
         cell: (row) => <Value value={row.members} unit="integer" />,
@@ -262,6 +275,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'active_nodes',
+        sortable: true,
         header: t('organizations.columns.nodes'),
         accessor: (row) => row.active_nodes,
         cell: (row) => <Value value={row.active_nodes} unit="integer" />,
@@ -270,6 +284,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'status',
+        sortable: true,
         header: t('organizations.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => <StatusLabel org={row} />,
@@ -284,6 +299,7 @@ export function OrganizationsView({ initial }: OrganizationsViewProps) {
       },
       {
         id: 'created_at',
+        sortable: true,
         header: t('organizations.columns.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,

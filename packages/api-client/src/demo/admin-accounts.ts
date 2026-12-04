@@ -37,7 +37,7 @@ import {
   type DemoRoute,
   type Reply,
 } from './http';
-import { listReply, oneOf, paginate } from './lists';
+import { filterAndSort, listReply, oneOf, paginate, type ListSpec } from './lists';
 import type { World } from './model';
 import { DAY, HOUR, iso, MINUTE, rngFor, type Rng } from './rng';
 
@@ -922,6 +922,25 @@ function findUser(s: AccountState, id: string): StoredUser {
   return user;
 }
 
+// The sort whitelists of the server (backend/internal/adminapi/manage).
+export const USER_SORT = ['email', 'display_name', 'role', 'status', 'last_login_at', 'created_at', 'updated_at'];
+export const API_KEY_SORT = [
+  'name',
+  'prefix',
+  'owner_email',
+  'rate_limit_per_min',
+  'last_used_at',
+  'expires_at',
+  'revoked_at',
+  'created_at',
+];
+export const AUDIT_SORT = ['at', 'actor_type', 'actor_label', 'action', 'entity_type', 'entity_id'];
+export const DELIVERY_SORT = ['created_at', 'sent_at', 'status', 'event_type', 'subject', 'attempts'];
+
+const KEY_LIST: ListSpec<StoredKey> = { sortable: API_KEY_SORT, defaultSort: '-created_at' };
+const AUDIT_LIST: ListSpec<AuditLog> = { sortable: AUDIT_SORT, defaultSort: '-at' };
+const DELIVERY_LIST: ListSpec<Delivery> = { sortable: DELIVERY_SORT, defaultSort: '-created_at' };
+
 function listUsers(ctx: Ctx): Reply<User[]> {
   const s = stateOf(ctx.world);
   const roles = ctx.query.list('role');
@@ -937,6 +956,8 @@ function listUsers(ctx: Ctx): Reply<User[]> {
       status: (user, values) => oneOf(user.status, values),
     },
     search: (user) => [user.email, user.display_name],
+    sortable: USER_SORT,
+    defaultSort: '-created_at',
   });
   return { ...reply, data: reply.data.map(publicUser) };
 }
@@ -1156,7 +1177,7 @@ function listKeys(ctx: Ctx): Reply<AdminAPIKey[]> {
   let keys = s.keys;
   if (user !== null) keys = keys.filter((key) => key.user_id === user);
   if (revoked !== null) keys = keys.filter((key) => (key.revoked_at !== null) === revoked);
-  const page = paginate(keys, ctx.query);
+  const page = paginate(filterAndSort(keys, ctx.query, KEY_LIST), ctx.query);
   return { data: page.data.map(publicKey), page: { ...page.page, total: null } };
 }
 
@@ -1341,7 +1362,7 @@ function listAudit(ctx: Ctx): Reply<AuditLog[]> {
     }
     return true;
   });
-  const page = paginate(rows, q);
+  const page = paginate(filterAndSort(rows, q, AUDIT_LIST), q);
   return { data: page.data, page: { ...page.page, total: null } };
 }
 
@@ -1738,7 +1759,7 @@ function listDeliveries(ctx: Ctx): Reply<Delivery[]> {
       (channel === null || row.channel_id === channel) &&
       (!statuses || statuses.includes(row.status)),
   );
-  const page = paginate(rows, ctx.query);
+  const page = paginate(filterAndSort(rows, ctx.query, DELIVERY_LIST), ctx.query);
   return { data: page.data, page: { ...page.page, total: null } };
 }
 

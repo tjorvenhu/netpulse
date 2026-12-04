@@ -7,6 +7,7 @@ import type { SavedView, SavedViewScope, SearchResponse, SearchResult } from '..
 import { bodyObject, conflict, invalid, notFound, param, type Ctx, type Reply } from './http';
 import type { World } from './model';
 import { recordRows } from './records';
+import { filterAndSort, type ListSpec } from './lists';
 import { iso } from './rng';
 import { nextId } from './world';
 
@@ -51,6 +52,14 @@ function ownView(ctx: Ctx): SavedView {
   return found;
 }
 
+/** Sort whitelist of GET /saved-views. Without ?sort= the list is ordered by scope, then name. */
+export const SAVED_VIEW_SORT = ['name', 'scope', 'created_at'];
+
+const VIEW_LIST: ListSpec<SavedView> = {
+  sortable: SAVED_VIEW_SORT,
+  sort: { name: (view) => view.name.toLowerCase() },
+};
+
 export function savedViews(ctx: Ctx): Reply<SavedView[]> {
   const scopes = ctx.query.list('scope') ?? [];
   const unknown = scopes.find((scope) => !SAVED_VIEW_SCOPES.includes(scope as SavedViewScope));
@@ -64,7 +73,7 @@ export function savedViews(ctx: Ctx): Reply<SavedView[]> {
       (a, b) =>
         a.scope.localeCompare(b.scope) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
     );
-  return { data };
+  return { data: [...filterAndSort(data, ctx.query, VIEW_LIST)] };
 }
 
 export function createSavedView(ctx: Ctx): Reply<SavedView> {

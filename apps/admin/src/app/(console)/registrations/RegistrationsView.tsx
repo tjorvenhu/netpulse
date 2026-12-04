@@ -3,8 +3,15 @@
 import { Check, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { EnrollmentToken, Envelope, PendingAccount, PendingNode, Registrations } from '@netpulse/api-client';
-import { useApiClient, useQuery } from '@netpulse/api-client/react';
+import type {
+  EnrollmentToken,
+  Envelope,
+  PendingAccount,
+  PendingNode,
+  RegistrationListParams,
+  Registrations,
+} from '@netpulse/api-client';
+import { toSortParam, useApiClient, useQuery } from '@netpulse/api-client/react';
 import {
   AsnLabel,
   Button,
@@ -16,6 +23,7 @@ import {
   Section,
   TimeAgo,
   type DataTableColumn,
+  type DataTableSort,
 } from '@netpulse/ui';
 
 import { ActionDialog } from '@/components/ops/ActionDialog';
@@ -27,6 +35,8 @@ import { REGISTRATION_LIMIT } from './limits';
 import { TokensSection } from './TokensSection';
 
 const NO_IDS: string[] = [];
+/** The order of the server without ?sort=: newest registrations first. */
+const DEFAULT_SORT: DataTableSort = { id: 'registered_at', desc: true };
 const CLAIMS = ['none', 'open', 'claimed', 'expired'] as const;
 
 type Pending = { kind: 'approve'; ids: string[]; name: string } | { kind: 'reject'; ids: string[]; name: string };
@@ -42,10 +52,15 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
   const canWrite = useCan('nodes.write');
   const canTokens = useCan('enrollment.read');
 
+  const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT);
+  const sortParam = toSortParam(sort) as RegistrationListParams['sort'];
+  // The page from the server is in the default order: it seeds only that key.
+  const isDefaultSort = sortParam === undefined || sortParam === toSortParam(DEFAULT_SORT);
   const { data, envelope, error, isLoading, reload } = useQuery(
-    'admin/registrations',
-    (client, signal) => client.admin.registrations({ limit: REGISTRATION_LIMIT }, { signal }),
-    { fallbackData: initial, refreshInterval: 60_000 },
+    isDefaultSort ? 'admin/registrations' : `admin/registrations?sort=${sortParam}`,
+    (client, signal) =>
+      client.admin.registrations({ limit: REGISTRATION_LIMIT, sort: sortParam }, { signal }),
+    { fallbackData: isDefaultSort ? initial : undefined, refreshInterval: 60_000 },
   );
   const nodes = data?.nodes ?? [];
   const accounts = data?.accounts ?? [];
@@ -57,6 +72,7 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
     const columns: DataTableColumn<PendingNode>[] = [
       {
         id: 'name',
+        sortable: true,
         header: t('opsNodes.registrations.name'),
         accessor: (row) => row.name,
         cell: (row) => (
@@ -69,6 +85,7 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
       },
       {
         id: 'ownership',
+        sortable: true,
         header: t('opsNodes.registrations.ownership'),
         accessor: (row) => row.ownership,
         cell: (row) =>
@@ -86,6 +103,7 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
       },
       {
         id: 'country',
+        sortable: true,
         header: t('opsNodes.registrations.country'),
         accessor: (row) => row.country,
         cell: (row) => <CountryLabel code={row.country} />,
@@ -93,13 +111,14 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
       },
       {
         id: 'asn',
+        sortable: true,
         header: t('opsNodes.registrations.network'),
         accessor: (row) => row.asn,
         cell: (row) => <AsnLabel asn={row.asn} name={row.as_name} />,
         width: 220,
       },
-      { id: 'type', header: t('opsNodes.registrations.type'), accessor: (row) => row.network_type, mono: true, width: 80 },
-      { id: 'version', header: t('opsNodes.registrations.version'), accessor: (row) => row.agent_version, mono: true, width: 100 },
+      { id: 'type', sortable: true, sortKey: 'network_type', header: t('opsNodes.registrations.type'), accessor: (row) => row.network_type, mono: true, width: 80 },
+      { id: 'version', sortable: true, sortKey: 'agent_version', header: t('opsNodes.registrations.version'), accessor: (row) => row.agent_version, mono: true, width: 100 },
       {
         id: 'token',
         header: t('opsNodes.registrations.token'),
@@ -119,6 +138,7 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
       },
       {
         id: 'registered_at',
+        sortable: true,
         header: t('opsNodes.registrations.registered'),
         accessor: (row) => row.registered_at,
         cell: (row) => <TimeAgo at={row.registered_at} />,
@@ -199,6 +219,9 @@ export function RegistrationsView({ initial, tokens }: RegistrationsViewProps) {
             getRowId={(row) => row.id}
             aria-label={t('opsNodes.registrations.nodesLabel')}
             storageKey="admin.registrations"
+            sort={sort}
+            onSortChange={setSort}
+            manualSorting
             selectable={canWrite}
             selectedIds={selected}
             onSelectionChange={setSelected}
