@@ -6,7 +6,9 @@
 # fetched on that day and answered in the named format:
 #   statuspage_io  <status page>/api/v2/summary.json (Atlassian Statuspage)
 #   instatus       <status page>/summary.json (Instatus)
-#   custom         RSS feed of a Status.io page, or the JSON API of a Cachet page
+#   cachet         <status page>/api/v1/incidents (Cachet 2.x); "#tz=<zone>"
+#                  names the zone of its times, which carry no offset
+#   custom         a format NetPulse does not read
 # country is set only where an official page of the operator gave the address.
 #
 # Looked for and left out because no official public status page was found:
@@ -207,10 +209,12 @@ providers:
     name: IX.br
     kind: ixp_operator
     website: https://ix.br
-    # Cachet page linked from ix.br: JSON API of the incidents.
+    # Cachet 2 page linked from ix.br: JSON API of the incidents. Its times
+    # are Brasilia time without an offset (checked 2026-12-04 against the
+    # duration field), hence the zone in the fragment.
     status_page_url: https://status.ix.br
-    status_api_url: https://status.ix.br/api/v1/incidents
-    status_api_kind: custom
+    status_api_url: https://status.ix.br/api/v1/incidents#tz=America/Sao_Paulo
+    status_api_kind: cachet
     country: BR
 
   # Transit

@@ -119,10 +119,13 @@ func TestStatusFormatWrongShape(t *testing.T) {
 		"betterstk":  fixture(t, "statusformats/betterstack-index.json"),
 		"rss":        fixture(t, "statusformats/generic.rss"),
 		"atom":       fixture(t, "statusformats/gcp-feed.atom"),
+		"cachet2":    fixture(t, "statusformats/cachet-v2-incidents.json"),
+		"cachet3":    fixture(t, "statusformats/cachet-v3-incidents.json"),
 		"html":       []byte("<!doctype html><html><body>Status</body></html>"),
 	}
 	own := map[string]string{KindIncidentIO: "incidentio", KindInstatus: "instatus", KindStatusIO: "statusio", KindGoogleCloud: "gcp",
-		KindBetterStack: "betterstk", KindRSS: "rss", KindAzureRSS: "rss", KindAWSHealth: "rss", KindAtom: "atom"}
+		KindBetterStack: "betterstk", KindRSS: "rss", KindAzureRSS: "rss", KindAWSHealth: "rss", KindAtom: "atom",
+		KindCachet: "cachet2", KindCachetV3: "cachet3"}
 	for kind, f := range statusFormats {
 		for name, body := range docs {
 			if own[kind] == name {
@@ -148,6 +151,11 @@ func TestStatusFormatURLs(t *testing.T) {
 		{KindAWSHealth, "https://status.aws.amazon.com/rss/all.rss#x", "https://status.aws.amazon.com/rss/all.rss"},
 		{KindRSS, "ftp://status.example.net/feed", "error"},
 		{KindAtom, "https://user:pw@status.example.net/feed", "error"},
+		{KindCachet, "https://status.ix.br", "https://status.ix.br/api/v1/incidents?sort=id&order=desc&per_page=50"},
+		{KindCachet, "https://status.ix.br/api/v1/incidents#tz=America/Sao_Paulo", "https://status.ix.br/api/v1/incidents?sort=id&order=desc&per_page=50"},
+		{KindCachet, "https://example.net/status/api/v1/incidents?page=2", "https://example.net/status/api/v1/incidents?sort=id&order=desc&per_page=50"},
+		{KindCachetV3, "https://v3.cachethq.io/", "https://v3.cachethq.io/api/incidents?sort=-id&per_page=50&include=components"},
+		{KindCachetV3, "https://v3.cachethq.io/api/incidents", "https://v3.cachethq.io/api/incidents?sort=-id&per_page=50&include=components"},
 	} {
 		got, err := statusFormats[tc.kind].requestURL(tc.in)
 		if err != nil {

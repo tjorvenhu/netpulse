@@ -100,6 +100,8 @@ const STATUS_API_KINDS = [
   'azure_rss',
   'rss',
   'atom',
+  'cachet',
+  'cachet_v3',
   'custom',
 ];
 const BLOCK_KINDS = ['cidr', 'hostname', 'domain_suffix', 'asn'];

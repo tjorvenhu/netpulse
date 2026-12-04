@@ -11,6 +11,10 @@ a few entries; texts of incident updates removed, otherwise unchanged:
   gcp-feed.atom                  https://status.cloud.google.com/en/feed.atom
   aws-all.rss                    https://status.aws.amazon.com/rss/all.rss
   azure-empty.rss                https://rssfeed.azure.status.microsoft/en-us/status/feed/
+  cachet-v2-incidents.json       https://status.ix.br/api/v1/incidents?sort=id&order=desc&per_page=3
+                                 (Cachet 2; incident and update messages emptied)
+  cachet-v3-incidents.json       https://v3.cachethq.io/api/incidents?per_page=3&sort=-id&include=components
+                                 (the Cachet 3 demo; incident messages emptied)
 
 Built from documentation, because no page had an ongoing incident when they
 were fetched. Names, ids and times are fixture values:

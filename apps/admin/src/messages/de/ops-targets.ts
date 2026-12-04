@@ -475,6 +475,8 @@ export const opsTargets = {
       azure_rss: 'Azure-Status RSS',
       rss: 'RSS-Feed',
       atom: 'Atom-Feed',
+      cachet: 'Cachet 2 (API v1)',
+      cachet_v3: 'Cachet 3',
       custom: 'Eigenes Format (wird nicht gelesen)',
     },
     filters: {
