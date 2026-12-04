@@ -86,6 +86,7 @@ type Controller struct {
 	heartbeatSec  int
 	flushSec      int
 	backoffMs     int
+	dropAcks      int
 	reject        func(protocol.Result) string
 	requests      map[string]int // per path, including refused ones
 	refused       map[string]int // per error code
@@ -320,6 +321,21 @@ func (c *Controller) writeError(w http.ResponseWriter, status int, code, msg str
 	}
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(protocol.ErrorResponse{Code: code, Message: msg, ServerTime: now, RetryAfter: retryAfter})
+}
+
+// discard swallows a response so that the connection can be cut instead.
+type discard struct{ http.ResponseWriter }
+
+func (discard) Header() http.Header         { return http.Header{} }
+func (discard) Write(p []byte) (int, error) { return len(p), nil }
+func (discard) WriteHeader(int)             {}
+
+// DropResultAcks makes the controller accept the next n result batches and
+// then cut the connection without acknowledging them.
+func (c *Controller) DropResultAcks(n int) {
+	c.mu.Lock()
+	c.dropAcks = n
+	c.mu.Unlock()
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -590,6 +606,20 @@ func (c *Controller) handleResults(w http.ResponseWriter, r *http.Request, n *No
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n.Batches++
+	if c.dropAcks > 0 {
+		// Store the batch but lose the answer, as a connection that
+		// breaks at the wrong moment does. The agent must send again.
+		c.dropAcks--
+		orig := w
+		defer func() {
+			if hj, ok := orig.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					conn.Close()
+				}
+			}
+		}()
+		w = discard{w}
+	}
 	ack := protocol.ResultAck{BackoffMs: c.backoffMs, ServerTime: c.now()}
 	for _, res := range batch.Results {
 		if _, dup := n.seen[res.ID]; dup {
