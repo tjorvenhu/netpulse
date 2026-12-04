@@ -55,7 +55,10 @@ type Entity struct {
 	// KeepLocation leaves latitude, longitude and accuracy alone: the
 	// position of this entity comes from somewhere else (FillEntityLocation).
 	KeepLocation bool
-	Website      string
+	// AltSlugs are other slugs under which the same thing may already exist
+	// (rows of the built-in catalog). Such a row is adopted, not duplicated.
+	AltSlugs []string
+	Website  string
 	// ExternalIDs identify the row in its source, e.g. {"peeringdb_ix": 26}.
 	ExternalIDs map[string]any
 	Attributes  map[string]any
@@ -197,7 +200,7 @@ func (s *Store) upsertEntityTx(ctx context.Context, tx pgx.Tx, sourceID string, 
 			break
 		}
 	}
-	base := Slugify(e.Slug)
+	base := explicitSlug(e.Slug)
 	if base == "" {
 		base = Slugify(e.Name)
 	}
@@ -205,6 +208,19 @@ func (s *Store) upsertEntityTx(ctx context.Context, tx pgx.Tx, sourceID string, 
 		base = e.Kind
 	}
 	slug := base
+	for _, alt := range e.AltSlugs {
+		if row != nil {
+			break
+		}
+		cand, err := scanEntity(tx.QueryRow(ctx, `SELECT `+entityCols+` FROM infrastructure_entities
+			WHERE kind = $1 AND slug = $2 FOR UPDATE`, e.Kind, alt))
+		if err != nil {
+			return UpsertResult{}, err
+		}
+		if cand != nil && !conflictingIDs(cand.externalIDs, e.ExternalIDs) {
+			row = cand
+		}
+	}
 	if row == nil {
 		candidates := []string{base}
 		if e.Country != "" {
@@ -234,6 +250,21 @@ func (s *Store) upsertEntityTx(ctx context.Context, tx pgx.Tx, sourceID string, 
 		return s.insertEntity(ctx, tx, sourceID, slug, e)
 	}
 	return s.mergeEntity(ctx, tx, sourceID, row, e)
+}
+
+// explicitSlug keeps a slug a connector chose as it is when it is already
+// clean (an IDN TLD such as xn--p1ai keeps its double hyphen).
+func explicitSlug(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || len(s) > 80 || strings.HasPrefix(s, "-") || strings.HasSuffix(s, "-") {
+		return Slugify(s)
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return Slugify(s)
+		}
+	}
+	return s
 }
 
 // conflictingIDs reports whether a row carries a different value for one of
@@ -571,6 +602,67 @@ func (s *Store) UpsertASNs(ctx context.Context, sourceID string, fields []string
 		return created, updated, fmt.Errorf("discovery: upsert autonomous systems: %w", err)
 	}
 	return created, updated, nil
+}
+
+// ASNsInUse lists the AS numbers that nodes or targets are in.
+func (s *Store) ASNsInUse(ctx context.Context) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT asn FROM nodes WHERE asn IS NOT NULL AND asn > 0
+		UNION SELECT asn FROM targets WHERE asn IS NOT NULL AND asn > 0 ORDER BY asn`)
+	if err != nil {
+		return nil, fmt.Errorf("discovery: autonomous systems in use: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var a int64
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// FillASNames sets the name of autonomous systems that have none. It never
+// replaces a name. The import hash is recorded, so a source that owns the name
+// column (PeeringDB) can still replace the filled value later.
+func (s *Store) FillASNames(ctx context.Context, asns []int64, names []string) (int, error) {
+	if len(asns) == 0 {
+		return 0, nil
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE autonomous_systems a SET name = t.name, updated_at = now(),
+			import_state = a.import_state || jsonb_build_object('name', `+fmt.Sprintf(sqlHash, "t.name")+`)
+		FROM unnest($1::bigint[], $2::text[]) AS t(asn, name)
+		WHERE a.asn = t.asn AND a.name = '' AND t.name <> ''`, asns, names)
+	if err != nil {
+		return 0, fmt.Errorf("discovery: fill autonomous system names: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// DeactivateMissing marks the active entities of one source and kind inactive
+// whose external ID is not in seen (the source no longer lists them). It
+// returns their slugs.
+func (s *Store) DeactivateMissing(ctx context.Context, sourceID, kind, key string, seen []string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `UPDATE infrastructure_entities SET active = false, updated_at = $5,
+			attributes = jsonb_set(attributes, '{_import,h,active}', to_jsonb(`+fmt.Sprintf(sqlHash, "'false'")+`), true)
+		WHERE kind = $1 AND source_id = $2 AND active AND external_ids ? $3 AND attributes ? '_import'
+		  AND NOT (external_ids->>$3 = ANY($4))
+		RETURNING slug::text`, kind, sourceID, key, seen, s.now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("discovery: deactivate missing %s: %w", kind, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		out = append(out, slug)
+	}
+	sort.Strings(out)
+	return out, rows.Err()
 }
 
 // SetNetworkTypes applies PeeringDB classifications. A manual classification
