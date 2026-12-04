@@ -959,6 +959,7 @@ export interface CreatedOperatorToken {
   name: string;
   prefix: string;
   revoked_at: string | null;
+  scope: string;
   token: string;
 }
 
@@ -1020,6 +1021,10 @@ export interface DiscoverySource {
   sync_interval_sec: number;
   updated_at: string;
   url: string;
+}
+
+export interface DiscoverySourceUpdate {
+  enabled: boolean | null;
 }
 
 export interface DiscoverySyncStarted {
@@ -2061,11 +2066,13 @@ export interface OperatorToken {
   name: string;
   prefix: string;
   revoked_at: string | null;
+  scope: string;
 }
 
 export interface OperatorTokenCreate {
   expires_in_days: number;
   name: string;
+  scope?: string;
 }
 
 export interface Organization {
@@ -3410,6 +3417,7 @@ export interface OperationResponses {
   "GET /api/admin/v1/coverage": CoverageReport;
   "GET /api/admin/v1/discovery/runs": DiscoveryRun[];
   "GET /api/admin/v1/discovery/sources": DiscoverySource[];
+  "PATCH /api/admin/v1/discovery/sources/{id}": DiscoverySource;
   "POST /api/admin/v1/discovery/sources/{id}/sync": DiscoverySyncStarted;
   "GET /api/admin/v1/enrollment-tokens": EnrollmentToken[];
   "POST /api/admin/v1/enrollment-tokens": EnrollmentTokenCreated;
@@ -3668,6 +3676,7 @@ export interface OperationBodies {
   "PATCH /api/admin/v1/blocklist/{id}": BlocklistInput;
   "POST /api/admin/v1/campaigns": CampaignInput;
   "PATCH /api/admin/v1/campaigns/{id}": CampaignInput;
+  "PATCH /api/admin/v1/discovery/sources/{id}": DiscoverySourceUpdate;
   "POST /api/admin/v1/enrollment-tokens": EnrollmentTokenInput;
   "POST /api/admin/v1/incidents": IncidentCreate;
   "PATCH /api/admin/v1/incidents/{id}": IncidentPatch;
@@ -3793,6 +3802,7 @@ export interface OperationQueries {
   "GET /api/admin/v1/coverage": never;
   "GET /api/admin/v1/discovery/runs": "cursor" | "limit" | "sort" | "source" | "status";
   "GET /api/admin/v1/discovery/sources": never;
+  "PATCH /api/admin/v1/discovery/sources/{id}": never;
   "POST /api/admin/v1/discovery/sources/{id}/sync": never;
   "GET /api/admin/v1/enrollment-tokens": "cursor" | "limit" | "sort" | "state";
   "POST /api/admin/v1/enrollment-tokens": never;

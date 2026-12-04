@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 )
@@ -20,6 +21,22 @@ type tool struct {
 	Description string
 	Input       map[string]any
 	run         func(inv *invocation, args json.RawMessage) (any, error)
+
+	// Write marks a tool that changes something. Only a token of scope
+	// write sees and calls it; Destructive and Idempotent are its MCP hints.
+	Write       bool
+	Destructive bool
+	Idempotent  bool
+}
+
+// annotations are the MCP tool annotations.
+func (t *tool) annotations() map[string]any {
+	if !t.Write {
+		return map[string]any{"title": t.Title, "readOnlyHint": true, "destructiveHint": false,
+			"idempotentHint": true, "openWorldHint": false}
+	}
+	return map[string]any{"title": t.Title, "readOnlyHint": false, "destructiveHint": t.Destructive,
+		"idempotentHint": t.Idempotent, "openWorldHint": false}
 }
 
 // invocation is one tools/call.
@@ -33,6 +50,11 @@ type invocation struct {
 // read is Server.read for this call.
 func (inv *invocation) read(path string, q url.Values, dst any) (*page, error) {
 	return inv.s.read(inv.ctx, inv.c, path, q, dst)
+}
+
+// write is Server.write for this call.
+func (inv *invocation) write(method, path string, body, dst any) error {
+	return inv.s.write(inv.ctx, inv.c, method, path, body, dst)
 }
 
 // hide adds literal strings the last pass removes from the whole result.
@@ -99,14 +121,17 @@ func toolFailure(msg string) toolResult {
 	return toolResult{Content: []toolContent{{Type: "text", Text: msg}}, IsError: true}
 }
 
-// listTools is the answer of tools/list.
-func (s *Server) listTools() []map[string]any {
+// listTools is the answer of tools/list. The tools that change something
+// are listed only for a token of scope write.
+func (s *Server) listTools(c *caller) []map[string]any {
 	out := make([]map[string]any, 0, len(s.tools))
 	for _, t := range s.tools {
+		if t.Write && !c.canWrite() {
+			continue
+		}
 		out = append(out, map[string]any{
 			"name": t.Name, "title": t.Title, "description": t.Description, "inputSchema": t.Input,
-			"annotations": map[string]any{"title": t.Title, "readOnlyHint": true, "destructiveHint": false,
-				"idempotentHint": true, "openWorldHint": false},
+			"annotations": t.annotations(),
 		})
 	}
 	return out
@@ -123,11 +148,18 @@ func (s *Server) callTool(ctx context.Context, c *caller, params json.RawMessage
 		return nil, rpcFailure(nil, codeInvalidParams, "Invalid params: tools/call needs a tool name.")
 	}
 	t := s.byName[p.Name]
-	if t == nil {
+	// A read token is told the same as for a tool that does not exist.
+	if t == nil || (t.Write && !c.canWrite()) {
 		return nil, rpcFailure(nil, codeInvalidParams, "Unknown tool: "+p.Name)
 	}
 	if a := bytes.TrimSpace(p.Arguments); len(a) > 0 && a[0] != '{' && !bytes.Equal(a, []byte("null")) {
 		return nil, rpcFailure(nil, codeInvalidParams, "Invalid params: arguments must be an object.")
+	}
+	if t.Write {
+		if d := s.limiter.Allow("mcp-write|"+c.id.TokenID.String(), RateWritesPerTokenPerMin, time.Minute); !d.Allowed {
+			return toolFailure(fmt.Sprintf("Too many changes: a token may call the tools that change something %d times per minute. Try again in %d seconds.",
+				RateWritesPerTokenPerMin, d.ResetSec())), nil
+		}
 	}
 	inv := &invocation{s: s, ctx: ctx, c: c}
 	out, err := t.run(inv, p.Arguments)

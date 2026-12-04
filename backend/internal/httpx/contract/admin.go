@@ -514,6 +514,8 @@ type OperatorToken struct {
 	LastUsedAt *Time  `json:"last_used_at"`
 	ExpiresAt  Time   `json:"expires_at"`
 	RevokedAt  *Time  `json:"revoked_at"`
+	// Scope is "read" or "write" (OperatorTokenScope of types.ts).
+	Scope string `json:"scope"`
 }
 
 // CreatedOperatorToken is the answer of POST /api/admin/v1/operator-tokens.
@@ -528,4 +530,6 @@ type OperatorTokenCreate struct {
 	Name string `json:"name"`
 	// ExpiresInDays is 1 to 90, 30 when absent or 0.
 	ExpiresInDays int `json:"expires_in_days"`
+	// Scope is "read" (default when absent) or "write".
+	Scope string `json:"scope,omitempty"`
 }

@@ -909,13 +909,21 @@ export interface SchedulerStatus {
 }
 
 // ---------------------------------------------------------------------------
-// Admin: operator access tokens (read-only MCP endpoint, docs/api/mcp.md)
+// Admin: operator access tokens (MCP endpoint, docs/api/mcp.md)
 // ---------------------------------------------------------------------------
 
 /**
+ * What an operator access token may do through the MCP endpoint. `read`: only the reading
+ * tools. `write`: also the few tools that change something (enable or sync a source, review
+ * targets, approve nodes, change an editable setting), each only where the role of the owner
+ * holds the permission.
+ */
+export type OperatorTokenScope = "read" | "write";
+
+/**
  * An operator access token of the signed-in account (GET /api/admin/v1/operator-tokens).
- * The token is accepted only by POST /api/admin/v1/mcp and only reads. The secret is not
- * part of this shape; the full token is `npo_<prefix>_<secret>`.
+ * The token is accepted only by POST /api/admin/v1/mcp. The secret is not part of this shape;
+ * the full token is `npo_<prefix>_<secret>`.
  */
 export interface OperatorToken {
   id: string;
@@ -928,6 +936,8 @@ export interface OperatorToken {
   /** Every token expires, 1 to 90 days after it was created. */
   expires_at: string;
   revoked_at: string | null;
+  /** Tokens created before scopes existed are `read`. */
+  scope: OperatorTokenScope;
 }
 
 /** Answer of POST /api/admin/v1/operator-tokens. `token` is shown this one time only. */
@@ -940,6 +950,11 @@ export interface OperatorTokenCreate {
   name: string;
   /** 1 to 90, default 30. */
   expires_in_days?: number;
+  /**
+   * Default `read`. `write` needs a role that holds at least one of the permissions of the
+   * changing tools, and a second factor on the account.
+   */
+  scope?: OperatorTokenScope;
 }
 
 // ---------------------------------------------------------------------------

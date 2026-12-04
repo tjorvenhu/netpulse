@@ -14,14 +14,15 @@ import (
 const tagTokens = "Access tokens"
 
 // mountTokens registers the routes with which a signed-in operator manages
-// the access tokens of the own account. Every staff role may: a token never
-// grants more than reading. A token itself never reaches these routes (they
-// need a session).
+// the access tokens of the own account. Every staff role may create a read
+// token; a write token needs a role with at least one of the permissions of
+// the changing tools and a second factor (auth.CreateOperatorToken). A token
+// itself never reaches these routes (they need a session).
 func (s *Server) mountTokens(rt *httpx.Router) {
 	user := rt.With(auth.RequireUser())
-	user.Get("/operator-tokens", s.listTokens, httpx.Doc{Summary: "Own access tokens for the read-only MCP endpoint, newest first (revoked and expired included)",
+	user.Get("/operator-tokens", s.listTokens, httpx.Doc{Summary: "Own access tokens for the MCP endpoint, newest first (revoked and expired included)",
 		Tag: tagTokens, Auth: httpx.AuthUser, Response: []auth.OperatorToken{}})
-	user.Post("/operator-tokens", s.createToken, httpx.Doc{Summary: "Create an access token for the read-only MCP endpoint (the token is shown once)",
+	user.Post("/operator-tokens", s.createToken, httpx.Doc{Summary: "Create an access token for the MCP endpoint, read-only or read and change (the token is shown once)",
 		Tag: tagTokens, Auth: httpx.AuthUser, Body: auth.OperatorTokenCreate{}, Response: auth.CreatedOperatorToken{}, Status: http.StatusCreated})
 	user.Delete("/operator-tokens/{id}", s.revokeToken, httpx.Doc{Summary: "Revoke an own access token",
 		Tag: tagTokens, Auth: httpx.AuthUser, Status: http.StatusNoContent})
@@ -35,7 +36,7 @@ func (s *Server) authSvc() (*auth.Service, error) {
 }
 
 func tokenDetails(t auth.OperatorToken) map[string]any {
-	return map[string]any{"name": t.Name, "prefix": t.Prefix, "expires_at": t.ExpiresAt}
+	return map[string]any{"name": t.Name, "prefix": t.Prefix, "expires_at": t.ExpiresAt, "scope": t.Scope}
 }
 
 func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) error {

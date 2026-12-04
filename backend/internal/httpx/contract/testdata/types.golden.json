@@ -366,6 +366,7 @@
     "name",
     "prefix",
     "revoked_at",
+    "scope",
     "token"
   ],
   "Envelope": [
@@ -683,11 +684,13 @@
     "last_used_at",
     "name",
     "prefix",
-    "revoked_at"
+    "revoked_at",
+    "scope"
   ],
   "OperatorTokenCreate": [
     "expires_in_days",
-    "name"
+    "name",
+    "scope"
   ],
   "Overview": [
     "incidents",

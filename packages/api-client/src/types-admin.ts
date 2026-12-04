@@ -610,6 +610,10 @@ export interface DiscoverySource {
   url: string;
 }
 
+export interface DiscoverySourceUpdate {
+  enabled: boolean | null;
+}
+
 export interface DiscoverySyncStarted {
   run_id: string;
   source_id: string;
