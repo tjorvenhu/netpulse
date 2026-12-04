@@ -7,6 +7,7 @@
 //	netpulse-agent status     print the local state
 //	netpulse-agent selftest   check configuration, permissions and reachability
 //	netpulse-agent version    print the build
+//	netpulse-agent service    install, remove, start or stop the Windows service
 package main
 
 import (
@@ -18,10 +19,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/signal"
 	"runtime"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -55,8 +54,12 @@ type app struct {
 	knobs engine.TestKnobs
 	// argv are the arguments of the process, handed to a staged release.
 	argv []string
-	// exec replaces the process with a staged release (update.Exec).
-	exec func(path string, args, env []string) error
+	// exec starts a staged release (execRelease). On Linux it replaces the
+	// process and returns only on failure; on Windows it runs the release
+	// as a child process and returns its exit status when it ends.
+	exec func(ctx context.Context, path string, args, env []string) (int, error)
+	// service is set when the Windows service manager started the process.
+	service bool
 
 	netRawRaised bool
 	netRawErr    error
@@ -69,10 +72,11 @@ type invocation struct {
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ(), argv: os.Args[1:], exec: update.Exec}
+	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ(), argv: os.Args[1:]}
+	a.exec = a.execRelease
 	a.knobs = buildKnobs(a.environ)
 	a.netRawRaised, a.netRawErr = privs.RaiseNetRaw()
+	ctx, stop := stopContext(a.environ)
 	code := a.main(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -90,6 +94,8 @@ func (a *app) main(ctx context.Context, args []string) int {
 	case "help":
 		a.usage(a.stdout)
 		return exitOK
+	case "service":
+		return a.serviceCommand(ctx, args)
 	default:
 		fmt.Fprintf(a.stderr, "netpulse-agent: unknown command %q\n\n", cmd)
 		a.usage(a.stderr)
@@ -166,6 +172,7 @@ Commands:
   status     print the local state: identity, node, plan, counters (--json)
   selftest   check configuration, permissions and reachability (--json)
   version    print the build (--json)
+  service    install, uninstall, start or stop the Windows service
   help       print this text
 
 Settings come from three places. A flag wins over the environment, the
@@ -260,7 +267,9 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 	}
 	reason := a.updateReason(cfg, keys)
 	if reason == "" {
-		a.handOver(cfg, keys, a.argv, log)
+		if code, ran := a.handOver(ctx, cfg, keys, a.argv, log); ran {
+			return code
+		}
 	}
 	upd := a.updateOptions(cfg, keys, reason, log)
 	eng, code := a.openEngine(cfg, log, upd)
@@ -278,6 +287,10 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 		log.Warn("CAP_NET_RAW is permitted but could not be made effective, raw ICMP sockets stay unavailable", "error", a.netRawErr.Error())
 	case a.netRawRaised:
 		log.Info("CAP_NET_RAW made effective for raw ICMP sockets")
+	}
+	a.hardenProcess(log)
+	if who, err := state.Exposed(cfg.StateDir); err == nil && len(who) > 0 {
+		log.Warn("the state directory with the node key is open to other accounts", "state_dir", cfg.StateDir, "accounts", who)
 	}
 	if cfg.AllowInsecureController && cfg.Controller.Scheme == "http" {
 		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. For local tests only.")

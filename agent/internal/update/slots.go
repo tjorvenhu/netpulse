@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -399,11 +400,12 @@ func slotOf(stateDir, exe string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	if filepath.Dir(exe) != dir {
+	if d := filepath.Dir(exe); d != dir && !(runtime.GOOS == "windows" && strings.EqualFold(d, dir)) {
 		return ""
 	}
 	v, ok := strings.CutPrefix(filepath.Base(exe), "netpulse-agent-")
-	if !ok || !protocol.ValidVersion(v) {
+	v, hasSuffix := strings.CutSuffix(v, exeSuffix)
+	if !ok || !hasSuffix || !protocol.ValidVersion(v) {
 		return ""
 	}
 	return v

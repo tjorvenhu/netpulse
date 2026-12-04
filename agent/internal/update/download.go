@@ -156,8 +156,13 @@ func (u *Updater) Download(ctx context.Context, c Candidate) (string, error) {
 }
 
 // slotFile is the file name of a version's binary. A semantic version holds
-// only letters, digits, dots, hyphens and plus signs.
-func slotFile(version string) string { return "netpulse-agent-" + version }
+// only letters, digits, dots, hyphens and plus signs. On Windows the name
+// ends in .exe.
+func slotFile(version string) string { return "netpulse-agent-" + version + exeSuffix }
+
+// SlotFile returns the file name of a version's binary in the update
+// directory.
+func SlotFile(version string) string { return slotFile(version) }
 
 func syncDir(dir string) {
 	if runtime.GOOS == "windows" {

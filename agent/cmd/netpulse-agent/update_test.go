@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/tjorvenhu/netpulse/agent/internal/config"
+	"github.com/tjorvenhu/netpulse/agent/internal/sysinfo"
 	"github.com/tjorvenhu/netpulse/agent/internal/update"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -60,8 +62,8 @@ func TestUpdateReason(t *testing.T) {
 	}
 	on := loadConfig(t, "NETPULSE_AUTO_UPDATE=1")
 	r := a.updateReason(on, keys)
-	if runtime.GOOS != "linux" {
-		if !strings.Contains(r, "only available on Linux") {
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		if !strings.Contains(r, "only available on Linux and Windows") {
 			t.Fatalf("on %s: %q", runtime.GOOS, r)
 		}
 		return
@@ -70,8 +72,9 @@ func TestUpdateReason(t *testing.T) {
 		// A test binary has the version "dev": it never installs anything.
 		t.Fatal("a development build must not update itself")
 	}
-	if r := (&app{}).updateReason(on, keys); r == "" {
-		t.Fatal("without systemd there is nobody to start the new version")
+	r = (&app{}).updateReason(on, keys)
+	if r == "" || (sysinfo.Runtime() == "native" && r != notSupervised) {
+		t.Fatalf("without a service manager there is nobody to start the new version: %q", r)
 	}
 }
 
@@ -83,14 +86,14 @@ func stagedSlot(t *testing.T, dir, version string) ed25519.PublicKey {
 	if err := os.MkdirAll(filepath.Join(dir, "update"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "update", "netpulse-agent-"+version), data, 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "update", update.SlotFile(version)), data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(data)
 	m := protocol.ReleaseManifest{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data))}
 	raw, _ := json.Marshal(m)
 	st := &update.Status{Current: &update.Slot{
-		Version: version, File: "netpulse-agent-" + version, OS: m.OS, Arch: m.Arch, SHA256: m.SHA256, Size: m.Size,
+		Version: version, File: update.SlotFile(version), OS: m.OS, Arch: m.Arch, SHA256: m.SHA256, Size: m.Size,
 		Manifest: raw, Signature: protocol.Sign(priv, protocol.ReleaseSigningMessage(raw)),
 	}}
 	if err := update.SaveStatus(dir, st); err != nil {
@@ -109,12 +112,14 @@ func TestHandOver(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	var ran []string
-	a := &app{environ: []string{"A=1"}, exec: func(path string, args, env []string) error {
+	a := &app{environ: []string{"A=1"}, exec: func(_ context.Context, path string, args, env []string) (int, error) {
 		ran = append(ran, path+" "+strings.Join(args, " "))
-		return errors.New("exec format error")
+		return 0, errors.New("exec format error")
 	}}
-	a.handOver(cfg, []ed25519.PublicKey{pub}, []string{"run", "--config", "/etc/netpulse/agent.conf"}, log)
-	want := filepath.Join(dir, "update", "netpulse-agent-1.5.0") + " run --config /etc/netpulse/agent.conf"
+	if _, started := a.handOver(context.Background(), cfg, []ed25519.PublicKey{pub}, []string{"run", "--config", "/etc/netpulse/agent.conf"}, log); started {
+		t.Fatal("a release that could not be started counts as run")
+	}
+	want := filepath.Join(dir, "update", update.SlotFile("1.5.0")) + " run --config /etc/netpulse/agent.conf"
 	if len(ran) != 1 || ran[0] != want {
 		t.Fatalf("exec calls = %q, want %q", ran, want)
 	}
@@ -131,7 +136,7 @@ func TestHandOver(t *testing.T) {
 	stagedSlot(t, dir, "1.5.0")
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	ran = nil
-	a.handOver(loadConfig(t, "NETPULSE_STATE_DIR="+dir), []ed25519.PublicKey{other}, []string{"run"}, log)
+	a.handOver(context.Background(), loadConfig(t, "NETPULSE_STATE_DIR="+dir), []ed25519.PublicKey{other}, []string{"run"}, log)
 	if len(ran) != 0 {
 		t.Fatalf("a slot with a foreign signature was executed: %q", ran)
 	}

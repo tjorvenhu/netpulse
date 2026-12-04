@@ -89,7 +89,7 @@ func TestPrepareAcrossKeyRotation(t *testing.T) {
 					t.Fatalf("step %d: runs %q, want %q (notes %v)", i, l.Version, st.wantRun, l.Notes)
 				}
 				if l.Path != "" {
-					if _, err := os.Stat(l.Path); err != nil || filepath.Base(l.Path) != "netpulse-agent-"+st.wantRun {
+					if _, err := os.Stat(l.Path); err != nil || filepath.Base(l.Path) != slotFile(st.wantRun) {
 						t.Fatalf("step %d: path %s: %v", i, l.Path, err)
 					}
 				}
