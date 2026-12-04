@@ -1,0 +1,5 @@
+go test fuzz v1
+string("cidr")
+string("::ffff:192.0.2.0/120")
+string("web.example.org")
+int64(0)

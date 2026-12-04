@@ -252,7 +252,12 @@ func NormalizeEntry(kind, value string) (string, error) {
 	switch kind {
 	case KindCIDR:
 		if p, err := netip.ParsePrefix(value); err == nil {
-			return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked().String(), nil
+			// An IPv4-mapped prefix longer than /32 has no IPv4 form: it is
+			// refused rather than stored as "invalid Prefix".
+			if p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked(); !p.IsValid() {
+				return "", fmt.Errorf("%q is not a CIDR or an IP address", value)
+			}
+			return p.String(), nil
 		}
 		if a, err := netip.ParseAddr(value); err == nil {
 			a = a.Unmap()
@@ -260,9 +265,10 @@ func NormalizeEntry(kind, value string) (string, error) {
 		}
 		return "", fmt.Errorf("%q is not a CIDR or an IP address", value)
 	case KindHostname, KindDomainSuffix:
-		v := strings.Trim(strings.ToLower(value), ".")
-		v = strings.TrimPrefix(v, "*.")
-		if v == "" || strings.ContainsAny(v, " /:@") {
+		// Dots are trimmed again after "*.", so that the stored value is
+		// already in this form ("*..a.org" is "a.org", not ".a.org").
+		v := strings.Trim(strings.TrimPrefix(strings.Trim(strings.ToLower(value), "."), "*."), ".")
+		if v == "" || strings.ContainsAny(v, " /:@*") {
 			return "", fmt.Errorf("%q is not a hostname", value)
 		}
 		if _, err := netip.ParseAddr(v); err == nil {

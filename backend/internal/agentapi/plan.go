@@ -465,7 +465,9 @@ func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time, expander *asnE
 // was added.
 func (b *blocklist) addPrefix(p netip.Prefix) bool {
 	p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
-	if slices.Contains(b.cidrs, p) {
+	// An IPv4-mapped prefix longer than /32 becomes invalid when unmapped
+	// and would reach the agent as "invalid Prefix".
+	if !p.IsValid() || slices.Contains(b.cidrs, p) {
 		return false
 	}
 	b.cidrs = append(b.cidrs, p)
