@@ -1,0 +1,12 @@
+.git
+.claude
+.forge
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+tests/e2e/artifacts

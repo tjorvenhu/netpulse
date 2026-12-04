@@ -1,0 +1,73 @@
+# NetPulse measurement agent with Docker Compose.
+#
+#   export NETPULSE_CONTROLLER=https://controller.example.org
+#   docker compose -f agent/packaging/docker-compose.yml up -d
+#   docker compose -f agent/packaging/docker-compose.yml logs -f agent
+#   docker compose -f agent/packaging/docker-compose.yml exec agent /netpulse-agent status
+#
+# The node key lives in the volume netpulse-state. Keep the volume: a new key
+# is a new node.
+
+services:
+  agent:
+    image: ${NETPULSE_AGENT_IMAGE:-netpulse-agent:local}
+    build:
+      context: ../..
+      dockerfile: agent/Dockerfile
+    restart: unless-stopped
+    environment:
+      NETPULSE_CONTROLLER: ${NETPULSE_CONTROLLER:?set NETPULSE_CONTROLLER to the URL of the controller}
+      # Only for nodes that belong to an organization or a private network.
+      NETPULSE_ENROLLMENT_TOKEN: ${NETPULSE_ENROLLMENT_TOKEN:-}
+      NETPULSE_PROFILE: ${NETPULSE_PROFILE:-balanced}
+    volumes:
+      - netpulse-state:/var/lib/netpulse
+
+    # No inbound port: the agent only opens connections.
+
+    # Not privileged, not root, no capabilities, read-only root file system.
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    # Ping without privileges: ICMP datagram sockets, allowed for every group
+    # inside this container's network namespace. Docker sets the same value by
+    # default; it is written out for other runtimes.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+
+    # Raw ICMP sockets (needed by traceroute, optional for ping) require
+    # CAP_NET_RAW. It is the only capability the agent can use. The binary
+    # takes it up by itself when the container has it and runs without it
+    # otherwise; "netpulse-agent selftest" shows which case applies.
+    # Uncomment to grant it:
+    #
+    # cap_add:
+    #   - NET_RAW
+    #
+    # Checked with Docker Engine 29.9. If selftest still reports
+    # "CAP_NET_RAW not granted", the runtime applies no-new-privileges to file
+    # capabilities: remove the no-new-privileges line above as well. The image
+    # contains one static binary and nothing it could escalate through.
+
+    # IPv6 and latency without NAT: the default bridge network translates
+    # addresses and usually has no IPv6. A node that should measure IPv6 runs
+    # in the host's network namespace. Remove the sysctls block then, Docker
+    # refuses network sysctls together with host networking.
+    #
+    # network_mode: host
+
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  netpulse-state:

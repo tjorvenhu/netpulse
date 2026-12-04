@@ -1,0 +1,147 @@
+/* Development harness only. The globe itself is styled by src/view/frame.module.css. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--np-bg);
+  color: var(--np-text);
+  font-family: var(--np-font-sans);
+  font-size: var(--np-text-sm);
+}
+
+.h-app {
+  position: relative;
+  height: 100%;
+}
+
+.h-panel {
+  position: absolute;
+  top: var(--np-space-3);
+  left: var(--np-space-3);
+  z-index: 10;
+  width: 268px;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  padding: var(--np-space-3);
+  border-radius: var(--np-radius-md);
+  background: var(--np-surface);
+  box-shadow: var(--np-shadow-pop);
+  font-size: var(--np-text-xs);
+  scrollbar-width: thin;
+}
+
+.h-panel h2 {
+  margin: var(--np-space-3) 0 var(--np-space-1);
+  color: var(--np-text-3);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+}
+
+.h-panel h2:first-child {
+  margin-top: 0;
+}
+
+.h-row {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-height: 24px;
+  color: var(--np-text-2);
+}
+
+.h-row > span:first-child {
+  flex: 1;
+}
+
+.h-row input[type="range"] {
+  width: 110px;
+  accent-color: var(--np-accent);
+}
+
+.h-row output {
+  width: 40px;
+  text-align: right;
+  font-family: var(--np-font-mono);
+  color: var(--np-text);
+}
+
+.h-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1);
+}
+
+.h-buttons button,
+.h-toggle {
+  height: 24px;
+  padding: 0 var(--np-space-2);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  background: var(--np-surface-2);
+  color: var(--np-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.h-buttons button:hover,
+.h-toggle:hover {
+  color: var(--np-text);
+  background: var(--np-surface-3);
+}
+
+.h-buttons button[aria-pressed="true"] {
+  border-color: var(--np-accent-line);
+  color: var(--np-accent);
+}
+
+.h-toggle {
+  position: absolute;
+  top: var(--np-space-3);
+  left: var(--np-space-3);
+  z-index: 11;
+}
+
+.h-perf {
+  position: absolute;
+  top: var(--np-space-3);
+  right: var(--np-space-3);
+  z-index: 10;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 1px var(--np-space-3);
+  margin: 0;
+  padding: var(--np-space-2) var(--np-space-3);
+  border-radius: var(--np-radius-sm);
+  background: var(--np-overlay);
+  box-shadow: 0 0 0 1px var(--np-line-strong);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.h-perf dt {
+  color: var(--np-text-3);
+}
+
+.h-perf dd {
+  margin: 0;
+  text-align: right;
+  color: var(--np-text);
+}
+
+.h-perf .h-wide {
+  grid-column: 1 / -1;
+  max-width: 260px;
+  color: var(--np-text-3);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
