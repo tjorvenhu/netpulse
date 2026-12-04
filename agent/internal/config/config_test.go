@@ -100,6 +100,9 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_CONTROLLER=https://Controller.Example.org:8443/agents/",
 		"NETPULSE_ENROLLMENT_TOKEN= tok-123 ",
 		"NETPULSE_AUTO_UPDATE=yes",
+		"NETPULSE_RELEASE_KEY=" + key,
+		"NETPULSE_UPDATE_HOSTS=Downloads.Example.org, github.com",
+		"NETPULSE_ALLOW_DOWNGRADE=1",
 		"NETPULSE_CONTROLLER_KEY=" + key + "," + key,
 		"NETPULSE_MAX_CONCURRENT=8",
 		"NETPULSE_MAX_RPS=4",
@@ -134,6 +137,9 @@ func TestAllKeys(t *testing.T) {
 	}
 	if len(c.ControllerKeys) != 1 || c.ControllerKeys[0] != key {
 		t.Errorf("controller keys = %v", c.ControllerKeys)
+	}
+	if len(c.ReleaseKeys) != 1 || c.ReleaseKeys[0] != key || strings.Join(c.UpdateHosts, ",") != "downloads.example.org,github.com" || !c.AllowDowngrade {
+		t.Errorf("update settings: keys %v hosts %v downgrade %v", c.ReleaseKeys, c.UpdateHosts, c.AllowDowngrade)
 	}
 	l := c.Limits
 	if l.MaxConcurrent != 8 || l.MaxRequestsPerSec != 4 || l.MaxTrafficMBHour != 10 || l.MaxTrafficMBDay != 100 ||
@@ -200,6 +206,10 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_PROFILE=turbo",
 		"NETPULSE_CHANNEL=nightly",
 		"NETPULSE_AUTO_UPDATE=2",
+		"NETPULSE_RELEASE_KEY=AAAA",
+		"NETPULSE_UPDATE_HOSTS=https://github.com",
+		"NETPULSE_UPDATE_HOSTS=a b/c",
+		"NETPULSE_ALLOW_DOWNGRADE=sometimes",
 		"NETPULSE_CONTROLLER_KEY=not-base64",
 		"NETPULSE_CONTROLLER_KEY=AAAA",
 		"NETPULSE_MAX_CONCURRENT=-1",

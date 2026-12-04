@@ -53,6 +53,8 @@ type Node struct {
 	Rejected    int
 	Acked       []string // acknowledged command IDs, in order of arrival
 	PlanFetches int
+	// ReleaseFetches counts GET /agent/v1/release.
+	ReleaseFetches int
 
 	pub         ed25519.PublicKey
 	seen        map[string]struct{}
@@ -92,6 +94,7 @@ type Controller struct {
 	refused       map[string]int // per error code
 	enrollKeys    []protocol.ControllerKey
 	keyListMode   KeyListMode
+	release       *protocol.ReleaseInfo
 }
 
 // KeyListMode controls how GET /agent/v1/controller-keys signs its list.
@@ -125,6 +128,7 @@ func New() *Controller {
 	mux.HandleFunc("GET "+protocol.PathPlan, c.signed(c.handlePlan))
 	mux.HandleFunc("GET "+protocol.PathControllerKey, c.signed(c.handleControllerKeys))
 	mux.HandleFunc("POST "+protocol.PathResults, c.signed(c.handleResults))
+	mux.HandleFunc("GET "+protocol.PathRelease, c.signed(c.handleRelease))
 	c.Server = httptest.NewServer(c.gate(mux))
 	c.URL = c.Server.URL
 	return c
@@ -193,6 +197,14 @@ func (c *Controller) SetReject(f func(protocol.Result) string) {
 func (c *Controller) SetKeyListMode(m KeyListMode) {
 	c.mu.Lock()
 	c.keyListMode = m
+	c.mu.Unlock()
+}
+
+// SetRelease offers a release to every node: heartbeat responses announce
+// it and GET /agent/v1/release returns it. Nil withdraws it.
+func (c *Controller) SetRelease(info *protocol.ReleaseInfo) {
+	c.mu.Lock()
+	c.release = info
 	c.mu.Unlock()
 }
 
@@ -590,11 +602,27 @@ func (c *Controller) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *
 			}
 		}
 	}
-	writeJSON(w, protocol.HeartbeatResponse{
+	resp := protocol.HeartbeatResponse{
 		ServerTime: c.now(), NodeID: n.ID, Name: n.Name, Status: protocol.NodeOnline,
 		PlanVersion: n.planVersion, HeartbeatIntervalSec: c.heartbeatSec, ResultFlushSec: c.flushSec,
 		Commands: append([]protocol.Command(nil), n.commands...),
-	})
+	}
+	if r := c.release; r != nil {
+		resp.Update = &protocol.ReleaseInfo{Version: r.Version, Channel: r.Channel, MinProtocol: r.MinProtocol, ReleasedAt: r.ReleasedAt, Mandatory: r.Mandatory}
+	}
+	writeJSON(w, resp)
+}
+
+func (c *Controller) handleRelease(w http.ResponseWriter, _ *http.Request, n *Node, _ []byte) {
+	c.mu.Lock()
+	n.ReleaseFetches++
+	r := c.release
+	c.mu.Unlock()
+	if r == nil {
+		c.writeError(w, http.StatusNotFound, "no_release", "no release is available for this node", 0)
+		return
+	}
+	writeJSON(w, r)
 }
 
 // announcedKeys returns the keys the controller names. Callers hold c.mu.

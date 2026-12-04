@@ -50,7 +50,10 @@ var Keys = []Key{
 	{Name: "STATE_DIR", Help: "directory for the node key, state, plan cache and result queue"},
 	{Name: "PROFILE", Help: "minimal, balanced, high_performance, anchor or custom"},
 	{Name: "CHANNEL", Help: "release channel: stable, beta or canary"},
-	{Name: "AUTO_UPDATE", Help: "reported to the controller; this build does not update itself (0/1)"},
+	{Name: "AUTO_UPDATE", Help: "install signed releases the controller offers, Linux under systemd only (0/1, default 0)"},
+	{Name: "RELEASE_KEY", Help: "release public key(s), base64, comma separated, in addition to the key(s) built in"},
+	{Name: "UPDATE_HOSTS", Help: "hosts releases may be downloaded from, comma separated (default: the controller host and the hosts built in)"},
+	{Name: "ALLOW_DOWNGRADE", Help: "let automatic update install a version lower than the running one (0/1)"},
 	{Name: "CONTROLLER_KEY", Help: "pinned controller public key(s), base64, comma separated"},
 	{Name: "MAX_CONCURRENT", Help: "most measurements running at once"},
 	{Name: "MAX_RPS", Help: "most measurement starts per second"},
@@ -90,14 +93,20 @@ type Config struct {
 	Profile                 protocol.Profile
 	Channel                 string
 	AutoUpdate              bool
-	ControllerKeys          []string
-	Limits                  protocol.LocalLimits
-	AllowPrivate            []netip.Prefix
-	AllowLoopback           bool
-	Paused                  bool
-	InfoURL                 string
-	LogLevel                slog.Level
-	LogFormat               string
+	// ReleaseKeys are the configured release keys (base64). The keys built
+	// into the binary are added by the caller.
+	ReleaseKeys []string
+	// UpdateHosts are lower case host names. Empty: the default list.
+	UpdateHosts    []string
+	AllowDowngrade bool
+	ControllerKeys []string
+	Limits         protocol.LocalLimits
+	AllowPrivate   []netip.Prefix
+	AllowLoopback  bool
+	Paused         bool
+	InfoURL        string
+	LogLevel       slog.Level
+	LogFormat      string
 
 	// File is the configuration file that was read, empty if none.
 	File string
@@ -287,6 +296,21 @@ func Load(in Input) (*Config, error) {
 		return fail("CHANNEL", fmt.Errorf("unknown channel %q", c.Channel))
 	}
 	if err := boolean("AUTO_UPDATE", &c.AutoUpdate); err != nil {
+		return nil, err
+	}
+	for _, k := range splitList(values["RELEASE_KEY"]) {
+		if _, err := protocol.DecodePublicKey(k); err != nil {
+			return fail("RELEASE_KEY", errors.New("not a base64 Ed25519 public key"))
+		}
+		c.ReleaseKeys = append(c.ReleaseKeys, k)
+	}
+	for _, h := range splitList(strings.ToLower(values["UPDATE_HOSTS"])) {
+		if !netguard.ValidHostname(h) {
+			return fail("UPDATE_HOSTS", fmt.Errorf("%q is not a host name", h))
+		}
+		c.UpdateHosts = append(c.UpdateHosts, h)
+	}
+	if err := boolean("ALLOW_DOWNGRADE", &c.AllowDowngrade); err != nil {
 		return nil, err
 	}
 	for _, k := range splitList(values["CONTROLLER_KEY"]) {

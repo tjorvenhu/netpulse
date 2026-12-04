@@ -30,6 +30,7 @@ import (
 	"github.com/tjorvenhu/netpulse/agent/internal/queue"
 	"github.com/tjorvenhu/netpulse/agent/internal/state"
 	"github.com/tjorvenhu/netpulse/agent/internal/sysinfo"
+	"github.com/tjorvenhu/netpulse/agent/internal/update"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -80,6 +81,11 @@ type TestKnobs struct {
 	// ports.
 	AnchorAnyPort bool
 	HasRoute      func(ipVersion int) bool
+	// UpdateRetry is the pause before a release that failed is tried
+	// again. UpdateConfirmWithin bounds the time a freshly started release
+	// has to reach the controller.
+	UpdateRetry         time.Duration
+	UpdateConfirmWithin time.Duration
 }
 
 // Options configures an Engine.
@@ -94,7 +100,37 @@ type Options struct {
 	HTTP    *http.Client
 	Now     func() time.Time
 	Test    TestKnobs
+	Update  UpdateOptions
 }
+
+// UpdateOptions configure the self-update.
+type UpdateOptions struct {
+	// Updater installs releases. Nil: releases are only announced in the
+	// log.
+	Updater *update.Updater
+	// Reason says why this agent does not install releases itself, for the
+	// log. Empty when it does.
+	Reason string
+	// RunningSlot is the version of the staged release this process was
+	// started from, empty for the installed binary.
+	RunningSlot string
+}
+
+// Errors returned by Run when the engine stops by itself.
+var (
+	// ErrRestart: a release is staged; the process should exit with
+	// update.ExitRestart so that the service manager starts it.
+	ErrRestart = errors.New("engine: a new release is staged, restart to run it")
+	// ErrUnconfirmed: the release this process runs did not reach the
+	// controller in time. Exiting lets the installed binary count the
+	// failed start and roll back.
+	ErrUnconfirmed = errors.New("engine: the new release did not reach the controller in time")
+)
+
+const (
+	updateRetry         = time.Hour
+	updateConfirmWithin = 10 * time.Minute
+)
 
 // Engine is one running agent.
 type Engine struct {
@@ -140,6 +176,15 @@ type Engine struct {
 	announcedUpdate string
 	keysFetchedAt   time.Time
 	keysTriggeredAt time.Time
+	updateTried     map[string]time.Time
+
+	updating     atomic.Bool
+	updWG        sync.WaitGroup
+	updateReport atomic.Pointer[protocol.UpdateReport]
+	confirmed    atomic.Bool
+	stopCh       chan struct{}
+	stopOnce     sync.Once
+	stopErr      error
 
 	wake      chan struct{}
 	kick      chan struct{}
@@ -174,8 +219,8 @@ func New(o Options) (*Engine, error) {
 	}
 	e := &Engine{
 		o: o, cfg: cfg, log: o.Logger, store: store, started: o.Now(),
-		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1), revokedCh: make(chan struct{}),
-		hbInterval: defaultHeartbeat, flushEvery: defaultFlush,
+		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1), revokedCh: make(chan struct{}), stopCh: make(chan struct{}),
+		hbInterval: defaultHeartbeat, flushEvery: defaultFlush, updateTried: map[string]time.Time{},
 	}
 	fail := func(err error) (*Engine, error) {
 		store.Close()
@@ -194,6 +239,13 @@ func New(o Options) (*Engine, error) {
 	}
 	if e.st, err = store.LoadState(); err != nil {
 		return fail(err)
+	}
+	if u := o.Update.Updater; u != nil {
+		if st, err := u.Status(); err != nil {
+			e.log.Warn("update status unreadable", "error", err.Error())
+		} else if st.Report != nil {
+			e.updateReport.Store(st.Report)
+		}
 	}
 
 	if cfg.Controller != nil {
@@ -484,11 +536,38 @@ func (e *Engine) Run(ctx context.Context) error {
 	lw.Go(func() { e.control(loops) })
 	lw.Go(func() { e.uploader(loops) })
 	lw.Go(func() { e.saver(loops) })
-	<-ctx.Done()
+	if slot := e.o.Update.RunningSlot; slot != "" && e.o.Update.Updater != nil {
+		lw.Go(func() { e.confirmDeadline(loops, slot) })
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case <-e.stopCh:
+		err = e.stopErr
+	}
+	stopLoops()
 	lw.Wait()
+	e.updWG.Wait()
 	stopExecutor()
 	wg.Wait()
-	return nil
+	return err
+}
+
+// stop ends Run with err.
+func (e *Engine) stop(err error) {
+	e.stopOnce.Do(func() {
+		e.stopErr = err
+		close(e.stopCh)
+	})
+}
+
+func (e *Engine) stopping() bool {
+	select {
+	case <-e.stopCh:
+		return true
+	default:
+		return false
+	}
 }
 
 // loadCachedPlan resumes the plan of the previous run, if it still verifies.
@@ -822,6 +901,7 @@ func (e *Engine) tick(ctx context.Context, bo *client.Backoff) time.Duration {
 	e.setLastError("")
 	e.sentCapsHash = sentHash
 	e.forceCaps = false
+	e.confirmSlot()
 	every := keyRefreshEvery
 	if k := e.o.Test.KeyRefreshEvery; k > 0 {
 		every = k
@@ -879,6 +959,7 @@ func (e *Engine) buildHeartbeat() (*protocol.HeartbeatRequest, string) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	req.Update = e.updateReport.Load()
 	req.Metrics.RestartCount = e.st.RestartCount
 	req.Metrics.LastError = e.lastError
 	req.AckedCommands = slices.Clone(e.st.PendingAcks)
@@ -915,10 +996,7 @@ func (e *Engine) afterHeartbeat(ctx context.Context, req *protocol.HeartbeatRequ
 	if resp.HeartbeatIntervalSec > 0 {
 		e.hbInterval = time.Duration(resp.HeartbeatIntervalSec) * time.Second
 	}
-	if u := resp.Update; u != nil && u.Version != "" && u.Version != e.announcedUpdate {
-		e.announcedUpdate = u.Version
-		e.log.Info("a newer agent release is available; this build does not update itself", "version", u.Version, "channel", u.Channel, "mandatory", u.Mandatory)
-	}
+	e.considerUpdate(ctx, resp.Update)
 
 	for _, cmd := range resp.Commands {
 		if e.command(cmd) {
