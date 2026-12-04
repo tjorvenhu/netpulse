@@ -156,6 +156,12 @@ func uuidString(id *uuid.UUID) *string {
 	return &s
 }
 
+// idOf parses an ID this package formatted itself.
+func idOf(s string) uuid.UUID {
+	id, _ := uuid.Parse(s)
+	return id
+}
+
 func uuidStrings(ids []uuid.UUID) []string {
 	out := make([]string, len(ids))
 	for i, id := range ids {
@@ -273,59 +279,39 @@ func snapshot(v any) map[string]any {
 	return out
 }
 
-// sortDef is one whitelisted sort order of a list: the SQL expression and the
-// type its cursor key is cast back to.
-type sortDef struct{ expr, cast string }
-
-// listSort is the resolved ?sort= of a request with keyset pagination: the
-// cursor carries the sort key and the ID of the last row, so a page costs the
-// same at any depth.
-type listSort struct {
-	field string
-	desc  bool
-	def   sortDef
-	idCol string
-}
-
-func parseSort(q *httpx.Query, def string, sorts map[string]sortDef, idCol string) listSort {
-	allowed := make(map[string]string, len(sorts))
-	for k, d := range sorts {
-		allowed[k] = d.expr
+// keysetPage reads one page of a sortable list. cols is the column list
+// (starting with SELECT), from the FROM clause with its joins; the sort key
+// is selected after cols. scan reads one row, with the key as its last
+// destination, and returns the row with its ID. The ids of the page are
+// returned for callers that enrich the rows.
+func keysetPage[T any](ctx context.Context, db auth.Querier, cols, from string, c *conds, k httpx.Keyset, cursor string, limit int,
+	scan func(row pgx.Row, key any) (T, uuid.UUID, error)) (out []T, ids []uuid.UUID, next string, err error) {
+	if cursor != "" {
+		if err := k.After(cursor, c.add); err != nil {
+			return nil, nil, "", err
+		}
 	}
-	field, _, desc := q.Sort(def, allowed)
-	return listSort{field: field, desc: desc, def: sorts[field], idCol: idCol}
-}
-
-// keyColumn is selected last: the sort key of the row as text.
-func (s listSort) keyColumn() string { return "(" + s.def.expr + ")::text" }
-
-func (s listSort) orderBy() string {
-	dir := " ASC"
-	if s.desc {
-		dir = " DESC"
+	rows, err := db.Query(ctx, cols+", "+k.Expr()+from+c.where()+" ORDER BY "+k.OrderBy()+" LIMIT "+c.arg(limit+1), c.args...)
+	if err != nil {
+		return nil, nil, "", err
 	}
-	return " ORDER BY " + s.def.expr + dir + ", " + s.idCol + dir
-}
-
-func (s listSort) cursor(key string, id uuid.UUID) string {
-	return httpx.EncodeCursor(s.field, s.desc, key, id)
-}
-
-// after adds the condition "rows behind the cursor in this order".
-func (s listSort) after(cursor string, c *conds) error {
-	var field, key string
-	var desc bool
-	var id uuid.UUID
-	if err := httpx.DecodeCursor(cursor, &field, &desc, &key, &id); err != nil {
-		return err
+	defer rows.Close()
+	out = []T{}
+	var keys []any
+	for rows.Next() {
+		key := k.NewKey()
+		row, id, err := scan(rows, key)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		out, ids, keys = append(out, row), append(ids, id), append(keys, key)
 	}
-	if field != s.field || desc != s.desc {
-		return httpx.Validation("The cursor is not valid.", httpx.Field("cursor", "must be a next_cursor value returned by this endpoint with the same sort"))
+	if err := rows.Err(); err != nil {
+		return nil, nil, "", err
 	}
-	op := ">"
-	if s.desc {
-		op = "<"
+	if len(out) > limit {
+		out, ids = out[:limit], ids[:limit]
+		next = k.Cursor(keys[limit-1], ids[limit-1])
 	}
-	c.add("("+s.def.expr+", "+s.idCol+") "+op+" (?::"+s.def.cast+", ?)", key, id)
-	return nil
+	return out, ids, next, nil
 }

@@ -48,8 +48,12 @@ export function JobTable({
   const canWrite = useCan('jobs.write');
   const { table, list } = useListTable(
     'admin/jobs',
-    (client, request, signal) => client.admin.jobs.list({ ...params, ...request }, { signal }),
-    { initial, params, pageSize: PAGE_SIZE },
+    (client, request, signal) =>
+      client.admin.jobs.list(
+        { ...params, ...request, sort: request.sort as JobListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: { id: 'created_at', desc: true }, pageSize: PAGE_SIZE },
   );
   const { reload, rows } = list;
   const [cancel, setCancel] = useState<Job | null>(null);
@@ -71,6 +75,8 @@ export function JobTable({
     const all: DataTableColumn<Job>[] = [
       {
         id: 'created',
+        sortable: true,
+        sortKey: 'created_at',
         header: t('opsPlanning.jobs.columns.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,
@@ -78,6 +84,7 @@ export function JobTable({
       },
       {
         id: 'status',
+        sortable: true,
         header: t('opsPlanning.jobs.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => <JobStatusLabel status={row.status} />,
@@ -85,6 +92,7 @@ export function JobTable({
       },
       {
         id: 'type',
+        sortable: true,
         header: t('opsPlanning.jobs.columns.type'),
         accessor: (row) => row.measurement_type,
         cell: (row) =>
@@ -95,6 +103,7 @@ export function JobTable({
       },
       {
         id: 'node',
+        sortable: true,
         header: t('opsPlanning.jobs.columns.node'),
         accessor: (row) => row.node.name,
         cell: (row) => (
@@ -107,6 +116,7 @@ export function JobTable({
       },
       {
         id: 'target',
+        sortable: true,
         header: t('opsPlanning.jobs.columns.target'),
         accessor: (row) => row.target.name,
         cell: (row) => (
@@ -145,6 +155,8 @@ export function JobTable({
       },
       {
         id: 'results',
+        sortable: true,
+        sortKey: 'results_received',
         header: t('opsPlanning.jobs.columns.results'),
         accessor: (row) => row.results_received,
         cell: (row) =>

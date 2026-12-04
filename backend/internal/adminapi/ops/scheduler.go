@@ -66,7 +66,26 @@ func (a *API) mountScheduler(rt *httpx.Router) {
 	route(rt, "POST", "/scheduler/resume", auth.PermSchedulerReset, a.emergencyResume, httpx.Doc{Summary: "Lift the emergency stop (nodes paused one by one stay paused)",
 		Tag: tagScheduler, Body: EmergencyResume{}, Response: contract.SchedulerStatus{}})
 	route(rt, "GET", "/assignments", auth.PermPlansRead, a.listAssignments, httpx.Doc{Summary: "Assignments of the scheduler with their reasons and last results",
-		Tag: tagScheduler, Query: []string{"node", "target", "plan", "type", "bucket", "active", "limit", "cursor"}, Response: []Assignment{}})
+		Tag: tagScheduler, Query: []string{"node", "target", "plan", "type", "bucket", "active", "sort", "limit", "cursor"},
+		Sort: assignmentSorts.Values(), SortDefault: assignmentSorts.Default, Response: []Assignment{}})
+}
+
+// assignmentSorts: "id" is the creation order (UUIDv7) and the order
+// without ?sort=.
+var assignmentSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"id":           {Expr: "a.id", Kind: httpx.KeyUUID},
+		"node":         {Expr: "n.name", Kind: httpx.KeyText},
+		"target":       {Expr: "t.name", Kind: httpx.KeyText},
+		"plan":         {Expr: "p.name", Kind: httpx.KeyText},
+		"type":         {Expr: "a.measurement_type", Kind: httpx.KeyText},
+		"bucket":       {Expr: "a.bucket", Kind: httpx.KeyText},
+		"priority":     {Expr: "a.priority", Kind: httpx.KeyInt},
+		"interval_sec": {Expr: "a.interval_sec", Kind: httpx.KeyInt},
+		"distance_km":  {Expr: "a.distance_km", Kind: httpx.KeyInt, Nullable: true},
+		"score":        {Expr: "a.score::float8", Kind: httpx.KeyFloat},
+	},
+	Default: "id", ID: "a.id", IDKind: httpx.KeyUUID,
 }
 
 // schedulerStatus reads the state of the scheduler from the database.
@@ -367,48 +386,32 @@ func (a *API) listAssignments(w http.ResponseWriter, r *http.Request) error {
 		active = *v
 	}
 	c.add("a.active = ?", active)
+	k := q.Keyset(assignmentSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &id); err != nil {
-			return err
-		}
-		c.add("a.id > ?", id)
-	}
 	ctx := r.Context()
-	rows, err := pool.Query(ctx, `SELECT a.id, a.node_id, n.name, a.target_id, t.name, t.host, t.category, a.plan_id, p.name, a.measurement_type, a.ip_version,
-			a.interval_sec, a.bucket, a.priority, a.distance_km, a.score, a.reasons, a.active
-		FROM measurement_assignments a JOIN nodes n ON n.id = a.node_id JOIN targets t ON t.id = a.target_id JOIN measurement_plans p ON p.id = a.plan_id`+
-		c.where()+` ORDER BY a.id LIMIT `+c.arg(limit+1), c.args...)
+	var targets []uuid.UUID
+	out, ids, next, err := keysetPage(ctx, pool, `SELECT a.id, a.node_id, n.name, a.target_id, t.name, t.host, t.category, a.plan_id, p.name, a.measurement_type, a.ip_version,
+			a.interval_sec, a.bucket, a.priority, a.distance_km, a.score, a.reasons, a.active`,
+		` FROM measurement_assignments a JOIN nodes n ON n.id = a.node_id JOIN targets t ON t.id = a.target_id JOIN measurement_plans p ON p.id = a.plan_id`,
+		c, k, cursor, limit, func(row pgx.Row, key any) (Assignment, uuid.UUID, error) {
+			var as Assignment
+			var id, node, target, plan uuid.UUID
+			var reasons []byte
+			if err := row.Scan(&id, &node, &as.Node.Name, &target, &as.Target.Name, &as.Target.Host, &as.Target.Category, &plan, &as.Plan.Name,
+				&as.MeasurementType, &as.IPVersion, &as.IntervalSec, &as.Bucket, &as.Priority, &as.DistanceKm, &as.Score, &reasons, &as.Active, key); err != nil {
+				return as, id, err
+			}
+			as.ID, as.Node.ID, as.Target.ID, as.Plan.ID = id.String(), node.String(), target.String(), plan.String()
+			_ = json.Unmarshal(reasons, &as.Reasons)
+			targets = append(targets, target)
+			return as, id, nil
+		})
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	out := []Assignment{}
-	var ids, targets []uuid.UUID
-	for rows.Next() {
-		var as Assignment
-		var id, node, target, plan uuid.UUID
-		var reasons []byte
-		if err := rows.Scan(&id, &node, &as.Node.Name, &target, &as.Target.Name, &as.Target.Host, &as.Target.Category, &plan, &as.Plan.Name,
-			&as.MeasurementType, &as.IPVersion, &as.IntervalSec, &as.Bucket, &as.Priority, &as.DistanceKm, &as.Score, &reasons, &as.Active); err != nil {
-			return err
-		}
-		as.ID, as.Node.ID, as.Target.ID, as.Plan.ID = id.String(), node.String(), target.String(), plan.String()
-		_ = json.Unmarshal(reasons, &as.Reasons)
-		out, ids, targets = append(out, as), append(ids, id), append(targets, target)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out, ids, targets = out[:limit], ids[:limit], targets[:limit]
-		next = httpx.EncodeCursor(out[limit-1].ID)
-	}
-	a.fillAssignmentResults(ctx, out, ids, targets)
+	a.fillAssignmentResults(ctx, out, ids, targets[:len(out)])
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
 

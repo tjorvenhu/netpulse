@@ -59,7 +59,7 @@ func defaultPlan() PlanInput {
 
 func (a *API) mountPlans(rt *httpx.Router) {
 	route(rt, "GET", "/plans", auth.PermPlansRead, a.listPlans, httpx.Doc{Summary: "List measurement plans with their live assignment counts", Tag: tagPlans,
-		Query: []string{"q", "status", "type", "bucket", "built_in", "limit", "cursor"}, Response: []contract.MeasurementPlan{}})
+		Query: []string{"q", "status", "type", "bucket", "built_in", "sort", "limit", "cursor"}, Sort: planSorts.Values(), SortDefault: planSorts.Default, Response: []contract.MeasurementPlan{}})
 	route(rt, "POST", "/plans", auth.PermPlansWrite, a.createPlan, httpx.Doc{Summary: "Create a measurement plan as a draft", Tag: tagPlans,
 		Body: PlanInput{}, Response: contract.MeasurementPlan{}, Status: 201})
 	route(rt, "POST", "/plans/simulate", auth.PermPlansWrite, a.simulatePlan, httpx.Doc{Summary: "Compute what a plan would cause before it is activated", Tag: tagPlans,
@@ -74,22 +74,44 @@ func (a *API) mountPlans(rt *httpx.Router) {
 		Response: contract.MeasurementPlan{}})
 }
 
-const planSelect = `SELECT p.id, p.name, p.description, p.status, p.measurement_type, p.params, p.interval_sec, p.timeout_ms, p.priority, p.bucket,
+const (
+	planRead = `SELECT p.id, p.name, p.description, p.status, p.measurement_type, p.params, p.interval_sec, p.timeout_ms, p.priority, p.bucket,
 	p.target_selector, p.node_selector, p.nodes_per_target, p.min_distinct_asns, p.max_distance_km, p.ip_versions, p.built_in, p.created_at, p.updated_at,
-	COALESCE(l.targets, 0), COALESCE(l.nodes, 0), COALESCE(l.assignments, 0), COALESCE(l.per_min, 0)
+	COALESCE(l.targets, 0), COALESCE(l.nodes, 0), COALESCE(l.assignments, 0), COALESCE(l.per_min, 0)`
+	planSelect = planRead + planFrom
+)
+
+var planSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"name":         {Expr: "p.name", Kind: httpx.KeyText},
+		"status":       {Expr: "p.status", Kind: httpx.KeyText},
+		"type":         {Expr: "p.measurement_type", Kind: httpx.KeyText},
+		"bucket":       {Expr: "p.bucket", Kind: httpx.KeyText},
+		"priority":     {Expr: "p.priority", Kind: httpx.KeyInt},
+		"interval_sec": {Expr: "p.interval_sec", Kind: httpx.KeyInt},
+		"created_at":   {Expr: "p.created_at", Kind: httpx.KeyTime},
+		"updated_at":   {Expr: "p.updated_at", Kind: httpx.KeyTime},
+		"targets":      {Expr: "COALESCE(l.targets, 0)", Kind: httpx.KeyInt},
+		"nodes":        {Expr: "COALESCE(l.nodes, 0)", Kind: httpx.KeyInt},
+		"assignments":  {Expr: "COALESCE(l.assignments, 0)", Kind: httpx.KeyInt},
+	},
+	Default: "name", ID: "p.id", IDKind: httpx.KeyUUID,
+}
+
+const planFrom = `
 	FROM measurement_plans p LEFT JOIN LATERAL (
 		SELECT count(DISTINCT a.target_id) AS targets, count(DISTINCT a.node_id) AS nodes, count(*) AS assignments,
 			sum(60.0 / NULLIF(a.interval_sec, 0))::float8 AS per_min
 		FROM measurement_assignments a WHERE a.plan_id = p.id AND a.active) l ON true`
 
-func scanPlan(row pgx.Row) (contract.MeasurementPlan, error) {
+func scanPlan(row pgx.Row, extra ...any) (contract.MeasurementPlan, error) {
 	var p contract.MeasurementPlan
 	var id uuid.UUID
 	var targetSel, nodeSel []byte
 	var versions []int16
-	if err := row.Scan(&id, &p.Name, &p.Description, &p.Status, &p.MeasurementType, &p.Params, &p.IntervalSec, &p.TimeoutMs, &p.Priority, &p.Bucket,
+	if err := row.Scan(append([]any{&id, &p.Name, &p.Description, &p.Status, &p.MeasurementType, &p.Params, &p.IntervalSec, &p.TimeoutMs, &p.Priority, &p.Bucket,
 		&targetSel, &nodeSel, &p.NodesPerTarget, &p.MinDistinctASNs, &p.MaxDistanceKm, &versions, &p.BuiltIn, &p.CreatedAt, &p.UpdatedAt,
-		&p.Live.Targets, &p.Live.Nodes, &p.Live.Assignments, &p.Live.RequestsPerMin); err != nil {
+		&p.Live.Targets, &p.Live.Nodes, &p.Live.Assignments, &p.Live.RequestsPerMin}, extra...)...); err != nil {
 		return p, err
 	}
 	p.ID = id.String()
@@ -136,37 +158,16 @@ func (a *API) listPlans(w http.ResponseWriter, r *http.Request) error {
 	if v := q.Bool("built_in"); v != nil {
 		c.add("p.built_in = ?", *v)
 	}
+	k := q.Keyset(planSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var name string
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &name, &id); err != nil {
-			return err
-		}
-		c.add("(p.name, p.id) > (?, ?)", name, id)
-	}
-	rows, err := pool.Query(r.Context(), planSelect+c.where()+` ORDER BY p.name, p.id LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, planRead, planFrom, c, k, cursor, limit, func(row pgx.Row, key any) (contract.MeasurementPlan, uuid.UUID, error) {
+		p, err := scanPlan(row, key)
+		return p, idOf(p.ID), err
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []contract.MeasurementPlan{}
-	for rows.Next() {
-		p, err := scanPlan(rows)
-		if err != nil {
-			return err
-		}
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].Name, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

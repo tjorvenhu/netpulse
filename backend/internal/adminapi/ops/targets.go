@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/nodectl"
@@ -109,11 +108,11 @@ func (a *API) mountTargets(rt *httpx.Router) {
 	listQuery := append(append([]string{"status"}, targetFilterParams...), "sort", "limit", "cursor")
 	pendingQuery := append(append([]string(nil), targetFilterParams...), "sort", "limit", "cursor")
 	route(rt, "GET", "/targets", auth.PermTargetsRead, a.listTargets, httpx.Doc{Summary: "List targets with their live assignment and result figures", Tag: tagTargets,
-		Query: listQuery, Response: []contract.AdminTarget{}})
+		Query: listQuery, Sort: targetSorts.Values(), SortDefault: targetSorts.Default, Response: []contract.AdminTarget{}})
 	route(rt, "POST", "/targets", auth.PermTargetsWrite, a.createTarget, httpx.Doc{Summary: "Create a target (it starts in review)", Tag: tagTargets,
 		Body: TargetInput{}, Response: contract.AdminTarget{}, Status: 201})
 	route(rt, "GET", "/targets/pending", auth.PermTargetsRead, a.pendingTargets, httpx.Doc{Summary: "Review queue: targets waiting for a decision, oldest first", Tag: tagTargets,
-		Query: pendingQuery, Response: []contract.AdminTarget{}})
+		Query: pendingQuery, Sort: pendingSorts.Values(), SortDefault: pendingSorts.Default, Response: []contract.AdminTarget{}})
 	route(rt, "POST", "/targets/merge", auth.PermTargetsWrite, a.mergeTargets, httpx.Doc{Summary: "Merge a duplicate target into another one", Tag: tagTargets,
 		Body: TargetMerge{}, Response: contract.AdminTarget{}})
 	route(rt, "GET", "/targets/{id}", auth.PermTargetsRead, a.getTarget, httpx.Doc{Summary: "One target", Tag: tagTargets, Response: contract.AdminTarget{}})
@@ -127,7 +126,7 @@ func (a *API) mountTargets(rt *httpx.Router) {
 	route(rt, "GET", "/targets/{id}/history", auth.PermTargetsRead, a.targetHistory, httpx.Doc{Summary: "Reviews and audit log entries of a target, newest first", Tag: tagTargets,
 		Query: []string{"limit", "cursor"}, Response: []TargetHistoryEntry{}})
 	route(rt, "GET", "/targets/{id}/nodes", auth.PermTargetsRead, a.targetNodes, httpx.Doc{Summary: "Nodes that measure a target (active assignments)", Tag: tagTargets,
-		Query: []string{"limit", "cursor"}, Response: []TargetNode{}})
+		Query: []string{"sort", "limit", "cursor"}, Sort: targetNodeSorts.Values(), SortDefault: targetNodeSorts.Default, Response: []TargetNode{}})
 }
 
 // ---------------------------------------------------------------------------
@@ -246,14 +245,19 @@ func (a *API) loadTarget(ctx context.Context, q auth.Querier, id uuid.UUID) (con
 	return one[0], nil
 }
 
-var targetSorts = map[string]sortDef{
-	"name":       {"t.name", "text"},
-	"slug":       {"t.slug::text", "text"},
-	"host":       {"t.host", "text"},
-	"priority":   {"t.priority", "integer"},
-	"created_at": {"t.created_at", "timestamptz"},
-	"updated_at": {"t.updated_at", "timestamptz"},
+var targetSortFields = map[string]httpx.SortField{
+	"name":       {Expr: "t.name", Kind: httpx.KeyText},
+	"slug":       {Expr: "t.slug::text", Kind: httpx.KeyText},
+	"host":       {Expr: "t.host", Kind: httpx.KeyText},
+	"priority":   {Expr: "t.priority", Kind: httpx.KeyInt},
+	"created_at": {Expr: "t.created_at", Kind: httpx.KeyTime},
+	"updated_at": {Expr: "t.updated_at", Kind: httpx.KeyTime},
 }
+
+var (
+	targetSorts  = httpx.Sorts{Fields: targetSortFields, Default: "name", ID: "t.id", IDKind: httpx.KeyUUID}
+	pendingSorts = httpx.Sorts{Fields: targetSortFields, Default: "created_at", ID: "t.id", IDKind: httpx.KeyUUID}
+)
 
 func targetFilter(q *httpx.Query, c *conds) {
 	if term := q.String("q"); term != "" {
@@ -308,15 +312,15 @@ func (a *API) targetList(w http.ResponseWriter, r *http.Request, pending bool) e
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	c := &conds{}
-	defSort := "name"
+	sorts := targetSorts
 	if pending {
-		defSort = "created_at"
+		sorts = pendingSorts
 		c.add("t.status = 'pending_review'")
 	} else if v := q.Enums("status", targetStatuses...); len(v) > 0 {
 		c.add("t.status = ANY(?)", v)
 	}
 	targetFilter(q, c)
-	s := parseSort(q, defSort, targetSorts, "t.id")
+	k := q.Keyset(sorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -328,47 +332,17 @@ func (a *API) targetList(w http.ResponseWriter, r *http.Request, pending bool) e
 			return err
 		}
 		total = &n
-	} else if err := s.after(cursor, c); err != nil {
-		return err
 	}
-	rows, err := pool.Query(ctx, targetSelect+", "+s.keyColumn()+targetFrom+c.where()+s.orderBy()+` LIMIT `+c.arg(limit+1), c.args...)
+	out, ids, next, err := keysetPage(ctx, pool, targetSelect, targetFrom, c, k, cursor, limit, func(row pgx.Row, key any) (contract.AdminTarget, uuid.UUID, error) {
+		return scanTarget(row, key)
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []contract.AdminTarget{}
-	var ids []uuid.UUID
-	var keys []string
-	for rows.Next() {
-		var key string
-		t, id, err := scanTarget(rows, &key)
-		if err != nil {
-			return err
-		}
-		out, ids, keys = append(out, t), append(ids, id), append(keys, key)
-	}
-	if err := rows.Err(); err != nil {
-		return badCursor(err, cursor)
-	}
-	next := ""
-	if len(out) > limit {
-		out, ids = out[:limit], ids[:limit]
-		next = s.cursor(keys[limit-1], ids[limit-1])
 	}
 	if err := a.fillTargetLive(ctx, pool, out, ids); err != nil {
 		return err
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, total))
-}
-
-// badCursor turns the data error of a cursor that was not produced by this
-// API (a key that does not cast) into a validation problem.
-func badCursor(err error, cursor string) error {
-	var pgErr *pgconn.PgError
-	if cursor != "" && errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "22") {
-		return httpx.Validation("The cursor is not valid.", httpx.Field("cursor", "must be a next_cursor value returned by this endpoint"))
-	}
-	return err
 }
 
 func (a *API) getTarget(w http.ResponseWriter, r *http.Request) error {
@@ -1154,6 +1128,22 @@ func (a *API) targetHistory(w http.ResponseWriter, r *http.Request) error {
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
 
+var targetNodeSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"node":         {Expr: "n.name", Kind: httpx.KeyText},
+		"status":       {Expr: "n.status", Kind: httpx.KeyText},
+		"country":      {Expr: "n.country::text", Kind: httpx.KeyText, Nullable: true},
+		"asn":          {Expr: "n.asn", Kind: httpx.KeyInt, Nullable: true},
+		"network_type": {Expr: "n.network_type", Kind: httpx.KeyText},
+		"plan":         {Expr: "p.name", Kind: httpx.KeyText},
+		"type":         {Expr: "a.measurement_type", Kind: httpx.KeyText},
+		"interval_sec": {Expr: "a.interval_sec", Kind: httpx.KeyInt},
+		"distance_km":  {Expr: "a.distance_km", Kind: httpx.KeyInt, Nullable: true},
+		"score":        {Expr: "a.score::float8", Kind: httpx.KeyFloat},
+	},
+	Default: "node", ID: "a.id", IDKind: httpx.KeyUUID,
+}
+
 func (a *API) targetNodes(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "Target")
 	if err != nil {
@@ -1161,6 +1151,7 @@ func (a *API) targetNodes(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
+	k := q.Keyset(targetNodeSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -1170,40 +1161,21 @@ func (a *API) targetNodes(w http.ResponseWriter, r *http.Request) error {
 	}
 	c := &conds{}
 	c.add("a.target_id = ? AND a.active", id)
-	if cursor != "" {
-		var name string
-		var last uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &name, &last); err != nil {
-			return err
-		}
-		c.add("(n.name, a.id) > (?, ?)", name, last)
-	}
-	rows, err := a.d.Pool.Query(ctx, `SELECT a.id, n.id, n.name, n.status, n.country::text, n.asn, n.network_type, p.id, p.name,
-			a.measurement_type, a.ip_version, a.interval_sec, a.bucket, a.distance_km, a.score
-		FROM measurement_assignments a JOIN nodes n ON n.id = a.node_id JOIN measurement_plans p ON p.id = a.plan_id`+
-		c.where()+` ORDER BY n.name, a.id LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(ctx, a.d.Pool, `SELECT a.id, n.id, n.name, n.status, n.country::text, n.asn, n.network_type, p.id, p.name,
+			a.measurement_type, a.ip_version, a.interval_sec, a.bucket, a.distance_km, a.score`,
+		` FROM measurement_assignments a JOIN nodes n ON n.id = a.node_id JOIN measurement_plans p ON p.id = a.plan_id`,
+		c, k, cursor, limit, func(row pgx.Row, key any) (TargetNode, uuid.UUID, error) {
+			var n TargetNode
+			var assignment, node, plan uuid.UUID
+			if err := row.Scan(&assignment, &node, &n.Node.Name, &n.Status, &n.Country, &n.ASN, &n.NetworkType, &plan, &n.Plan.Name,
+				&n.MeasurementType, &n.IPVersion, &n.IntervalSec, &n.Bucket, &n.DistanceKm, &n.Score, key); err != nil {
+				return n, assignment, err
+			}
+			n.AssignmentID, n.Node.ID, n.Plan.ID = assignment.String(), node.String(), plan.String()
+			return n, assignment, nil
+		})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []TargetNode{}
-	for rows.Next() {
-		var n TargetNode
-		var assignment, node, plan uuid.UUID
-		if err := rows.Scan(&assignment, &node, &n.Node.Name, &n.Status, &n.Country, &n.ASN, &n.NetworkType, &plan, &n.Plan.Name,
-			&n.MeasurementType, &n.IPVersion, &n.IntervalSec, &n.Bucket, &n.DistanceKm, &n.Score); err != nil {
-			return err
-		}
-		n.AssignmentID, n.Node.ID, n.Plan.ID = assignment.String(), node.String(), plan.String()
-		out = append(out, n)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].Node.Name, out[limit-1].AssignmentID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

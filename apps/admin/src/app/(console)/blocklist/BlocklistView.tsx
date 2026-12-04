@@ -68,10 +68,15 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
     'admin/blocklist',
     (client, request, signal) =>
       client.admin.blocklist.list(
-        { ...params, cursor: request.cursor ?? undefined, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor ?? undefined,
+          limit: request.limit,
+          sort: request.sort as BlocklistListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: { id: 'created_at', desc: true } },
   );
 
   const kindLabel = useCallback(
@@ -95,6 +100,7 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
     const out: DataTableColumn<BlocklistEntry>[] = [
       {
         id: 'value',
+        sortable: true,
         header: t('opsTargets.blocklist.value'),
         accessor: (row) => row.value,
         mono: true,
@@ -103,12 +109,14 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
       },
       {
         id: 'kind',
+        sortable: true,
         header: t('opsTargets.blocklist.kindLabel'),
         accessor: (row) => kindLabel(row.kind),
         width: 130,
       },
       {
         id: 'origin',
+        sortable: true,
         header: t('opsTargets.blocklist.origin'),
         accessor: (row) => originLabel(row.origin),
         width: 140,
@@ -138,6 +146,7 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
       },
       {
         id: 'expires_at',
+        sortable: true,
         header: t('opsTargets.blocklist.expiresAt'),
         accessor: (row) => row.expires_at,
         cell: (row) =>
@@ -150,6 +159,7 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
       },
       {
         id: 'created_at',
+        sortable: true,
         header: t('opsTargets.blocklist.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,

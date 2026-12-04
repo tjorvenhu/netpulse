@@ -63,8 +63,12 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
 
   const { table, list } = useListTable(
     'admin/plans',
-    (client, request, signal) => client.admin.plans.list({ ...params, ...request }, { signal }),
-    { initial, params, pageSize: PAGE_SIZE },
+    (client, request, signal) =>
+      client.admin.plans.list(
+        { ...params, ...request, sort: request.sort as AdminPlanListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: { id: 'name', desc: false }, pageSize: PAGE_SIZE },
   );
   const { reload } = list;
 
@@ -75,6 +79,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
     () => [
       {
         id: 'name',
+        sortable: true,
         header: t('opsPlanning.plans.columns.name'),
         accessor: (row) => row.name,
         cell: (row) => (
@@ -90,6 +95,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'status',
+        sortable: true,
         header: t('opsPlanning.plans.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => <PlanStatusLabel status={row.status} />,
@@ -97,6 +103,8 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'measurement_type',
+        sortable: true,
+        sortKey: 'type',
         header: t('opsPlanning.plans.columns.type'),
         accessor: (row) => row.measurement_type,
         cell: (row) => t(`opsPlanning.type.${row.measurement_type}`),
@@ -104,6 +112,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'bucket',
+        sortable: true,
         header: t('opsPlanning.plans.columns.bucket'),
         accessor: (row) => row.bucket,
         cell: (row) => t(`state.bucket.${row.bucket}`),
@@ -111,6 +120,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'interval_sec',
+        sortable: true,
         header: t('opsPlanning.plans.columns.interval'),
         accessor: (row) => row.interval_sec,
         cell: (row) => fmt.duration(row.interval_sec),
@@ -128,6 +138,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'priority',
+        sortable: true,
         header: t('opsPlanning.plans.columns.priority'),
         accessor: (row) => row.priority,
         cell: (row) => <Value value={row.priority} unit="integer" />,
@@ -136,6 +147,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'targets',
+        sortable: true,
         header: t('opsPlanning.plans.columns.targets'),
         accessor: (row) => row.live.targets,
         cell: (row) => <Value value={row.live.targets} unit="integer" />,
@@ -144,6 +156,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'assignments',
+        sortable: true,
         header: t('opsPlanning.plans.columns.assignments'),
         accessor: (row) => row.live.assignments,
         cell: (row) => <Value value={row.live.assignments} unit="integer" />,
@@ -160,6 +173,7 @@ export function PlansView({ initial }: { initial: Envelope<MeasurementPlan[]> })
       },
       {
         id: 'updated_at',
+        sortable: true,
         header: t('opsPlanning.plans.columns.updated'),
         accessor: (row) => row.updated_at,
         cell: (row) => <TimeAgo at={row.updated_at} />,

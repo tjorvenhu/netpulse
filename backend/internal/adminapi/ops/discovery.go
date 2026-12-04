@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -63,13 +62,26 @@ var sourceIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 var runStatuses = []string{"running", "success", "partial", "failed"}
 
+var runSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"started_at":    {Expr: "r.started_at", Kind: httpx.KeyTime},
+		"finished_at":   {Expr: "r.finished_at", Kind: httpx.KeyTime, Nullable: true},
+		"source":        {Expr: "r.source_id", Kind: httpx.KeyText},
+		"status":        {Expr: "r.status", Kind: httpx.KeyText},
+		"items_seen":    {Expr: "r.items_seen", Kind: httpx.KeyInt},
+		"items_created": {Expr: "r.items_created", Kind: httpx.KeyInt},
+		"items_updated": {Expr: "r.items_updated", Kind: httpx.KeyInt},
+	},
+	Default: "-started_at", ID: "r.id", IDKind: httpx.KeyUUID,
+}
+
 func (a *API) mountDiscovery(rt *httpx.Router) {
 	route(rt, "GET", "/discovery/sources", auth.PermTargetsRead, a.listSources, httpx.Doc{Summary: "External sources with license, health and their last sync run",
 		Tag: tagDiscovery, Response: []DiscoverySource{}})
 	route(rt, "POST", "/discovery/sources/{id}/sync", auth.PermDiscoverySync, a.syncSource, httpx.Doc{Summary: "Start a sync of an external source now",
 		Tag: tagDiscovery, Response: DiscoverySyncStarted{}, Needs: "Discovery"})
-	route(rt, "GET", "/discovery/runs", auth.PermTargetsRead, a.listRuns, httpx.Doc{Summary: "Sync runs of the external sources, newest first", Tag: tagDiscovery,
-		Query: []string{"source", "status", "limit", "cursor"}, Response: []DiscoveryRun{}})
+	route(rt, "GET", "/discovery/runs", auth.PermTargetsRead, a.listRuns, httpx.Doc{Summary: "Sync runs of the external sources, newest first unless sorted", Tag: tagDiscovery,
+		Query: []string{"source", "status", "sort", "limit", "cursor"}, Sort: runSorts.Values(), SortDefault: runSorts.Default, Response: []DiscoveryRun{}})
 }
 
 func (a *API) listSources(w http.ResponseWriter, r *http.Request) error {
@@ -160,46 +172,28 @@ func (a *API) listRuns(w http.ResponseWriter, r *http.Request) error {
 	limit, cursor := q.Page()
 	c := &conds{}
 	if v := q.Strings("source"); len(v) > 0 {
-		c.add("source_id = ANY(?)", v)
+		c.add("r.source_id = ANY(?)", v)
 	}
 	if v := q.Enums("status", runStatuses...); len(v) > 0 {
-		c.add("status = ANY(?)", v)
+		c.add("r.status = ANY(?)", v)
 	}
+	k := q.Keyset(runSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
-			return err
-		}
-		c.add("(started_at, id) < (?, ?)", at, id)
-	}
-	rows, err := pool.Query(r.Context(), `SELECT id, source_id, started_at, finished_at, status, items_seen, items_created, items_updated, error, details
-		FROM source_sync_runs`+c.where()+` ORDER BY started_at DESC, id DESC LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, `SELECT r.id, r.source_id, r.started_at, r.finished_at, r.status, r.items_seen, r.items_created, r.items_updated, r.error, r.details`,
+		` FROM source_sync_runs r`, c, k, cursor, limit, func(row pgx.Row, key any) (DiscoveryRun, uuid.UUID, error) {
+			var run DiscoveryRun
+			var id uuid.UUID
+			if err := row.Scan(&id, &run.SourceID, &run.StartedAt, &run.FinishedAt, &run.Status, &run.ItemsSeen, &run.ItemsCreated, &run.ItemsUpdated,
+				&run.Error, &run.Details, key); err != nil {
+				return run, id, err
+			}
+			run.ID = id.String()
+			return run, id, nil
+		})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []DiscoveryRun{}
-	for rows.Next() {
-		var run DiscoveryRun
-		var id uuid.UUID
-		if err := rows.Scan(&id, &run.SourceID, &run.StartedAt, &run.FinishedAt, &run.Status, &run.ItemsSeen, &run.ItemsCreated, &run.ItemsUpdated,
-			&run.Error, &run.Details); err != nil {
-			return err
-		}
-		run.ID = id.String()
-		out = append(out, run)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].StartedAt.Time, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

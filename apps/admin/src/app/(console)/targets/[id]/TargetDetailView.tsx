@@ -53,6 +53,7 @@ import {
 import { ReviewDialog, type ReviewRequest } from '../_parts/ReviewDialog';
 import { TargetFormDialog } from '../_parts/TargetForm';
 import local from '../_parts/targets.module.css';
+import type { TargetNodeListParams } from '@netpulse/api-client';
 
 type TabId = 'nodes' | 'history';
 
@@ -87,12 +88,19 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
   );
   const target = query.data ?? initial.data;
 
-  const nodes = useListTable(`admin/targets/${id}/nodes`, (client, request, signal) =>
-    client.admin.targets.nodes(
-      id,
-      { cursor: request.cursor ?? undefined, limit: request.limit },
-      { signal },
-    ),
+  const nodes = useListTable(
+    `admin/targets/${id}/nodes`,
+    (client, request, signal) =>
+      client.admin.targets.nodes(
+        id,
+        {
+          cursor: request.cursor ?? undefined,
+          limit: request.limit,
+          sort: request.sort as TargetNodeListParams['sort'],
+        },
+        { signal },
+      ),
+    { defaultSort: { id: 'node', desc: false } },
   );
   const history = useListTable(`admin/targets/${id}/history`, (client, request, signal) =>
     client.admin.targets.history(
@@ -377,6 +385,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
     () => [
       {
         id: 'node',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.node'),
         accessor: (row) => row.node.name,
         cell: (row) => (
@@ -389,6 +398,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'status',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.status'),
         accessor: (row) => row.status,
         cell: (row) => (
@@ -401,6 +411,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'country',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.country'),
         accessor: (row) => row.country,
         cell: (row) => <CountryLabel code={row.country} />,
@@ -408,6 +419,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'asn',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.asn'),
         accessor: (row) => row.asn,
         cell: (row) => <AsnLabel asn={row.asn} />,
@@ -415,6 +427,8 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'networkType',
+        sortable: true,
+        sortKey: 'network_type',
         header: t('opsTargets.detail.nodeColumns.networkType'),
         accessor: (row) => row.network_type,
         mono: true,
@@ -422,6 +436,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'plan',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.plan'),
         accessor: (row) => row.plan.name,
         cell: (row) => (
@@ -433,6 +448,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'type',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.type'),
         accessor: (row) =>
           t.dynamic(`opsTargets.type.${row.measurement_type}`, undefined, row.measurement_type),
@@ -447,6 +463,8 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'interval',
+        sortable: true,
+        sortKey: 'interval_sec',
         header: t('opsTargets.detail.nodeColumns.interval'),
         accessor: (row) => row.interval_sec,
         cell: (row) => <Value value={row.interval_sec} unit="duration" />,
@@ -462,6 +480,8 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'distance',
+        sortable: true,
+        sortKey: 'distance_km',
         header: t('opsTargets.detail.nodeColumns.distance'),
         accessor: (row) => row.distance_km,
         cell: (row) =>
@@ -475,6 +495,7 @@ export function TargetDetailView({ initial }: { initial: Envelope<AdminTarget> }
       },
       {
         id: 'score',
+        sortable: true,
         header: t('opsTargets.detail.nodeColumns.score'),
         accessor: (row) => row.score,
         cell: (row) => <Value value={row.score} unit="decimal" />,

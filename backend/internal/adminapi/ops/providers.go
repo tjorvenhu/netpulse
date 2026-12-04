@@ -82,7 +82,7 @@ var statusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "b
 
 func (a *API) mountProviders(rt *httpx.Router) {
 	route(rt, "GET", "/providers", auth.PermTargetsRead, a.listProviders, httpx.Doc{Summary: "List providers", Tag: tagRegistry,
-		Query: []string{"q", "kind", "country", "limit", "cursor"}, Response: []Provider{}})
+		Query: []string{"q", "kind", "country", "sort", "limit", "cursor"}, Sort: providerSorts.Values(), SortDefault: providerSorts.Default, Response: []Provider{}})
 	route(rt, "POST", "/providers", auth.PermTargetsWrite, a.createProvider, httpx.Doc{Summary: "Create a provider", Tag: tagRegistry,
 		Body: ProviderInput{}, Response: Provider{}, Status: 201})
 	route(rt, "GET", "/providers/{id}", auth.PermTargetsRead, a.getProvider, httpx.Doc{Summary: "One provider", Tag: tagRegistry, Response: Provider{}})
@@ -90,17 +90,60 @@ func (a *API) mountProviders(rt *httpx.Router) {
 		Body: ProviderInput{}, Response: Provider{}})
 	route(rt, "DELETE", "/providers/{id}", auth.PermTargetsWrite, a.deleteProvider, httpx.Doc{Summary: "Delete a provider that no target refers to", Tag: tagRegistry, Status: 204})
 	route(rt, "GET", "/entities", auth.PermTargetsRead, a.listEntities, httpx.Doc{Summary: "Infrastructure registry: resolvers, regions, exchanges, facilities", Tag: tagRegistry,
-		Query: []string{"q", "kind", "country", "provider", "source", "active", "limit", "cursor"}, Response: []Entity{}})
+		Query: []string{"q", "kind", "country", "provider", "source", "active", "sort", "limit", "cursor"}, Sort: entitySorts.Values(), SortDefault: entitySorts.Default, Response: []Entity{}})
 }
 
-const providerSelect = `SELECT p.id, p.slug::text, p.name, p.kind, p.website, p.status_page_url, p.status_api_url, p.status_api_kind, p.country::text,
-	p.source, p.created_at, p.updated_at, (SELECT count(*) FROM targets t WHERE t.provider_id = p.id) FROM providers p`
+const (
+	providerCols = `SELECT p.id, p.slug::text, p.name, p.kind, p.website, p.status_page_url, p.status_api_url, p.status_api_kind, p.country::text,
+	p.source, p.created_at, p.updated_at, (SELECT count(*) FROM targets t WHERE t.provider_id = p.id)`
+	providerFrom   = ` FROM providers p`
+	providerSelect = providerCols + providerFrom
+)
 
-func scanProvider(row pgx.Row) (Provider, error) {
+var providerSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"slug":       {Expr: "p.slug::text", Kind: httpx.KeyText},
+		"name":       {Expr: "p.name", Kind: httpx.KeyText},
+		"kind":       {Expr: "p.kind", Kind: httpx.KeyText},
+		"country":    {Expr: "p.country::text", Kind: httpx.KeyText, Nullable: true},
+		"source":     {Expr: "p.source", Kind: httpx.KeyText},
+		"created_at": {Expr: "p.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "p.updated_at", Kind: httpx.KeyTime},
+		"targets":    {Expr: "(SELECT count(*) FROM targets t WHERE t.provider_id = p.id)", Kind: httpx.KeyInt},
+	},
+	Default: "slug", ID: "p.id", IDKind: httpx.KeyUUID,
+}
+
+const (
+	entityCols = `SELECT e.id, e.kind, e.slug::text, e.name, e.provider_id, p.name, e.parent_id, e.asn, e.country::text, e.continent::text,
+			e.region_name, e.city, e.latitude, e.longitude, e.website, e.external_ids, e.attributes, e.tags, e.source_id, e.source_ref, e.license,
+			e.active, e.created_at, e.updated_at, (SELECT count(*) FROM targets t WHERE t.entity_id = e.id)`
+	entityFrom = `
+		FROM infrastructure_entities e LEFT JOIN providers p ON p.id = e.provider_id`
+)
+
+var entitySorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"name":       {Expr: "e.name", Kind: httpx.KeyText},
+		"slug":       {Expr: "e.slug::text", Kind: httpx.KeyText},
+		"kind":       {Expr: "e.kind", Kind: httpx.KeyText},
+		"country":    {Expr: "e.country::text", Kind: httpx.KeyText, Nullable: true},
+		"asn":        {Expr: "e.asn", Kind: httpx.KeyInt, Nullable: true},
+		"provider":   {Expr: "p.name", Kind: httpx.KeyText, Nullable: true},
+		"source":     {Expr: "e.source_id", Kind: httpx.KeyText, Nullable: true},
+		"active":     {Expr: "e.active", Kind: httpx.KeyBool},
+		"created_at": {Expr: "e.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "e.updated_at", Kind: httpx.KeyTime},
+		"targets":    {Expr: "(SELECT count(*) FROM targets t WHERE t.entity_id = e.id)", Kind: httpx.KeyInt},
+	},
+	Default: "name", ID: "e.id", IDKind: httpx.KeyUUID,
+}
+
+func scanProvider(row pgx.Row, extra ...any) (Provider, error) {
 	var p Provider
 	var id uuid.UUID
-	err := row.Scan(&id, &p.Slug, &p.Name, &p.Kind, &p.Website, &p.StatusPageURL, &p.StatusAPIURL, &p.StatusAPIKind, &p.Country,
-		&p.Source, &p.CreatedAt, &p.UpdatedAt, &p.Targets)
+	err := row.Scan(append([]any{&id, &p.Slug, &p.Name, &p.Kind, &p.Website, &p.StatusPageURL, &p.StatusAPIURL, &p.StatusAPIKind, &p.Country,
+		&p.Source, &p.CreatedAt, &p.UpdatedAt, &p.Targets}, extra...)...)
 	p.ID = id.String()
 	return p, err
 }
@@ -131,36 +174,16 @@ func (a *API) listProviders(w http.ResponseWriter, r *http.Request) error {
 	if v := q.Countries("country"); len(v) > 0 {
 		c.add("p.country = ANY(?)", v)
 	}
+	k := q.Keyset(providerSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var slug string
-		if err := httpx.DecodeCursor(cursor, &slug); err != nil {
-			return err
-		}
-		c.add("p.slug::text > ?", slug)
-	}
-	rows, err := pool.Query(r.Context(), providerSelect+c.where()+` ORDER BY p.slug::text LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, providerCols, providerFrom, c, k, cursor, limit, func(row pgx.Row, key any) (Provider, uuid.UUID, error) {
+		p, err := scanProvider(row, key)
+		return p, idOf(p.ID), err
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []Provider{}
-	for rows.Next() {
-		p, err := scanProvider(rows)
-		if err != nil {
-			return err
-		}
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].Slug)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -377,49 +400,28 @@ func (a *API) listEntities(w http.ResponseWriter, r *http.Request) error {
 	if v := q.Bool("active"); v != nil {
 		c.add("e.active = ?", *v)
 	}
+	k := q.Keyset(entitySorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var name string
-		var last uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &name, &last); err != nil {
-			return err
-		}
-		c.add("(e.name, e.id) > (?, ?)", name, last)
-	}
-	rows, err := pool.Query(r.Context(), `SELECT e.id, e.kind, e.slug::text, e.name, e.provider_id, p.name, e.parent_id, e.asn, e.country::text, e.continent::text,
-			e.region_name, e.city, e.latitude, e.longitude, e.website, e.external_ids, e.attributes, e.tags, e.source_id, e.source_ref, e.license,
-			e.active, e.created_at, e.updated_at, (SELECT count(*) FROM targets t WHERE t.entity_id = e.id)
-		FROM infrastructure_entities e LEFT JOIN providers p ON p.id = e.provider_id`+c.where()+` ORDER BY e.name, e.id LIMIT `+c.arg(limit+1), c.args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	out := []Entity{}
-	for rows.Next() {
+	out, _, next, err := keysetPage(r.Context(), pool, entityCols, entityFrom, c, k, cursor, limit, func(row pgx.Row, key any) (Entity, uuid.UUID, error) {
 		var e Entity
 		var id uuid.UUID
 		var providerID, parentID *uuid.UUID
 		var providerName *string
-		if err := rows.Scan(&id, &e.Kind, &e.Slug, &e.Name, &providerID, &providerName, &parentID, &e.ASN, &e.Country, &e.Continent,
+		if err := row.Scan(&id, &e.Kind, &e.Slug, &e.Name, &providerID, &providerName, &parentID, &e.ASN, &e.Country, &e.Continent,
 			&e.RegionName, &e.City, &e.Latitude, &e.Longitude, &e.Website, &e.ExternalIDs, &e.Attributes, &e.Tags, &e.SourceID, &e.SourceRef, &e.License,
-			&e.Active, &e.CreatedAt, &e.UpdatedAt, &e.Targets); err != nil {
-			return err
+			&e.Active, &e.CreatedAt, &e.UpdatedAt, &e.Targets, key); err != nil {
+			return e, id, err
 		}
 		e.ID, e.ParentID = id.String(), uuidString(parentID)
 		if providerID != nil && providerName != nil {
 			e.Provider = &contract.IDName{ID: providerID.String(), Name: *providerName}
 		}
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
+		return e, id, nil
+	})
+	if err != nil {
 		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].Name, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

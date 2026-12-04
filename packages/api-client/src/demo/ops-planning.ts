@@ -415,7 +415,21 @@ const ASSIGNMENT_LIST: ListSpec<Assignment> = {
     node: (item) => item.node.name,
     target: (item) => item.target.name,
     plan: (item) => item.plan.name,
+    type: (item) => item.measurement_type,
   },
+  sortable: [
+    'id',
+    'node',
+    'target',
+    'plan',
+    'type',
+    'bucket',
+    'priority',
+    'interval_sec',
+    'distance_km',
+    'score',
+  ],
+  defaultSort: 'id',
 };
 
 export function assignments(ctx: Ctx): Reply<Assignment[]> {
@@ -791,6 +805,24 @@ const JOB_LIST: ListSpec<Job> = {
     status: (item, values) => oneOf(item.status, values),
     type: (item, values) => oneOf(item.measurement_type, values),
   },
+  sort: {
+    type: (item) => item.measurement_type,
+    node: (item) => item.node.name,
+    target: (item) => item.target.name,
+  },
+  sortable: [
+    'created_at',
+    'not_before',
+    'not_after',
+    'completed_at',
+    'status',
+    'type',
+    'priority',
+    'results_received',
+    'node',
+    'target',
+  ],
+  defaultSort: '-created_at',
 };
 
 export function jobs(ctx: Ctx): Reply<Job[]> {
@@ -923,6 +955,19 @@ const CAMPAIGN_LIST: ListSpec<Campaign> = {
     item.measurement_type,
     ...item.targets.map((target) => target.name),
   ],
+  sort: { type: (item) => item.measurement_type },
+  sortable: [
+    'created_at',
+    'updated_at',
+    'starts_at',
+    'ends_at',
+    'name',
+    'status',
+    'kind',
+    'type',
+    'max_jobs',
+  ],
+  defaultSort: '-created_at',
 };
 
 export function campaigns(ctx: Ctx): Reply<Campaign[]> {

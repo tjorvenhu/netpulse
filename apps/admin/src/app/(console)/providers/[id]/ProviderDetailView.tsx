@@ -4,7 +4,7 @@ import { List, Pencil, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
-import type { Entity, Envelope, Provider } from '@netpulse/api-client';
+import type { Entity, EntityListParams, Envelope, Provider } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
   AsnLabel,
@@ -56,11 +56,19 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
   );
   const provider = query.data ?? initial.data;
 
-  const entities = useListTable(`admin/entities?provider=${id}`, (client, request, signal) =>
-    client.admin.entities(
-      { provider: id, cursor: request.cursor ?? undefined, limit: request.limit },
-      { signal },
-    ),
+  const entities = useListTable(
+    `admin/entities?provider=${id}`,
+    (client, request, signal) =>
+      client.admin.entities(
+        {
+          provider: id,
+          cursor: request.cursor ?? undefined,
+          limit: request.limit,
+          sort: request.sort as EntityListParams['sort'],
+        },
+        { signal },
+      ),
+    { defaultSort: { id: 'name', desc: false } },
   );
 
   const [editing, setEditing] = useState(false);
@@ -134,6 +142,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
     () => [
       {
         id: 'name',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.name'),
         accessor: (row) => row.name,
         hideable: false,
@@ -141,6 +150,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
       },
       {
         id: 'kind',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.kind'),
         accessor: (row) => row.kind,
         mono: true,
@@ -148,6 +158,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
       },
       {
         id: 'country',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.country'),
         accessor: (row) => row.country,
         cell: (row) => <CountryLabel code={row.country} />,
@@ -161,6 +172,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
       },
       {
         id: 'asn',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.asn'),
         accessor: (row) => row.asn,
         cell: (row) => <AsnLabel asn={row.asn} />,
@@ -168,6 +180,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
       },
       {
         id: 'targets',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.targets'),
         accessor: (row) => row.targets,
         cell: (row) => <Value value={row.targets} unit="integer" />,
@@ -176,6 +189,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
       },
       {
         id: 'active',
+        sortable: true,
         header: t('opsTargets.providers.entityColumns.active'),
         accessor: (row) => (row.active ? t('opsTargets.yes') : t('opsTargets.no')),
         width: 90,

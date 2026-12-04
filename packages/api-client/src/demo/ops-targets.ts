@@ -281,6 +281,7 @@ const PROVIDER_LIST: ListSpec<Provider> = {
     country: (item, values) => oneOf(item.country, values),
   },
   search: (item) => [item.name, item.slug],
+  sortable: ['slug', 'name', 'kind', 'country', 'source', 'created_at', 'updated_at', 'targets'],
   defaultSort: 'slug',
 };
 
@@ -424,6 +425,23 @@ const ENTITY_LIST: ListSpec<Entity> = {
     active: (item, values) => values.includes(String(item.active)),
   },
   search: (item) => [item.name, item.slug],
+  sort: {
+    provider: (item) => item.provider?.name,
+    source: (item) => item.source_id,
+  },
+  sortable: [
+    'name',
+    'slug',
+    'kind',
+    'country',
+    'asn',
+    'provider',
+    'source',
+    'active',
+    'created_at',
+    'updated_at',
+    'targets',
+  ],
   defaultSort: 'name',
 };
 
@@ -656,6 +674,7 @@ const BLOCK_LIST: ListSpec<BlocklistEntry> = {
     in_force: (item, values) => values.includes(String(item.in_force)),
   },
   search: (item) => [item.value, item.reason, item.requested_by],
+  sortable: ['created_at', 'expires_at', 'kind', 'value', 'origin'],
   defaultSort: '-created_at',
 };
 
@@ -945,12 +964,17 @@ function checkTarget(
   } else if (input.protocols.length === 0) {
     problems.add('protocols', 'needs at least one measurement type');
   } else if (input.protocols.includes('throughput') && input.category !== 'throughput') {
-    problems.add('protocols', 'throughput is only measured against targets of the category throughput');
+    problems.add(
+      'protocols',
+      'throughput is only measured against targets of the category throughput',
+    );
   }
   if (input.category === 'throughput') {
     if (!input.is_anchor) problems.add('is_anchor', 'a throughput endpoint is an anchor');
-    if (v4 || v6) problems.add('host', 'a throughput endpoint is named by host name, not by address');
-    if (!input.protocols.includes('throughput')) problems.add('protocols', 'a throughput endpoint lists the protocol throughput');
+    if (v4 || v6)
+      problems.add('host', 'a throughput endpoint is named by host name, not by address');
+    if (!input.protocols.includes('throughput'))
+      problems.add('protocols', 'a throughput endpoint lists the protocol throughput');
     if (!input.ports.includes(443)) problems.add('ports', 'a throughput endpoint offers port 443');
   }
   const seen = new Set<number>();
@@ -1308,8 +1332,26 @@ const TARGET_NODE_LIST: ListSpec<TargetNode> = {
     network_type: (item, values) => oneOf(item.network_type, values),
   },
   search: (item) => [item.node.name, item.country, item.asn === null ? null : `AS${item.asn}`],
-  sort: { node: (item) => item.node.name },
-  defaultSort: '-score',
+  sort: {
+    node: (item) => item.node.name,
+    plan: (item) => item.plan.name,
+    type: (item) => item.measurement_type,
+  },
+  sortable: [
+    'node',
+    'status',
+    'country',
+    'asn',
+    'network_type',
+    'plan',
+    'type',
+    'interval_sec',
+    'distance_km',
+    'score',
+  ],
+  tieBreak: (a, b) =>
+    a.assignment_id < b.assignment_id ? -1 : a.assignment_id > b.assignment_id ? 1 : 0,
+  defaultSort: 'node',
 };
 
 function targetNodes(ctx: Ctx): Reply<TargetNode[]> {
@@ -1617,6 +1659,16 @@ const RUN_LIST: ListSpec<DiscoveryRun> = {
     source: (item, values) => oneOf(item.source_id, values),
     status: (item, values) => oneOf(item.status, values),
   },
+  sort: { source: (item) => item.source_id },
+  sortable: [
+    'started_at',
+    'finished_at',
+    'source',
+    'status',
+    'items_seen',
+    'items_created',
+    'items_updated',
+  ],
   defaultSort: '-started_at',
 };
 

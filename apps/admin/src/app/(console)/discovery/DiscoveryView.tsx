@@ -91,10 +91,15 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
     'admin/discovery/runs',
     (client, request, signal) =>
       client.admin.discovery.runs(
-        { ...params, cursor: request.cursor ?? undefined, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor ?? undefined,
+          limit: request.limit,
+          sort: request.sort as DiscoveryRunListParams['sort'],
+        },
         { signal },
       ),
-    { initial: initialRuns, params },
+    { initial: initialRuns, params, defaultSort: { id: 'started_at', desc: true } },
   );
   const { reload: reloadRuns } = runs.list;
   const { reload: reloadSources } = sources;
@@ -246,6 +251,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
     () => [
       {
         id: 'started_at',
+        sortable: true,
         header: t('opsTargets.discovery.columns.started'),
         accessor: (row) => row.started_at,
         cell: (row) => <TimeAgo at={row.started_at} />,
@@ -253,12 +259,14 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       },
       {
         id: 'source',
+        sortable: true,
         header: t('opsTargets.discovery.columns.name'),
         accessor: (row) => sourceName.get(row.source_id) ?? row.source_id,
         width: 260,
       },
       {
         id: 'status',
+        sortable: true,
         header: t('opsTargets.discovery.columns.status'),
         accessor: (row) => row.status,
         cell: (row) =>
@@ -293,6 +301,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       },
       {
         id: 'items_seen',
+        sortable: true,
         header: t('opsTargets.discovery.columns.seen'),
         accessor: (row) => (row.status === 'running' ? null : row.items_seen),
         cell: (row) => (
@@ -303,6 +312,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       },
       {
         id: 'items_created',
+        sortable: true,
         header: t('opsTargets.discovery.columns.created'),
         accessor: (row) => (row.status === 'running' ? null : row.items_created),
         cell: (row) => (
@@ -313,6 +323,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       },
       {
         id: 'items_updated',
+        sortable: true,
         header: t('opsTargets.discovery.columns.updated'),
         accessor: (row) => (row.status === 'running' ? null : row.items_updated),
         cell: (row) => (
