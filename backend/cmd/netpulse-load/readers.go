@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -62,7 +63,10 @@ func reader(ctx context.Context, o options, i int, rec *recorder, ph *phase, _ *
 			return
 		}
 		rec.observe("public "+path, time.Since(start), status, ph.recording.Load())
-		if !sleep(ctx, o.ReaderPause) {
+		// Jitter keeps the readers from falling into step: in step, all of
+		// them wait for the same cache refill and the latencies show the
+		// build time instead of what a visitor sees.
+		if !sleep(ctx, time.Duration(float64(o.ReaderPause)*(0.5+rand.Float64()))) {
 			return
 		}
 	}

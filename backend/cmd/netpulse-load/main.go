@@ -74,7 +74,7 @@ func main() {
 	flag.DurationVar(&o.Drain, "drain", 90*time.Second, "time after the window to upload what is still buffered")
 	flag.StringVar(&o.XFFCIDR, "xff-cidr", "", "IPv4 prefix (/24 or larger) for the X-Forwarded-For addresses of the agents, one agent per /24 in turn (empty: none)")
 	flag.IntVar(&o.Readers, "readers", 0, "anonymous readers of the public API")
-	flag.DurationVar(&o.ReaderPause, "reader-pause", 2*time.Second, "pause of a reader between two requests")
+	flag.DurationVar(&o.ReaderPause, "reader-pause", 2*time.Second, "mean pause of a reader between two requests, varied by up to half either way")
 	flag.IntVar(&o.SSE, "sse", 0, "open event streams (GET /api/v1/stream)")
 	flag.IntVar(&o.QueueMax, "queue-max", 10000, "results an agent buffers before it drops the oldest")
 	flag.Float64Var(&o.SuccessRate, "success-rate", 0.97, "share of generated results that are successful")
