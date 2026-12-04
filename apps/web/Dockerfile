@@ -14,7 +14,8 @@
 #
 # Run time variables: NETPULSE_API_INTERNAL_URL, NETPULSE_PUBLIC_URL,
 # NETPULSE_ADMIN_URL, NETPULSE_API_URL, NETPULSE_BRAND_NAME,
-# NETPULSE_DEFAULT_LOCALE (docs/operations/deployment.md, "Applications").
+# NETPULSE_DEFAULT_LOCALE, NETPULSE_SECURITY_CONTACT, NETPULSE_SECURITY_POLICY_URL
+# (docs/operations/deployment.md, "Applications").
 
 # Debian, not Alpine: the final image is distroless Debian 12, and native
 # modules traced into the standalone output (sharp) must match its libc.

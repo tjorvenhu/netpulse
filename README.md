@@ -90,3 +90,4 @@ addresses, host names, exact coordinates or owners of community nodes. Details:
 [`docs/security/security-concept.md`](docs/security/security-concept.md),
 [`docs/security/threat-model.md`](docs/security/threat-model.md). To stop measurements against
 your own systems: [`docs/security/abuse-and-opt-out.md`](docs/security/abuse-and-opt-out.md).
+To report a vulnerability: [`SECURITY.md`](SECURITY.md).

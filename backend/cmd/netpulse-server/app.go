@@ -19,6 +19,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence"
 	"github.com/tjorvenhu/netpulse/backend/internal/migrate"
@@ -168,9 +169,11 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 		}
 	}
 
+	// The security headers of the API go on every response of this listener:
+	// agent routes, install script, health, metrics and unknown paths as well.
 	server := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           observability.Middleware(logger, observability.NewHTTPMetrics(a.metrics), cfg.TrustedProxies)(mux),
+		Handler:           observability.Middleware(logger, observability.NewHTTPMetrics(a.metrics), cfg.TrustedProxies)(httpx.SecurityHeaders()(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,

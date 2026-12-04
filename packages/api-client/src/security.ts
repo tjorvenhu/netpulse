@@ -53,13 +53,18 @@ export function createNonce(): string {
   return btoa(binary);
 }
 
-/** Headers that do not depend on the request. Sent with every response. */
+/**
+ * Headers that do not depend on the request. Sent with every response.
+ *
+ * HSTS is not here: the reverse proxy terminates TLS and sets it for the whole host
+ * (docs/operations/deployment.md, "Security headers").
+ */
 export const STATIC_SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy':
-    'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()',
+    'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=(), browsing-topics=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
 };

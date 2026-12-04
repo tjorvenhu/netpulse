@@ -744,88 +744,24 @@ Before the first node enrolls:
 
 ## Responsible disclosure
 
-The text below is the content for a `SECURITY.md` file in the repository root. It is kept here
-so that it can be copied. The root file is not created by this document.
-
-### SECURITY.md
-
-```markdown
-# Security policy
-
-NetPulse runs measurement agents on other people's machines and publishes data about the
-Internet. We take reports about its security seriously, and we would rather hear about a
-problem from you than read about it elsewhere.
-
-## Reporting a vulnerability
-
-Please report privately. Do not open a public issue for a security problem.
-
-- Use the private vulnerability reporting of this repository: open the "Security" tab and
-  choose "Report a vulnerability".
-- If you found the problem on a running installation, you can also use the contact in
-  `/.well-known/security.txt` of that installation.
-
-Please include:
-
-- what you found and where (component, version or commit),
-- how to reproduce it, as exactly as you can,
-- what an attacker could do with it,
-- whether you have told anyone else.
-
-## What you can expect
-
-- An acknowledgement within 3 working days.
-- An assessment within 10 working days: whether we can reproduce it, how severe we think it
-  is, and what we plan to do.
-- Updates at least every 14 days until it is fixed.
-- Credit in the release notes if you want it.
-
-We aim to release a fix within 90 days of the report. If we need longer, we will tell you why
-and agree on a date with you before anything is published.
-
-## Scope
-
-In scope:
-
-- the agent: anything that lets a controller, a target or a network attacker make it send
-  traffic outside its rules, reach private networks, or run code,
-- the agent protocol: impersonation, replay, plan forgery,
-- the server: authentication, authorization, injection, request forgery, exposure of node
-  addresses, locations or owners,
-- the web applications,
-- the update and release process,
-- the install script.
-
-Out of scope:
-
-- denial of service by sheer volume,
-- reports from automated scanners without a demonstrated effect,
-- missing hardening headers without a demonstrated attack,
-- social engineering of maintainers or operators,
-- vulnerabilities in third party services that NetPulse only reads from.
-
-## Rules for testing
-
-- Test against your own installation. The repository contains everything needed to run one.
-- Do not test against installations you do not operate, and never against the agents or
-  networks of other contributors.
-- Do not access, change or delete data that is not yours. If you come across personal data,
-  stop and tell us.
-- Do not use the measurement network to send traffic to third parties.
-
-If you follow these rules and report in good faith, we will not take legal action against you
-and will not ask anyone else to.
-
-## Not a vulnerability, but still important
-
-If your network is being measured and you want that to stop, that is an opt-out, not a
-security report. See `docs/security/abuse-and-opt-out.md`. It is handled faster than a
-vulnerability.
-```
+The policy is `SECURITY.md` in the repository root: how to report (GitHub private
+vulnerability reporting for the code, the contact in `security.txt` for a running
+installation), response times, supported versions, scope and rules for testing. It names no
+person and no address of the project. Private vulnerability reporting is a setting of the
+GitHub repository and must be switched on by its owner.
 
 ### security.txt
 
-Each installation should serve `/.well-known/security.txt` on its public host. RFC 9116
-requires the fields `Contact` and `Expires`. The contact is a setting of the installation, not
-a constant of the project. `apps/web` does not serve it yet. Until it does, the reverse proxy can serve a static file.
-Serving it from `apps/web` is planned for phase 4.
+`apps/web` serves `/.well-known/security.txt` (RFC 9116) from configuration
+(`apps/web/src/app/.well-known/security.txt/route.ts`, built in `apps/web/src/lib/securityTxt.ts`,
+with tests):
+
+| Field | Source |
+|---|---|
+| `Contact` | `NETPULSE_SECURITY_CONTACT`: e-mail addresses (sent as `mailto:`) or `mailto:`, `https:` or `tel:` URIs, comma separated. Anything else is dropped |
+| `Expires` | computed per request: the start of the current UTC day plus 90 days |
+| `Policy` | `NETPULSE_SECURITY_POLICY_URL`, only an `https` URL |
+| `Canonical` | `NETPULSE_PUBLIC_URL` plus `/.well-known/security.txt`, only when it is `https` |
+
+Without a valid contact the route answers 404. The project has no address to put there, and an
+invented one would send reports nowhere. The file is not signed.

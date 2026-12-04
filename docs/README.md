@@ -23,7 +23,7 @@ Conventions in all documents:
 | Operating an installation | `operations/deployment.md`, `operations/backup-restore.md`, `operations/secret-key-rotation.md`, `operations/monitoring.md`, `security/security-concept.md` |
 | Running a node | `community/contributing-a-node.md`, `privacy.md`, `trust.md` |
 | Measured by NetPulse and want it to stop | `security/abuse-and-opt-out.md` |
-| Reviewing security | `security/threat-model.md`, `security/security-concept.md`, `trust.md`, `api/privacy-aggregation.md` |
+| Reviewing security | `security/threat-model.md`, `security/security-concept.md`, `trust.md`, `api/privacy-aggregation.md`, `../SECURITY.md` |
 
 ## Architecture
 

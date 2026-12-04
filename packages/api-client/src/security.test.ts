@@ -163,13 +163,19 @@ describe('STATIC_SECURITY_HEADERS', () => {
     expect(STATIC_SECURITY_HEADERS['Cross-Origin-Resource-Policy']).toBe('same-origin');
   });
 
-  it.each(['camera', 'microphone', 'geolocation', 'payment', 'usb'])(
+  it.each(['camera', 'microphone', 'geolocation', 'payment', 'usb', 'display-capture', 'hid', 'serial', 'midi'])(
     'switches the %s permission off',
     (feature) => {
       const policy = (STATIC_SECURITY_HEADERS['Permissions-Policy'] ?? '').split(', ');
       expect(policy).toContain(`${feature}=()`);
     },
   );
+
+  it('leaves HSTS to the reverse proxy', () => {
+    expect(Object.keys(STATIC_SECURITY_HEADERS).map((k) => k.toLowerCase())).not.toContain(
+      'strict-transport-security',
+    );
+  });
 
   it('has only values that are valid in a header', () => {
     for (const value of Object.values(STATIC_SECURITY_HEADERS)) {
