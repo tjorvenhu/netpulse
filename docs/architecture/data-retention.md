@@ -71,6 +71,9 @@ Only `retention.audit_log_days` can be changed. The other values are constants i
 | `measurement_jobs` | 90 days after completion (or after `not_after` for expired jobs) | cleanup job | results live in ClickHouse |
 | `notification_deliveries` | 90 days, pending deliveries stay | cleanup job | payload can contain recipient details |
 | `external_status_events` | unlimited | by design | public information, evidence for incidents |
+| `external_signals` | 90 days after the signal ended (`retention_days` per source) | the connector deletes its own ended rows | evidence for incidents. Licence and attribution are kept per row |
+| `node_agent_starts` | `trust.correlated_days`, the newest row of each node is kept | trust engine | trust indicator I5. Deleted with the node's history |
+| `node_key_rotations` | as long as the node row exists | by design | key fingerprints, no address. Security history of the node |
 | `abuse_reports` | 2 years after resolution (`resolved` or `rejected`, counted from `updated_at`) | cleanup job | holds the contact of the reporter. Long enough to recognize a repeated complaint |
 | `target_blocklist` | until removed or `expires_at` | by design | an opt-out must keep working. `requested_by` can be cleared when the report expires |
 | `contributor_stats_daily`, `contributor_scores`, `node_contributions` | as long as the account or node exists | by design (`ON DELETE CASCADE`) | |
@@ -104,6 +107,10 @@ changes) can be exported before they expire with `GET /api/admin/v1/audit-logs`.
 | `NP_RESULTS` | 72 hours and a size limit (`NETPULSE_RESULTS_STREAM_MAX_MB`, default 2048) | a buffer, not a store. Normally empty within seconds |
 | `NP_EVENTS` | 24 hours, 256 MiB | fan-out between roles: scheduler triggers, notification hints and change notices for the SSE streams |
 | `NP_DLQ` | 14 days, 512 MiB | results the ingest worker could not process |
+| `NP_NONCES` (key-value) | 190 seconds per key (twice the allowed clock skew plus 10 s), 256 MiB | nonces of agent requests, only with `NETPULSE_SHARED_STATE=nats` |
+| `NP_LIMITS` (counters) | 2 hours per counter, 128 MiB, in memory | rate limit counters, only with `NETPULSE_SHARED_STATE=nats` |
+| `NP_RESULTS_SEEN` (key-value) | 25 hours per key, 1 GiB | IDs of stored results for late duplicates (`data-quality.md`) |
+| `NP_TICKS` (key-value) | seconds, in memory | which process computes the next live tick |
 
 The ages and the sizes of `NP_EVENTS` and `NP_DLQ` are constants in `bus.EnsureStreams`
 (`backend/internal/bus/bus.go`).
