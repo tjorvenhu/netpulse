@@ -70,7 +70,13 @@ export function ResolverTable({ initial }: { initial: Envelope<TargetStats[]> | 
           description={t('overview.resolvers.emptyText')}
         />
       ) : (
-        <div className={styles.scroll}>
+        // The table can be wider than the column. Keyboard users scroll the box after focusing it.
+        <div
+          className={styles.scroll}
+          tabIndex={0}
+          role="region"
+          aria-label={t('table.scrollBox', { name: t('overview.resolvers.title') })}
+        >
           <table className={styles.table}>
             <thead>
               <tr>

@@ -81,6 +81,12 @@ export default async function ApiDocsPage() {
             ) : undefined
           }
         >
+          <div
+            className="site-table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label={t('table.scrollBox', { name: t('apiDocs.endpointsTitle') })}
+          >
           <table className="site-table">
             <thead>
               <tr>
@@ -99,6 +105,7 @@ export default async function ApiDocsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </Section>
       </div>
     </div>

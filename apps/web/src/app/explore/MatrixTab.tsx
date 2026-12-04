@@ -92,6 +92,7 @@ export function MatrixTab() {
         </div>
       </div>
       <Panel
+        level={2}
         title={t('explore.matrix.title')}
         demo={meta?.demo}
         aside={<Freshness freshness={meta?.freshness} compact />}

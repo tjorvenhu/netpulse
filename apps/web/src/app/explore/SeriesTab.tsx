@@ -53,6 +53,7 @@ export function SeriesTab({ scope }: { scope: Scope }) {
         </div>
       </div>
       <Panel
+        level={2}
         title={t(`explore.metrics.${metric}`)}
         demo={meta?.demo}
         busy={isValidating}

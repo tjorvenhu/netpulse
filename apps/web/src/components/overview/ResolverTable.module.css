@@ -3,6 +3,11 @@
   overflow-x: auto;
 }
 
+.scroll:focus-visible {
+  outline: none;
+  box-shadow: var(--np-focus-ring);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

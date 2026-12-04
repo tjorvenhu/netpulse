@@ -57,6 +57,11 @@ body:has([data-demo-banner]) {
   overflow-x: auto;
 }
 
+.site-table-scroll:focus-visible {
+  outline: none;
+  box-shadow: var(--np-focus-ring);
+}
+
 .site-table {
   width: 100%;
   border-collapse: collapse;

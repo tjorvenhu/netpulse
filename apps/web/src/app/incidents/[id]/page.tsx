@@ -140,7 +140,10 @@ export default async function IncidentPage({ params }: Props) {
           {incident.charts.length > 0 ? (
             <Section title={t('incidents.detail.charts')} description={t('incidents.detail.chartsNote')}>
               <TimeSeriesChart
-                series={incident.charts}
+                series={incident.charts.map((series) => ({
+                  ...series,
+                  label: t.dynamic(`incidents.detail.series.${series.key}`, undefined, series.label),
+                }))}
                 annotations={annotations}
                 aria-label={t('incidents.detail.chartsLabel')}
                 demo={demo}

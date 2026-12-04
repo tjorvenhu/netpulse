@@ -28,6 +28,7 @@ export function RoutingStatsPanel({ initial }: { initial: Envelope<TimeseriesRes
 
   return (
     <Panel
+      level={2}
       title={t('routing.statsTitle')}
       demo={meta?.demo}
       busy={isValidating}

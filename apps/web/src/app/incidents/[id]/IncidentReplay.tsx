@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { IncidentDetail } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
 import type { EntityRef, GlobeHandle } from '@netpulse/globe';
+import { localizeTitles } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import { DemoTag, ErrorState, IconButton, Section, Skeleton, Stat } from '@netpulse/ui';
 
@@ -61,6 +62,10 @@ export function IncidentReplay({ incident, demo }: { incident: IncidentDetail; d
   const replay = useQuery(at ? `public/replay?at=${at}` : null, (api, signal) => api.public.replay(at ?? '', { signal }));
   const snapshot = replay.data;
   const known = snapshot?.snapshot_at != null;
+  const globeData = useMemo(
+    () => (snapshot ? { ...snapshot.globe, incidents: localizeTitles(t, snapshot.globe.incidents) } : undefined),
+    [snapshot, t],
+  );
 
   const selected = useMemo<EntityRef>(() => ({ type: 'incident', id: incident.id }), [incident.id]);
   const flown = useRef(false);
@@ -102,7 +107,7 @@ export function IncidentReplay({ incident, demo }: { incident: IncidentDetail; d
           {at ? (
             <SiteGlobe
               ref={globe}
-              data={snapshot?.globe}
+              data={globeData}
               time={at}
               dataTime={snapshot?.snapshot_at ?? null}
               selected={selected}
@@ -143,22 +148,33 @@ export function IncidentReplay({ incident, demo }: { incident: IncidentDetail; d
             </span>
           </div>
 
-          {frames.length > 0 ? (
-            <ol className={styles.frames} aria-label={t('incidents.replay.frames')}>
-              {frames.map((frame, i) => (
-                <li key={frame}>
-                  <button
-                    type="button"
+          {frames.length > 0 && at ? (
+            // One range control over the strip: a single tab stop, arrow keys step, and a hit
+            // area of full width. Buttons per moment were a few pixels wide each.
+            <div className={styles.scrub}>
+              <ol className={styles.frames} aria-hidden="true">
+                {frames.map((frame, i) => (
+                  <li
+                    key={frame}
                     className={styles.frame}
-                    aria-current={i === index ? 'step' : undefined}
                     data-phase={phaseOf(frame, incident)}
-                    aria-label={`${fmt.stamp(frame)}, ${t(`incidents.replay.phase.${phaseOf(frame, incident)}`)}`}
-                    title={fmt.stamp(frame)}
-                    onClick={() => stepTo(i)}
+                    data-current={i === index || undefined}
                   />
-                </li>
-              ))}
-            </ol>
+                ))}
+              </ol>
+              <input
+                type="range"
+                className={styles.scrubInput}
+                min={0}
+                max={Math.max(last, 0)}
+                step={1}
+                value={Math.min(index, last)}
+                aria-label={t('incidents.replay.frames')}
+                aria-valuetext={`${fmt.stamp(at)}, ${t(`incidents.replay.phase.${phaseOf(at, incident)}`)}`}
+                title={fmt.stamp(at)}
+                onChange={(event) => stepTo(Number(event.currentTarget.value))}
+              />
+            </div>
           ) : null}
           <p className={styles.quiet}>{at ? t(`incidents.replay.phase.${phaseOf(at, incident)}`) : null}</p>
 
