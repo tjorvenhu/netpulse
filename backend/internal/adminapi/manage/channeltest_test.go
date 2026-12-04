@@ -66,7 +66,7 @@ func TestChannelTest(t *testing.T) {
 	operator := e.signIn("operator@example.org", auth.RoleOperator)
 
 	ch := data(admin.must(201, "POST", "/notifications/channels", map[string]any{"name": "Ops webhook", "kind": "webhook",
-		"config": map[string]any{"url": "https://hooks.example.org/in/x"}}))
+		"config": map[string]any{"url": "https://hooks.example.org/in/x", "secret": "signing-secret-0123"}}))
 	chID := ch["id"].(string)
 	if ch["verified_at"] != nil {
 		t.Fatalf("a new channel is verified: %v", ch)

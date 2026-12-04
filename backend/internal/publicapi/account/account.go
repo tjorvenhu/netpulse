@@ -43,7 +43,7 @@ type Deps struct {
 type API struct {
 	d Deps
 	// box is nil without a valid SecretKey: the channel routes answer 503.
-	box *auth.Box
+	box auth.ChannelSealer
 	lim *httpx.Limiter
 }
 
@@ -67,7 +67,7 @@ func New(d Deps) *API {
 		d.Clock = time.Now
 	}
 	a := &API{d: d}
-	if box, err := auth.NewChannelBox(d.SecretKey); err == nil {
+	if box, err := auth.NewChannelSealer(d.SecretKey); err == nil {
 		a.box = box
 	}
 	if d.Auth != nil {

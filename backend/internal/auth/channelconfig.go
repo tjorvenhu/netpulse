@@ -8,29 +8,42 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/google/uuid"
-
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
-
-// ChannelConfigPurpose is the Box purpose of notification_channels.config_enc.
-// The additional data of every sealed config is the channel ID in canonical
-// text form, so a ciphertext cannot be moved to another channel. The notifier
-// that delivers messages opens configs with the same two values.
-const ChannelConfigPurpose = "notification-channel-config"
 
 // ChannelKinds are the values of notification_channels.kind.
 var ChannelKinds = []string{"email", "webhook", "discord", "slack", "matrix"}
 
-// NewChannelBox returns the Box for notification channel configs.
-func NewChannelBox(secretKey []byte) (*Box, error) { return NewBox(secretKey, ChannelConfigPurpose) }
+// ChannelSealer seals notification_channels.config_enc. The notification
+// engine reads and rewrites the same column (delivery, verification state),
+// so both sides must use the sealer the server builds for the engine:
+// platform.NewSealer over NETPULSE_SECRET_KEY.
+type ChannelSealer interface {
+	Seal(plaintext []byte) []byte
+	Open(sealed []byte) ([]byte, error)
+}
+
+// NewChannelSealer returns the sealer of channel configs.
+func NewChannelSealer(secretKey []byte) (ChannelSealer, error) { return platform.NewSealer(secretKey) }
+
+// storedChannelConfig is the stored form, the one notify.ChannelConfig reads:
+// the email recipient is "to" there, "address" in the API.
+type storedChannelConfig struct {
+	To          string `json:"to,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Secret      string `json:"secret,omitempty"`
+	Homeserver  string `json:"homeserver,omitempty"`
+	AccessToken string `json:"access_token,omitempty"`
+	RoomID      string `json:"room_id,omitempty"`
+}
 
 // ChannelConfig is the decrypted configuration of a notification channel.
 // Which fields are used depends on the kind:
 //
 //	email:   address
-//	webhook: url, optional secret (sent as bearer token)
+//	webhook: url, secret (16 to 256 characters, key of the HMAC signature)
 //	discord: url (webhook URL)
 //	slack:   url (webhook URL)
 //	matrix:  homeserver (URL), room_id, access_token
@@ -99,8 +112,10 @@ func ValidateChannelConfig(kind string, c ChannelConfig) (ChannelConfig, error) 
 		add(f)
 		out.URL = u
 		if kind == "webhook" {
-			if len(c.Secret) > 500 || strings.ContainsAny(c.Secret, "\r\n") {
-				fields = append(fields, httpx.Field("config.secret", "Must be at most 500 characters on one line."))
+			// The engine signs every request with it and refuses a
+			// channel without one (notify.checkConfig).
+			if len(c.Secret) < 16 || len(c.Secret) > 256 || strings.ContainsAny(c.Secret, "\r\n") {
+				fields = append(fields, httpx.Field("config.secret", "Must have 16 to 256 characters on one line."))
 			}
 			out.Secret = c.Secret
 		}
@@ -125,26 +140,51 @@ func ValidateChannelConfig(kind string, c ChannelConfig) (ChannelConfig, error) 
 	return out, nil
 }
 
+// KeepChannelSecrets fills the secret fields a change left empty from the
+// stored config: an API never shows a secret back, so a client that changes
+// the URL of a webhook cannot send its secret again. The kind must be the
+// stored one.
+func KeepChannelSecrets(s ChannelSealer, enc []byte, in ChannelConfig) ChannelConfig {
+	if s == nil || (in.Secret != "" && in.AccessToken != "") {
+		return in
+	}
+	stored, err := OpenChannelConfig(s, enc)
+	if err != nil {
+		return in
+	}
+	if in.Secret == "" {
+		in.Secret = stored.Secret
+	}
+	if in.AccessToken == "" {
+		in.AccessToken = stored.AccessToken
+	}
+	return in
+}
+
 // SealChannelConfig encrypts a config for notification_channels.config_enc.
-func SealChannelConfig(box *Box, channelID uuid.UUID, c ChannelConfig) ([]byte, error) {
-	b, err := json.Marshal(c)
+func SealChannelConfig(s ChannelSealer, c ChannelConfig) ([]byte, error) {
+	b, err := json.Marshal(storedChannelConfig{To: c.Address, URL: c.URL, Secret: c.Secret,
+		Homeserver: c.Homeserver, AccessToken: c.AccessToken, RoomID: c.RoomID})
 	if err != nil {
 		return nil, fmt.Errorf("auth: encode channel config: %w", err)
 	}
-	return box.Seal(b, []byte(channelID.String()))
+	return s.Seal(b), nil
 }
 
-// OpenChannelConfig decrypts notification_channels.config_enc.
-func OpenChannelConfig(box *Box, channelID uuid.UUID, enc []byte) (ChannelConfig, error) {
-	var c ChannelConfig
-	b, err := box.Open(enc, []byte(channelID.String()))
+// OpenChannelConfig decrypts notification_channels.config_enc. Fields the
+// engine keeps there for itself (the pending email verification) are not
+// part of the result.
+func OpenChannelConfig(s ChannelSealer, enc []byte) (ChannelConfig, error) {
+	b, err := s.Open(enc)
 	if err != nil {
-		return c, err
+		return ChannelConfig{}, fmt.Errorf("%w: %w", ErrDecrypt, err)
 	}
-	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("auth: decode channel config: %w", err)
+	var st storedChannelConfig
+	if err := json.Unmarshal(b, &st); err != nil {
+		return ChannelConfig{}, fmt.Errorf("auth: decode channel config: %w", err)
 	}
-	return c, nil
+	return ChannelConfig{Address: st.To, URL: st.URL, Secret: st.Secret,
+		Homeserver: st.Homeserver, AccessToken: st.AccessToken, RoomID: st.RoomID}, nil
 }
 
 // Summary is what an API response may show of a config: enough to recognize

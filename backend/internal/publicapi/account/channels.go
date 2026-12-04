@@ -94,7 +94,7 @@ func (a *API) scanChannel(row pgx.Row) (Channel, error) {
 	var cfg auth.ChannelConfig
 	err := auth.ErrDecrypt
 	if a.box != nil {
-		cfg, err = auth.OpenChannelConfig(a.box, id, enc)
+		cfg, err = auth.OpenChannelConfig(a.box, enc)
 	}
 	if err != nil {
 		c.LastError = ""
@@ -157,7 +157,7 @@ func (a *API) createChannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	sealed, err := auth.SealChannelConfig(a.box, channelID, cfg)
+	sealed, err := auth.SealChannelConfig(a.box, cfg)
 	if err != nil {
 		return err
 	}
@@ -234,9 +234,13 @@ func (a *API) updateChannel(w http.ResponseWriter, r *http.Request) error {
 		var sealed []byte
 		var cfgErr error
 		if in.Config != nil {
+			var stored []byte
+			if err := tx.QueryRow(ctx, `SELECT config_enc FROM notification_channels WHERE id = $1`, channelID).Scan(&stored); err != nil {
+				return fmt.Errorf("account: load channel: %w", err)
+			}
 			var cfg auth.ChannelConfig
-			if cfg, cfgErr = auth.ValidateChannelConfig(before.kind, *in.Config); cfgErr == nil {
-				if sealed, err = auth.SealChannelConfig(a.box, channelID, cfg); err != nil {
+			if cfg, cfgErr = auth.ValidateChannelConfig(before.kind, auth.KeepChannelSecrets(a.box, stored, *in.Config)); cfgErr == nil {
+				if sealed, err = auth.SealChannelConfig(a.box, cfg); err != nil {
 					return err
 				}
 			}

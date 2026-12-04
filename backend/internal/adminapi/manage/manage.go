@@ -22,14 +22,14 @@ import (
 type API struct {
 	d core.Deps
 	// box is nil without a valid secret key: the channel routes answer 503.
-	box *auth.Box
+	box auth.ChannelSealer
 }
 
 // New returns the handlers. All dependencies may be nil (see core.Deps).
 func New(d core.Deps) *API {
 	d.Fill()
 	a := &API{d: d}
-	if box, err := auth.NewChannelBox(d.Options.SecretKey); err == nil {
+	if box, err := auth.NewChannelSealer(d.Options.SecretKey); err == nil {
 		a.box = box
 	}
 	return a

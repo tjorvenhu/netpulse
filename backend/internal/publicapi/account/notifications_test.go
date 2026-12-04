@@ -165,17 +165,18 @@ func TestChannelValidationAndCap(t *testing.T) {
 		body   any
 		fields string
 	}{
-		"plain http":        {cfg("webhook", map[string]any{"url": "http://hooks.example.com/x"}), "config.url"},
+		"plain http":        {cfg("webhook", map[string]any{"url": "http://hooks.example.com/x", "secret": hookSecret}), "config.url"},
 		"localhost":         {cfg("slack", map[string]any{"url": "https://localhost/x"}), "config.url"},
 		"private address":   {cfg("discord", map[string]any{"url": "https://10.0.0.5/x"}), "config.url"},
-		"url credentials":   {cfg("webhook", map[string]any{"url": "https://user:pw@hooks.example.com/x"}), "config.url"},
-		"no config":         {map[string]any{"name": "c", "kind": "webhook"}, "config.url"},
+		"url credentials":   {cfg("webhook", map[string]any{"url": "https://user:pw@hooks.example.com/x", "secret": hookSecret}), "config.url"},
+		"no config":         {map[string]any{"name": "c", "kind": "webhook"}, "config.url,config.secret"},
+		"short secret":      {cfg("webhook", map[string]any{"url": hookURL, "secret": "short"}), "config.secret"},
 		"bad address":       {cfg("email", map[string]any{"address": "not an address"}), "config.address"},
 		"matrix incomplete": {cfg("matrix", map[string]any{"homeserver": "https://matrix.example.org", "room_id": "room"}), "config.room_id,config.access_token"},
 		"unknown kind":      {cfg("sms", map[string]any{"url": hookURL}), "kind"},
 		"no kind":           {map[string]any{"name": "c", "config": map[string]any{"url": hookURL}}, "kind"},
-		"no name":           {map[string]any{"kind": "webhook", "config": map[string]any{"url": hookURL}}, "name"},
-		"name and config":   {map[string]any{"name": "line\nbreak", "kind": "webhook", "config": map[string]any{"url": "ftp://x"}}, "name,config.url"},
+		"no name":           {map[string]any{"kind": "webhook", "config": map[string]any{"url": hookURL, "secret": hookSecret}}, "name"},
+		"name and config":   {map[string]any{"name": "line\nbreak", "kind": "webhook", "config": map[string]any{"url": "ftp://x", "secret": hookSecret}}, "name,config.url"},
 		"config no object":  {`{"name":"c","kind":"webhook","config":"https://hooks.example.com/x"}`, ""},
 	} {
 		rec, body := a.do("POST", "/me/notifications/channels", tc.body)

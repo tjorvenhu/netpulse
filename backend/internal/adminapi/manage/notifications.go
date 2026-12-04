@@ -241,7 +241,7 @@ func (a *API) scanChannel(row pgx.Row) (Channel, error) {
 	}
 	c.ID = id.String()
 	if a.box != nil {
-		if cfg, err := auth.OpenChannelConfig(a.box, id, enc); err == nil {
+		if cfg, err := auth.OpenChannelConfig(a.box, enc); err == nil {
 			c.ConfigSummary, c.ConfigReadable = cfg.Summary(c.Kind), true
 		}
 	}
@@ -290,7 +290,7 @@ func (a *API) createChannel(w http.ResponseWriter, r *http.Request) error {
 	}
 	enabled := in.Enabled == nil || *in.Enabled
 	id := uuid.Must(uuid.NewV7())
-	enc, err := auth.SealChannelConfig(a.box, id, cfg)
+	enc, err := auth.SealChannelConfig(a.box, cfg)
 	if err != nil {
 		return err
 	}
@@ -361,11 +361,15 @@ func (a *API) patchChannel(w http.ResponseWriter, r *http.Request) error {
 		diff := auth.Diff(before, map[string]any{"name": name, "enabled": enabled})
 		now := a.d.Clock()
 		if in.Config != nil {
-			cfg, err := auth.ValidateChannelConfig(kind, *in.Config)
+			var stored []byte
+			if err := tx.QueryRow(ctx, `SELECT config_enc FROM notification_channels WHERE id = $1`, id).Scan(&stored); err != nil {
+				return err
+			}
+			cfg, err := auth.ValidateChannelConfig(kind, auth.KeepChannelSecrets(a.box, stored, *in.Config))
 			if err != nil {
 				return err
 			}
-			enc, err := auth.SealChannelConfig(a.box, id, cfg)
+			enc, err := auth.SealChannelConfig(a.box, cfg)
 			if err != nil {
 				return err
 			}
