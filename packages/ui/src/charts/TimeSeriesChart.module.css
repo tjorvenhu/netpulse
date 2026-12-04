@@ -1,0 +1,221 @@
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--np-space-3);
+  min-height: 20px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  line-height: var(--np-leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--np-text);
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--np-space-3);
+  margin-left: auto;
+}
+
+.zones {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* Small text buttons of the chart header: time zone and "Reset zoom". */
+.tool {
+  height: 20px;
+  padding: 0 6px;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--np-radius-xs);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  letter-spacing: var(--np-tracking-label);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--np-text-3);
+  transition: color var(--np-dur-fast) var(--np-ease);
+}
+
+.tool:hover {
+  color: var(--np-text);
+}
+
+/* The active zone: brighter text and an underline, not color alone. */
+.tool[aria-pressed="true"] {
+  border-bottom-color: var(--np-accent);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  color: var(--np-text);
+}
+
+.legendButton {
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border-radius: var(--np-radius-xs);
+  color: var(--np-text-2);
+  transition: color var(--np-dur-fast) var(--np-ease);
+}
+
+.legendButton:hover {
+  color: var(--np-text);
+}
+
+/* A hidden series: struck through and dimmed. */
+.legendButton[aria-pressed="false"] {
+  color: var(--np-text-disabled);
+}
+
+.legendButton[aria-pressed="false"] .legendLabel {
+  text-decoration: line-through;
+}
+
+.legendButton[aria-pressed="false"] :global(svg) {
+  opacity: 0.35;
+}
+
+.legendButton:disabled {
+  cursor: help;
+}
+
+.legendLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The unit of each axis, stated once above it. */
+.units {
+  display: flex;
+  justify-content: space-between;
+  min-height: 11px;
+  margin-bottom: calc(var(--np-space-1) * -1);
+}
+
+.plot {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.mount {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity var(--np-dur) var(--np-ease);
+}
+
+/* New data is loading: the last render stays in place, dimmed. No flash, no jump. */
+.mount[data-stale] {
+  opacity: 0.45;
+}
+
+.skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--np-radius-xs);
+  background: var(--np-surface-2);
+  animation: np-chart-skeleton calc(var(--np-dur-pulse) * 1.25) var(--np-ease) infinite alternate;
+}
+
+@keyframes np-chart-skeleton {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+  pointer-events: none;
+}
+
+.tooltip {
+  top: var(--np-space-2);
+  transform: translateX(12px);
+}
+
+.tooltip[data-flip] {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.incidentMark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--np-unknown);
+}
+
+.incidentMark[data-severity="informational"] {
+  background: var(--np-sev-informational);
+}
+
+.incidentMark[data-severity="minor"] {
+  background: var(--np-sev-minor);
+}
+
+.incidentMark[data-severity="moderate"] {
+  background: var(--np-sev-moderate);
+}
+
+.incidentMark[data-severity="major"] {
+  background: var(--np-sev-major);
+}
+
+.incidentMark[data-severity="critical"] {
+  background: var(--np-sev-critical);
+}
+
+/* uPlot draws into its own elements. Their colors come from the tokens too. */
+.plot :global(.uplot) {
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.plot :global(.uplot) :global(.u-over) {
+  cursor: crosshair;
+}
+
+.plot :global(.uplot) :global(.u-cursor-x) {
+  border-right: 1px solid var(--np-line-strong);
+}
+
+.plot :global(.uplot) :global(.u-select) {
+  border-right: 1px solid var(--np-accent-line);
+  border-left: 1px solid var(--np-accent-line);
+  background: var(--np-accent-bg);
+}

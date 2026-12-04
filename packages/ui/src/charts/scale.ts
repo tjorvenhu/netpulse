@@ -82,6 +82,20 @@ export function extent(values: Iterable<number | null | undefined>): [number, nu
   return min <= max ? [min, max] : null;
 }
 
+/** Number of categorical series colors (`--np-chart-1..8`). */
+export const SERIES_COLORS = 8;
+
+/**
+ * Dash pattern of a series by its position. The first four lines are solid. From the fifth on
+ * the colors alone are too close for some readers, so the line pattern carries identity too.
+ * Past the eighth series there is no further color: those lines are neutral and dotted.
+ */
+export function seriesDash(index: number): number[] | undefined {
+  if (index < 4) return undefined;
+  if (index >= SERIES_COLORS) return [1, 3];
+  return index % 2 === 0 ? [6, 3] : [2, 3];
+}
+
 /** A value and its unit, kept apart for typesetting. Without a unit: the plain number. */
 export function valueParts(
   value: number,
