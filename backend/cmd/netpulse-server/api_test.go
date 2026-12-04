@@ -52,6 +52,19 @@ func TestServerServesAPIs(t *testing.T) {
 		}
 	}
 
+	// Community routes run behind the same session middleware.
+	if status, _, body := get(t, s.base+"/api/v1/community"); status != 200 || !strings.Contains(body, `"totals"`) {
+		t.Fatalf("GET /api/v1/community: %d %.300s", status, body)
+	}
+	if status, _, body := get(t, s.base+"/api/v1/community/achievements"); status != 200 || !strings.Contains(body, "founding_contributor") {
+		t.Fatalf("GET /api/v1/community/achievements: %d %.300s", status, body)
+	}
+	for _, path := range []string{"/api/v1/me/contributor", "/api/admin/v1/community/stats"} {
+		if status, _, body := get(t, s.base+path); status != http.StatusUnauthorized {
+			t.Fatalf("GET %s without a session: %d %.300s", path, status, body)
+		}
+	}
+
 	// A login from a foreign origin is refused before it is checked.
 	req, _ := http.NewRequest("POST", s.base+"/api/admin/v1/auth/login", strings.NewReader(`{"email":"root@netpulse.test","password":"x"}`))
 	req.Header.Set("Content-Type", "application/json")
