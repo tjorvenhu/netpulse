@@ -87,12 +87,14 @@ export function IncidentList({ incidents, loading, problem, onRetry, demo }: Inc
                 {incident.title}
               </Link>
               <p className={styles.meta}>
-                <span>
-                  {t('overview.incidents.observing', {
-                    affected: fmt.integer(incident.nodes_affected),
-                    observing: fmt.integer(incident.nodes_observing),
-                  })}
-                </span>
+                {incident.nodes_observing > 0 ? (
+                  <span>
+                    {t('overview.incidents.observing', {
+                      affected: fmt.integer(incident.nodes_affected),
+                      observing: fmt.integer(incident.nodes_observing),
+                    })}
+                  </span>
+                ) : null}
                 <span>{t('overview.incidents.networks', { count: incident.asns_affected })}</span>
                 {incident.affected_countries.length > 0 ? (
                   <span className="np-mono">{incident.affected_countries.slice(0, 6).join(' ')}</span>

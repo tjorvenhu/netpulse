@@ -5,6 +5,11 @@ body {
   flex-direction: column;
 }
 
+/* The demo banner sits above the navigation and takes its height from the first screen. */
+body:has([data-demo-banner]) {
+  --site-banner-height: 28px;
+}
+
 .site-main {
   flex: 1 0 auto;
   min-width: 0;

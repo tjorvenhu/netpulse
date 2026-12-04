@@ -24,8 +24,8 @@ export const overview = {
     rate: 'Measurements',
     today: 'Measurements today',
     todayNote: 'since 00:00 UTC',
-    availability: 'Observed availability',
-    availabilityNote: 'successful measurements, last hour',
+    availability: 'Availability',
+    availabilityNote: 'last hour',
     ipv6: 'Nodes with IPv6',
   },
   globe: {

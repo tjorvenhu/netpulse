@@ -1,0 +1,6 @@
+# The root .gitignore ignores every "coverage" directory (test coverage reports). The route
+# /coverage is source code.
+!src/app/**/coverage/
+/coverage/
+
+next-env.d.ts
