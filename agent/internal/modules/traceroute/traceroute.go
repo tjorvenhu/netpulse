@@ -310,6 +310,7 @@ func (m *Module) Run(ctx context.Context, env *measure.Env, req measure.Request)
 	res.BytesSent, res.BytesReceived = p.Counters()
 	p.Close()
 
+	maskHops(out.hops, func(a netip.Addr) string { return string(env.Guard.DisclosedClass(a)) })
 	detail.Hops = out.hops
 	if detail.Hops == nil {
 		detail.Hops = []protocol.TracerouteHop{}

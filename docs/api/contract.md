@@ -188,3 +188,31 @@ artifacts became stricter.
 - `GET /install/manifest.json`: with a release key configured only artifacts that verify are
   listed. `?format=text` adds the lines `manifest=`, `signature=` and `key_id=` when the artifact
   is signed.
+
+### Agent API (`/agent/v1`)
+
+The shapes are in `protocol/`. These are additive: an older agent ignores or tolerates them.
+
+- `KeyList.controller_keys` (signed key list) also names retired and deactivated controller keys
+  with a `not_after` in the past, at most 16. An agent only ever shortens the validity of a key it
+  pinned from such an entry and drops keys whose validity has passed, never the last valid one.
+- `Plan.blocklist` carries, next to CIDRs and exact hostnames:
+  - blocklist entries of kind `domain_suffix` as `.example.org` (leading dot): the name and every
+    name below it. Older controllers sent the bare apex. The admin API keeps the stored value
+    without the dot.
+  - for entries of kind `asn`, the prefixes the controller knows for the AS as CIDRs: the routing
+    watchlist (expected origins) and the announcements in `routing_events`. At most 512 prefixes
+    per AS and 4096 per plan, nothing shorter than /8 (IPv4) or /16 (IPv6).
+  - The agent also checks the query name of DNS measurements against the hostnames and suffixes;
+    the controller leaves DNS tasks and jobs with a blocked query name out of the plan.
+- `DNSParams.random_prefix` runs only for query names in a zone the node operator listed in
+  `NETPULSE_DNS_REFERENCE_ZONES`, otherwise the result is `blocked_by_policy`. The controller
+  accepts it only for names in its reference zones, an anchor target is no longer enough.
+- `Job.repeat_gap_sec` is sent by the controller for jobs with more than one run: the shortest
+  task interval of the type (`MinTaskIntervalSec`, `MinTracerouteInterval` for traceroute).
+  Shared bounds are new constants in `protocol/`: `MaxPlanJobs` (200), `MaxJobRepeat` (5),
+  `MaxJobRetries` (2). The agent refuses plans and jobs beyond them and raises a shorter gap to
+  the task interval.
+- `TracerouteHop.masked`: responders whose address is not global are reported by their class
+  (`private`, `cgnat`, `link_local`, `unique_local`, `documentation`, ...), not by address. The
+  controller accepts at most 16 responders per hop in `addrs` and `masked` together.

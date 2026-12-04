@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tjorvenhu/netpulse/agent/internal/client"
 	"github.com/tjorvenhu/netpulse/agent/internal/config"
 	"github.com/tjorvenhu/netpulse/agent/internal/plan"
 	"github.com/tjorvenhu/netpulse/agent/internal/queue"
@@ -111,13 +112,14 @@ func collectStatus(cfg *config.Config) (*statusReport, error) {
 	case st.Mode != state.ModeRunning:
 		rep.Mode = st.Mode
 	}
-	now := time.Now()
-	if st.ClockOffsetKnown {
-		off := st.ClockOffsetMs
-		rep.ClockOffsetMs = &off
-		now = now.Add(time.Duration(off) * time.Millisecond)
+	clock := client.NewClock(nil, time.Duration(st.ClockOffsetMs)*time.Millisecond, st.ClockOffsetKnown)
+	clock.SetMaxOffset(cfg.MaxClockOffset)
+	if off, known := clock.Offset(); known {
+		ms := off.Milliseconds()
+		rep.ClockOffsetMs = &ms
 	}
-	rep.TrafficHour, rep.TrafficDay, rep.TrafficMonth = currentTraffic(st.Traffic, now)
+	// Traffic windows run on the system clock, like in the agent.
+	rep.TrafficHour, rep.TrafficDay, rep.TrafficMonth = currentTraffic(st.Traffic, clock.Local())
 
 	sp, err := store.LoadPlan()
 	switch {
@@ -125,7 +127,7 @@ func collectStatus(cfg *config.Config) (*statusReport, error) {
 		problem("plan cache", err)
 	case sp != nil:
 		ps := &planStatus{}
-		p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, now, time.Time{})
+		p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, plan.At{Now: clock.Now(), Expiry: clock.Expiry()}, time.Time{})
 		if err != nil {
 			ps.Problem = err.Error()
 		} else {

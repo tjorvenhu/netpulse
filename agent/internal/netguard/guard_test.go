@@ -666,6 +666,19 @@ func TestBlocklist(t *testing.T) {
 			t.Errorf("CheckHost(%q) = %v, want allowed", h, err)
 		}
 	}
+	// Query names of DNS measurements: the same entries, without the rules
+	// for destinations (a single label or a special-use name is no
+	// destination here, the resolver is).
+	for _, n := range []string{"exact.example.com.", " Sub.Blocked.Example.NET ", "blocked.example.net."} {
+		if err := g.CheckName(n); ReasonOf(err) != ReasonBlocklist {
+			t.Errorf("CheckName(%q) = %v, want blocklist", n, err)
+		}
+	}
+	for _, n := range []string{".", "", "com", "xblocked.example.net", "localhost", "fine.example.org"} {
+		if err := g.CheckName(n); err != nil {
+			t.Errorf("CheckName(%q) = %v, want allowed", n, err)
+		}
+	}
 	// A name that is not listed but resolves into a listed address.
 	if _, err := g.Resolve(ctx, "blocked-by-ip.example.org", 0); ReasonOf(err) != ReasonBlocklist {
 		t.Errorf("Resolve(name with blocklisted address) = %v, want blocklist", err)

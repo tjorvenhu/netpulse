@@ -82,6 +82,7 @@ type Controller struct {
 	enrollNonces map[string]struct{}
 
 	shift         time.Duration
+	lie           time.Duration
 	fail          FailMode
 	retryAfterSec int
 	requireToken  string
@@ -149,10 +150,22 @@ func (c *Controller) Now() time.Time {
 
 func (c *Controller) now() time.Time { return time.Now().Add(c.shift).UTC().Truncate(time.Millisecond) }
 
+// told is the time the controller states in its answers. Callers hold c.mu.
+func (c *Controller) told() time.Time { return c.now().Add(c.lie) }
+
 // ShiftClock moves the controller's clock relative to the host clock.
 func (c *Controller) ShiftClock(d time.Duration) {
 	c.mu.Lock()
 	c.shift = d
+	c.mu.Unlock()
+}
+
+// LieAboutTime makes the controller state a time d away from its clock in
+// every answer, and accept request timestamps whatever they say: a hostile
+// controller, or a party on the path that rewrites server_time.
+func (c *Controller) LieAboutTime(d time.Duration) {
+	c.mu.Lock()
+	c.lie = d
 	c.mu.Unlock()
 }
 
@@ -348,7 +361,7 @@ func (c *Controller) SetSignedPlan(id, version string, sp protocol.SignedPlan) {
 func (c *Controller) writeError(w http.ResponseWriter, status int, code, msg string, retryAfter int) {
 	c.mu.Lock()
 	c.refused[code]++
-	now := c.now()
+	now := c.told()
 	c.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if retryAfter > 0 {
@@ -464,13 +477,13 @@ func (c *Controller) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.mu.Lock()
-	now, token := c.now(), c.requireToken
+	now, token, lying := c.now(), c.requireToken, c.lie != 0
 	c.mu.Unlock()
 	if req.ProtocolVersion < protocol.MinSupportedVersion || req.ProtocolVersion > protocol.Version {
 		c.writeError(w, http.StatusBadRequest, "unsupported_protocol", "protocol version not supported", 0)
 		return
 	}
-	if skewed(now, req.Timestamp) {
+	if !lying && skewed(now, req.Timestamp) {
 		c.writeError(w, http.StatusUnauthorized, "clock_skew", "enrollment timestamp outside the accepted window", 0)
 		return
 	}
@@ -524,7 +537,7 @@ func (c *Controller) enroll(req protocol.EnrollRequest, pub ed25519.PublicKey, h
 	return protocol.EnrollResponse{
 		NodeID: n.ID, Name: n.Name, PublicID: "pub-" + n.ID[len(n.ID)-6:], Status: protocol.NodePending,
 		ClaimCode: "TEST-" + n.ID[len(n.ID)-4:], ClaimURL: "http://" + host + "/claim",
-		ControllerKeys: keys, HeartbeatIntervalSec: c.heartbeatSec, ServerTime: c.now(),
+		ControllerKeys: keys, HeartbeatIntervalSec: c.heartbeatSec, ServerTime: c.told(),
 	}, ""
 }
 
@@ -541,7 +554,7 @@ func (c *Controller) signed(next func(w http.ResponseWriter, r *http.Request, n 
 
 		c.mu.Lock()
 		n, known := c.nodes[nodeID]
-		now := c.now()
+		now, lying := c.now(), c.lie != 0
 		var pub ed25519.PublicKey
 		revoked := false
 		if known {
@@ -568,7 +581,7 @@ func (c *Controller) signed(next func(w http.ResponseWriter, r *http.Request, n 
 			c.writeError(w, http.StatusForbidden, "revoked", "identity revoked", 0)
 			return
 		}
-		if skewed(now, ts) {
+		if !lying && skewed(now, ts) {
 			c.writeError(w, http.StatusUnauthorized, "clock_skew", "timestamp outside the accepted window", 0)
 			return
 		}
@@ -603,7 +616,7 @@ func (c *Controller) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *
 		}
 	}
 	resp := protocol.HeartbeatResponse{
-		ServerTime: c.now(), NodeID: n.ID, Name: n.Name, Status: protocol.NodeOnline,
+		ServerTime: c.told(), NodeID: n.ID, Name: n.Name, Status: protocol.NodeOnline,
 		PlanVersion: n.planVersion, HeartbeatIntervalSec: c.heartbeatSec, ResultFlushSec: c.flushSec,
 		Commands: append([]protocol.Command(nil), n.commands...),
 	}
@@ -635,9 +648,9 @@ func (c *Controller) announcedKeys() []protocol.ControllerKey {
 
 func (c *Controller) handleControllerKeys(w http.ResponseWriter, _ *http.Request, n *Node, _ []byte) {
 	c.mu.Lock()
-	keys, now, mode := c.announcedKeys(), c.now(), c.keyListMode
+	keys, now, told, mode := c.announcedKeys(), c.now(), c.told(), c.keyListMode
 	c.mu.Unlock()
-	resp := protocol.ControllerKeysResponse{ControllerKeys: keys, ServerTime: now}
+	resp := protocol.ControllerKeysResponse{ControllerKeys: keys, ServerTime: told}
 	if mode != KeyListUnsigned {
 		raw, err := json.Marshal(protocol.KeyList{NodeID: n.ID, IssuedAt: now, ControllerKeys: keys})
 		if err != nil {
@@ -697,7 +710,7 @@ func (c *Controller) handleResults(w http.ResponseWriter, r *http.Request, n *No
 		}()
 		w = discard{w}
 	}
-	ack := protocol.ResultAck{BackoffMs: c.backoffMs, ServerTime: c.now()}
+	ack := protocol.ResultAck{BackoffMs: c.backoffMs, ServerTime: c.told()}
 	for _, res := range batch.Results {
 		if _, dup := n.seen[res.ID]; dup {
 			ack.Duplicates++

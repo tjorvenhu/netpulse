@@ -40,7 +40,7 @@ confirm or change proposed items. "Planned" names a phase of `../roadmap.md`.
 | Enrollment | `EnrollRequest` with the public key and a proof: signature over `NP1-ENROLL`, the controller host as audience, the public key, a timestamp and a nonce | `protocol.EnrollProofMessage` |
 | Binding to private infrastructure | optional enrollment token, stored as SHA-256 with use limit and expiry | `enrollment_tokens` |
 | Every later request | headers `X-NP-Node`, `X-NP-Timestamp`, `X-NP-Nonce`, `X-NP-Signature`, `X-NP-Protocol`. Signature over `NP1-REQUEST`, method, path and query, node ID, timestamp, nonce and the SHA-256 of the body as sent | `protocol.RequestSigningMessage`, verified in `backend/internal/agentapi` |
-| Freshness | timestamp within 90 seconds of server time, nonce remembered for that window. Error responses carry the server time so that an agent with a wrong clock can adjust | `protocol.MaxClockSkew` |
+| Freshness | timestamp within 90 seconds of server time, nonce remembered for that window. Error responses carry the server time so that an agent with a wrong clock can adjust. The agent adjusts by at most 10 minutes (operator setting `NETPULSE_MAX_CLOCK_OFFSET`, at most 24 hours), and its traffic budgets and the expiry of plans and keys do not follow the controller's time (`threat-model.md`, B3-4) | `protocol.MaxClockSkew`, `agent/internal/client/clock.go` |
 | Authorization | a node may read its own plan, upload results for its own tasks, and deregister itself. Nothing else | `agentapi` |
 | Revocation | `node_identities.revoked_at`. Every request of a revoked identity is answered with the code `revoked` | `agentapi` |
 
@@ -158,9 +158,13 @@ server container. Servers pick up changes within a minute. Every command writes 
    old key is still valid.
 3. `netpulse-server controller-key retire <old key_id>` sets the end of validity of the old key
    to 30 days ahead (a second argument sets another number of days). Until then it signs the
-   key list for late nodes.
-4. After that date, `netpulse-server controller-key deactivate <old key_id>` removes it from
-   the list. The command refuses to retire or deactivate the last valid key.
+   key list for late nodes. The key list names the old key with that end, and agents take it
+   for their pinned copy (only ever earlier, never later).
+4. After that date, or at once with `netpulse-server controller-key deactivate <old key_id>`,
+   the old key stops signing. The signed key list keeps naming it as ended (the 16 newest
+   retired keys), and agents drop it at their next key list fetch, at most 12 hours later. A key
+   missing from the list is not dropped by agents. The command refuses to retire or deactivate
+   the last valid key.
 5. `netpulse-server controller-key list` shows all keys with fingerprints and dates. Publish the
    new fingerprint where operators who pin keys by hand will see it.
 
@@ -177,7 +181,10 @@ A key list signed by a stolen key proves nothing. The clean path does not use th
 3. Create a new controller key and deactivate the old one at once
    (`netpulse-server controller-key create`, then `controller-key deactivate <old key_id>`).
    The stolen key could still sign a key list for the attacker, so agents must not learn the
-   new key from the network: continue with the steps below.
+   new key from the network: continue with the steps below. Agents that already pinned the new
+   key drop the old one when the key list names it as deactivated. Before that, a party holding
+   the stolen key can sign a list that ends the new key on the nodes it reaches. Such nodes
+   need the out of band steps below.
 4. Publish the new fingerprint out of band: release notes, the website, the repository.
 5. Ship an agent release that pins the new key. Nodes that update automatically recover by
    themselves, because releases are verified with the release key, not the controller key.
@@ -440,7 +447,9 @@ This section is about the order of the checks and who can change what.
    are rejected with `invalid_params`. This runs when a plan is accepted and again before every
    run.
 3. **Port.** `Guard.CheckPort` compares the port with `protocol.AllowedPorts` for the type.
-4. **Hostname.** `Guard.CheckHost` refuses local names and names on the plan blocklist.
+4. **Hostname.** `Guard.CheckHost` refuses local names and names on the plan blocklist. A DNS
+   measurement also passes its query name through `Guard.CheckName`: a resolver is never asked
+   for a blocked name or a name below a blocked suffix.
 5. **Resolution.** `Guard.Resolve` looks the name up and keeps only addresses that pass
    `Guard.CheckAddr`. If every address is refused, the measurement ends with
    `blocked_by_policy`.
@@ -477,7 +486,7 @@ is a gap against a hostile controller and what is proposed.
 
 | Actor | Can | Cannot |
 |---|---|---|
-| Controller | add blocklist entries through the plan: CIDR, single address, exact hostname, domain suffix written as `.example.org` | allow anything the static policy refuses, change port lists, raise limits |
+| Controller | add blocklist entries through the plan: CIDR, single address, exact hostname, domain suffix written as `.example.org`. Opt-outs of an AS arrive as the prefixes the controller knows for it | allow anything the static policy refuses, change port lists, raise limits |
 | Operator | exempt prefixes in the local configuration (`AllowPrivate`), for private measurement networks and tests. Lower every limit | be overridden by the controller |
 | Nobody at runtime | | change the static policy. It is compiled in |
 
@@ -673,7 +682,8 @@ Before the first node enrolls:
 - [ ] Alerts for ingest lag, scheduler and mass offline are connected to a channel somebody
       reads (`../operations/monitoring.md`).
 - [ ] The opt-out address on the measurement information page reaches a person.
-- [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds.
+- [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds, and
+      agents follow the server's time by at most 10 minutes.
 
 ## Responsible disclosure
 

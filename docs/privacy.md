@@ -81,7 +81,7 @@ machine or what else runs on it.
 | HTTP | URL from the plan, status code, protocol version, timing per phase, bytes read. The body is never stored or uploaded |
 | TCP | port and connect time |
 | TLS | handshake time, protocol version, cipher, and facts about the server certificate: validity, issuer, subject, fingerprint |
-| Traceroute | per hop: the addresses of the routers that answered, round-trip times, ICMP error |
+| Traceroute | per hop: the public addresses of the routers that answered, the class of the others (for example `private`), round-trip times, ICMP error |
 | NTP | stratum, offset, delay |
 | QUIC | handshake time, version, HTTP/3 status and timing |
 
@@ -90,10 +90,13 @@ All of this describes the measured service and the path to it. Two points concer
 1. **Round-trip times and failures describe your connection.** That is the purpose. A long
    series shows when your connection was slow or down.
 2. **Traceroute shows your first hops.** The first routers on a path belong to your own network
-   and your provider's access network. Hop addresses are reported as the routers answered. That
-   can include the private address of your home router, for example `192.168.1.1`. Proposed: the
-   agent replaces hop addresses that are not public with a marker before upload. Traceroute can
-   be excluded on the node (`LocalLimits.AllowedTypes`).
+   and your provider's access network. The agent uploads only public hop addresses. A router
+   with an address that is not public, such as your home router at `192.168.1.1` or the
+   provider's CGNAT gateway, is reported by its class (`private`, `cgnat`, `link_local`,
+   `unique_local` and so on), with its round-trip times, but without the address. Addresses in
+   ranges you exempted yourself (`NETPULSE_ALLOW_PRIVATE_CIDRS`) are reported, because that is
+   the network you asked to measure. Public addresses of your provider's routers remain visible.
+   Traceroute can be excluded on the node (`LocalLimits.AllowedTypes`).
 
 ### What the agent deliberately does not collect
 

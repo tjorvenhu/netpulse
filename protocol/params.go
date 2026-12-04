@@ -35,7 +35,10 @@ type DNSParams struct {
 	Recursive     *bool  `json:"recursive,omitempty"` // RD flag, default true
 	NSID          bool   `json:"nsid,omitempty"`
 	// RandomPrefix prepends a random label to QName to bypass resolver
-	// caches. Only allowed for NetPulse reference zones.
+	// caches. Only allowed for NetPulse reference zones: the agent runs it
+	// only when QName is in a zone its operator configured
+	// (NETPULSE_DNS_REFERENCE_ZONES) and refuses it otherwise with
+	// blocked_by_policy.
 	RandomPrefix bool `json:"random_prefix,omitempty"`
 	// Expect, if set, is compared with the answer and reported as
 	// ExpectedMatch. It is not a failure by itself: GeoDNS, CDNs and anycast

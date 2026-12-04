@@ -39,6 +39,10 @@ type Env struct {
 	UserAgent string
 	// Now returns the current time. Injectable for tests.
 	Now func() time.Time
+	// DNSReferenceZones are the zones in which a DNS measurement may put a
+	// random label in front of the query name, from the local
+	// configuration only (NETPULSE_DNS_REFERENCE_ZONES). Empty: never.
+	DNSReferenceZones []string
 }
 
 // Cost is an upper estimate of what one run consumes. The runtime uses it for

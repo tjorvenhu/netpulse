@@ -25,7 +25,14 @@
 # --release-key: then only a binary signed with that key is installed.
 #
 # Options:
-#   --token TOKEN      enrollment token (only where the installation requires one)
+#   --token-file FILE  enrollment token from a file, or from standard input with
+#                      "-" (only where the installation requires one). The
+#                      environment variable NETPULSE_ENROLLMENT_TOKEN_FILE does
+#                      the same. The token is kept in the state directory,
+#                      readable by the agent only, and the agent deletes it
+#                      after the first enrollment
+#   --token TOKEN      the same with the token on the command line, where other
+#                      users of this machine can see it in the process list
 #   --profile NAME     minimal, balanced (default), high_performance, anchor, custom
 #   --channel NAME     release channel: stable (default), beta, canary
 #   --paused           start paused: heartbeat only, no measurements
@@ -53,9 +60,11 @@ CONF_DIR=/etc/netpulse
 CONF="$CONF_DIR/agent.conf"
 UNIT=/etc/systemd/system/netpulse-agent.service
 STATE_DIR=/var/lib/netpulse
+TOKEN_FILE="$STATE_DIR/enrollment-token"
 SERVICE_USER=netpulse
 
 TOKEN=""
+TOKEN_FROM="${NETPULSE_ENROLLMENT_TOKEN_FILE:-}"
 PROFILE="balanced"
 CHANNEL="stable"
 PAUSED=0
@@ -82,6 +91,8 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--token) [ $# -ge 2 ] || fail "--token needs a value"; TOKEN="$2"; shift 2 ;;
 		--token=*) TOKEN="${1#*=}"; shift ;;
+		--token-file) [ $# -ge 2 ] || fail "--token-file needs a file, or - for standard input"; TOKEN_FROM="$2"; shift 2 ;;
+		--token-file=*) TOKEN_FROM="${1#*=}"; shift ;;
 		--profile) [ $# -ge 2 ] || fail "--profile needs a value"; PROFILE="$2"; shift 2 ;;
 		--profile=*) PROFILE="${1#*=}"; shift ;;
 		--channel) [ $# -ge 2 ] || fail "--channel needs a value"; CHANNEL="$2"; shift 2 ;;
@@ -107,6 +118,18 @@ case "$CHANNEL" in
 	stable|beta|canary) ;;
 	*) fail "unknown channel $CHANNEL" ;;
 esac
+if [ -n "$TOKEN_FROM" ]; then
+	[ -z "$TOKEN" ] || fail "give the token either with --token or from a file, not both"
+	# The first line, without surrounding blanks.
+	firstline() { head -c 600 | sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}'; }
+	if [ "$TOKEN_FROM" = "-" ]; then
+		TOKEN="$(firstline)"
+	else
+		[ -r "$TOKEN_FROM" ] || fail "cannot read the token file $TOKEN_FROM"
+		TOKEN="$(firstline <"$TOKEN_FROM")"
+	fi
+	[ -n "$TOKEN" ] || fail "the token file is empty"
+fi
 case "$TOKEN" in
 	*[!A-Za-z0-9_.-]*) fail "the token contains characters a token never has" ;;
 esac
@@ -118,6 +141,7 @@ if [ -n "$USER_KEY" ]; then
 	RELEASE_KEYS="$USER_KEY"
 	REQUIRE_SIGNATURE=1
 fi
+[ "${#TOKEN}" -le 512 ] || fail "the token is longer than 512 characters"
 if [ "$PURGE" -eq 1 ] && [ "$UNINSTALL" -eq 0 ]; then
 	fail "--purge only works together with --uninstall"
 fi
@@ -277,9 +301,23 @@ fi
 run install -d -m 0750 -o root -g "$SERVICE_USER" "$CONF_DIR"
 if [ -f "$CONF" ]; then
 	say "Keeping the existing configuration in $CONF."
+	# Older installs wrote the token into the configuration. Once the node
+	# is enrolled it is not needed again.
+	if grep -q '^NETPULSE_ENROLLMENT_TOKEN=' "$CONF" && grep -q '"node_id": *"[0-9a-f]' "$STATE_DIR/state.json" 2>/dev/null; then
+		if [ "$DRY_RUN" -eq 1 ]; then
+			say "would remove the enrollment token from $CONF, the node is enrolled"
+		else
+			grep -v '^NETPULSE_ENROLLMENT_TOKEN=' "$CONF" >"$TMP/agent.conf" || true
+			install -m 0640 -o root -g "$SERVICE_USER" "$TMP/agent.conf" "$CONF"
+			say "Removed the enrollment token from $CONF, the node is enrolled."
+		fi
+	fi
 else
 	if [ "$DRY_RUN" -eq 1 ]; then
 		say "would write $CONF (controller $CONTROLLER, profile $PROFILE)"
+		if [ -n "$TOKEN" ]; then
+			say "would write the enrollment token to $TOKEN_FILE, readable by the agent only"
+		fi
 	else
 		umask 077
 		{
@@ -292,8 +330,16 @@ else
 			[ -n "$USER_KEY" ] && printf 'NETPULSE_RELEASE_KEY=%s\n' "$USER_KEY"
 			# Needed only for the first enrollment. Remove the line afterwards.
 			[ -n "$TOKEN" ] && printf 'NETPULSE_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
+			# The agent deletes the file after the first enrollment. The
+			# configuration is not writable for it, the state directory is.
+			[ -n "$TOKEN" ] && printf 'NETPULSE_ENROLLMENT_TOKEN_FILE=%s\n' "$TOKEN_FILE"
 			true
 		} >"$TMP/agent.conf"
+		if [ -n "$TOKEN" ]; then
+			printf '%s\n' "$TOKEN" >"$TMP/token"
+			install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$STATE_DIR"
+			install -m 0600 -o "$SERVICE_USER" -g "$SERVICE_USER" "$TMP/token" "$TOKEN_FILE"
+		fi
 		install -m 0640 -o root -g "$SERVICE_USER" "$TMP/agent.conf" "$CONF"
 	fi
 fi

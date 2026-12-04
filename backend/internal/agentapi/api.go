@@ -115,6 +115,7 @@ type API struct {
 	clock   platform.Clock
 	logger  *slog.Logger
 	keys    *KeyRing
+	asns    *asnExpander
 	tracker *nodes.Tracker
 
 	nonces       *nonceCache
@@ -182,7 +183,7 @@ func New(ctx context.Context, d Deps) (*API, error) {
 		return nil, err
 	}
 	a := &API{
-		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys,
+		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys, asns: newASNExpander(d.ClickHouse, d.Logger),
 		tracker:      &nodes.Tracker{LocationCode: d.Location, RenameDebounce: cfg.RenameDebounce},
 		nonces:       newNonceCache(2*protocol.MaxClockSkew+10*time.Second, 4096, 2_000_000),
 		enrollIP:     newKeyedLimiter(),

@@ -290,6 +290,26 @@ func TestResultStream(t *testing.T) {
 	if n, err := b.ResultsBacklog(ctx); err != nil || n != 4 {
 		t.Fatalf("backlog = %d (%v), want 4", n, err)
 	}
+	// The result ID is the node's choice. Another node that sends the ID
+	// of node-a's result is not a resend of it, and node-a's next result
+	// is not lost because node-b used its ID first.
+	dup, err = b.PublishResults(ctx, "node-b", []bus.ResultMessage{{ID: "r1", Data: []byte("b-one")}, {ID: "r5", Data: []byte("b-five")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup[0] || dup[1] {
+		t.Fatalf("other node: duplicates = %v, want none", dup)
+	}
+	dup, err = b.PublishResults(ctx, "node-a", []bus.ResultMessage{{ID: "r5", Data: []byte("five")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup[0] {
+		t.Fatal("node-a's result dropped as a duplicate of node-b's")
+	}
+	if n, err := b.ResultsBacklog(ctx); err != nil || n != 7 {
+		t.Fatalf("backlog = %d (%v), want 7", n, err)
+	}
 
 	cons, err := b.IngestConsumer(ctx, 0)
 	if err != nil {
@@ -303,11 +323,14 @@ func TestResultStream(t *testing.T) {
 	for m := range batch.Messages() {
 		got = append(got, m)
 	}
-	if len(got) != 4 {
-		t.Fatalf("fetched %d messages, want 4", len(got))
+	if len(got) != 7 {
+		t.Fatalf("fetched %d messages, want 7", len(got))
 	}
 	if string(got[0].Data()) != "one" || got[0].Headers().Get(bus.HeaderEncoding) != bus.EncodingZstdJSON {
 		t.Fatalf("first message: %q %v", got[0].Data(), got[0].Headers())
+	}
+	if id := got[0].Headers().Get(jetstream.MsgIDHeader); id != bus.ResultMsgID("node-a", "r1") {
+		t.Fatalf("message id %q", id)
 	}
 
 	// One is dead-lettered, the others acknowledged: the work queue is empty
@@ -318,7 +341,7 @@ func TestResultStream(t *testing.T) {
 	if err := got[3].Term(); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range got[:3] {
+	for _, m := range append(got[:3:3], got[4:]...) {
 		if err := m.DoubleAck(ctx); err != nil {
 			t.Fatal(err)
 		}

@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -121,6 +123,8 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_PAUSED=on",
 		"NETPULSE_INFO_URL=https://example.org/about",
 		"NETPULSE_LOG_FORMAT=text",
+		"NETPULSE_MAX_CLOCK_OFFSET=2h",
+		"NETPULSE_DNS_REFERENCE_ZONES=Ref.Example.ORG., probe.example.net",
 	}
 	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
 	if err != nil {
@@ -132,8 +136,11 @@ func TestAllKeys(t *testing.T) {
 	if c.Audience() != "controller.example.org:8443" {
 		t.Errorf("audience = %s", c.Audience())
 	}
-	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" {
+	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" || c.MaxClockOffset != 2*time.Hour {
 		t.Errorf("%+v", c)
+	}
+	if !slices.Equal(c.DNSReferenceZones, []string{"ref.example.org", "probe.example.net"}) {
+		t.Errorf("dns reference zones = %q", c.DNSReferenceZones)
 	}
 	if len(c.ControllerKeys) != 1 || c.ControllerKeys[0] != key {
 		t.Errorf("controller keys = %v", c.ControllerKeys)
@@ -230,6 +237,14 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_INFO_URL=javascript:alert(1)",
 		"NETPULSE_LOG_LEVEL=loud",
 		"NETPULSE_LOG_FORMAT=xml",
+		"NETPULSE_MAX_CLOCK_OFFSET=10",
+		"NETPULSE_MAX_CLOCK_OFFSET=30s",
+		"NETPULSE_MAX_CLOCK_OFFSET=720h",
+		"NETPULSE_MAX_CLOCK_OFFSET=-1h",
+		"NETPULSE_DNS_REFERENCE_ZONES=.",   // the root
+		"NETPULSE_DNS_REFERENCE_ZONES=org", // a top level domain
+		"NETPULSE_DNS_REFERENCE_ZONES=ref.example.org,bad name.example",
+		"NETPULSE_DNS_REFERENCE_ZONES=ref..example.org",
 		"NETPULSE_ENROLLMENT_TOKEN=" + strings.Repeat("x", 600),
 	}
 	for _, kv := range cases {
@@ -262,6 +277,35 @@ func TestInsecureControllerNeedsOptIn(t *testing.T) {
 	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
 	if err != nil || c.Controller.Scheme != "http" || !c.AllowInsecureController {
 		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+// TestEnrollmentTokenFile: the token can come from a file, so it appears
+// neither in the configuration nor on a command line. The agent deletes the
+// file after enrolling, so a missing file is no error.
+func TestEnrollmentTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "enrollment-token")
+	if err := os.WriteFile(path, []byte("  tok_file.1  \nsecond line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+path+"\n")})
+	if err != nil || c.EnrollmentToken != "tok_file.1" || c.EnrollmentTokenFile != path {
+		t.Fatalf("token %q from %q: %v", c.EnrollmentToken, c.EnrollmentTokenFile, err)
+	}
+	c, err = Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+filepath.Join(dir, "used-up")+"\n")})
+	if err != nil || c.EnrollmentToken != "" {
+		t.Fatalf("missing file: token %q, %v", c.EnrollmentToken, err)
+	}
+	if _, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN=a\nNETPULSE_ENROLLMENT_TOKEN_FILE="+path+"\n")}); err == nil {
+		t.Fatal("token and token file accepted together")
+	}
+	long := filepath.Join(dir, "long")
+	if err := os.WriteFile(long, []byte(strings.Repeat("x", 600)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+long+"\n")}); err == nil || strings.Contains(err.Error(), "xxxx") {
+		t.Fatalf("long token file: %v", err)
 	}
 }
 

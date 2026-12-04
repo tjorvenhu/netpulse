@@ -115,12 +115,17 @@ func TestInstallInContainer(t *testing.T) {
 
 	t.Run("install and uninstall", func(t *testing.T) {
 		out, err := runIn(`
-sh /t/install.sh --token tok_123.abc --profile minimal
+printf 'tok_123.abc\n' | sh /t/install.sh --token-file - --profile minimal
 test -x /usr/local/bin/netpulse-agent
 test "$(stat -c '%a %U %G' /etc/netpulse/agent.conf)" = "640 root netpulse"
 grep -qx 'NETPULSE_CONTROLLER=https://agent.netpulse.example' /etc/netpulse/agent.conf
 grep -qx 'NETPULSE_PROFILE=minimal' /etc/netpulse/agent.conf
-grep -qx 'NETPULSE_ENROLLMENT_TOKEN=tok_123.abc' /etc/netpulse/agent.conf
+echo "--- the token is not in the configuration, but in a file only the agent reads and may delete"
+! grep -q 'tok_123' /etc/netpulse/agent.conf
+grep -qx 'NETPULSE_ENROLLMENT_TOKEN_FILE=/var/lib/netpulse/enrollment-token' /etc/netpulse/agent.conf
+test "$(stat -c '%a %U %G' /var/lib/netpulse/enrollment-token)" = "600 netpulse netpulse"
+test "$(stat -c '%a %U' /var/lib/netpulse)" = "700 netpulse"
+grep -qx 'tok_123.abc' /var/lib/netpulse/enrollment-token
 grep -qx 'NETPULSE_AUTO_UPDATE=1' /etc/netpulse/agent.conf
 grep -qx 'ExecStart=/usr/local/bin/netpulse-agent run' /etc/systemd/system/netpulse-agent.service
 id netpulse
@@ -140,6 +145,32 @@ test ! -e /var/lib/netpulse
 echo ALL-OK`)
 		if err != nil || !strings.Contains(out, "ALL-OK") {
 			t.Fatalf("container run failed: %v\n%s", err, out)
+		}
+	})
+
+	t.Run("token from a file, and an old configuration with the token", func(t *testing.T) {
+		out, err := runIn(`
+printf 'tok_file.1\n' >/tmp/token
+NETPULSE_ENROLLMENT_TOKEN_FILE=/tmp/token sh /t/install.sh
+grep -qx 'tok_file.1' /var/lib/netpulse/enrollment-token
+! grep -q 'tok_file' /etc/netpulse/agent.conf
+if sh /t/install.sh --token a --token-file /tmp/token 2>/dev/null; then echo "two tokens accepted"; exit 1; fi
+if printf 'bad token\n' | sh /t/install.sh --token-file - 2>/dev/null; then echo "bad token accepted"; exit 1; fi
+echo "--- an install from before keeps the token in the configuration until the node is enrolled"
+sh /t/install.sh --uninstall --purge
+mkdir -p /etc/netpulse
+printf 'NETPULSE_CONTROLLER=https://agent.netpulse.example\nNETPULSE_ENROLLMENT_TOKEN=tok_old\n' >/etc/netpulse/agent.conf
+sh /t/install.sh
+grep -qx 'NETPULSE_ENROLLMENT_TOKEN=tok_old' /etc/netpulse/agent.conf
+mkdir -p /var/lib/netpulse
+printf '{\n  "node_id": "0195f0aa-0000-7000-8000-000000000001"\n}\n' >/var/lib/netpulse/state.json
+sh /t/install.sh
+! grep -q 'tok_old' /etc/netpulse/agent.conf
+grep -qx 'NETPULSE_CONTROLLER=https://agent.netpulse.example' /etc/netpulse/agent.conf
+test "$(stat -c '%a %U %G' /etc/netpulse/agent.conf)" = "640 root netpulse"
+echo TOKEN-OK`)
+		if err != nil || !strings.Contains(out, "TOKEN-OK") {
+			t.Fatalf("container run: %v\n%s", err, out)
 		}
 	})
 

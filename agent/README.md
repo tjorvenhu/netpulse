@@ -66,7 +66,8 @@ file.
 |---|---|---|
 | `NETPULSE_CONTROLLER` | none, required | Base URL of the controller. Must be `https`. |
 | `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests only: token and plans travel in the clear. |
-| `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. |
+| `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. Not needed after the first enrollment: the agent logs a reminder to remove it. |
+| `NETPULSE_ENROLLMENT_TOKEN_FILE` | empty | File with the token on its first line, instead of `NETPULSE_ENROLLMENT_TOKEN` (not both). The agent deletes the file after the first enrollment, so put it where the agent may write, such as the state directory. A missing file means no token. The install script uses `/var/lib/netpulse/enrollment-token`, mode 0600. |
 | `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) | Node key, state, plan cache, result queue. |
 | `NETPULSE_PROFILE` | `balanced` | `minimal`, `balanced`, `high_performance`, `anchor` or `custom`. See below. |
 | `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. The controller offers releases of this channel and of the more stable ones. |
@@ -90,6 +91,8 @@ file.
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
 | `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
 | `NETPULSE_PAUSED` | `0` | `1` starts paused: heartbeat only, no measurements. The controller cannot lift it. |
+| `NETPULSE_DNS_REFERENCE_ZONES` | empty | Zones whose name servers DNS measurements may ask with a random label in front of the name (`random_prefix`, cache busting), comma separated, at least two labels each. Empty: the agent refuses every such measurement with `blocked_by_policy`. The controller cannot widen this. |
+| `NETPULSE_MAX_CLOCK_OFFSET` | `10m` | Largest correction of the system clock the agent takes from the controller, `1m` to `24h`. See "Time". |
 | `NETPULSE_INFO_URL` | controller URL + `/about/measurements` | URL named in the User-Agent of HTTP measurements. |
 | `NETPULSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `NETPULSE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to stderr, timestamps are UTC. |
@@ -165,19 +168,25 @@ Plans are signed by the controller. The agent verifies the signature before it d
 
 Key rotation, for keys pinned on first use: every 12 hours, and when a plan names a key ID that
 is not pinned (at most once in 10 minutes), the agent asks `GET /agent/v1/controller-keys` with
-a signed request. A key from that list is pinned in addition to the pinned keys. Nothing is ever
-removed or replaced: a pinned key ID that comes back with another public key is refused, an
-expired key is not taken, and at most 8 keys are pinned. When the list is full, only a pinned key
-past its `not_after` makes room.
+a signed request. The answer counts only if its key list is signed for this node by a key the
+agent already pins (`protocol.VerifyKeyList`). From such a list:
 
-Residual risk: the controller does not sign the key list, so the agent cannot check it against
-a pinned key. The list is trusted as much as the first enrollment: it arrives over TLS in answer
-to a signed request. Whoever can answer in the controller's name over TLS (a stolen controller
-TLS certificate, a compromised controller) can add a plan signing key to every node that pinned
-on first use, and then sign plans for it. What such a plan can do is still bounded by the
-agent's own rules: address policy, port lists, limits, closed command list. Nodes with
-`NETPULSE_CONTROLLER_KEY` are not affected. Once the controller signs the list with a pinned key,
-the agent should require that signature and drop this fallback.
+- a new key is pinned in addition to the pinned keys, at most 8 in total. A pinned key ID that
+  comes back with another public key is refused, an expired key is not taken.
+- a pinned key that the list names with an earlier `not_after` (the controller retired or
+  deactivated it) takes that end. A later end, or none, changes nothing: a list can end a key,
+  never extend it.
+- pinned keys past their end are dropped, as long as another pinned key stays valid. If the list
+  would end every pinned key, nothing changes and the agent logs an error.
+- a pinned key the list does not name stays pinned. Ending a key needs an entry in the signed
+  list, not just its absence.
+
+Residual risk: whoever holds a pinned private key (a stolen controller key) can sign a list that
+adds a key or ends the other keys. Such a party can sign plans anyway. Recovery after a
+compromise does not use the network: a new release or `NETPULSE_CONTROLLER_KEY`
+(`docs/security/security-concept.md`). What a plan can do is bounded by the agent's own rules:
+address policy, port lists, limits, closed command list. Nodes with `NETPULSE_CONTROLLER_KEY`
+never change their keys from the network.
 
 ### Changing the controller, revocation
 
@@ -270,6 +279,22 @@ Not collected: hostname, user names, process lists, interface names, MAC address
 - Both are corrected by the clock offset against the controller. The offset comes from
   `server_time` in the controller's answers, with the round trip halved.
 - A request refused with `clock_skew` makes the agent adopt the controller's time and retry once.
+- The offset is bounded: at most 10 minutes either way, or what the operator set with
+  `NETPULSE_MAX_CLOCK_OFFSET` (at most 24 hours). A controller time beyond the bound is not
+  adopted: the offset stays at the bound and the agent logs an error at most every 10 minutes.
+  The controller, or a party that rewrites `server_time` on the way, can therefore move the
+  agent's time by the bound and no further.
+- Traffic budgets (hour, day, month) run on the system clock alone. The controller's time does
+  not move them. A system clock that steps back keeps the running windows.
+- The expiry of a plan, of a job lease and of a controller key is judged by the later of the
+  corrected and the system clock. An offset that puts the agent's time back does not keep
+  anything alive. The issue time remembered for the rollback check is capped at the system
+  clock plus 5 minutes, so a plan dated ahead blocks newer plans for minutes at most.
+- A host whose clock is off by more than the bound (a Raspberry Pi without a real time clock
+  before NTP has synchronized) gets its requests refused with `clock_skew` and measures nothing.
+  The log says so. Once the system clock is right, the next answer fixes the offset and the
+  agent continues. Fix the clock, raise `NETPULSE_MAX_CLOCK_OFFSET` only where that is not
+  possible.
 - Durations inside a result come from the monotonic clock and do not depend on the offset.
 - Every task runs on a fixed grid: interval boundaries since the Unix epoch plus an offset derived
   from node key and task ID. The offset spreads nodes and tasks evenly and stays the same across

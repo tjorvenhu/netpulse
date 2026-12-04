@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -20,6 +22,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/tjorvenhu/netpulse/agent/internal/measure"
+	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -253,7 +256,9 @@ func firstHopTrace(t *testing.T, m *Module, method string, paris bool) protocol.
 	var res protocol.Result
 	for attempt := 0; attempt < 4; attempt++ {
 		time.Sleep(1100 * time.Millisecond)
-		res = runModule(t, m, localEnv(testNet), protocol.Target{Host: "192.0.2.1"},
+		// The gateway is exempt so that its address is reported, see
+		// TestLinuxPrivateHopIsMasked for the default.
+		res = runModule(t, m, localEnv(testNet, netip.PrefixFrom(defaultGateway(t), 32)), protocol.Target{Host: "192.0.2.1"},
 			protocol.TracerouteParams{Method: method, MaxTTL: 1, ProbesPerHop: 1, HopTimeoutMs: 500, Paris: &paris}, 20*time.Second)
 		if res.ErrorClass != protocol.ErrNoICMPReply {
 			break
@@ -323,7 +328,7 @@ func TestLinuxRateLimitedHop(t *testing.T) {
 					t.Skipf("%s not available: %s", method, reason)
 				}
 				time.Sleep(1100 * time.Millisecond)
-				res := runModule(t, &Module{}, localEnv(testNet), protocol.Target{Host: "192.0.2.1"},
+				res := runModule(t, &Module{}, localEnv(testNet, netip.PrefixFrom(gw, 32)), protocol.Target{Host: "192.0.2.1"},
 					protocol.TracerouteParams{Method: method, MaxTTL: 1, ProbesPerHop: 3, HopTimeoutMs: 1500, Paris: &paris}, 20*time.Second)
 				logTrace(t, method, res)
 				if res.ErrorClass != protocol.ErrNone && res.ErrorClass != protocol.ErrNoICMPReply {
@@ -350,6 +355,42 @@ func TestLinuxRateLimitedHop(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestLinuxPrivateHopIsMasked: the first hop of a home node is its router,
+// with an address of the operator's LAN. Unless the operator exempted it,
+// the result names only its class, not the address, also not inside the
+// path hash.
+func TestLinuxPrivateHopIsMasked(t *testing.T) {
+	gw := defaultGateway(t)
+	class := netguard.CheckAddr(gw)
+	if class == netguard.Allowed {
+		t.Skipf("the gateway %s has a global address", gw)
+	}
+	var res protocol.Result
+	for attempt := 0; attempt < 4; attempt++ {
+		time.Sleep(1100 * time.Millisecond)
+		res = runModule(t, &Module{}, localEnv(testNet), protocol.Target{Host: "192.0.2.1"},
+			protocol.TracerouteParams{Method: "udp", MaxTTL: 1, ProbesPerHop: 1, HopTimeoutMs: 500}, 20*time.Second)
+		if res.ErrorClass != protocol.ErrNoICMPReply {
+			break
+		}
+	}
+	logTrace(t, "udp towards 192.0.2.1, gateway not exempt", res)
+	if !res.Success || len(res.Traceroute.Hops) != 1 {
+		t.Fatalf("trace: %+v (%s %s)", res.Traceroute, res.ErrorClass, res.ErrorDetail)
+	}
+	h := res.Traceroute.Hops[0]
+	if len(h.Addrs) != 0 || !slices.Equal(h.Masked, []string{string(class)}) || h.Replies != 1 || len(h.RTTsMs) != 1 {
+		t.Errorf("hop %+v, want the gateway masked as %s with its reply", h, class)
+	}
+	if res.Traceroute.HopCount != 1 || res.Traceroute.PathHash == "" {
+		t.Errorf("hop count %d, path hash %q", res.Traceroute.HopCount, res.Traceroute.PathHash)
+	}
+	raw, _ := json.Marshal(res)
+	if strings.Contains(string(raw), gw.String()) {
+		t.Errorf("the result names the gateway %s: %s", gw, raw)
 	}
 }
 

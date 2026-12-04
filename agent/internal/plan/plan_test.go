@@ -122,12 +122,13 @@ func TestVerify(t *testing.T) {
 		{"expires before issued", mod(func(p *protocol.Plan) { p.ExpiresAt = p.IssuedAt.Add(-time.Second) }), pinned, time.Time{}, ErrMalformed},
 		{"501 tasks", mod(func(p *protocol.Plan) { p.Tasks = many(protocol.MaxPlanTasks + 1) }), pinned, time.Time{}, ErrTooManyTasks},
 		{"500 tasks", mod(func(p *protocol.Plan) { p.Tasks = many(protocol.MaxPlanTasks) }), pinned, time.Time{}, nil},
-		{"501 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanTasks+1) }), pinned, time.Time{}, ErrTooManyTasks},
+		{"201 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanJobs+1) }), pinned, time.Time{}, ErrTooManyTasks},
+		{"200 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanJobs) }), pinned, time.Time{}, nil},
 		{"oversized blocklist", mod(func(p *protocol.Plan) { p.Blocklist = make([]string, MaxBlocklistEntries+1) }), pinned, time.Time{}, ErrMalformed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Verify(tc.sp, tc.keys, node, now, tc.notBefore)
+			p, err := Verify(tc.sp, tc.keys, node, At{Now: now}, tc.notBefore)
 			if tc.want == nil {
 				if err != nil || p == nil || p.Version != "v7" {
 					t.Fatalf("Verify = %v, %v; want the plan", p, err)
@@ -138,6 +139,53 @@ func TestVerify(t *testing.T) {
 				t.Fatalf("Verify = %v, %v; want %v", p, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestVerifyJudgesExpiryByTheLaterClock: a controller that sets the agent's
+// corrected clock back cannot keep an expired plan or key alive, because
+// expiry is judged by the later of the corrected and the system clock.
+func TestVerifyJudgesExpiryByTheLaterClock(t *testing.T) {
+	pub, priv := newKey(t)
+	keyEnd := now.Add(30 * time.Minute)
+	pinned := []protocol.ControllerKey{{KeyID: "k1", PublicKey: protocol.EncodePublicKey(pub)}}
+	expiring := []protocol.ControllerKey{{KeyID: "k1", PublicKey: protocol.EncodePublicKey(pub), NotAfter: &keyEnd}}
+	p := validPlan() // expires at now + 1 h
+	sp := sign(priv, "k1", encode(t, p))
+	tests := []struct {
+		name string
+		keys []protocol.ControllerKey
+		at   At
+		want error
+	}{
+		{"both clocks before expiry", pinned, At{Now: now, Expiry: now}, nil},
+		{"system clock past the plan, corrected clock set back", pinned, At{Now: now.Add(-10 * time.Minute), Expiry: now.Add(2 * time.Hour)}, ErrExpired},
+		{"system clock past the key, corrected clock set back", expiring, At{Now: now, Expiry: now.Add(45 * time.Minute)}, ErrUnknownKey},
+		{"an earlier Expiry does not extend anything", pinned, At{Now: now.Add(2 * time.Hour), Expiry: now}, ErrExpired},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Verify(sp, tc.keys, node, tc.at, time.Time{})
+			if tc.want == nil {
+				if err != nil || got == nil {
+					t.Fatalf("Verify = %v, %v; want the plan", got, err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Verify = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCapIssuedAt(t *testing.T) {
+	local := now
+	if got := CapIssuedAt(now.Add(-time.Minute), local); !got.Equal(now.Add(-time.Minute)) {
+		t.Errorf("a past issue time changed to %v", got)
+	}
+	if got := CapIssuedAt(now.AddDate(5, 0, 0), local); !got.Equal(local.Add(futureTolerance)) {
+		t.Errorf("an issue time five years ahead is remembered as %v, want the system clock plus the tolerance", got)
 	}
 }
 
@@ -323,7 +371,7 @@ func TestCheckJobs(t *testing.T) {
 				if len(jobs) != 2 || len(rejected) != 0 {
 					t.Fatalf("jobs=%d rejected=%+v", len(jobs), rejected)
 				}
-				if jobs[0].Repeat < 1 || jobs[0].TimeoutMs == 0 || (jobs[0].Repeat > 1 && jobs[0].RepeatGapSec < 1) {
+				if jobs[0].Repeat < 1 || jobs[0].TimeoutMs == 0 || (jobs[0].Repeat > 1 && jobs[0].RepeatGapSec < protocol.MinTaskIntervalSec) {
 					t.Errorf("job not normalized: %+v", jobs[0])
 				}
 				return
@@ -333,6 +381,30 @@ func TestCheckJobs(t *testing.T) {
 			}
 		})
 	}
+	// A job repeats no faster than a task may run, and the controller's
+	// bounds are the agent's: 100 runs a second apart are not a job.
+	if MaxJobRepeat > 5 || MaxJobRetries > 2 {
+		t.Errorf("job bounds repeat %d, retries %d: wider than the controller's 5 and 2", MaxJobRepeat, MaxJobRetries)
+	}
+	for _, tc := range []struct {
+		typ       protocol.MeasurementType
+		repeat    int
+		gap, want int
+	}{
+		{protocol.TypeTCP, 5, 0, protocol.MinTaskIntervalSec},
+		{protocol.TypeTCP, 5, 1, protocol.MinTaskIntervalSec},
+		{protocol.TypeTCP, 3, protocol.MinTaskIntervalSec + 7, protocol.MinTaskIntervalSec + 7},
+		{protocol.TypeTraceroute, 2, protocol.MinTaskIntervalSec, protocol.MinTracerouteInterval},
+		{protocol.TypeTCP, 1, 0, 0}, // a single run has no gap
+	} {
+		j := good
+		j.Type, j.Repeat, j.RepeatGapSec = tc.typ, tc.repeat, tc.gap
+		_, jobs, rejected := checker(protocol.LocalLimits{}).Check(&protocol.Plan{Jobs: []protocol.Job{j}})
+		if len(jobs) != 1 || len(rejected) != 0 || jobs[0].RepeatGapSec != tc.want {
+			t.Errorf("%s repeat %d gap %d: jobs=%+v rejected=%+v, want gap %d", tc.typ, tc.repeat, tc.gap, jobs, rejected, tc.want)
+		}
+	}
+
 	// A task and a job may share an ID: they live in different namespaces.
 	task := protocol.Task{ID: "j", Type: protocol.TypeTCP, ConfigVersion: 1, IntervalSec: 60, Target: good.Target}
 	tasks, jobs, rejected := checker(protocol.LocalLimits{}).Check(&protocol.Plan{Tasks: []protocol.Task{task}, Jobs: []protocol.Job{good}})

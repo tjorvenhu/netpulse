@@ -104,8 +104,23 @@ func TestPlanContent(t *testing.T) {
 	e.exec(`UPDATE measurement_assignments SET priority = 10 WHERE id = $1`, low)
 	e.exec(`UPDATE measurement_assignments SET priority = 90 WHERE id = $1`, high)
 	e.exec(`UPDATE measurement_assignments SET active = false WHERE id = $1`, inactive)
-	for _, target := range []uuid.UUID{bySuffix, byCIDR, byASN, disabled, unapproved} {
+	// No AS number on record, but inside a prefix of the blocked AS.
+	byASNPrefix := e.seedTarget("by-asn-prefix", "service", "198.51.100.7")
+	for _, target := range []uuid.UUID{bySuffix, byCIDR, byASN, byASNPrefix, disabled, unapproved} {
 		e.assign(agent.NodeID, target, "ping", 60, `{}`)
+	}
+	// A resolver asked for a name below a blocked suffix would query the
+	// name servers of whoever opted out.
+	byQName := e.assign(agent.NodeID, open, "dns", 60, `{"qname":"www.Blocked.Example.NET."}`)
+	e.exec(`UPDATE measurement_assignments SET priority = 99 WHERE id = $1`, byQName)
+	// The AS is expanded into the prefixes the controller knows for it: the
+	// routing watchlist and announcements seen by RIS Live. A prefix shorter
+	// than /8 is not taken.
+	e.exec(`INSERT INTO routing_watchlist (id, prefix, expected_origins) VALUES ($1, '198.51.100.0/24', '{64999, 65001}'), ($2, '10.0.0.0/8', '{65001}')`,
+		platform.NewID(), platform.NewID())
+	if err := e.ch.Exec(e.ctx, `INSERT INTO routing_events (at, type, prefix, origin_asn) VALUES (?, 'announcement', '203.0.113.0/24', 64999), (?, 'announcement', '0.0.0.0/4', 64999), (?, 'withdrawal', '192.0.2.128/25', 64999)`,
+		time.Now(), time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
 	}
 	for kind, value := range map[string]string{"domain_suffix": "blocked.example.net", "cidr": "192.0.2.64/26", "asn": "AS64999", "hostname": "Other.Example.COM."} {
 		e.exec(`INSERT INTO target_blocklist (id, kind, value) VALUES ($1, $2, $3)`, platform.NewID(), kind, value)
@@ -136,7 +151,9 @@ func TestPlanContent(t *testing.T) {
 	}
 	e.exec(`UPDATE measurement_assignments SET active = false WHERE id IN ($1, $2)`, dns, tls)
 
-	if want := []string{"192.0.2.64/26", "blocked.example.net", "other.example.com"}; !slices.Equal(plan.Blocklist, want) {
+	// Suffixes go out with a leading dot, the agent's guard blocks the name
+	// and everything below it. The prefixes of the blocked AS follow.
+	if want := []string{"192.0.2.64/26", ".blocked.example.net", "other.example.com", "198.51.100.0/24", "203.0.113.0/24"}; !slices.Equal(plan.Blocklist, want) {
 		t.Fatalf("blocklist = %v, want %v", plan.Blocklist, want)
 	}
 
@@ -213,6 +230,15 @@ func TestJobLeaseAndResults(t *testing.T) {
 	if again := mustPlan(t, agent); len(again.Jobs) != 1 {
 		t.Fatalf("leased job not delivered again: %+v", again.Jobs)
 	}
+	if j := plan.Jobs[0]; j.Repeat != 1 || j.RepeatGapSec != 0 {
+		t.Fatalf("single run job: repeat %d gap %d", j.Repeat, j.RepeatGapSec)
+	}
+	// Repeated runs are as far apart as a task's, and a row beyond the
+	// protocol bounds goes out clamped instead of being refused by the agent.
+	e.exec(`UPDATE measurement_jobs SET repeat = 9, max_retries = 7 WHERE id = $1`, job)
+	if j := mustPlan(t, agent).Jobs[0]; j.Repeat != protocol.MaxJobRepeat || j.MaxRetries != protocol.MaxJobRetries || j.RepeatGapSec != protocol.MinTaskIntervalSec {
+		t.Fatalf("repeated job: repeat %d retries %d gap %d", j.Repeat, j.MaxRetries, j.RepeatGapSec)
+	}
 
 	results := []protocol.Result{jobResult(job), jobResult(expired), jobResult(foreign)}
 	ack, err = agent.Upload(ctx, results)
@@ -229,8 +255,17 @@ func TestJobLeaseAndResults(t *testing.T) {
 	var status string
 	var received int
 	e.scan(`SELECT status, results_received FROM measurement_jobs WHERE id = $1`, []any{job}, &status, &received)
-	if status != "completed" || received != 1 {
-		t.Fatalf("job after its result: status=%s results=%d", status, received)
+	if status != "leased" || received != 1 {
+		t.Fatalf("job after its first of 5 runs: status=%s results=%d", status, received)
+	}
+	// The job completes with the runs the plan asked for, not the 9 of its row.
+	more := []protocol.Result{jobResult(job), jobResult(job), jobResult(job), jobResult(job)}
+	if ack, err := agent.Upload(ctx, more); err != nil || ack.Accepted != 4 {
+		t.Fatalf("further runs: %+v, %v", ack, err)
+	}
+	e.scan(`SELECT status, results_received FROM measurement_jobs WHERE id = $1`, []any{job}, &status, &received)
+	if status != "completed" || received != 5 {
+		t.Fatalf("job after its results: status=%s results=%d", status, received)
 	}
 	if after := mustPlan(t, agent); len(after.Jobs) != 0 {
 		t.Fatalf("completed job still in the plan: %+v", after.Jobs)

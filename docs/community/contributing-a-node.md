@@ -405,6 +405,7 @@ on purpose: a typing error in a limit must not silently leave the limit off.
 |---|---|---|
 | `NETPULSE_CONTROLLER` | address of the controller, `https://` required | none, must be set |
 | `NETPULSE_ENROLLMENT_TOKEN` | binds the node to an organization or to private infrastructure at enrollment. Not needed where public enrollment is open. Secret | empty |
+| `NETPULSE_ENROLLMENT_TOKEN_FILE` | a file holding the token instead. The agent deletes it after the first enrollment. The install script writes it (`--token-file`) | empty |
 | `NETPULSE_STATE_DIR` | directory for the node key, state, plan cache and result buffer | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) |
 | `NETPULSE_PROFILE` | `minimal`, `balanced`, `high_performance`, `anchor`, `custom` | `balanced` |
 | `NETPULSE_CHANNEL` | release channel: `stable`, `beta`, `canary`. You get releases of this channel and of the more stable ones | `stable` |
