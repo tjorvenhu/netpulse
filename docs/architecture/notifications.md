@@ -38,7 +38,7 @@ The three steps only share the database, so any of them can fail or be repeated 
 | `node.quarantined` | `status_change` to `quarantined` | same |
 | `routing.anomaly` | `anomalies` row of kind `bgp_origin_change`, `bgp_mass_withdrawal`, `bgp_leak_suspected`, `rpki_invalid` | platform channels only |
 | `agent.release` | `agent_releases` row with status `available` | platform channels: all. Users: channel `stable` |
-| `platform.problem` | `Engine.Publish` or the event source. It has no table | platform channels only |
+| `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline` and from an opened anomaly of kind `measurement_infrastructure` | platform channels only |
 
 There is no event for a measurement. A failed measurement can only reach a channel as part of an incident, and the
 correlator opens incidents from several independent observations. A node that recovers from `degraded` produces no

@@ -604,8 +604,9 @@ differences.
   trusted node among them becomes `reduced` with the quarantine rule as reason, so that it no
   longer confirms incidents; a pending or reduced node keeps its level and is not promoted. The
   platform alert is an audit row `platform.trust_mass_quarantine_stop` (at most one per hour per
-  process), an error in the log and the health component `trust` in state degraded. The
-  notification engine has no bus path for `platform.problem` yet, so no message is sent.
+  process), an error in the log and the health component `trust` in state degraded. It sends no
+  notification: `platform.problem` messages come only from a mass offline of nodes and from the
+  `platform_health` anomaly (`backend/cmd/netpulse-server/busevents.go`).
 
 ### Open
 

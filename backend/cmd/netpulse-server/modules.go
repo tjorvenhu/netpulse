@@ -466,30 +466,3 @@ func (c loopCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(loopItemsDesc, prometheus.GaugeValue, float64(s.Items), s.Name)
 	}
 }
-
-// busEvents turns bus traffic into wake-up signals for the notification
-// engine, which reads the facts themselves from the database.
-type busEvents struct{ bus *bus.Bus }
-
-func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Event, error) {
-	out := make(chan notify.Event, 16)
-	signal := func(eventType string) bus.Handler {
-		return func(context.Context, bus.Message) error {
-			select {
-			case out <- notify.Event{Type: eventType}:
-			default:
-			}
-			return nil
-		}
-	}
-	for subject, eventType := range map[string]string{
-		bus.SubjectIncidentEvents + ".>": notify.EventIncidentUpdated,
-		bus.SubjectNodeEvents + ".>":     notify.EventNodeOffline,
-		bus.SubjectRouting:               notify.EventRoutingAnomaly,
-	} {
-		if _, err := b.bus.Subscribe(ctx, subject, signal(eventType)); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}

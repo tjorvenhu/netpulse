@@ -323,7 +323,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 | External status pages | `discovery/statuspage.go` for Statuspage.io providers, stored next to observations | other status page formats are not read |
 | Notifications | `backend/internal/notify` with channels email, webhook, Discord, Slack and Matrix, rules, templates and delivery log, with tests. Admin page `notifications` | the website has no page for a user's own channels and rules, only the API (`/api/v1/me/notifications/...`). No event for new abuse reports |
 | Data quality scoring | quality score per result in `backend/internal/ingest`, rules in `architecture/data-quality.md` | none found |
-| Platform self-diagnosis | rule `platform_health` in `backend/internal/intelligence` (`TestAssessPlatform`), mass offline in `backend/internal/nodes/monitor.go`, component health in `backend/internal/observability/health` | no code hands a `platform.problem` event to the notification engine (`busEvents` in `backend/cmd/netpulse-server/modules.go`), so rules for platform problems never send (`trust.md`) |
+| Platform self-diagnosis | rule `platform_health` in `backend/internal/intelligence` (`TestAssessPlatform`), mass offline in `backend/internal/nodes/monitor.go`, component health in `backend/internal/observability/health`. A mass offline of nodes and the opening of the `platform_health` anomaly reach the notification engine as `platform.problem` (`backend/cmd/netpulse-server/busevents.go`, with tests) | the mass quarantine stop of the trust engine and failed server components send no notification |
 
 ### Phase 3: Community
 
