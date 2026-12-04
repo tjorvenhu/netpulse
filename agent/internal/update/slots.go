@@ -205,8 +205,11 @@ func prune(stateDir string, s *Status) {
 // LaunchOptions configure Prepare.
 type LaunchOptions struct {
 	StateDir string
-	// Version is the version of the installed binary that runs Prepare.
-	Version        string
+	// Version is the version of the binary that runs Prepare.
+	Version string
+	// RunningSlot is the slot version when a slot binary runs Prepare (see
+	// RunningSlot), empty for the installed binary.
+	RunningSlot    string
 	Keys           []ed25519.PublicKey
 	AllowDowngrade bool
 	GOOS, GOARCH   string
@@ -223,12 +226,19 @@ type Launch struct {
 	Notes []string
 }
 
-// Prepare decides, at the start of the installed binary, whether a staged
-// release runs instead. It verifies the slot file again with the keys of
-// the installed binary, counts the start, and abandons a slot that was
-// started MaxStarts times without confirming itself: the previous confirmed
-// slot or the installed binary takes over and the abandoned version is
-// recorded as rolled back. The caller holds the lock of the state directory.
+// Prepare decides, at the start of a binary, whether a staged release runs
+// instead. It verifies the slot file again with the keys of the binary that
+// runs Prepare, counts the start, and abandons a slot that was started
+// MaxStarts times without confirming itself: the previous confirmed slot or
+// the installed binary takes over and the abandoned version is recorded as
+// rolled back. The caller holds the lock of the state directory.
+//
+// After a release key rotation the installed binary may not know the key of
+// the current slot. When the previous slot is confirmed, verifies with the
+// installed keys and is newer, it is started instead: it knows the newer
+// keys (the rotation release carries both) and hands over to the current
+// slot after verifying it itself. Every binary in that chain was verified by
+// the one before it, starting with the installed binary.
 func Prepare(o LaunchOptions) (Launch, error) {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -250,6 +260,12 @@ func Prepare(o LaunchOptions) (Launch, error) {
 	for s.Current != nil {
 		cur := s.Current
 		cmp, cerr := protocol.CompareVersions(cur.Version, o.Version)
+		if o.RunningSlot != "" && (cerr != nil || cmp <= 0) {
+			// A slot binary hands over only to a newer release. It is the
+			// current slot itself, or the previous one that was started
+			// for a chain that is gone by now.
+			break
+		}
 		if cerr != nil || cmp == 0 || (cmp < 0 && !(cur.Downgrade && o.AllowDowngrade)) {
 			// The installed binary is as new or newer (the operator updated
 			// it by hand), or it is a development build: it runs itself.
@@ -265,6 +281,11 @@ func Prepare(o LaunchOptions) (Launch, error) {
 			continue
 		}
 		if err := verifySlot(o, cur); err != nil {
+			if prev := bridge(o, s, err); prev != nil {
+				l.Notes = append(l.Notes, fmt.Sprintf("staged release %s is signed with a release key this binary does not know: starting %s, which checks it", cur.Version, prev.Version))
+				l.Path, l.Version = filepath.Join(o.StateDir, dirName, prev.File), prev.Version
+				break
+			}
 			l.Notes = append(l.Notes, fmt.Sprintf("staged release %s refused: %v", cur.Version, err))
 			abandon(s, cur.Version, ClassVerify, o.Now())
 			changed = true
@@ -285,6 +306,22 @@ func Prepare(o LaunchOptions) (Launch, error) {
 		}
 	}
 	return l, nil
+}
+
+// bridge returns the previous slot when the installed binary should start it
+// to reach a current slot it cannot verify itself (see Prepare).
+func bridge(o LaunchOptions, s *Status, err error) *Slot {
+	prev := s.Previous
+	if o.RunningSlot != "" || !errors.Is(err, protocol.ErrReleaseSignature) || prev == nil || !prev.Confirmed {
+		return nil
+	}
+	if c, cerr := protocol.CompareVersions(prev.Version, o.Version); cerr != nil || c <= 0 {
+		return nil
+	}
+	if verifySlot(o, prev) != nil {
+		return nil
+	}
+	return prev
 }
 
 // verifySlot checks the slot file against the signed manifest with the keys

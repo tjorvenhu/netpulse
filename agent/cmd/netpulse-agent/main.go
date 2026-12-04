@@ -251,7 +251,7 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 		log.Error("a release key built into this binary is broken", "error", err.Error())
 	}
 	reason := a.updateReason(cfg, keys)
-	if reason == "" && update.RunningSlot(cfg.StateDir) == "" {
+	if reason == "" {
 		a.handOver(cfg, keys, a.argv, log)
 	}
 	upd := a.updateOptions(cfg, keys, reason, log)

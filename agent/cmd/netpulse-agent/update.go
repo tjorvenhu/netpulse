@@ -109,17 +109,18 @@ func (a *app) updateOptions(cfg *config.Config, keys []ed25519.PublicKey, reason
 	return o
 }
 
-// handOver runs at the start of the installed binary. When a verified
-// release is staged it replaces the process with it and does not return.
-// Otherwise, and when the release cannot be started, the installed binary
-// goes on.
+// handOver runs at the start of the installed binary, and of a slot binary.
+// When a verified newer release is staged it replaces the process with it
+// and does not return. Otherwise, and when the release cannot be started,
+// the running binary goes on.
 func (a *app) handOver(cfg *config.Config, keys []ed25519.PublicKey, args []string, log *slog.Logger) {
 	store, err := state.Open(cfg.StateDir)
 	if err != nil {
 		// Another process holds the directory; the engine reports it.
 		return
 	}
-	l, err := update.Prepare(update.LaunchOptions{StateDir: cfg.StateDir, Version: version, Keys: keys, AllowDowngrade: cfg.AllowDowngrade})
+	l, err := update.Prepare(update.LaunchOptions{StateDir: cfg.StateDir, Version: version, RunningSlot: update.RunningSlot(cfg.StateDir),
+		Keys: keys, AllowDowngrade: cfg.AllowDowngrade})
 	store.Close()
 	for _, n := range l.Notes {
 		log.Warn(n)
