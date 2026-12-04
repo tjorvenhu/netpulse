@@ -109,8 +109,10 @@ func laxIPv4(s string) bool {
 		if p == "" {
 			return false
 		}
-		if _, err := strconv.ParseUint(p, base, 64); err != nil {
-			if ne, ok := err.(*strconv.NumError); !ok || ne.Err != strconv.ErrRange {
+		// Only the digits matter: a value out of range is still read as a
+		// number (and then refused) by such a parser.
+		for i := 0; i < len(p); i++ {
+			if _, err := strconv.ParseUint(p[i:i+1], base, 8); err != nil {
 				return false
 			}
 		}
