@@ -16,6 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tjorvenhu/netpulse/backend/internal/notify/safedial"
 )
 
@@ -104,6 +107,8 @@ type routeViews struct {
 	maxFile    int64
 	maxMRT     int64
 	maxPerPoll int
+	catchUp    int                 // backlog bound per collector, at least maxPerPoll
+	positions  routeViewsPositions // nil: the position is kept in memory only
 	client     *http.Client
 	userAgent  string
 	log        *slog.Logger
@@ -112,6 +117,7 @@ type routeViews struct {
 
 	// owned by the poll goroutine
 	last     map[string]string // collector -> newest file name handled
+	loaded   map[string]bool   // collector -> stored position loaded since run started
 	attempts map[string]int    // collector/file -> failed downloads
 
 	files, filesFailed, filesSkipped, bytes atomic.Uint64
@@ -128,11 +134,12 @@ type routeViews struct {
 	lastErrorAt  time.Time
 }
 
-func newRouteViews(opt Options, policy safedial.Policy, userAgent string, log *slog.Logger, clock Clock) *routeViews {
+func newRouteViews(opt Options, policy safedial.Policy, positions routeViewsPositions, userAgent string, log *slog.Logger, clock Clock) *routeViews {
 	return &routeViews{
 		base: strings.TrimRight(opt.RouteViewsURL, "/"), collectors: opt.RouteViewsCollectors, scope: opt.RouteViewsScope,
 		interval: opt.RouteViewsInterval, settle: opt.RouteViewsSettle, maxFile: opt.RouteViewsMaxFileBytes,
 		maxMRT: opt.RouteViewsMaxMRTBytes, maxPerPoll: opt.RouteViewsMaxFilesPerPoll,
+		catchUp: max(opt.RouteViewsCatchUpFiles, opt.RouteViewsMaxFilesPerPoll), positions: positions,
 		client: &http.Client{
 			Transport: policy.Transport(30 * time.Second),
 			Timeout:   opt.RouteViewsTimeout,
@@ -145,43 +152,55 @@ func newRouteViews(opt Options, policy safedial.Policy, userAgent string, log *s
 			},
 		},
 		userAgent: userAgent, log: log, clock: clock,
-		last: map[string]string{}, attempts: map[string]int{},
+		last: map[string]string{}, loaded: map[string]bool{}, attempts: map[string]int{},
 	}
 }
 
+// routeViewsBacklogPause is the wait between two polls while a collector
+// still has files to catch up.
+const routeViewsBacklogPause = time.Second
+
 // run polls until ctx ends. ingest hands one record to the processor and
-// blocks while it is busy.
+// blocks while it is busy. Every run loads the stored positions again, so a
+// process that becomes leader a second time continues where the last leader
+// stopped.
 func (rv *routeViews) run(ctx context.Context, ingest func(context.Context, *MRTRecord) error) {
+	clear(rv.loaded)
 	for {
-		rv.poll(ctx, ingest)
+		wait := rv.interval
+		if rv.poll(ctx, ingest) {
+			wait = routeViewsBacklogPause
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(rv.interval):
+		case <-time.After(wait):
 		}
 	}
 }
 
-// poll reads every new file of every collector once.
-func (rv *routeViews) poll(ctx context.Context, ingest func(context.Context, *MRTRecord) error) {
+// poll reads the new files of every collector, at most maxPerPoll each. It
+// reports whether a collector has more files waiting.
+func (rv *routeViews) poll(ctx context.Context, ingest func(context.Context, *MRTRecord) error) (more bool) {
 	failed := false
 	for _, c := range rv.collectors {
 		if ctx.Err() != nil {
-			return
+			return false
 		}
-		files, err := rv.pending(ctx, c)
+		files, backlog, err := rv.pending(ctx, c)
 		if err != nil {
 			failed = true
 			rv.noteError(fmt.Errorf("%s: %w", c, err))
 			continue
 		}
+		more = more || backlog
 		for _, f := range files {
 			if ctx.Err() != nil {
 				return
 			}
 			if err := rv.readFile(ctx, f, ingest); err != nil {
 				if ctx.Err() != nil {
-					return
+					return false
 				}
 				failed = true
 				rv.noteError(fmt.Errorf("%s/%s: %w", f.collector, f.name, err))
@@ -191,6 +210,7 @@ func (rv *routeViews) poll(ctx context.Context, ingest func(context.Context, *MR
 	rv.mu.Lock()
 	rv.lastPoll, rv.lastPollErr = rv.clock.Now(), failed
 	rv.mu.Unlock()
+	return more && !failed
 }
 
 func (rv *routeViews) noteError(err error) {
@@ -200,17 +220,28 @@ func (rv *routeViews) noteError(err error) {
 	rv.mu.Unlock()
 }
 
-// pending lists the complete files of a collector that were not read yet,
-// oldest first. After a start only the newest file is read; after a long
-// pause at most maxPerPoll files, the newest ones.
-func (rv *routeViews) pending(ctx context.Context, collector string) ([]routeViewsFile, error) {
+// pending lists the complete files of a collector to read in this poll,
+// oldest first (see selectRouteViewsFiles), and reports whether more are
+// waiting. The first call after run started loads the stored position.
+func (rv *routeViews) pending(ctx context.Context, collector string) ([]routeViewsFile, bool, error) {
+	if rv.positions != nil && !rv.loaded[collector] {
+		stored, err := rv.positions.load(ctx, collector)
+		if err != nil {
+			return nil, false, err
+		}
+		rv.loaded[collector] = true
+		if stored > rv.last[collector] {
+			rv.last[collector] = stored
+		}
+	}
 	now := rv.clock.Now().UTC()
 	ready := now.Add(-routeViewsFilePeriod - rv.settle)
 	months := []time.Time{ready}
 	last := rv.last[collector]
 	if last == "" || !strings.HasPrefix(last, "updates."+ready.Format("200601")) {
 		// The newest complete file may be in the previous month, and so
-		// may files we have not read yet.
+		// may files we have not read yet. Older months are not listed: a
+		// gap that long is far beyond the catch-up bound anyway.
 		months = append([]time.Time{ready.AddDate(0, -1, 0)}, months...)
 	}
 	var all []routeViewsFile
@@ -221,28 +252,52 @@ func (rv *routeViews) pending(ctx context.Context, collector string) ([]routeVie
 			if errors.As(err, &he) && he.status == http.StatusNotFound && len(months) > 1 {
 				continue // a month without data, e.g. a collector that started later
 			}
-			return nil, err
+			return nil, false, err
 		}
 		all = append(all, files...)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].name < all[j].name })
-	var out []routeViewsFile
+	var newer []routeViewsFile
 	for _, f := range all {
 		if f.start.After(ready) || f.name <= last {
 			continue
 		}
-		out = append(out, f)
+		newer = append(newer, f)
 	}
-	switch {
-	case last == "" && len(out) > 1:
-		out = out[len(out)-1:]
-	case len(out) > rv.maxPerPoll:
-		skipped := len(out) - rv.maxPerPoll
-		rv.filesSkipped.Add(uint64(skipped))
-		rv.log.Warn("routing: RouteViews files skipped to catch up", "collector", collector, "skipped", skipped)
-		out = out[skipped:]
+	skipped, read, more := selectRouteViewsFiles(newer, last != "", rv.maxPerPoll, rv.catchUp)
+	if len(skipped) > 0 {
+		rv.filesSkipped.Add(uint64(len(skipped)))
+		rv.log.Warn("routing: RouteViews files skipped, the backlog is longer than the catch-up bound", "collector", collector,
+			"skipped", len(skipped), "from", skipped[0].name, "through", skipped[len(skipped)-1].name, "catch_up_files", rv.catchUp)
+		rv.advance(ctx, skipped[len(skipped)-1])
 	}
-	return out, nil
+	return read, more, nil
+}
+
+// selectRouteViewsFiles decides what one poll does with the files that are
+// newer than the position, sorted oldest first.
+//
+// Without a position (first start of a collector) only the newest file is
+// read; the older ones are not missed data, they were never wanted. With a
+// position the backlog is bounded by catchUp: older files beyond it are
+// skipped and counted. Of the rest the oldest maxPerPoll are read now, and
+// more reports that the next poll should follow soon.
+func selectRouteViewsFiles(newer []routeViewsFile, hasPosition bool, maxPerPoll, catchUp int) (skipped, read []routeViewsFile, more bool) {
+	if len(newer) == 0 {
+		return nil, nil, false
+	}
+	if !hasPosition {
+		return nil, newer[len(newer)-1:], false
+	}
+	maxPerPoll = max(maxPerPoll, 1)
+	catchUp = max(catchUp, maxPerPoll)
+	if len(newer) > catchUp {
+		skipped, newer = newer[:len(newer)-catchUp], newer[len(newer)-catchUp:]
+	}
+	if len(newer) > maxPerPoll {
+		return skipped, newer[:maxPerPoll], true
+	}
+	return skipped, newer, false
 }
 
 type routeViewsHTTPError struct {
@@ -318,7 +373,7 @@ func (rv *routeViews) readFile(ctx context.Context, f routeViewsFile, ingest fun
 		rv.attempts[key]++
 		if rv.attempts[key] >= routeViewsMaxAttempts || errors.Is(err, errRouteViewsTooLarge) {
 			delete(rv.attempts, key)
-			rv.advance(f)
+			rv.advance(ctx, f)
 			rv.filesFailed.Add(1)
 			return fmt.Errorf("skipped: %w", err)
 		}
@@ -332,7 +387,7 @@ func (rv *routeViews) readFile(ctx context.Context, f routeViewsFile, ingest fun
 	rv.bytes.Add(uint64(n))
 	// From here on events reach the processor: the file counts as handled
 	// even if it ends early, because its first part cannot be taken back.
-	rv.advance(f)
+	rv.advance(ctx, f)
 	err = rv.stream(ctx, f, tmp, ingest)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -347,10 +402,61 @@ func (rv *routeViews) readFile(ctx context.Context, f routeViewsFile, ingest fun
 	return nil
 }
 
-func (rv *routeViews) advance(f routeViewsFile) {
-	if f.name > rv.last[f.collector] {
-		rv.last[f.collector] = f.name
+// advance moves the position of a collector forward and stores it. A
+// failed write is logged; the position in memory still moves, and the next
+// write stores the newer one.
+func (rv *routeViews) advance(ctx context.Context, f routeViewsFile) {
+	if f.name <= rv.last[f.collector] {
+		return
 	}
+	rv.last[f.collector] = f.name
+	if rv.positions == nil {
+		return
+	}
+	if err := rv.positions.save(context.WithoutCancel(ctx), f, rv.clock.Now()); err != nil {
+		rv.noteError(fmt.Errorf("%s: %w", f.collector, err))
+	}
+}
+
+// routeViewsPositions stores the read position per collector.
+type routeViewsPositions interface {
+	// load returns the newest file handled for the collector, "" if none.
+	load(ctx context.Context, collector string) (string, error)
+	// save records f as handled. The stored position never moves back.
+	save(ctx context.Context, f routeViewsFile, now time.Time) error
+}
+
+// pgRouteViewsPositions keeps the positions in routing_archive_positions.
+type pgRouteViewsPositions struct {
+	pool *pgxpool.Pool
+}
+
+func (p pgRouteViewsPositions) load(ctx context.Context, collector string) (string, error) {
+	var name string
+	err := p.pool.QueryRow(ctx, `SELECT last_file FROM routing_archive_positions WHERE source = $1 AND collector = $2`,
+		SourceRouteViews, collector).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("routing: load RouteViews position: %w", err)
+	}
+	return name, nil
+}
+
+func (p pgRouteViewsPositions) save(ctx context.Context, f routeViewsFile, now time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err := p.pool.Exec(ctx, `INSERT INTO routing_archive_positions AS p (source, collector, last_file, file_start, updated_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (source, collector) DO UPDATE SET last_file = EXCLUDED.last_file, file_start = EXCLUDED.file_start,
+			updated_at = EXCLUDED.updated_at
+		WHERE p.last_file < EXCLUDED.last_file`,
+		SourceRouteViews, f.collector, f.name, f.start.UTC(), now.UTC())
+	if err != nil {
+		return fmt.Errorf("routing: save RouteViews position: %w", err)
+	}
+	return nil
 }
 
 func (rv *routeViews) download(ctx context.Context, url string) (*os.File, int64, error) {

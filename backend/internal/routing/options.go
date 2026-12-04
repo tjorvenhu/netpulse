@@ -77,7 +77,10 @@ type Options struct {
 	RouteViewsMaxFileBytes    int64         `cfg:"routeviews_max_file_bytes"`
 	RouteViewsMaxMRTBytes     int64         `cfg:"routeviews_max_mrt_bytes"`
 	RouteViewsMaxFilesPerPoll int           `cfg:"routeviews_max_files_per_poll"`
-	RouteViewsTimeout         time.Duration `cfg:"routeviews_timeout"`
+	// RouteViewsCatchUpFiles bounds the backlog of one collector after a
+	// restart or a pause: older files beyond it are skipped.
+	RouteViewsCatchUpFiles int           `cfg:"routeviews_catch_up_files"`
+	RouteViewsTimeout      time.Duration `cfg:"routeviews_timeout"`
 
 	// RPKI validated ROA payloads.
 	RPKIURL       string        `cfg:"rpki_url"`
@@ -208,6 +211,7 @@ func DefaultOptions() Options {
 		RouteViewsMaxFileBytes:    64 << 20,
 		RouteViewsMaxMRTBytes:     1 << 30,
 		RouteViewsMaxFilesPerPoll: 4,
+		RouteViewsCatchUpFiles:    24,
 		RouteViewsTimeout:         5 * time.Minute,
 
 		RPKIURL:       DefaultRPKIURL,
@@ -411,6 +415,8 @@ func (o *Options) normalize() {
 		o.RouteViewsMaxMRTBytes = d.RouteViewsMaxMRTBytes
 	}
 	pos(&o.RouteViewsMaxFilesPerPoll, d.RouteViewsMaxFilesPerPoll)
+	pos(&o.RouteViewsCatchUpFiles, d.RouteViewsCatchUpFiles)
+	o.RouteViewsCatchUpFiles = max(o.RouteViewsCatchUpFiles, o.RouteViewsMaxFilesPerPoll)
 	posD(&o.RouteViewsTimeout, d.RouteViewsTimeout)
 	o.Detect.normalize()
 }

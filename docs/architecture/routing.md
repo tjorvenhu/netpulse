@@ -255,11 +255,22 @@ minutes, not a second live feed.
   110 MB/s on the development machine (`BenchmarkParseMRT`).
 - **Files.** Every `NETPULSE_ROUTEVIEWS_INTERVAL` the reader lists
   `<collector>/bgpdata/<YYYY.MM>/UPDATES/` (and the previous month when needed). A file is ready
-  when its 15-minute period plus `NETPULSE_ROUTEVIEWS_SETTLE` is over. After a start only the
-  newest ready file is read; after a pause at most `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL` of the
-  newest, the rest is counted as skipped. A file is downloaded to a temporary file with a size
-  cap, then decompressed with a second cap. A file that fails three times, is too large or is not
-  valid bzip2 is counted as failed and not fetched again. The position is kept in memory only.
+  when its 15-minute period plus `NETPULSE_ROUTEVIEWS_SETTLE` is over. A file is downloaded to a
+  temporary file with a size cap, then decompressed with a second cap. A file that fails three
+  times, is too large or is not valid bzip2 is counted as failed and not fetched again.
+- **Position.** The newest file handled per collector (read, failed for good or skipped) is stored
+  in `routing_archive_positions` (PostgreSQL, migration 0024, one row per source and collector)
+  every time it moves. The stored position only moves forward, so a stale process cannot set it
+  back. Every start of the reader (process start, leadership regained) loads it again. Without
+  a stored position (first start of a collector) only the newest ready file is read. With one,
+  the reader catches up oldest first: the backlog is bounded by
+  `NETPULSE_ROUTEVIEWS_CATCH_UP_FILES` (24 files, six hours); older files beyond it are skipped,
+  counted in `files_skipped` and logged with their range. Of the rest at most
+  `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL` per collector are read per poll, and while a backlog
+  remains the next poll follows after one second instead of the interval. The same rule applies
+  after a pause of a running process (archive unreachable). Only the listings of the current
+  and the previous month are read, so a gap longer than that is skipped without being counted.
+  Without PostgreSQL the position is kept in memory only.
 - **Network.** Every request goes through `notify/safedial` (`Deps.FetchPolicy`, the zero value is
   the strict policy: HTTPS only, public addresses only, checked again on every redirect, at most
   three redirects), with the routing `User-Agent`.
@@ -280,8 +291,7 @@ minutes, not a second live feed.
   older than twice the interval plus one hour. Degraded or failing RouteViews makes the routing
   health `degraded`, never worse.
 
-Not done: the BMP/Kafka stream, seeding the state from RIB files, and persisting the position
-across restarts.
+Not done: the BMP/Kafka stream and seeding the state from RIB files.
 
 ## 5. Design
 
@@ -643,6 +653,7 @@ seconds. Lists are comma separated. `off` disables a URL or a list. The list bel
 | `NETPULSE_ROUTEVIEWS_MAX_FILE_BYTES` | `67108864` | Largest download (compressed). |
 | `NETPULSE_ROUTEVIEWS_MAX_MRT_BYTES` | `1073741824` | Largest decompressed file. |
 | `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL` | `4` | Files per collector and poll when catching up. |
+| `NETPULSE_ROUTEVIEWS_CATCH_UP_FILES` | `24` | Longest backlog per collector after a restart or a pause; older files are skipped and counted. At least `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL`. |
 | `NETPULSE_ROUTEVIEWS_TIMEOUT` | `5m` | Download and read of one file. |
 | `NETPULSE_ROUTING_ORIGIN_MIN_PEERS` / `_MIN_COLLECTORS` / `_MIN_PEER_ASNS` | `5` / `2` / `3` | Evidence needed for an origin change. |
 | `NETPULSE_ROUTING_ORIGIN_WINDOW` / `_CLEAR_AFTER` | `15m` / `30m` | Window of the sightings; close after this long without a carrier. |
@@ -799,9 +810,13 @@ time as an argument.
   ./internal/routing`; several minutes, about 700,000 inputs, no failure).
 - **RouteViews** (`routeviews_test.go`) against a fake archive on a random port: listing parser,
   only the newest ready file after a start, the next file once, previous month, watched events
-  with source `routeviews`, broken bzip2, size limits, retries, catching up, the strict policy
+  with source `routeviews`, broken bzip2, size limits, retries, catching up oldest first within
+  the bound (`TestSelectRouteViewsFiles` for the selection), the strict policy
   refusing a private address before any connection, health rows, and the detector rules
   (archived sightings count for an origin change, not for visibility, mass withdrawal or churn).
+  `routeviews_db_test.go` (throwaway database, skipped without one): the position survives a new
+  reader, the backlog after the restart is cut to the bound and read oldest first, a stale
+  writer cannot move the position back, and a second run of the reader loads it again.
 - **Live**, only with `NETPULSE_TEST_INTERNET=1`: `TestLiveRISLive` (30 s, watch tier only by
   default; asserts that every event is well formed, that nothing was dropped and that there were
   no parse errors), `TestLiveRPKISource` (one download, validates five well-known routes),

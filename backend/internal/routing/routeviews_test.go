@@ -257,8 +257,10 @@ func TestRouteViewsBadFiles(t *testing.T) {
 		t.Errorf("cap at the size: %d bytes, %v", len(b), err)
 	}
 
-	// Catching up after a long pause reads at most the newest files.
+	// Catching up after a long pause: the backlog is cut to the catch-up
+	// bound (six files here), the rest is read oldest first, four per poll.
 	clock.advance(2 * time.Hour)
+	s.rv.catchUp = 6
 	var names []string
 	start := time.Date(2026, 12, 4, 10, 45, 0, 0, time.UTC)
 	for i := 0; i < 8; i++ {
@@ -267,13 +269,70 @@ func TestRouteViewsBadFiles(t *testing.T) {
 		arch.set(rvDir+n, good)
 	}
 	arch.set(rvDir, listing(names...))
-	s.rv.poll(ctx, ingest)
+	if more := s.rv.poll(ctx, ingest); !more {
+		t.Error("first catch-up poll: no more files reported")
+	}
 	rv = s.Status().RouteViews
-	if rv.Files != 4 || rv.FilesSkipped != 4 || rv.State != "ok" {
+	if rv.Files != 4 || rv.FilesSkipped != 2 || rv.State != "ok" {
 		t.Errorf("catch up: %+v", rv)
 	}
-	if arch.count(rvDir+names[3]) != 0 || arch.count(rvDir+names[4]) != 1 || arch.count(rvDir+names[7]) != 1 {
-		t.Errorf("catch up read the wrong files")
+	if arch.count(rvDir+names[1]) != 0 || arch.count(rvDir+names[2]) != 1 || arch.count(rvDir+names[5]) != 1 || arch.count(rvDir+names[6]) != 0 {
+		t.Errorf("first catch-up poll read the wrong files")
+	}
+	if more := s.rv.poll(ctx, ingest); more {
+		t.Error("second catch-up poll: more files reported")
+	}
+	if rv := s.Status().RouteViews; rv.Files != 6 || rv.FilesSkipped != 2 || arch.count(rvDir+names[7]) != 1 || arch.count(rvDir+names[0]) != 0 {
+		t.Errorf("second catch-up poll: %+v", rv)
+	}
+}
+
+func TestSelectRouteViewsFiles(t *testing.T) {
+	files := func(n int) []routeViewsFile {
+		out := make([]routeViewsFile, n)
+		start := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+		for i := range out {
+			at := start.Add(time.Duration(i) * routeViewsFilePeriod)
+			out[i] = routeViewsFile{collector: "route-views2", name: "updates." + at.Format("20060102.1504") + ".bz2", start: at}
+		}
+		return out
+	}
+	names := func(list []routeViewsFile) []string {
+		var out []string
+		for _, f := range list {
+			out = append(out, f.name[len("updates.20261204."):len("updates.20261204.")+4])
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name                string
+		n                   int
+		hasPosition         bool
+		maxPerPoll, catchUp int
+		skipped, read       []string
+		more                bool
+	}{
+		{"nothing new", 0, true, 4, 24, nil, nil, false},
+		{"first start reads only the newest", 5, false, 4, 24, nil, []string{"0100"}, false},
+		{"one new file", 1, true, 4, 24, nil, []string{"0000"}, false},
+		{"backlog within one poll", 4, true, 4, 24, nil, []string{"0000", "0015", "0030", "0045"}, false},
+		{"backlog over several polls, oldest first", 6, true, 4, 24, nil, []string{"0000", "0015", "0030", "0045"}, true},
+		{"backlog longer than the bound", 8, true, 2, 5, []string{"0000", "0015", "0030"}, []string{"0045", "0100"}, true},
+		{"bound below the poll size counts as the poll size", 6, true, 4, 1, []string{"0000", "0015"}, []string{"0030", "0045", "0100", "0115"}, false},
+		{"zero poll size reads one", 3, true, 0, 0, []string{"0000", "0015"}, []string{"0030"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			skipped, read, more := selectRouteViewsFiles(files(tc.n), tc.hasPosition, tc.maxPerPoll, tc.catchUp)
+			if got := names(skipped); strings.Join(got, ",") != strings.Join(tc.skipped, ",") {
+				t.Errorf("skipped %v, want %v", got, tc.skipped)
+			}
+			if got := names(read); strings.Join(got, ",") != strings.Join(tc.read, ",") {
+				t.Errorf("read %v, want %v", got, tc.read)
+			}
+			if more != tc.more {
+				t.Errorf("more %v, want %v", more, tc.more)
+			}
+		})
 	}
 }
 
