@@ -35,7 +35,7 @@ Code: `packages/globe/`. Licenses of the imagery: `packages/globe/NOTICE.md`.
    `ref.current.refreshTheme()`.
 4. **Client only.** `GlobeView` is a client component (`"use client"`). It
    renders a placeholder of the right size on the server and on first paint,
-   then loads either the 3D chunk (three.js, about 92 KB gzip) or the 2D chunk
+   then loads either the 3D chunk (three.js; 92 KB gzip in the harness build) or the 2D chunk
    (d3-geo, about 15 KB gzip) with `React.lazy`. A dynamic import with
    `ssr: false` is therefore not required; it is fine to import `GlobeView`
    from a client component directly:
