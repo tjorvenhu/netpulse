@@ -158,6 +158,7 @@ settings for Coolify. Never commit a filled `.env`.
 | `NETPULSE_DEMO_MODE` | `false` | allows labelled demo data. Never in production |
 | `NETPULSE_DB_MAX_CONNS` | `20` | PostgreSQL pool size per process |
 | `NETPULSE_NATS_PREFIX` | empty | when several installations share one NATS server |
+| `NETPULSE_RELEASE_KEY` | empty | public release keys, base64, comma separated. Agent releases are offered, listed by the installer and accepted by the admin API only with artifacts signed by one of them. Empty: no release is offered. See "Agent releases" |
 
 ### Observability
 
@@ -617,6 +618,83 @@ restart is invisible in the data.
 Upgrades of the stores (a new PostgreSQL or ClickHouse major version) are separate operations
 with their own procedures from those projects. Take a backup and test the restore on the new
 version first.
+
+## Agent releases
+
+Agents on Linux under systemd install new releases themselves when `NETPULSE_AUTO_UPDATE=1` is
+set in their `agent.conf` (the install script sets it for new installs). They accept only
+builds signed with the release key. The security design is in
+`../security/security-concept.md`, section "Agent updates".
+
+### Release key
+
+The release key is an Ed25519 key pair. The private key signs agent builds in the release
+workflow. The public key is built into every agent and set on the server.
+
+1. Generate the pair on a trusted machine, not on a server:
+
+   ```bash
+   cd protocol
+   go run ./cmd/netpulse-release keygen -out release.key
+   # public key: <base64>
+   # key id:     <hex>
+   ```
+
+   `release.key` holds the private key (base64 of the 32 byte seed), mode 0600. The command
+   prints the public key and its key ID. Note both.
+2. In the GitHub repository, create the environment `release` (Settings, Environments). Add
+   required reviewers: a person has to approve every run that may use the key. Allow only tags
+   matching `v*.*.*` to deploy to it, and protect those tags (Settings, Rules).
+3. Add the environment secret `NETPULSE_RELEASE_SIGNING_KEY` with the content of `release.key`.
+   With the GitHub CLI:
+
+   ```bash
+   gh secret set NETPULSE_RELEASE_SIGNING_KEY --env release < release.key
+   ```
+
+4. Keep one copy of `release.key` offline (an encrypted volume or a password manager), then
+   delete the file. GitHub does not show a secret again.
+5. Set `NETPULSE_RELEASE_KEY=<public key>` on the server and restart it.
+
+The release workflow fails with a clear message when the secret is missing. It builds the public
+key of the secret, and those in the repository variable `NETPULSE_RELEASE_KEYS_EXTRA`, into the
+agent, and the download hosts of GitHub releases (`github.com`,
+`release-assets.githubusercontent.com`, `objects.githubusercontent.com`). It publishes
+`release-manifest.json`: the signed builds for each platform.
+
+### Publishing a release to agents
+
+1. Push the tag. Approve the run of the environment `release`.
+2. Publish the draft release on GitHub once you checked it.
+3. Register it in the operations center, or with the API: the body of
+   `POST /api/admin/v1/releases` is `release-manifest.json` plus a channel.
+
+   ```bash
+   jq '. + {channel: "stable"}' release-manifest.json > body.json
+   ```
+
+   The server refuses artifacts whose signature does not verify with `NETPULSE_RELEASE_KEY`.
+   The release shows `signature_status: verified`.
+4. Create a rollout (`POST /api/admin/v1/rollouts`): optionally a node group, a share in percent
+   and `max_failure_pct`. Start it with a small share and raise it in steps
+   (`PATCH /api/admin/v1/rollouts/{id}`, `percent`). Which nodes are inside a share depends on
+   the node and the rollout ID only, so raising the share keeps the nodes already in it.
+5. Watch `stats` of the rollout: nodes that fetched the release, staged, updated, failed, the
+   failure share and the reasons. When the share of failed updates passes `max_failure_pct`, the
+   controller pauses the rollout by itself (audit entry `rollout.auto_pause`). It decides after
+   5 finished updates, or earlier when the share cannot fall below the limit any more.
+6. Pause, resume, complete or abort with `PATCH` and `status`. Withdraw a broken release with
+   `PATCH /api/admin/v1/releases/{id}` and `status: withdrawn`.
+
+Agents that do not install releases themselves (automatic update off, Windows, macOS,
+containers) log that a newer release exists. Their operators update by hand or pull the image.
+
+### Rotating the release key
+
+Planned rotation and the steps after a leak are in `../security/security-concept.md`, section
+"Release key". In short: one release is built with both public keys (old key as the secret, new
+public key in `NETPULSE_RELEASE_KEYS_EXTRA`) and rolled out completely; only then the secret is
+replaced. The server lists both public keys in `NETPULSE_RELEASE_KEY` during the change.
 
 ## Health endpoints
 

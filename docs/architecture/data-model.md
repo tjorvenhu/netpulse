@@ -358,6 +358,8 @@ erDiagram
 erDiagram
   agent_releases ||--o{ agent_rollouts : "rolled out in"
   node_groups ||--o{ agent_rollouts : "limited to"
+  agent_rollouts ||--o{ agent_rollout_nodes : "fetched by"
+  nodes ||--o{ agent_rollout_nodes : fetched
   agent_releases {
     uuid id PK
     text version UK
@@ -371,15 +373,28 @@ erDiagram
     uuid id PK
     uuid release_id FK
     uuid group_id FK
+    bool group_scoped
     text status
     int percent
     int max_failure_pct
+    jsonb stats
+  }
+  agent_rollout_nodes {
+    uuid rollout_id PK
+    uuid node_id PK
+    text state
+    text error
   }
 ```
 
-`manifest_signature` is made with the release key, which is not the controller key and is not
-stored on the server (see `../security/security-concept.md`). The server distributes a manifest
-it cannot forge.
+Every artifact in `manifest` carries its own manifest signed with the release key, which is not
+the controller key and is not stored on the server (see `../security/security-concept.md`). The
+server distributes manifests it cannot forge. `manifest_signature` is no longer used.
+
+`agent_rollout_nodes` (migration `0011_agent_updates.sql`) has a row per node that fetched the
+release of a rollout. Its state follows the agent's update reports: `fetched`, `staged`,
+`updated`, `failed`. The counts go to `agent_rollouts.stats`. `group_scoped` keeps a rollout for
+a deleted group from becoming a rollout to all nodes (`group_id` is set to NULL on delete).
 
 ### Notifications
 

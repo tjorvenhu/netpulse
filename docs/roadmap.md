@@ -90,7 +90,7 @@ Depth for analysts and operators, and the hardening a public service needs.
 | Replay and archive | the state of the map and of incidents at a past time | in progress |
 | Latency matrix | region to region and network to network | in progress |
 | Campaigns and diagnostic jobs | one-off measurements with a lease, grouped into campaigns | in progress |
-| Agent releases and rollouts | signed manifests, channels, staged rollouts with abort threshold, withdrawal | in progress |
+| Agent releases and rollouts | builds signed per platform with the release key in CI, channels, staged rollouts that pause themselves above the failure limit, withdrawal, self-update of Linux agents under systemd with rollback, signature check in the install script | in progress |
 | Coverage score | how well a country or network is observed (`coverage-score.md`) | in progress |
 | Node groups and policies | static and dynamic groups, limits by policy | in progress |
 | Throughput measurements | against platform anchors only, on nodes that opted in. The result shape is not in the protocol yet | in progress |

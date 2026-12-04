@@ -9,8 +9,9 @@ One static binary, no cgo, no external tools.
 What it never does:
 
 - It runs no shell and starts no other program.
-- It downloads no code and does not update itself. `NETPULSE_AUTO_UPDATE` and `NETPULSE_CHANNEL`
-  are reported to the controller and have no other effect in this build.
+- It loads no code into itself. The one program it ever starts is a new release of itself, and
+  only with `NETPULSE_AUTO_UPDATE=1` on Linux under systemd, signed with a release key. See
+  "Updates".
 - It accepts no free-form commands. The controller can send six commands: `pause`, `resume`,
   `emergency_stop`, `refresh_plan`, `report_capabilities`, `revoked`. Anything else is logged and
   ignored.
@@ -68,8 +69,11 @@ file.
 | `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. |
 | `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) | Node key, state, plan cache, result queue. |
 | `NETPULSE_PROFILE` | `balanced` | `minimal`, `balanced`, `high_performance`, `anchor` or `custom`. See below. |
-| `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. Reported only. |
-| `NETPULSE_AUTO_UPDATE` | `0` | Reported only. This build does not update itself. |
+| `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. The controller offers releases of this channel and of the more stable ones. |
+| `NETPULSE_AUTO_UPDATE` | `0` | `1` installs signed releases the controller offers. Linux under systemd only. See "Updates". |
+| `NETPULSE_RELEASE_KEY` | empty | Release public key(s), base64, comma separated, in addition to the keys built into a release build. |
+| `NETPULSE_UPDATE_HOSTS` | controller host and the hosts built in | Hosts a release may be downloaded from, comma separated. Replaces the default. |
+| `NETPULSE_ALLOW_DOWNGRADE` | `0` | `1` lets automatic update install a version lower than the running one. |
 | `NETPULSE_CONTROLLER_KEY` | empty | Pinned Ed25519 public key(s) of the controller, base64, comma separated. See "Controller key". |
 | `NETPULSE_MAX_CONCURRENT` | profile | Most measurements running at once. |
 | `NETPULSE_MAX_RPS` | profile | Most measurement starts per second. |
@@ -141,6 +145,7 @@ handshakes and headers. The traffic with the controller is not part of the budge
 | `plan.json` | The signed plan as received. Verified again on every start. |
 | `queue/` | Results waiting for upload, gzip segments. |
 | `agent.lock` | Lock that keeps a second agent off the directory. |
+| `update/` | Staged releases (`netpulse-agent-<version>`, at most two) and `status.json`: current and previous release, start count, versions rolled back, last update report. |
 
 The key is the node. A restart keeps it, and the node keeps its ID and name. If the file is
 damaged the agent refuses to start instead of creating a new key, because a new key is a new node.
@@ -293,6 +298,49 @@ in memory are lost if the process is killed in between.
 `netpulse-agent selftest` lists the modules a build contains and whether each one can run on the
 host.
 
+## Updates
+
+The agent installs a new release itself when all of this holds: `NETPULSE_AUTO_UPDATE=1`, Linux,
+not in a container, started by systemd, a release build (not `dev`), and at least one release
+key built in or configured. `netpulse-agent version --json` lists the key IDs it knows
+(`release_keys`). Otherwise it logs once per version that a newer release is available and why
+it does not install it. On Windows and macOS install the new version by hand; in a container
+pull the new image.
+
+What happens:
+
+1. The heartbeat response names a newer release. The agent fetches it from
+   `/agent/v1/release`: the build for its platform with a manifest signed by the release key.
+2. Before anything is downloaded the agent checks the signature with its own release keys (never
+   with a controller key), the version (newer than its own unless `NETPULSE_ALLOW_DOWNGRADE=1`,
+   not rolled back before), the platform, the size (at most 256 MiB) and the URL: `https`, a
+   host from `NETPULSE_UPDATE_HOSTS`, no proxy, at most three redirects that pass the same
+   check. Addresses other than the controller's go through the address policy.
+3. The download is limited to the signed size and must match the signed SHA-256. It is written
+   to `update/` in the state directory, synced, renamed into place, and recorded in
+   `update/status.json`.
+4. The agent exits with status 3. systemd starts the installed binary again
+   (`SuccessExitStatus=3`, `RestartForceExitStatus=3` in the unit). The installed binary checks
+   the staged file once more with its own keys and replaces itself with it (`execve`: same
+   process, same unit, same sandbox). The installed binary in `/usr/local/bin` is never
+   changed; the service cannot write there.
+5. The new version confirms itself with the first heartbeat the controller accepts and reports
+   `updated`. If it does not get there within 10 minutes it exits. After two starts without
+   confirmation the installed binary drops it, runs the previous confirmed release or itself,
+   and reports `rolled_back`. That version is not installed again automatically.
+
+Every step is reported to the controller in the heartbeat (`update`: `staged`, `updated`,
+`failed` with a reason class such as `signature`, `sha256`, `download`, or `rolled_back`).
+A refused or failed release is tried again at the earliest after an hour.
+
+To undo an update by hand: stop the service, delete `update/` in the state directory, start it.
+The installed binary runs. Installing a newer binary to `/usr/local/bin` also wins over a staged
+release that is not newer.
+
+After a change of the release key the installed binary may not know the new key. It then starts
+the previous confirmed release, which knows both keys and checks the new one. A node that missed
+that release needs the new key in `NETPULSE_RELEASE_KEY` or a fresh install.
+
 ## Packaging
 
 ### Docker
@@ -320,7 +368,14 @@ container has it (`cap_add: [NET_RAW]`). The compose file explains the switch.
 `agent/packaging/netpulse-agent.service` runs the agent as its own user with `CAP_NET_RAW` as the
 only capability, `NoNewPrivileges`, a read-only file system except the state directory, and limits
 for memory, CPU, tasks and open files. The limits fit `minimal` and `balanced`. Raise `MemoryMax`
-and `CPUQuota` for `high_performance` and `anchor`.
+and `CPUQuota` for `high_performance` and `anchor`. Exit status 3 is the restart after an update
+was staged; keep `SuccessExitStatus=3` and `RestartForceExitStatus=3` when you change the unit.
+
+A release build carries its release keys and download hosts, set at build time:
+
+```bash
+go build -ldflags "-X main.version=1.5.0 -X main.releaseKeys=<base64 public key> -X main.updateHosts=github.com,release-assets.githubusercontent.com" ./cmd/netpulse-agent
+```
 
 ## Footprint
 
@@ -418,8 +473,10 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
 
 ## Known limitations
 
-- No self-update, no deregistration call. The protocol paths `/agent/v1/release` and
-  `/agent/v1/deregister` are not used.
+- No deregistration call. The protocol path `/agent/v1/deregister` is not used.
+- Automatic update only on Linux under systemd. It was tested with unit tests and a real
+  `execve` in a Linux container, not yet on a host under systemd.
+- A release staged before it was withdrawn on the controller still starts.
 - The controller key list is not signed, see "Controller key".
 - A revoked identity cannot be reactivated. Removing the state directory creates a new node.
 - Results that are only in memory are lost when the process is killed without a signal.
