@@ -119,13 +119,14 @@ Rules:
 
 Notes:
 
-- Signatures are domain separated. `NP1-REQUEST`, `NP1-ENROLL`, `NP1-PLAN` and `NP1-RELEASE`
-  are different prefixes, so a signature made for one purpose never verifies for another.
+- Signatures are domain separated. `NP1-REQUEST`, `NP1-ENROLL` and `NP1-PLAN` are different
+  prefixes, so a signature made for one purpose never verifies for another.
 - SHA-256 without a salt is right for the bearer secrets above because they are long random
   values, not passwords.
 - `NETPULSE_SECRET_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`). Each use
   derives its own key, so sealing and session handling never share key material.
 - The server has no key that can sign a release. It distributes manifests it cannot forge.
+  Release manifests are signed under their own prefix, `NP1-RELEASE`.
 - The release key is not kept offline. It is a secret of the release workflow, so that a tag
   builds and signs a release without a manual step. Whoever can run that workflow with the
   secret can sign: repository administrators, and anyone who takes over their accounts or an
