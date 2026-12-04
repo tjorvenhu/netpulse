@@ -300,6 +300,12 @@ campaign per measurement type with one-off jobs.
   planner.
 - `Status`, `Simulate`, `Explain`, `RunOnce` and `RequestDiagnostics` are described above.
 
+The server connects them in `cmd/netpulse-server/planner_seams.go`: the admin API's `Simulator`,
+`SchedulerRunner`, `CoverageScorer` and `TargetValidator`, and the incident engine's `Diagnostics`
+(one scheduler request per target, affected targets first, comparison targets after, until
+`MaxJobs` is used up). A process without the scheduler role builds the services for these calls
+without starting the loop.
+
 ## Performance
 
 Measured with `go test -bench` on an 8-core desktop CPU, 10,000 nodes, 2,000 targets, 13 plans:
