@@ -207,6 +207,20 @@ With `period=30d` the boards are ordered by the last 30 days: points gained (`ov
 in the last 30 days (`newcomers`). Every board states how many contributors take part without being
 listed.
 
+## Against gaming
+
+| Measure | Where |
+|---|---|
+| Nodes at the same place form one perspective, further nodes there add almost nothing | step 1 above |
+| Perspectives in one ASN are divided by their rank, all perspectives are weighted concavely | steps 2 and 3 |
+| A node counts only after `min_node_age_days` and after validation | "Which nodes count" |
+| Measurement count and traffic are not inputs | `TestVolumeIsNotAnInput` |
+| Trust multiplies: `reduced` halves all values, `quarantined` and `pending` count nothing | "Which nodes count" |
+| Every component has a fixed maximum, the score cannot pass 1000 | table at the top |
+| Ranks exist only for public profiles with `on_leaderboard` | "Rankings and eligibility" |
+| Rarity is recomputed on every run and falls when a region fills up | "Coverage" |
+| Suspicious patterns become flags for administrators, never an automatic penalty | below |
+
 ## Signals for administrators
 
 Flags are shown in the admin views only. They never change a score.

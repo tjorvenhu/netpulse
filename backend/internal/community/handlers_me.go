@@ -74,6 +74,7 @@ type nodeJSON struct {
 	volumeAll uint64
 	ok30      uint64
 	hasVolume bool
+	uptimeRaw float64 // unrounded, so that the mean over nodes is rounded once
 }
 
 // ownNodes loads the nodes of one owner as the owner sees them. nodeID
@@ -117,7 +118,8 @@ func (s *Service) ownNodes(ctx context.Context, userID, nodeID string) ([]nodeJS
 		n.TrustScore = round1(float64(trust))
 		n.Contribution.Rarity = round4(float64(rarity))
 		if up != nil {
-			v := round4(float64(*up))
+			n.uptimeRaw = float64(*up)
+			v := round4(n.uptimeRaw)
 			n.Stats.Uptime30d = &v
 		}
 		if n.Country != nil {
@@ -817,7 +819,7 @@ func (s *Service) dashboard(ctx context.Context, userID string) (*dashboardJSON,
 			t.IPv6Nodes++
 		}
 		if n.Stats.Uptime30d != nil {
-			upSum += *n.Stats.Uptime30d
+			upSum += n.uptimeRaw
 			upN++
 		}
 		if n.hasVolume {

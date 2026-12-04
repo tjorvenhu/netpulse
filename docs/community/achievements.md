@@ -77,6 +77,11 @@ the current value, the target and the unit (`nodes`, `days`, `percent`, `network
 The feed records a milestone when the number of validated community nodes passes a mark: every 100
 up to 1,000, every 1,000 up to 10,000, every 10,000 beyond. Each mark is recorded once.
 
+Each country that gets its first validated node is recorded once as kind `country_first`, with the
+country code. Platform nodes take part, so a country the platform already covers has no such event
+left. The handle is shown only when the profile is public with `show_countries` and the node is not
+hidden.
+
 ## Events
 
 A new award writes one row to `community_events` (kind `achievement`) and, when an `EventPublisher`
