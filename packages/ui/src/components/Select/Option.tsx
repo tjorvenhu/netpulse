@@ -20,6 +20,7 @@ export function Option<K extends string>({ item }: { item: SelectItem<K> }) {
   return (
     <ListBoxItem
       id={item.id}
+      value={item}
       textValue={item.label}
       isDisabled={item.disabled ?? false}
       className={styles.item}
