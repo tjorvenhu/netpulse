@@ -200,18 +200,14 @@ func TestNeedsAndPledgesEndToEnd(t *testing.T) {
 		ev.Key != "community.event.need_closed" || ev.Country != "KG" {
 		t.Errorf("event: %+v (%v)", ev, err)
 	}
+	// The node that closed the need is the only one in KG and its owner
+	// shows no countries: without a name the event would describe a group
+	// below the minimum (package privacy), so the feed leaves it out.
 	feed := at(t, w.call("GET", "/api/v1/community", nil).want(200).obj(), "feed").([]any)
-	seen := false
 	for _, e := range feed {
 		if str(t, e, "kind") == "need_closed" {
-			seen = true
-			if at(t, e, "handle") != nil || str(t, e, "params.country") != "KG" || str(t, e, "params.reason_code") != "no_nodes" {
-				t.Errorf("feed event: %v", e)
-			}
+			t.Errorf("the feed shows the closed need of a group of one: %v", e)
 		}
-	}
-	if !seen {
-		t.Errorf("the feed does not show the closed need")
 	}
 
 	// The node goes away. After a week without a heartbeat the need is back,

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // Members that must never be part of a public response of this package.
@@ -496,7 +498,9 @@ func TestPublicResponsesLeakNothing(t *testing.T) {
 			t.Errorf("feed event carries a need id: %v", e)
 		}
 	}
-	if len(at(t, overview, "feed").([]any)) != feedSize || named == 0 || anonymousEvents == 0 {
+	// Every unnamed event of this world is about a country with one node, a
+	// group below the minimum (package privacy): none of them is shown.
+	if len(at(t, overview, "feed").([]any)) == 0 || named == 0 || anonymousEvents != 0 {
 		t.Errorf("feed: %v, %d named, %d anonymous", kinds, named, anonymousEvents)
 	}
 	if recent := at(t, overview, "recent_achievements").([]any); len(recent) != recentAwards {
@@ -509,12 +513,21 @@ func TestPublicResponsesLeakNothing(t *testing.T) {
 
 	// The whole feed, not just its newest page: every event is filtered the
 	// same way whatever its age.
-	events, err := w.svc.feed(t.Context(), defaultSettings(), 1000)
+	gate, err := w.svc.gate(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := w.svc.feed(t.Context(), defaultSettings(), 1000, gate)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(utc(events))
 	scan("the complete feed", raw)
+	for _, e := range events {
+		if cc, _ := e.Params["country"].(string); e.Handle == nil && cc != "" && !gate.Allows(privacy.Country(cc)) {
+			t.Errorf("the feed tells without a name about %s, a group below the minimum: %+v", cc, e)
+		}
+	}
 	byHandle := map[string]map[string]bool{}
 	for _, e := range events {
 		if e.Handle == nil {
@@ -641,8 +654,11 @@ func TestPublicResponsesLeakNothing(t *testing.T) {
 	for _, c := range at(t, cm, "countries").([]any) {
 		byCode[str(t, c, "code")] = c
 	}
-	if num(t, byCode["US"], "nodes_online") != 25 || num(t, byCode["DE"], "nodes_online") != 20 || num(t, byCode[ops[5].hiddenNew], "nodes_online") != 1 ||
-		num(t, byCode[ops[5].hiddenNew], "ipv6_nodes") != 1 || num(t, cm, "summary.countries_with_nodes") != 42 {
+	// A country with the one node of one operator is a group below the
+	// minimum: the map says so instead of counting it.
+	small := byCode[ops[5].hiddenNew]
+	if num(t, byCode["US"], "nodes_online") != 25 || num(t, byCode["DE"], "nodes_online") != 20 || at(t, small, "suppressed") != true ||
+		num(t, small, "nodes_online") != 0 || num(t, small, "ipv6_nodes") != 0 || num(t, cm, "summary.countries_with_nodes") != 42 {
 		t.Errorf("coverage map counts: US %v, DE %v, %s %v", byCode["US"], byCode["DE"], ops[5].hiddenNew, byCode[ops[5].hiddenNew])
 	}
 	scopes := map[string]int{}

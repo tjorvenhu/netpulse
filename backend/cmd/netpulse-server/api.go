@@ -20,6 +20,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
@@ -32,7 +33,7 @@ import (
 //
 // Options without a field in config are read here (NETPULSE_BOOTSTRAP_EMAIL,
 // NETPULSE_PUBLIC_REGISTRATION, NETPULSE_TAGLINE, NETPULSE_DOCS_URL,
-// NETPULSE_COOKIE_INSECURE).
+// NETPULSE_COOKIE_INSECURE, NETPULSE_PRIVACY_MIN_GROUP).
 func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	getenv := a.cfg.Getenv
 	if getenv == nil {
@@ -46,6 +47,12 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	publicURL, adminURL := urlString(a.cfg.PublicURL), urlString(a.cfg.AdminURL)
 	registration := flag("NETPULSE_PUBLIC_REGISTRATION")
 	logger := a.logger.With("module", "api")
+	// A value out of range stops the start: a typo must not publish
+	// smaller groups than intended.
+	minGroup, err := privacy.ParseMinGroup(getenv(privacy.EnvMinGroup))
+	if err != nil {
+		return nil, err
+	}
 
 	var mailer auth.Mailer
 	if a.cfg.SMTP.Addr != "" {
@@ -89,7 +96,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			RepositoryURL: a.cfg.RepositoryURL, DocsURL: strings.TrimSpace(getenv("NETPULSE_DOCS_URL")),
 			BrandName: a.cfg.BrandName, Tagline: strings.TrimSpace(getenv("NETPULSE_TAGLINE")), AgentImage: a.cfg.AgentImage,
 			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode,
-			PublicRegistration: registration, Accounts: true,
+			PublicRegistration: registration, Accounts: true, MinGroup: minGroup,
 		},
 	})
 
@@ -120,7 +127,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 
 	comm := community.New(community.Deps{
 		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "community"), Now: a.clock.Now,
-		Options: community.Options{BrandName: a.cfg.BrandName, PublicURL: publicURL},
+		Options: community.Options{BrandName: a.cfg.BrandName, PublicURL: publicURL, MinGroup: minGroup},
 		CurrentUser: func(r *http.Request) (community.User, bool) {
 			id, ok := auth.Ready(r)
 			if !ok {

@@ -341,6 +341,8 @@ export interface CoverageCountry {
   nodes_wanted: number;
   need_level: NeedLevel;
   open_needs: number;
+  /** True when the nodes of the country are a group below the minimum: the counts are 0 and mean withheld. */
+  suppressed?: boolean;
 }
 
 export interface CoverageNeed {
@@ -361,6 +363,8 @@ export interface CoverageNeed {
   lon: number | null;
   /** Set for a signed-in user. */
   pledged_by_me?: boolean;
+  /** True when the nodes of the scope are a group below the minimum: nodes_current is 0 and means withheld. */
+  suppressed?: boolean;
 }
 
 // ---------------------------------------------------------------------------
