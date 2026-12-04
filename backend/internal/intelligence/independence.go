@@ -394,18 +394,18 @@ func DecideTarget(sig Signal, a Assessment, cfg Config) Decision {
 	switch sig.Family {
 	case anomaly.FamilyAvailability, anomaly.FamilyDivergence:
 		switch {
-		case sig.Kind == anomaly.KindUnreachable && a.ASNsAffected >= 5 && a.AffectedShare >= 0.8:
+		case sig.Kind == anomaly.KindUnreachable && a.ASNsAffected >= cfg.SeverityCriticalMinASNs && a.AffectedShare >= cfg.SeverityCriticalShare:
 			sev = anomaly.SeverityCritical
-		case a.AffectedShare >= 0.5 && a.ASNsAffected >= 3:
+		case a.AffectedShare >= cfg.SeverityMajorShare && a.ASNsAffected >= cfg.SeverityMinASNs:
 			sev = anomaly.SeverityMajor
-		case a.AffectedShare >= 0.25 && a.ASNsAffected >= 3:
+		case a.AffectedShare >= cfg.SeverityModerateShare && a.ASNsAffected >= cfg.SeverityMinASNs:
 			sev = anomaly.SeverityModerate
 		}
 		if sig.Family == anomaly.FamilyDivergence && sev == anomaly.SeverityCritical {
 			sev = anomaly.SeverityMajor
 		}
 	default:
-		if sig.Effect >= 1 && a.AffectedShare >= 0.5 && a.ASNsAffected >= 3 {
+		if sig.Effect >= cfg.SeverityModerateEffect && a.AffectedShare >= cfg.SeverityMajorShare && a.ASNsAffected >= cfg.SeverityMinASNs {
 			sev = anomaly.SeverityModerate
 		}
 	}
@@ -442,9 +442,9 @@ func DecideObserver(sig Signal, a Assessment, cfg Config) Decision {
 	}
 	sev := anomaly.SeverityMinor
 	switch {
-	case sig.Kind == anomaly.KindUnreachable && a.AffectedShare >= 0.8 && a.TargetNetworks >= 3:
+	case sig.Kind == anomaly.KindUnreachable && a.AffectedShare >= cfg.ObserverMajorShare && a.TargetNetworks >= cfg.ObserverMinTargetNetwork:
 		sev = anomaly.SeverityMajor
-	case a.AffectedShare >= 0.5 && a.TargetNetworks >= 3:
+	case a.AffectedShare >= cfg.ObserverModerateShare && a.TargetNetworks >= cfg.ObserverMinTargetNetwork:
 		sev = anomaly.SeverityModerate
 	}
 	return Decision{Emit: true, Severity: sev}

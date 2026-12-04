@@ -447,9 +447,9 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 			}
 		}
 		members = len(targets)
-		need := 2
+		need := cfg.ProviderMinTargets
 		if key.Kind == KindCategory {
-			need = 3
+			need = cfg.CategoryMinTargets
 		}
 		if members < need || lead == nil {
 			ps.suppress("few_targets", fp)

@@ -55,7 +55,20 @@ type Config struct {
 
 	MinASNsTarget  int
 	LowTrustWeight float64
-	Warmup         time.Duration
+
+	ProviderMinTargets int
+	CategoryMinTargets int
+
+	SeverityCriticalMinASNs  int
+	SeverityCriticalShare    float64
+	SeverityMajorShare       float64
+	SeverityModerateShare    float64
+	SeverityMinASNs          int
+	SeverityModerateEffect   float64
+	ObserverMajorShare       float64
+	ObserverModerateShare    float64
+	ObserverMinTargetNetwork int
+	Warmup                   time.Duration
 
 	OpenMinDuration time.Duration
 	Recovery        time.Duration
@@ -111,7 +124,7 @@ func (c *Config) set() *settings.Set {
 	s.Float("unreachable_max_success", &c.UnreachableMaxSuccess, 0.05, "success rate at or below which the kind is unreachable")
 	s.Float("outage_min_failed_share", &c.OutageMinFailedShare, 0.5, "failed share from which the impact is outage instead of degraded")
 	s.Float("hard_failure_max_success", &c.HardFailureMaxSuccess, 0.10, "success rate at or below which a series without baseline or in warm-up can alarm")
-	s.Int("hard_failure_min_asns", &c.HardFailureMinASNs, 3, "independent ASNs a hard failure needs")
+	s.Int("hard_failure_min_asns", &c.HardFailureMinASNs, 3, "independent ASNs a hard failure needs (pooled country or ASN series: affected nodes)")
 	s.Float("latency_z", &c.LatencyZ, 4, "robust z-score of p50 or p95 against the baseline")
 	s.Float("latency_min_rel", &c.LatencyMinRel, 0.30, "minimum relative latency change")
 	s.Float("latency_min_abs_ms", &c.LatencyMinAbsMs, 5, "minimum absolute latency change in milliseconds")
@@ -134,6 +147,17 @@ func (c *Config) set() *settings.Set {
 	s.Int("node_min_targets", &c.NodeMinTargets, 3, "distinct targets a node needs in the window for node_failure")
 	s.Int("min_asns_target", &c.MinASNsTarget, 2, "independent ASNs a target anomaly needs")
 	s.Float("low_trust_weight", &c.LowTrustWeight, 0.25, "weight of nodes with low trust, low data quality or in warm-up")
+	s.Int("provider_min_targets", &c.ProviderMinTargets, 2, "targets of a provider with their own availability anomaly before the provider anomaly is raised")
+	s.Int("category_min_targets", &c.CategoryMinTargets, 3, "targets of a category with their own availability anomaly before the category anomaly is raised")
+	s.Int("severity_critical_min_asns", &c.SeverityCriticalMinASNs, 5, "affected ASNs for a critical target anomaly (kind unreachable)")
+	s.Float("severity_critical_share", &c.SeverityCriticalShare, 0.8, "affected share of the observing nodes for a critical target anomaly")
+	s.Float("severity_major_share", &c.SeverityMajorShare, 0.5, "affected share for a major target availability anomaly")
+	s.Float("severity_moderate_share", &c.SeverityModerateShare, 0.25, "affected share for a moderate target availability anomaly")
+	s.Int("severity_min_asns", &c.SeverityMinASNs, 3, "affected ASNs a target anomaly needs above minor")
+	s.Float("severity_moderate_effect", &c.SeverityModerateEffect, 1, "effect a latency or loss anomaly needs for moderate (1 = the full rule threshold over again)")
+	s.Float("observer_major_share", &c.ObserverMajorShare, 0.8, "affected share for a major pooled country or ASN anomaly (kind unreachable)")
+	s.Float("observer_moderate_share", &c.ObserverModerateShare, 0.5, "affected share for a moderate pooled country or ASN anomaly")
+	s.Int("observer_min_target_networks", &c.ObserverMinTargetNetwork, 3, "distinct target networks a pooled country or ASN anomaly needs above minor")
 	s.Seconds("warmup_sec", &c.Warmup, 48*time.Hour, "age below which a target, series or node is in warm-up")
 	s.Seconds("open_min_duration_sec", &c.OpenMinDuration, 50*time.Second, "a signal must fire this long before an anomaly opens (two passes at the default cadence)")
 	s.Seconds("recovery_sec", &c.Recovery, 180*time.Second, "a signal must be back within bounds this long before the anomaly closes")
