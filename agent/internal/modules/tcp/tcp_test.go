@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"runtime"
 	"testing"
 	"time"
 
@@ -61,6 +62,17 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// elapsed reports whether a duration measured against a loopback listener is
+// plausible. On Windows the monotonic clock of Go advances in steps of up to a
+// millisecond, so a loopback handshake can measure as 0 ms there. Everywhere
+// else it must be above zero.
+func elapsed(ms float64) bool {
+	if runtime.GOOS == "windows" {
+		return ms >= 0
+	}
+	return ms > 0
+}
+
 func TestConnectSuccess(t *testing.T) {
 	ln := modtest.Listen(t, nil)
 	env := modtest.Env(map[string][]string{"svc.example.org": {"127.0.0.1"}})
@@ -69,13 +81,13 @@ func TestConnectSuccess(t *testing.T) {
 		if !res.Success || res.ErrorClass != protocol.ErrNone {
 			t.Fatalf("%s: %+v", host, res)
 		}
-		if res.TCP == nil || res.TCP.Port != ln.Port() || res.TCP.ConnectMs <= 0 {
+		if res.TCP == nil || res.TCP.Port != ln.Port() || !elapsed(res.TCP.ConnectMs) {
 			t.Errorf("%s: detail = %+v", host, res.TCP)
 		}
 		if res.IPVersion != 4 || res.ResolvedIP != "127.0.0.1" {
 			t.Errorf("%s: ip = %d %q", host, res.IPVersion, res.ResolvedIP)
 		}
-		if res.BytesSent <= 0 || res.BytesReceived <= 0 || res.DurationMs <= 0 {
+		if res.BytesSent <= 0 || res.BytesReceived <= 0 || !elapsed(res.DurationMs) {
 			t.Errorf("%s: counters = %d/%d, duration %v", host, res.BytesSent, res.BytesReceived, res.DurationMs)
 		}
 		if res.DurationMs < res.TCP.ConnectMs {
