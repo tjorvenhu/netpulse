@@ -203,6 +203,7 @@ async function walk(client: Client): Promise<void> {
   const providers = await adm.providers.list();
   await adm.providers.get(providers.data[0]?.id ?? '');
   await adm.entities();
+  await adm.geo.cities({ country: 'DE', q: 'ber' });
   await adm.blocklist.list();
   await adm.discovery.sources();
   await adm.discovery.runs();

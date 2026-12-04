@@ -169,6 +169,7 @@ export const OPENAPI_ROUTES = {
   'admin.nodes.metrics': 'GET /api/admin/v1/nodes/{id}/metrics',
   'admin.nodes.exportCsv': 'GET /api/admin/v1/nodes/export.csv',
   'admin.coverage': 'GET /api/admin/v1/coverage',
+  'admin.geo.cities': 'GET /api/admin/v1/geo/cities',
   'admin.measurements.list': 'GET /api/admin/v1/measurements',
   'admin.plans.list': 'GET /api/admin/v1/plans',
   'admin.plans.get': 'GET /api/admin/v1/plans/{id}',

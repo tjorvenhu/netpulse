@@ -7,6 +7,7 @@ import type {
   AdminOverview,
   AdminTarget,
   CoverageReport,
+  GeoCity,
   IncidentDetail,
   IncidentSummary,
   MeasurementPlan,
@@ -32,6 +33,7 @@ import { derive } from './aggregates';
 import { AGENT_VERSIONS } from './catalog';
 import { DEMO_LOGIN_EMAIL } from './contract';
 import { countryByCode, distanceKm } from './geo';
+import { demoCityById, searchDemoCities } from './geo-cities';
 import {
   bodyObject,
   conflict,
@@ -634,11 +636,20 @@ function applyAction(
       addEvent(world, node, now, 'plan_refreshed', 'info', 'A new plan was generated and signed.');
       break;
     case 'set_location': {
-      const code = stringField(body, 'country').toUpperCase();
+      // With city_id the gazetteer entry decides, as on the server.
+      const picked =
+        body.city_id === undefined || body.city_id === null
+          ? null
+          : typeof body.city_id === 'number'
+            ? demoCityById(body.city_id)
+            : undefined;
+      if (picked === undefined) throw invalid('city_id', 'The city is not known.');
+      const code = picked ? picked.country : stringField(body, 'country').toUpperCase();
       const country = countryByCode(code);
       const errors: { field: string; message: string }[] = [];
       if (!country) errors.push({ field: 'country', message: 'The country code is not known.' });
-      const { latitude, longitude } = body;
+      const latitude = picked ? picked.latitude : body.latitude;
+      const longitude = picked ? picked.longitude : body.longitude;
       if (typeof latitude !== 'number' || !(latitude >= -90 && latitude <= 90)) {
         errors.push({ field: 'latitude', message: 'The latitude lies between -90 and 90.' });
       }
@@ -646,11 +657,11 @@ function applyAction(
         errors.push({ field: 'longitude', message: 'The longitude lies between -180 and 180.' });
       }
       if (errors.length > 0 || !country) throw validation(errors);
-      const city = stringField(body, 'city');
+      const city = picked ? picked.name : stringField(body, 'city');
       node.country = country.code;
       node.continent = country.continent;
       node.city = city;
-      node.region_name = city === '' ? node.region_name : city;
+      node.region_name = picked ? picked.admin1 : city === '' ? node.region_name : city;
       node.latitude = round(latitude as number, 4);
       node.longitude = round(longitude as number, 4);
       node.geo_source = 'operator';
@@ -1113,6 +1124,19 @@ export function measurements(ctx: Ctx): Reply<MeasurementRow[]> {
 
 export function coverage(ctx: Ctx): Reply<CoverageReport> {
   return { data: coverageReport(ctx.world), meta: aggregateMeta(ctx) };
+}
+
+/** GET /geo/cities: the places of the demo world, with the rules of the server. */
+export function geoCities(ctx: Ctx): Reply<GeoCity[]> {
+  const limit = ctx.query.number('limit') ?? 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw invalid('limit', 'must be an integer between 1 and 50');
+  }
+  const country = ctx.query.text('country') ?? '';
+  if (country !== '' && !/^[A-Za-z]{2}$/.test(country)) {
+    throw invalid('country', 'must contain one ISO 3166-1 alpha-2 country code');
+  }
+  return { data: searchDemoCities(country, ctx.query.text('q') ?? '', limit) };
 }
 
 // ---------------------------------------------------------------------------
