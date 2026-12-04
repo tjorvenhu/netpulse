@@ -52,7 +52,9 @@ func TestAccess(t *testing.T) {
 	known := auth.AllPermissions()
 	for _, rt := range routes {
 		name := rt.Method + " " + rt.Path
-		login := rt.Method == "POST" && rt.Path == Prefix+"/auth/login"
+		// Signing in, with a password or a passkey, needs no session.
+		login := rt.Method == "POST" && (rt.Path == Prefix+"/auth/login" ||
+			rt.Path == Prefix+"/auth/passkeys/login/begin" || rt.Path == Prefix+"/auth/passkeys/login/finish")
 
 		// What the documentation promises.
 		switch {

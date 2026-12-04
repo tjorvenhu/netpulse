@@ -151,7 +151,7 @@ func TestSecretKeyRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clock.Add(time.Minute)
-	fresh, err := s2.RegenerateRecoveryCodes(ctx, id, gen(), netip.Addr{})
+	fresh, err := s2.RegenerateRecoveryCodes(ctx, id, gen(), nil, netip.Addr{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -31,6 +31,15 @@ export const login = {
   text: 'Operations Center von {brand}. Der Zugang braucht ein Konto mit zweitem Faktor.',
   mfaTitle: 'Zweiter Faktor',
   mfaText: 'Geben Sie den Code aus Ihrer Authenticator-App ein.',
+  mfaEitherText: 'Geben Sie den Code aus Ihrer Authenticator-App ein oder verwenden Sie einen Passkey.',
+  mfaPasskeyText: 'Bestätigen Sie die Anmeldung mit einem Passkey.',
+  passkeyFailedTitle: 'Anmeldung mit Passkey fehlgeschlagen',
+  passkeyUnsupported: 'Dieser Browser oder dieses Gerät unterstützt Passkeys für diese Seite nicht.',
+  passkeyFailed: 'Der Browser hat einen Fehler gemeldet. Versuchen Sie es erneut.',
+  passkeyUnavailableTitle: 'Passkeys nicht verfügbar',
+  passkeyUnavailable: 'Der Server kann Passkeys gerade nicht prüfen.',
+  passkeyDemo:
+    'Die Demo kann keine Passkeys anlegen oder prüfen, dafür braucht es einen echten Server. Auf einer echten Seite fragt Ihr Browser an dieser Stelle nach dem Passkey.',
   demoHint: 'Demo-Modus. Melden Sie sich mit {email} und dem Passwort {password} an. Der Code lautet {code}.',
   apiDown: 'Die API hat nicht geantwortet. Eine Anmeldung ist gerade nicht möglich.',
 };

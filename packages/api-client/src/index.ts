@@ -23,12 +23,18 @@ export type {
   Export as AccountExport,
   MFADisableRequest,
   MFAEnabledResponse,
+  MFAStatus,
+  Passkey,
+  PasskeyOptions,
+  PasskeyRegistered,
   RecoveryCodesResponse,
   RegisterRequest,
   SessionView,
   StatusResponse,
   TOTPSetup,
 } from './types-public';
+export type * from './types-organizations';
+export * from './webauthn';
 export * from './client';
 export * from './client-admin-ops';
 export * from './errors';

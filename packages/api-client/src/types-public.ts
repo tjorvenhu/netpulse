@@ -259,6 +259,8 @@ export interface ExportPasskey {
   id: string;
   last_used_at: string | null;
   name: string;
+  site: string;
+  synced: boolean;
   transports: string[];
 }
 
@@ -307,6 +309,11 @@ export interface GlobeLinkEnd {
   lon: number;
 }
 
+export interface IDName {
+  id: string;
+  name: string;
+}
+
 export interface IPVersionStat {
   ip_version: number;
   median_latency_ms: number | null;
@@ -338,6 +345,11 @@ export interface IncidentExternalStatus {
   url: string;
 }
 
+export interface InvitationCreate {
+  email: string;
+  role: string;
+}
+
 export interface LatencyMatrix {
   cells: MatrixCell[];
   range: string;
@@ -360,6 +372,15 @@ export interface MFAEnabledResponse {
   session: SessionInfo;
 }
 
+export interface MFAStatus {
+  passkey_site: string;
+  passkeys: number;
+  passkeys_here: number;
+  recovery_codes: number;
+  required: boolean;
+  totp: boolean;
+}
+
 export interface MatrixCell {
   asns: number;
   from: string;
@@ -377,9 +398,22 @@ export interface MatrixRegion {
   name: string;
 }
 
+export interface MemberRole {
+  role: string;
+}
+
 export interface MissingNetworkType {
   country: string;
   network_type: string;
+}
+
+export interface MyInvitation {
+  created_at: string;
+  expires_at: string;
+  id: string;
+  invited_by: string | null;
+  organization: IDName;
+  role: string;
 }
 
 export interface ObservedReporting {
@@ -387,6 +421,112 @@ export interface ObservedReporting {
   networks: number;
   nodes: number;
   window_min: number;
+}
+
+export interface Organization {
+  active_nodes: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  name: string;
+  role: string;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+}
+
+export interface OrganizationCreate {
+  is_public: boolean;
+  name: string;
+  slug: string;
+}
+
+export interface OrganizationDetail {
+  active_nodes: number;
+  created_at: string;
+  id: string;
+  invitations: OrganizationInvitation[];
+  is_public: boolean;
+  kind: string;
+  members: number;
+  members_list: OrganizationMember[];
+  name: string;
+  role: string;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+}
+
+export interface OrganizationInvitation {
+  created_at: string;
+  email: string;
+  expires_at: string;
+  id: string;
+  invited_by: string | null;
+  role: string;
+}
+
+export interface OrganizationMember {
+  display_name: string;
+  email: string;
+  joined_at: string;
+  role: string;
+  user_id: string;
+  you: boolean;
+}
+
+export interface OrganizationNode {
+  agent_version: string;
+  as_name: string;
+  asn: number | null;
+  city: string;
+  country: string | null;
+  display_name: string;
+  id: string;
+  last_heartbeat_at: string | null;
+  name: string;
+  network_type: string;
+  registered_at: string;
+  status: string;
+  trust_level: string;
+}
+
+export interface OrganizationPatch {
+  is_public: boolean | null;
+  name: string | null;
+}
+
+export interface OrganizationToken {
+  created_at: string;
+  created_by: string | null;
+  expires_at: string | null;
+  id: string;
+  label: string;
+  max_uses: number | null;
+  revoked_at: string | null;
+  state: string;
+  uses: number;
+}
+
+export interface OrganizationTokenCreate {
+  expires_at: string | null;
+  label: string;
+  max_uses: number | null;
+}
+
+export interface OrganizationTokenCreated {
+  created_at: string;
+  created_by: string | null;
+  expires_at: string | null;
+  id: string;
+  label: string;
+  max_uses: number | null;
+  revoked_at: string | null;
+  state: string;
+  token: string;
+  uses: number;
 }
 
 export interface OverrepresentedASN {
@@ -427,9 +567,65 @@ export interface OverviewStats {
   targets_monitored: number;
 }
 
+export interface OwnershipTransfer {
+  password: string;
+  user_id: string;
+}
+
+export interface Passkey {
+  clone_warning_at: string | null;
+  created_at: string;
+  id: string;
+  last_used_at: string | null;
+  name: string;
+  site: string;
+  synced: boolean;
+  transports: string[];
+  usable_here: boolean;
+}
+
+export interface PasskeyAssertion {
+  challenge_id: string;
+  credential: unknown;
+}
+
+export interface PasskeyDelete {
+  password: string;
+}
+
+export interface PasskeyOptions {
+  challenge_id: string;
+  expires_at: string;
+  public_key: unknown;
+}
+
+export interface PasskeyRegisterBegin {
+  password: string;
+}
+
+export interface PasskeyRegisterFinish {
+  challenge_id: string;
+  credential: unknown;
+  name: string;
+}
+
+export interface PasskeyRegistered {
+  passkey: Passkey;
+  recovery_codes: string[];
+  session: SessionInfo;
+}
+
+export interface PasskeyRename {
+  name: string;
+}
+
 export interface PasswordChangeRequest {
   current_password: string;
   new_password: string;
+}
+
+export interface PasswordConfirm {
+  password: string;
 }
 
 export interface PasswordResetRequest {
@@ -448,6 +644,20 @@ export interface ProtocolStat {
   measurements: number;
   median_latency_ms: number | null;
   success_rate: number | null;
+}
+
+export interface PublicOrganization {
+  active_nodes: number;
+  kind: string;
+  name: string;
+  since: string;
+  slug: string;
+}
+
+export interface RecoveryCodesRequest {
+  challenge_id?: string;
+  code: string;
+  credential?: unknown;
 }
 
 export interface RecoveryCodesResponse {

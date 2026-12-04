@@ -7,6 +7,7 @@ import { explore } from './explore';
 import { apiKeys, notify } from './integrations';
 import { ixps } from './ixps';
 import { join } from './join';
+import { orgs } from './organizations';
 import { overview } from './overview';
 import { cloud, dns, incidents, networks, routing, status } from './pages';
 import { services } from './services';
@@ -41,4 +42,5 @@ export const de = {
   report,
   apiKeys,
   notify,
+  orgs,
 };

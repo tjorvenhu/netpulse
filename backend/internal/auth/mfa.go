@@ -51,12 +51,11 @@ type TOTPSetup struct {
 
 // SetupTOTP creates a new TOTP secret for the user and stores it encrypted,
 // not yet enabled. It becomes the second factor when EnableTOTP proves that
-// the authenticator works. A factor that is already enabled cannot be
-// replaced here: that would let a stolen session take over the account.
+// the authenticator works. An authenticator that is already enabled cannot
+// be replaced here: that would let a stolen session take over the account. A
+// passkey does not stop the setup; the handler makes sure that a session
+// with a factor has presented it.
 func (s *Service) SetupTOTP(ctx context.Context, id *Identity, ip netip.Addr) (*TOTPSetup, error) {
-	if id.MFAEnabled {
-		return nil, httpx.Conflict("A second factor is already enabled for this account.")
-	}
 	key, err := totp.Generate(totp.GenerateOpts{Issuer: s.opt.BrandName, AccountName: id.Email, Period: totpPeriod,
 		Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})
 	if err != nil {
@@ -72,7 +71,7 @@ func (s *Service) SetupTOTP(ctx context.Context, id *Identity, ip netip.Addr) (*
 		return nil, fmt.Errorf("auth: store totp secret: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil, httpx.Conflict("A second factor is already enabled for this account.")
+		return nil, httpx.Conflict("An authenticator app is already enabled for this account.")
 	}
 	s.auditBestEffort(ctx, AuditEntry{ActorType: ActorUser, ActorID: &id.UserID, ActorLabel: id.Email, Action: "auth.mfa_setup_started",
 		EntityType: "user", EntityID: id.UserID.String(), IP: ip})
@@ -118,7 +117,7 @@ func (s *Service) EnableTOTP(ctx context.Context, id *Identity, code string, ip 
 			return err
 		}
 		if enabled {
-			return httpx.Conflict("A second factor is already enabled for this account.")
+			return httpx.Conflict("An authenticator app is already enabled for this account.")
 		}
 		if secret == "" {
 			return httpx.Conflict("Start the setup first.")
@@ -190,15 +189,21 @@ func (s *Service) VerifyMFA(ctx context.Context, id *Identity, code string, ip n
 // consumeFactor checks a TOTP code, or a recovery code when allowRecovery is
 // set, inside tx. A TOTP code is accepted once: its time step is remembered.
 // A recovery code is deleted when used. It returns "totp" or "recovery_code".
+// Recovery codes belong to the account: they also work when the only other
+// factor is a passkey.
 func (s *Service) consumeFactor(ctx context.Context, tx pgx.Tx, userID uuid.UUID, code string, allowRecovery bool) (string, error) {
 	secret, enabled, lastStep, recovery, err := s.loadTOTP(ctx, tx, userID)
 	if err != nil {
 		return "", err
 	}
-	if !enabled || secret == "" {
-		return "", httpx.Conflict("No second factor is enabled for this account.")
+	totpOn := enabled && secret != ""
+	if !totpOn && (!allowRecovery || len(recovery) == 0) {
+		if allowRecovery {
+			return "", httpx.Conflict("No second factor is enabled for this account.")
+		}
+		return "", httpx.Conflict("No authenticator app is enabled for this account. Confirm with a passkey instead.")
 	}
-	if step, ok := totpMatch(secret, code, s.now()); ok && step > lastStep {
+	if step, ok := totpMatch(secret, code, s.now()); totpOn && ok && step > lastStep {
 		if _, err := tx.Exec(ctx, `UPDATE users SET totp_last_step = $2 WHERE id = $1`, userID, step); err != nil {
 			return "", fmt.Errorf("auth: store totp step: %w", err)
 		}
@@ -227,15 +232,20 @@ func (s *Service) newRecoveryCodes() (codes, hashes []string) {
 }
 
 // RegenerateRecoveryCodes replaces all recovery codes after a fresh TOTP
-// code. The old codes stop working at once. A recovery code is not accepted
-// here: whoever holds only the codes must not be able to renew them.
-func (s *Service) RegenerateRecoveryCodes(ctx context.Context, id *Identity, code string, ip netip.Addr) ([]string, error) {
+// code or a passkey (an answer to BeginPasskeyMFA). The old codes stop
+// working at once. A recovery code is not accepted here: whoever holds only
+// the codes must not be able to renew them.
+func (s *Service) RegenerateRecoveryCodes(ctx context.Context, id *Identity, code string, passkey *PasskeyAssertion, ip netip.Addr) ([]string, error) {
 	if err := s.mfaThrottle(id.UserID); err != nil {
 		return nil, err
 	}
 	var recovery []string
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := s.consumeFactor(ctx, tx, id.UserID, code, false); err != nil {
+		if passkey != nil {
+			if err := s.checkPasskeyAssertion(ctx, tx, id, *passkey, "recovery_codes", ip); err != nil {
+				return err
+			}
+		} else if _, err := s.consumeFactor(ctx, tx, id.UserID, code, false); err != nil {
 			return err
 		}
 		codes, hashes := s.newRecoveryCodes()
@@ -251,19 +261,39 @@ func (s *Service) RegenerateRecoveryCodes(ctx context.Context, id *Identity, cod
 			EntityType: "user", EntityID: id.UserID.String(), IP: ip, Details: map[string]any{"phase": "recovery_codes"}})
 	}
 	if err != nil {
+		s.markCloned(ctx, err, &id.UserID, id.Email, ip)
+		var c errCloned
+		if errors.As(err, &c) {
+			return nil, errPasskeyInvalid
+		}
 		return nil, err
 	}
 	return recovery, nil
 }
 
-// DisableTOTP removes the own second factor after the password and a code.
-// A recovery code is accepted, so that a lost device can be replaced:
-// disable with a recovery code, then set up the new one. Roles that require
-// a second factor keep it; for them an administrator resets it. All other
-// sessions end.
+var errRoleNeedsFactor = httpx.Conflict("This role requires a second factor. An administrator can reset it if the device is lost.")
+
+func countPasskeys(ctx context.Context, q Querier, userID uuid.UUID) (int, error) {
+	var n int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM webauthn_credentials WHERE user_id = $1`, userID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("auth: count passkeys: %w", err)
+	}
+	return n, nil
+}
+
+// DisableTOTP removes the own authenticator app after the password and a
+// code. A recovery code is accepted, so that a lost device can be replaced:
+// disable with a recovery code, then set up the new one. When passkeys
+// remain, they stay the second factor with the recovery codes and the
+// session stays verified. Without one, roles that require a second factor
+// keep the app; for them an administrator resets it. All other sessions end.
 func (s *Service) DisableTOTP(ctx context.Context, id *Identity, password, code string, ip netip.Addr) (string, error) {
-	if id.Role.RequiresMFA() {
-		return "", httpx.Conflict("This role requires a second factor. An administrator can reset it if the device is lost.")
+	passkeys, err := countPasskeys(ctx, s.pool, id.UserID)
+	if err != nil {
+		return "", err
+	}
+	if id.Role.RequiresMFA() && passkeys == 0 {
+		return "", errRoleNeedsFactor
 	}
 	if err := s.mfaThrottle(id.UserID); err != nil {
 		return "", err
@@ -282,23 +312,37 @@ func (s *Service) DisableTOTP(ctx context.Context, id *Identity, password, code 
 		return "", httpx.Validation("The password is wrong.", httpx.Field("password", "does not match"))
 	}
 	var token string
-	err := s.inTx(ctx, func(tx pgx.Tx) error {
+	err = s.inTx(ctx, func(tx pgx.Tx) error {
+		var totpOn bool
+		if err := tx.QueryRow(ctx, `SELECT totp_enabled_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, id.UserID).Scan(&totpOn); err != nil {
+			return fmt.Errorf("auth: lock user: %w", err)
+		}
+		if !totpOn {
+			return httpx.Conflict("No authenticator app is enabled for this account.")
+		}
 		method, err := s.consumeFactor(ctx, tx, id.UserID, code, true)
 		if err != nil {
 			return err
 		}
+		if passkeys, err = countPasskeys(ctx, tx, id.UserID); err != nil {
+			return err
+		}
+		if id.Role.RequiresMFA() && passkeys == 0 {
+			return errRoleNeedsFactor
+		}
 		if _, err := tx.Exec(ctx, `UPDATE users SET totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = 0,
-			recovery_codes_hash = '{}', updated_at = $2 WHERE id = $1`, id.UserID, s.now()); err != nil {
+			recovery_codes_hash = CASE WHEN $3 THEN recovery_codes_hash ELSE '{}' END, updated_at = $2 WHERE id = $1`,
+			id.UserID, s.now(), passkeys > 0); err != nil {
 			return fmt.Errorf("auth: disable totp: %w", err)
 		}
 		if err := s.RevokeAllSessions(ctx, tx, id.UserID, id.SessionID); err != nil {
 			return err
 		}
-		if token, err = s.rotateSession(ctx, tx, id.SessionID, false); err != nil {
+		if token, err = s.rotateSession(ctx, tx, id.SessionID, passkeys > 0); err != nil {
 			return err
 		}
 		return WriteAudit(ctx, tx, AuditEntry{ActorType: ActorUser, ActorID: &id.UserID, ActorLabel: id.Email, Action: "auth.mfa_disabled",
-			EntityType: "user", EntityID: id.UserID.String(), IP: ip, Details: map[string]any{"method": method}})
+			EntityType: "user", EntityID: id.UserID.String(), IP: ip, Details: map[string]any{"method": method, "passkeys_left": passkeys}})
 	})
 	if errors.Is(err, errWrongCode) {
 		s.auditBestEffort(ctx, AuditEntry{ActorType: ActorUser, ActorID: &id.UserID, ActorLabel: id.Email, Action: "auth.mfa_failed",
@@ -307,17 +351,21 @@ func (s *Service) DisableTOTP(ctx context.Context, id *Identity, password, code 
 	if err != nil {
 		return "", err
 	}
-	id.MFAEnabled, id.MFAVerified = false, false
+	id.MFAEnabled, id.MFAVerified = passkeys > 0, passkeys > 0
 	return token, nil
 }
 
-// ResetMFA removes the second factor of a user and ends all of the user's
-// sessions. For administrators acting on another account (lost device). The
-// caller checks permission and writes the audit row.
+// ResetMFA removes every second factor of a user (authenticator app,
+// passkeys, recovery codes) and ends all of the user's sessions. For
+// administrators acting on another account (lost device). The caller checks
+// permission and writes the audit row.
 func (s *Service) ResetMFA(ctx context.Context, q Querier, userID uuid.UUID) error {
 	if _, err := q.Exec(ctx, `UPDATE users SET totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = 0,
 		recovery_codes_hash = '{}', updated_at = $2 WHERE id = $1`, userID, s.now()); err != nil {
 		return fmt.Errorf("auth: reset mfa: %w", err)
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM webauthn_credentials WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("auth: reset passkeys: %w", err)
 	}
 	return s.RevokeAllSessions(ctx, q, userID, uuid.Nil)
 }

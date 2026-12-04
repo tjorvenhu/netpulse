@@ -68,6 +68,8 @@ type ExportPasskey struct {
 	ID         string         `json:"id"`
 	Name       string         `json:"name"`
 	Transports []string       `json:"transports"`
+	Site       string         `json:"site"`
+	Synced     bool           `json:"synced"`
 	CreatedAt  contract.Time  `json:"created_at"`
 	LastUsedAt *contract.Time `json:"last_used_at"`
 }
@@ -183,9 +185,9 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 
 	p := &out.Profile
 	var pid uuid.UUID
-	err := q.QueryRow(ctx, `SELECT id, email::text, display_name, role, status, locale, email_verified_at, totp_enabled_at IS NOT NULL,
-			public_profile, public_handle::text, last_login_at, password_changed_at, created_at, updated_at
-		FROM users WHERE id = $1 AND deleted_at IS NULL`, uid).Scan(&pid, &p.Email, &p.DisplayName, &p.Role, &p.Status, &p.Locale,
+	err := q.QueryRow(ctx, `SELECT u.id, u.email::text, u.display_name, u.role, u.status, u.locale, u.email_verified_at, `+auth.MFAEnabledSQL+`,
+			u.public_profile, u.public_handle::text, u.last_login_at, u.password_changed_at, u.created_at, u.updated_at
+		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, uid).Scan(&pid, &p.Email, &p.DisplayName, &p.Role, &p.Status, &p.Locale,
 		&p.EmailVerifiedAt, &p.MFAEnabled, &p.PublicProfile, &p.PublicHandle, &p.LastLoginAt, &p.PasswordChangedAt, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("account: export profile: %w", err)
@@ -205,10 +207,10 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 
 	out.Passkeys, err = collect(ctx, q, "passkeys", func(row pgx.Row) (k ExportPasskey, err error) {
 		var kid uuid.UUID
-		err = row.Scan(&kid, &k.Name, &k.Transports, &k.CreatedAt, &k.LastUsedAt)
+		err = row.Scan(&kid, &k.Name, &k.Transports, &k.Site, &k.Synced, &k.CreatedAt, &k.LastUsedAt)
 		k.ID = kid.String()
 		return
-	}, `SELECT id, name, transports, created_at, last_used_at FROM webauthn_credentials
+	}, `SELECT id, name, transports, rp_id, backup_state, created_at, last_used_at FROM webauthn_credentials
 		WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err

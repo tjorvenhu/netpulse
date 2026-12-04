@@ -32,6 +32,15 @@ export const login = {
   text: 'Operations center of {brand}. Access needs an account with a second factor.',
   mfaTitle: 'Second factor',
   mfaText: 'Enter the code from your authenticator app.',
+  mfaEitherText: 'Enter the code from your authenticator app or use a passkey.',
+  mfaPasskeyText: 'Confirm the sign-in with a passkey.',
+  passkeyFailedTitle: 'Passkey sign-in failed',
+  passkeyUnsupported: 'This browser or device does not support passkeys for this site.',
+  passkeyFailed: 'The browser reported an error. Try again.',
+  passkeyUnavailableTitle: 'Passkeys not available',
+  passkeyUnavailable: 'The server cannot check passkeys right now.',
+  passkeyDemo:
+    'The demo cannot create or check passkeys: that needs a real server. On a live site your browser asks for the passkey at this point.',
   demoHint: 'Demo mode. Sign in with {email} and the password {password}. The code is {code}.',
   apiDown: 'The API did not answer. Sign-in is not possible right now.',
 };

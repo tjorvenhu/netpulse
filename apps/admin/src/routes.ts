@@ -25,7 +25,9 @@ export type RouteGroupId =
   | 'intelligence'
   | 'operations'
   | 'community'
-  | 'administration';
+  | 'administration'
+  /** Pages of the own account. Not in the sidebar: the account menu of the top bar links them. */
+  | 'account';
 
 export type RouteView =
   /** The page file brings its own implementation. */
@@ -83,6 +85,7 @@ export type RouteId =
   | 'logs'
   | 'communityOverview'
   | 'contributors'
+  | 'organizations'
   | 'registrations'
   | 'trust'
   | 'reports'
@@ -94,7 +97,8 @@ export type RouteId =
   | 'apiKeys'
   | 'audit'
   | 'notifications'
-  | 'settings';
+  | 'settings'
+  | 'security';
 
 export const ROUTE_GROUPS: readonly RouteGroupId[] = [
   'overview',
@@ -153,6 +157,7 @@ export const ROUTES: readonly AdminRoute[] = [
   // Community
   { id: 'communityOverview', href: '/community', group: 'community', icon: 'HeartHandshake', permission: 'community.read', view: { kind: 'custom' } },
   { id: 'contributors', href: '/contributors', group: 'community', icon: 'Users', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'organizations', href: '/organizations', group: 'community', icon: 'Building', permission: 'community.read', view: { kind: 'custom' } },
   { id: 'registrations', href: '/registrations', group: 'community', icon: 'UserPlus', permission: 'community.read', view: { kind: 'list', source: 'registrations' } },
   { id: 'trust', href: '/trust', group: 'community', icon: 'ShieldCheck', permission: 'community.read', view: { kind: 'custom' } },
   { id: 'reports', href: '/reports', group: 'community', icon: 'MessageSquareWarning', permission: 'community.read', view: { kind: 'custom' } },
@@ -167,6 +172,9 @@ export const ROUTES: readonly AdminRoute[] = [
   { id: 'audit', href: '/audit', group: 'administration', icon: 'History', permission: 'audit.read', view: { kind: 'custom' } },
   { id: 'notifications', href: '/notifications', group: 'administration', icon: 'Bell', permission: 'notifications.read', view: { kind: 'custom' } },
   { id: 'settings', href: '/settings', group: 'administration', icon: 'Settings', permission: 'settings.read', view: { kind: 'custom' } },
+
+  // Own account
+  { id: 'security', href: '/security', group: 'account', icon: 'LockKeyhole', view: { kind: 'custom' } },
 ];
 
 export function findRoute(id: RouteId): AdminRoute {

@@ -1,6 +1,13 @@
 'use client';
 
-import { ExternalLink, LogOut, Menu as MenuIcon, Search, UserRound } from 'lucide-react';
+import {
+  ExternalLink,
+  LockKeyhole,
+  LogOut,
+  Menu as MenuIcon,
+  Search,
+  UserRound,
+} from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 
@@ -212,6 +219,12 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
                     ],
                   },
                   { type: 'separator', id: 'sep' },
+                  {
+                    id: 'security',
+                    label: t('routes.security.title'),
+                    icon: <LockKeyhole />,
+                    href: '/security',
+                  },
                   {
                     id: 'public',
                     label: t('shell.publicSite'),

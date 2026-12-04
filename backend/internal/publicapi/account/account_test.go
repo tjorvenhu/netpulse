@@ -47,6 +47,34 @@ type env struct {
 	mux   *http.ServeMux
 	rt    *httpx.Router
 	clock *fakeClock
+	mail  *mailbox
+}
+
+// mailbox keeps the mails the auth service sends.
+type mailbox struct {
+	mu   sync.Mutex
+	sent []auth.Message
+}
+
+func (m *mailbox) Send(_ context.Context, msg auth.Message) error {
+	m.mu.Lock()
+	m.sent = append(m.sent, msg)
+	m.mu.Unlock()
+	return nil
+}
+
+// mailsTo returns the mails sent to an address so far.
+func (e *env) mailsTo(addr string) []auth.Message {
+	e.svc.Flush()
+	e.mail.mu.Lock()
+	defer e.mail.mu.Unlock()
+	var out []auth.Message
+	for _, m := range e.mail.sent {
+		if m.To == addr {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -55,9 +83,9 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 func newEnv(t *testing.T, mod func(*Deps)) *env {
 	t.Helper()
 	pool := testdb.Postgres(t)
-	e := &env{t: t, pool: pool, clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, mux: http.NewServeMux()}
+	e := &env{t: t, pool: pool, clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, mux: http.NewServeMux(), mail: &mailbox{}}
 	secret := bytes.Repeat([]byte{7}, 32)
-	svc, err := auth.New(auth.Deps{Pool: pool, Logger: quiet, Clock: e.clock.Now, Options: auth.Options{
+	svc, err := auth.New(auth.Deps{Pool: pool, Logger: quiet, Clock: e.clock.Now, Mailer: e.mail, Options: auth.Options{
 		PublicURL: testOrigin, AdminURL: "https://admin.netpulse.example", SecretKey: secret,
 		Argon2: auth.Argon2Params{MemoryKiB: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}}})
 	if err != nil {

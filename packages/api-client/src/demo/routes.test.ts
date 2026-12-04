@@ -117,8 +117,22 @@ async function walk(client: Client): Promise<void> {
   await pub.me.apiKeys.list();
   await pub.me.notifications.channels.list();
   await pub.me.notifications.rules.list();
+  await pub.auth.mfaStatus();
+  await pub.auth.passkeys.list();
+  const orgs = await pub.me.organizations.list();
+  const org = orgs.data.find((o) => o.role === 'owner')?.id ?? '';
+  await pub.me.organizations.get(org);
+  await pub.me.organizations.nodes(org);
+  await pub.me.organizations.tokens.list(org);
+  await pub.me.organizations.invitations.list();
+  const publicOrgs = await pub.organizations.list();
+  await pub.organizations.get(publicOrgs.data[0]?.slug ?? '');
 
   await adm.auth.session();
+  await adm.auth.mfaStatus();
+  await adm.auth.passkeys.list();
+  const adminOrgs = await adm.organizations.list();
+  await adm.organizations.get(adminOrgs.data[0]?.id ?? '');
   await adm.overview();
   await adm.health();
   await adm.search('de');

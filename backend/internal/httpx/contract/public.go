@@ -35,9 +35,9 @@ type SiteURLs struct {
 }
 
 type SiteAgent struct {
-	LatestVersion    *string  `json:"latest_version"`
-	Image            string   `json:"image"`
-	InstallScriptURL string   `json:"install_script_url"`
+	LatestVersion    *string `json:"latest_version"`
+	Image            string  `json:"image"`
+	InstallScriptURL string  `json:"install_script_url"`
 	// InstallPowerShellURL is the Windows install script, served next to
 	// install.sh. Empty without an agent URL, like install_script_url.
 	InstallPowerShellURL string   `json:"install_ps1_url"`

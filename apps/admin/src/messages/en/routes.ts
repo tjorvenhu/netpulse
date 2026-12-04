@@ -9,6 +9,7 @@ export const nav = {
     operations: 'Operations',
     community: 'Community',
     administration: 'Administration',
+    account: 'Account',
   },
 };
 
@@ -46,6 +47,7 @@ export const routes = {
   logs: { title: 'Logs', description: 'Audit entries and node events, newest first.' },
   communityOverview: { title: 'Community', description: 'Totals, growth and scores of the community, the recompute and reserved handles.' },
   contributors: { title: 'Contributors', description: 'Accounts with nodes, their score and signals to review.' },
+  organizations: { title: 'Organizations', description: 'Groups of contributors with shared nodes: members, nodes and moderation.' },
   registrations: { title: 'Registrations', description: 'Nodes that wait for approval, unconfirmed accounts and enrollment tokens.' },
   trust: { title: 'Trust & Abuse', description: 'Trust levels and scores of the nodes, and signals of Sybil networks.' },
   reports: { title: 'Reports', description: 'Opt-out, abuse and data removal reports with status and resolution.' },
@@ -58,5 +60,6 @@ export const routes = {
   audit: { title: 'Audit Logs', description: 'Who changed what, and when.' },
   notifications: { title: 'Notifications', description: 'Platform channels, the rules that feed them and their deliveries.' },
   settings: { title: 'Settings', description: 'Configuration of the installation.' },
+  security: { title: 'Security', description: 'Second factors and passkeys of your account.' },
   devUi: { title: 'Component reference', description: 'Every component of the design system in its states.' },
 };

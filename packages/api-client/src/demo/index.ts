@@ -17,6 +17,8 @@ import * as explore from './explore';
 import { OPS_NODES_ROUTES } from './ops-nodes';
 import { OPS_PLANNING_ROUTES } from './ops-planning';
 import { OPS_TARGETS_ROUTES } from './ops-targets';
+import { ORGANIZATION_ROUTES } from './organizations';
+import { PASSKEY_ADMIN_OPEN, PASSKEY_ROUTES } from './passkeys';
 import { DEFAULT_SEED, iso } from './rng';
 import * as admin from './routes-admin';
 import * as community from './routes-community';
@@ -100,6 +102,9 @@ route('GET', `${PUBLIC}/me`, session.webSession);
 route('GET', `${PUBLIC}/me/export`, session.webExport);
 route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
 for (const [method, pattern, handler] of ME_ACCOUNT_ROUTES) route(method, pattern, handler);
+
+// Passkeys and the second factor on both sites, organizations on both sites.
+for (const [method, pattern, handler] of [...PASSKEY_ROUTES, ...ORGANIZATION_ROUTES]) route(method, pattern, handler);
 
 // Public API: community.
 route('GET', `${PUBLIC}/community`, community.communityOverview);
@@ -201,6 +206,7 @@ const ADMIN_OPEN = new Set([
   `${ADMIN}/auth/mfa/verify`,
   `${ADMIN}/auth/logout`,
   `${ADMIN}/session`,
+  ...PASSKEY_ADMIN_OPEN,
 ]);
 
 function guard(path: string, options: DemoOptions): void {

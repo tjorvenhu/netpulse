@@ -91,12 +91,33 @@ import type {
   Export as AccountExport,
   MFADisableRequest,
   MFAEnabledResponse,
+  MFAStatus,
+  Passkey,
+  PasskeyAssertion,
+  PasskeyOptions,
+  PasskeyRegistered,
+  RecoveryCodesRequest,
   RecoveryCodesResponse,
   RegisterRequest,
   SessionView,
   StatusResponse,
   TOTPSetup,
 } from './types-public';
+import type {
+  AdminOrganization,
+  AdminOrganizationDetail,
+  MyInvitation,
+  Organization,
+  OrganizationDetail,
+  OrganizationInvitation,
+  OrganizationKind,
+  OrganizationMember,
+  OrganizationNode,
+  OrganizationStatus,
+  OrganizationToken,
+  OrganizationTokenCreated,
+  PublicOrganization,
+} from './types-organizations';
 import type {
   AchievementDefinition,
   CommunityOverview,
@@ -112,6 +133,20 @@ import type {
   NeedLevel,
   PublicContributor,
 } from './types-community';
+
+export interface AdminOrganizationListParams extends ListParams {
+  q?: string | undefined;
+  status?: Many<OrganizationStatus>;
+  kind?: Many<OrganizationKind>;
+}
+
+export interface AdminOrganizationUpdate {
+  name?: string | undefined;
+  kind?: OrganizationKind | undefined;
+  is_public?: boolean | undefined;
+  status?: OrganizationStatus | undefined;
+  suspended_reason?: string | undefined;
+}
 
 const PUBLIC = '/api/v1';
 const ADMIN = '/api/admin/v1';
@@ -374,6 +409,42 @@ export function createApiClient(transport: Transport) {
   const del = (path: string, options?: RequestOptions) =>
     call<void>('DELETE', path, undefined, undefined, options);
 
+  /**
+   * Passkeys and the second factor, the same on both sites. The browser part (navigator.credentials)
+   * is in webauthn.ts: begin returns the options for it, finish takes its answer.
+   */
+  const passkeyAuth = (base: string) => ({
+    /** Which second factors the account has, and whether a passkey works on this site. */
+    mfaStatus: (o?: RequestOptions) => get<MFAStatus>(`${base}/auth/mfa`, undefined, o),
+    /** Options for navigator.credentials.get: second factor, or proof for new recovery codes. */
+    mfaPasskeyBegin: (o?: RequestOptions) =>
+      post<PasskeyOptions>(`${base}/auth/mfa/passkey/begin`, undefined, o),
+    mfaPasskeyVerify: (body: PasskeyAssertion, o?: RequestOptions) =>
+      post<SessionInfo>(`${base}/auth/mfa/passkey/verify`, body, o),
+    /** Options for a sign-in with a passkey (no email needed). */
+    passkeyLoginBegin: (o?: RequestOptions) =>
+      post<PasskeyOptions>(`${base}/auth/passkeys/login/begin`, undefined, o),
+    /** A passkey counts as both factors. */
+    passkeyLoginFinish: (body: PasskeyAssertion, o?: RequestOptions) =>
+      post<SessionInfo>(`${base}/auth/passkeys/login/finish`, body, o),
+    passkeys: {
+      list: (o?: RequestOptions) => get<Passkey[]>(`${base}/auth/passkeys`, undefined, o),
+      /** Needs the password. Answers the options for navigator.credentials.create. */
+      registerBegin: (password: string, o?: RequestOptions) =>
+        post<PasskeyOptions>(`${base}/auth/passkeys/register/begin`, { password }, o),
+      /** 201. The first second factor of an account also returns recovery codes, once. */
+      registerFinish: (
+        body: { challenge_id: string; name: string; credential: unknown },
+        o?: RequestOptions,
+      ) => post<PasskeyRegistered>(`${base}/auth/passkeys/register/finish`, body, o),
+      rename: (id: string, name: string, o?: RequestOptions) =>
+        patch<Passkey>(`${base}/auth/passkeys/${seg(id)}`, { name }, o),
+      /** Needs the password. Refused (409) for the last factor of a role that requires one. */
+      remove: (id: string, password: string, o?: RequestOptions) =>
+        call<void>('DELETE', `${base}/auth/passkeys/${seg(id)}`, undefined, { password }, o),
+    },
+  });
+
   const publicApi = {
     meta: (o?: RequestOptions) => get<SiteMeta>(`${PUBLIC}/meta`, undefined, o),
     status: (o?: RequestOptions) => get<PlatformStatus>(`${PUBLIC}/status`, undefined, o),
@@ -466,9 +537,17 @@ export function createApiClient(transport: Transport) {
       /** Not for roles that require a second factor (409). A recovery code works as code. */
       mfaDisable: (body: MFADisableRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/mfa/disable`, body, o),
-      /** Needs a TOTP code. The old recovery codes stop working. */
-      mfaRecoveryCodes: (code: string, o?: RequestOptions) =>
-        post<RecoveryCodesResponse>(`${PUBLIC}/auth/mfa/recovery-codes`, { code }, o),
+      /**
+       * Needs a TOTP code, or a passkey check (mfaPasskeyBegin, then the assertion here with an
+       * empty code). The old recovery codes stop working.
+       */
+      mfaRecoveryCodes: (code: string | RecoveryCodesRequest, o?: RequestOptions) =>
+        post<RecoveryCodesResponse>(
+          `${PUBLIC}/auth/mfa/recovery-codes`,
+          typeof code === 'string' ? { code } : code,
+          o,
+        ),
+      ...passkeyAuth(PUBLIC),
       sessions: {
         list: (o?: RequestOptions) => get<SessionView[]>(`${PUBLIC}/auth/sessions`, undefined, o),
         revoke: (id: string, o?: RequestOptions) => del(`${PUBLIC}/auth/sessions/${seg(id)}`, o),
@@ -533,6 +612,92 @@ export function createApiClient(transport: Transport) {
             del(`${PUBLIC}/me/notifications/rules/${seg(id)}`, o),
         },
       },
+      /** Organizations of the account: owner, admin or member. */
+      organizations: {
+        list: (o?: RequestOptions) => get<Organization[]>(`${PUBLIC}/me/organizations`, undefined, o),
+        /** 201. Without slug one is made from the name. */
+        create: (
+          body: { name: string; slug?: string | undefined; is_public?: boolean | undefined },
+          o?: RequestOptions,
+        ) => post<Organization>(`${PUBLIC}/me/organizations`, body, o),
+        get: (id: string, o?: RequestOptions) =>
+          get<OrganizationDetail>(`${PUBLIC}/me/organizations/${seg(id)}`, undefined, o),
+        /** Owner and admins. */
+        update: (
+          id: string,
+          body: { name?: string | undefined; is_public?: boolean | undefined },
+          o?: RequestOptions,
+        ) => patch<Organization>(`${PUBLIC}/me/organizations/${seg(id)}`, body, o),
+        /** Owner, with the password. Nodes still in service are retired. */
+        remove: (id: string, password: string, o?: RequestOptions) =>
+          call<void>('DELETE', `${PUBLIC}/me/organizations/${seg(id)}`, undefined, { password }, o),
+        /** Owner and admins; only the owner invites admins. The address gets a mail. */
+        invite: (id: string, body: { email: string; role?: 'admin' | 'member' | undefined }, o?: RequestOptions) =>
+          post<OrganizationInvitation>(`${PUBLIC}/me/organizations/${seg(id)}/invitations`, body, o),
+        revokeInvitation: (id: string, invitationId: string, o?: RequestOptions) =>
+          del(`${PUBLIC}/me/organizations/${seg(id)}/invitations/${seg(invitationId)}`, o),
+        /** Owner only. Ownership moves with transfer. */
+        setRole: (id: string, userId: string, role: 'admin' | 'member', o?: RequestOptions) =>
+          patch<OrganizationMember>(
+            `${PUBLIC}/me/organizations/${seg(id)}/members/${seg(userId)}`,
+            { role },
+            o,
+          ),
+        removeMember: (id: string, userId: string, o?: RequestOptions) =>
+          del(`${PUBLIC}/me/organizations/${seg(id)}/members/${seg(userId)}`, o),
+        /** Not for the owner (409). */
+        leave: (id: string, o?: RequestOptions) =>
+          post<void>(`${PUBLIC}/me/organizations/${seg(id)}/leave`, undefined, o),
+        /** Owner, with the password. The old owner becomes admin. */
+        transfer: (id: string, body: { user_id: string; password: string }, o?: RequestOptions) =>
+          post<Organization>(`${PUBLIC}/me/organizations/${seg(id)}/transfer`, body, o),
+        nodes: (id: string, o?: RequestOptions) =>
+          get<OrganizationNode[]>(`${PUBLIC}/me/organizations/${seg(id)}/nodes`, undefined, o),
+        retireNode: (id: string, nodeId: string, o?: RequestOptions) =>
+          del(`${PUBLIC}/me/organizations/${seg(id)}/nodes/${seg(nodeId)}`, o),
+        tokens: {
+          list: (id: string, o?: RequestOptions) =>
+            get<OrganizationToken[]>(
+              `${PUBLIC}/me/organizations/${seg(id)}/enrollment-tokens`,
+              undefined,
+              o,
+            ),
+          /** 201. `token` is the only time the secret is shown. */
+          create: (
+            id: string,
+            body: {
+              label: string;
+              max_uses?: number | null | undefined;
+              expires_at?: string | null | undefined;
+            },
+            o?: RequestOptions,
+          ) =>
+            post<OrganizationTokenCreated>(
+              `${PUBLIC}/me/organizations/${seg(id)}/enrollment-tokens`,
+              body,
+              o,
+            ),
+          revoke: (id: string, tokenId: string, o?: RequestOptions) =>
+            del(`${PUBLIC}/me/organizations/${seg(id)}/enrollment-tokens/${seg(tokenId)}`, o),
+        },
+        /** Open invitations to the address of the account. */
+        invitations: {
+          list: (o?: RequestOptions) =>
+            get<MyInvitation[]>(`${PUBLIC}/me/organization-invitations`, undefined, o),
+          accept: (id: string, o?: RequestOptions) =>
+            post<Organization>(`${PUBLIC}/me/organization-invitations/${seg(id)}/accept`, undefined, o),
+          decline: (id: string, o?: RequestOptions) =>
+            post<void>(`${PUBLIC}/me/organization-invitations/${seg(id)}/decline`, undefined, o),
+        },
+      },
+    },
+
+    /** Organizations that chose to show their name. */
+    organizations: {
+      list: (o?: RequestOptions) =>
+        get<PublicOrganization[]>(`${PUBLIC}/organizations`, undefined, o),
+      get: (slug: string, o?: RequestOptions) =>
+        get<PublicOrganization>(`${PUBLIC}/organizations/${seg(slug)}`, undefined, o),
     },
 
     /** Opt-out, abuse and data removal reports. No account needed, 5 per hour and address. */
@@ -630,6 +795,20 @@ export function createApiClient(transport: Transport) {
         post<SessionInfo>(`${ADMIN}/auth/mfa/verify`, body, o),
       logout: (o?: RequestOptions) => post<void>(`${ADMIN}/auth/logout`, undefined, o),
       session: (o?: RequestOptions) => get<SessionInfo>(`${ADMIN}/session`, undefined, o),
+      ...passkeyAuth(ADMIN),
+    },
+    /** Organizations of contributors: read with community.read, moderate with community.write. */
+    organizations: {
+      list: (params?: AdminOrganizationListParams, o?: RequestOptions) =>
+        get<AdminOrganization[]>(`${ADMIN}/organizations`, params, o),
+      get: (id: string, o?: RequestOptions) =>
+        get<AdminOrganizationDetail>(`${ADMIN}/organizations/${seg(id)}`, undefined, o),
+      /** A suspension needs suspended_reason; it revokes the open enrollment tokens. */
+      update: (id: string, body: AdminOrganizationUpdate, o?: RequestOptions) =>
+        patch<AdminOrganization>(`${ADMIN}/organizations/${seg(id)}`, body, o),
+      /** Nodes still in service are retired. */
+      remove: (id: string, reason: string, o?: RequestOptions) =>
+        call<void>('DELETE', `${ADMIN}/organizations/${seg(id)}`, undefined, { reason }, o),
     },
     overview: (o?: RequestOptions) => get<AdminOverview>(`${ADMIN}/overview`, undefined, o),
     health: (o?: RequestOptions) => get<SystemHealth>(`${ADMIN}/system/health`, undefined, o),

@@ -15,6 +15,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/nodectl"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
+	"github.com/tjorvenhu/netpulse/backend/internal/organizations"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -95,6 +96,10 @@ func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return fmt.Errorf("account: lock user: %w", err)
 		}
+		orgsDeleted, err := a.releaseOrganizations(ctx, tx, id.UserID, email)
+		if err != nil {
+			return err
+		}
 		detached, retired, err := a.releaseNodes(ctx, tx, id.UserID)
 		if err != nil {
 			return err
@@ -110,7 +115,8 @@ func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 		// The detail key avoids the word "token": auth.Redact would blank the count.
 		if err := auth.WriteAudit(ctx, tx, auth.AuditEntry{ActorType: auth.ActorUser, ActorID: &id.UserID, ActorLabel: deletedUserLabel,
 			Action: "account.delete", EntityType: "user", EntityID: id.UserID.String(), IP: httpx.ClientIP(r),
-			Details: map[string]any{"nodes_detached": detached, "nodes_retired": retired, "enrollments_revoked": tag.RowsAffected()}}); err != nil {
+			Details: map[string]any{"nodes_detached": detached, "nodes_retired": retired, "enrollments_revoked": tag.RowsAffected(),
+				"organizations_deleted": orgsDeleted}}); err != nil {
 			return err
 		}
 		// Sessions, user tokens, passkeys, organization memberships, API keys,
@@ -180,6 +186,39 @@ func (a *API) releaseNodes(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (de
 	return len(all), len(active), nil
 }
 
+// releaseOrganizations deletes the organizations in which the user is the
+// only member and refuses while the user owns one with other members: those
+// members would lose their organization without being asked. Open
+// invitations to the address go too.
+func (a *API) releaseOrganizations(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) (int, error) {
+	var shared int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM organization_members m WHERE m.user_id = $1 AND m.role = 'owner'
+		AND EXISTS (SELECT 1 FROM organization_members o WHERE o.organization_id = m.organization_id AND o.user_id <> $1)`,
+		userID).Scan(&shared); err != nil {
+		return 0, fmt.Errorf("account: check organizations: %w", err)
+	}
+	if shared > 0 {
+		return 0, httpx.Conflict("You own an organization with other members. Transfer the ownership or delete the organization first.")
+	}
+	rows, err := tx.Query(ctx, `SELECT organization_id FROM organization_members WHERE user_id = $1 AND role = 'owner' ORDER BY organization_id`, userID)
+	if err != nil {
+		return 0, fmt.Errorf("account: list organizations: %w", err)
+	}
+	owned, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return 0, fmt.Errorf("account: list organizations: %w", err)
+	}
+	for _, orgID := range owned {
+		if _, err := organizations.Delete(ctx, tx, orgID, orgDeletedReason); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM organization_invitations WHERE email = $1`, email); err != nil {
+		return 0, fmt.Errorf("account: delete invitations: %w", err)
+	}
+	return len(owned), nil
+}
+
 // scrubAudit removes the email address from the audit rows that outlive the
 // account: it is the actor label of the user's own rows, and it can stand in
 // the details of rows about the user (written when the account was created
@@ -189,7 +228,8 @@ func scrubAudit(ctx context.Context, tx pgx.Tx, userID uuid.UUID, email string) 
 			actor_label = CASE WHEN actor_id = $1 THEN $2 ELSE actor_label END,
 			details = CASE WHEN position($3 in lower(details::text)) > 0
 				THEN regexp_replace(details::text, $4, $2, 'gi')::jsonb ELSE details END
-		WHERE actor_id = $1 OR (entity_type = 'user' AND entity_id = $1::text)`,
+		WHERE actor_id = $1 OR (entity_type = 'user' AND entity_id = $1::text)
+			OR (entity_type = 'organization' AND position($3 in lower(details::text)) > 0)`,
 		userID, deletedUserLabel, strings.ToLower(email), regexp.QuoteMeta(email))
 	if err != nil {
 		return fmt.Errorf("account: scrub audit log: %w", err)

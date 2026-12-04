@@ -6,7 +6,8 @@
 //     a dummy verification for unknown accounts so timing does not reveal
 //     which addresses exist.
 //   - Sessions and all tokens: 256 bit random values, only SHA-256 is stored.
-//   - Second factor: TOTP with replay protection and hashed recovery codes.
+//   - Second factor: TOTP with replay protection, passkeys (passkeys.go) and
+//     hashed recovery codes.
 //     The TOTP secret is stored encrypted (AES-256-GCM, key derived from the
 //     server secret key, bound to the user ID).
 //   - Every security-relevant event is written to audit_logs without secrets.
@@ -140,6 +141,7 @@ type Service struct {
 	totpBox *Box
 	// macKeys check recovery codes. [0] belongs to the current secret.
 	macKeys   [][]byte
+	rps       map[string]*relyingParty
 	dummyHash string
 	mailWG    sync.WaitGroup
 }
@@ -172,6 +174,7 @@ func New(d Deps) (*Service, error) {
 	return &Service{
 		pool: d.Pool, log: d.Logger, now: d.Clock, mailer: d.Mailer, limiter: d.Limiter, opt: d.Options,
 		totpBox: box, macKeys: recoveryMACKeys(d.Options.SecretKey, d.Options.PreviousSecretKeys), dummyHash: dummy,
+		rps: newRelyingParties(d.Options),
 	}, nil
 }
 
@@ -252,7 +255,7 @@ type User struct {
 }
 
 const userColumns = `u.id, u.email::text, u.display_name, u.role, u.status, u.locale, u.email_verified_at IS NOT NULL,
-	u.totp_enabled_at IS NOT NULL, u.must_change_password, u.created_at, u.last_login_at`
+	` + MFAEnabledSQL + `, u.must_change_password, u.created_at, u.last_login_at`
 
 func scanUser(row pgx.Row) (User, error) {
 	var u User

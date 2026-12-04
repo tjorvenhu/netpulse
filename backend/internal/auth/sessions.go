@@ -111,7 +111,7 @@ func (s *Service) Authenticate(ctx context.Context, token, scope string) (*Ident
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT s.id, s.scope, s.mfa_verified, s.last_seen_at, s.expires_at,
-		       u.id, u.email::text, u.display_name, u.role, u.locale, u.totp_enabled_at IS NOT NULL, u.must_change_password, u.status
+		       u.id, u.email::text, u.display_name, u.role, u.locale, `+MFAEnabledSQL+`, u.must_change_password, u.status
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.scope = $2 AND s.revoked_at IS NULL AND u.deleted_at IS NULL`,
 		HashToken(token), scope).Scan(&id.SessionID, &id.Scope, &id.MFAVerified, &lastSeen, &id.ExpiresAt,

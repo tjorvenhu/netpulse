@@ -13,6 +13,7 @@ import styles from './account.module.css';
 const SECTIONS = [
   { id: 'overview', href: '/account' },
   { id: 'profile', href: '/account/profile' },
+  { id: 'organizations', href: '/account/organizations' },
   { id: 'security', href: '/account/security' },
   { id: 'apiKeys', href: '/account/api-keys' },
   { id: 'notifications', href: '/account/notifications' },
