@@ -1,6 +1,5 @@
 'use client';
 
-import { Download } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
@@ -11,7 +10,7 @@ import {
   Banner,
   Button,
   CopyButton,
-  downloadText,
+  Dialog,
   ErrorState,
   Input,
   Link,
@@ -27,22 +26,36 @@ import {
 import { useT } from '@/i18n/client';
 
 import styles from './account.module.css';
+import { browserName } from './browserName';
+import { FactorOverview, PasskeyList } from './PasskeysSection';
 import { fieldMessage } from './problems';
+import { RecoveryCodes } from './RecoveryCodes';
 import { useFreshQuery } from './useFreshQuery';
 
-const SESSION_KEY = 'me/session';
-/** Like Role.RequiresMFA in the server: these roles cannot turn the factor off. */
-const ROLES_WITH_REQUIRED_FACTOR: ReadonlySet<string> = new Set(['administrator', 'super_administrator']);
+const FACTORS_KEY = 'auth/mfa';
+const PASSKEYS_KEY = 'auth/passkeys';
 const SESSIONS_KEY = 'auth/sessions';
 
-/** Password, second factor and the sessions of the account. */
+/** Password, second factors (authenticator app, passkeys) and the sessions of the account. */
 export function SecurityView({ brand }: { brand: string }) {
   const t = useT();
-  const session = useFreshQuery(SESSION_KEY, (api, signal) => api.public.me.session({ signal }));
+  const factors = useFreshQuery(FACTORS_KEY, (api, signal) =>
+    api.public.auth.mfaStatus({ signal }),
+  );
+  const passkeys = useFreshQuery(PASSKEYS_KEY, (api, signal) =>
+    api.public.auth.passkeys.list({ signal }),
+  );
   const sessions = useFreshQuery(SESSIONS_KEY, (api, signal) =>
     api.public.auth.sessions.list({ signal }),
   );
-  const demo = session.meta?.demo ?? sessions.meta?.demo;
+  const demo = factors.meta?.demo ?? passkeys.meta?.demo ?? sessions.meta?.demo;
+  const [recovery, setRecovery] = useState<{ codes: string[]; notice: string } | null>(null);
+
+  const reloadAll = () => {
+    void factors.reload();
+    void passkeys.reload();
+    void sessions.reload();
+  };
 
   return (
     <>
@@ -57,21 +70,44 @@ export function SecurityView({ brand }: { brand: string }) {
             <PasswordForm onChanged={() => void sessions.reload()} />
           </Section>
           <Section title={t('account.security.mfaTitle')}>
-            {session.data ? (
-              <SecondFactor
-                enabled={session.data.user.mfa_enabled}
-                mayDisable={!ROLES_WITH_REQUIRED_FACTOR.has(session.data.user.role)}
-                brand={brand}
-                onEnabled={() => {
-                  void session.reload();
-                  void sessions.reload();
-                }}
-              />
-            ) : session.error ? (
-              <ErrorState problem={session.error.problem} onRetry={() => void session.reload()} />
+            {factors.data ? (
+              <div className="np-stack">
+                <FactorOverview
+                  status={factors.data}
+                  demo={demo ?? false}
+                  onRecovery={(codes) => {
+                    setRecovery({ codes, notice: t('account.security.recoveryRenewed') });
+                    void factors.reload();
+                  }}
+                />
+                <h3 className={styles.subhead}>{t('account.security.appTitle')}</h3>
+                <SecondFactor
+                  enabled={factors.data.totp}
+                  passkeys={factors.data.passkeys}
+                  mayDisable={!factors.data.required || factors.data.passkeys > 0}
+                  brand={brand}
+                  onEnabled={reloadAll}
+                />
+              </div>
+            ) : factors.error ? (
+              <ErrorState problem={factors.error.problem} onRetry={() => void factors.reload()} />
             ) : (
               <Skeleton height={80} />
             )}
+          </Section>
+          <Section
+            title={t('account.passkeys.title')}
+            description={t('account.passkeys.description')}
+          >
+            <PasskeyList
+              keys={passkeys}
+              status={factors.data}
+              demo={demo ?? false}
+              onChange={reloadAll}
+              onRecovery={(codes) =>
+                setRecovery({ codes, notice: t('account.passkeys.addedFirst') })
+              }
+            />
           </Section>
         </div>
         <Section
@@ -87,6 +123,27 @@ export function SecurityView({ brand }: { brand: string }) {
           )}
         </Section>
       </div>
+      <Dialog
+        title={t('account.security.recoveryTitle')}
+        isOpen={recovery !== null}
+        onOpenChange={(open) => {
+          if (!open) setRecovery(null);
+        }}
+        isDismissable={false}
+        hideCloseButton
+      >
+        {(close) =>
+          recovery ? (
+            <RecoveryCodes
+              codes={recovery.codes}
+              notice={recovery.notice}
+              brand={brand}
+              onDone={close}
+              showTitle={false}
+            />
+          ) : null
+        }
+      </Dialog>
     </>
   );
 }
@@ -222,7 +279,16 @@ function RenewCodesForm({ onDone, onCancel }: { onDone: (codes: string[]) => voi
   );
 }
 
-function DisableForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+function DisableForm({
+  keepsPasskeys,
+  onDone,
+  onCancel,
+}: {
+  /** Passkeys remain as the second factor after the app is gone. */
+  keepsPasskeys: boolean;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const t = useT();
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -243,7 +309,11 @@ function DisableForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
 
   return (
     <form className={styles.formWide} onSubmit={(event) => void submit(event)} noValidate>
-      <Banner tone="warn">{t('account.security.mfaDisableWarning')}</Banner>
+      <Banner tone={keepsPasskeys ? 'info' : 'warn'}>
+        {keepsPasskeys
+          ? t('account.security.mfaDisableKeepsPasskeys')
+          : t('account.security.mfaDisableWarning')}
+      </Banner>
       {general ? <Banner tone="crit">{general}</Banner> : null}
       <Input
         label={t('account.security.current')}
@@ -286,19 +356,22 @@ function groupKey(secret: string): string[] {
   return secret.match(/.{1,4}/g) ?? [secret];
 }
 
+/** The authenticator app (TOTP). Passkeys are a second factor of their own, see PasskeyList. */
 function SecondFactor({
   enabled,
+  passkeys,
   mayDisable,
   brand,
   onEnabled,
 }: {
   enabled: boolean;
+  /** Number of passkeys of the account: they stay the second factor without the app. */
+  passkeys: number;
   mayDisable: boolean;
   brand: string;
   onEnabled: () => void;
 }) {
   const t = useT();
-  const fmt = useFormatters();
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState<{ codes: string[]; notice: string } | null>(null);
@@ -307,50 +380,18 @@ function SecondFactor({
   const enable = useMutation((api, value: string) => api.public.auth.mfaEnable(value));
 
   if (recovery) {
-    const download = () => {
-      const head = t('account.security.recoveryFile', { brand, date: fmt.date(new Date()) });
-      downloadText(
-        'recovery-codes.txt',
-        `${head}\n\n${recovery.codes.join('\n')}\n`,
-        'text/plain;charset=utf-8',
-      );
-    };
     return (
-      <div className={styles.block}>
-        <Banner tone="ok">{recovery.notice}</Banner>
-        <h3 className={styles.subhead}>{t('account.security.recoveryTitle')}</h3>
-        <p className={styles.text}>{t('account.security.recoveryText')}</p>
-        <ul className={styles.codes} aria-label={t('account.security.recoveryTitle')}>
-          {recovery.codes.map((entry) => (
-            <li key={entry}>{entry}</li>
-          ))}
-        </ul>
-        <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            iconStart={<Download aria-hidden="true" />}
-            onPress={download}
-          >
-            {t('account.security.recoveryDownload')}
-          </Button>
-          <CopyButton
-            value={recovery.codes.join('\n')}
-            label={t('account.security.recoveryTitle')}
-            size="md"
-          />
-          <Button
-            variant="primary"
-            onPress={() => {
-              setRecovery(null);
-              setSetup(null);
-              setCode('');
-              onEnabled();
-            }}
-          >
-            {t('account.security.recoveryDone')}
-          </Button>
-        </div>
-      </div>
+      <RecoveryCodes
+        codes={recovery.codes}
+        notice={recovery.notice}
+        brand={brand}
+        onDone={() => {
+          setRecovery(null);
+          setSetup(null);
+          setCode('');
+          onEnabled();
+        }}
+      />
     );
   }
 
@@ -369,6 +410,7 @@ function SecondFactor({
   if (enabled && mode === 'disable') {
     return (
       <DisableForm
+        keepsPasskeys={passkeys > 0}
         onDone={() => {
           setMode('idle');
           toast.ok(t('account.security.mfaDisabledDone'));
@@ -403,7 +445,9 @@ function SecondFactor({
   if (!setup) {
     return (
       <div className={styles.block}>
-        <p className={styles.text}>{t('account.security.mfaOff')}</p>
+        <p className={styles.text}>
+          {passkeys > 0 ? t('account.security.appOffWithPasskeys') : t('account.security.mfaOff')}
+        </p>
         {start.error ? (
           <Banner tone="crit">{start.error.problem.detail ?? t('ui.error.generic')}</Banner>
         ) : null}
@@ -484,32 +528,6 @@ function SecondFactor({
       </div>
     </form>
   );
-}
-
-/** A short name for a user agent string, the full string stays in the tooltip. */
-function browserName(userAgent: string): string {
-  const browser = /Edg\//.test(userAgent)
-    ? 'Edge'
-    : /Firefox\//.test(userAgent)
-      ? 'Firefox'
-      : /Chrome\//.test(userAgent)
-        ? 'Chrome'
-        : /Safari\//.test(userAgent)
-          ? 'Safari'
-          : null;
-  const system = /Android/.test(userAgent)
-    ? 'Android'
-    : /iPhone|iPad/.test(userAgent)
-      ? 'iOS'
-      : /Windows/.test(userAgent)
-        ? 'Windows'
-        : /Mac OS X/.test(userAgent)
-          ? 'macOS'
-          : /Linux/.test(userAgent)
-            ? 'Linux'
-            : null;
-  if (browser && system) return `${browser}, ${system}`;
-  return browser ?? system ?? userAgent;
 }
 
 function Sessions({ sessions, onChange }: { sessions: SessionView[]; onChange: () => void }) {
