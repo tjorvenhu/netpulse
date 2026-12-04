@@ -197,7 +197,7 @@ func TestStatusPagesSync(t *testing.T) {
 	mustExec(t, pool, `INSERT INTO providers (id, slug, name, status_api_kind, status_api_url, status_page_url) VALUES
 		('018f0000-0000-7000-8000-0000000000c1','cloudflare','Cloudflare','statuspage_io','', $1),
 		('018f0000-0000-7000-8000-0000000000c2','github','GitHub','statuspage_io', $2, 'https://ignored.example'),
-		('018f0000-0000-7000-8000-0000000000c3','other','Other','instatus', $1, ''),
+		('018f0000-0000-7000-8000-0000000000c3','other','Other','custom', $1, ''),
 		('018f0000-0000-7000-8000-0000000000c4','none','None','', $1, '')`,
 		srv.URL+"/cf/", srv.URL+"/gh/api/v2/summary.json")
 	c := StatusPages{}

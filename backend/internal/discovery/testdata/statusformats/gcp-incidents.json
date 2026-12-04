@@ -1,0 +1,377 @@
+[
+ {
+  "id": "Xs2XTHzAVC9YnafnPyzj",
+  "number": "7057439711403861453",
+  "begin": "2026-10-20T06:00:00+00:00",
+  "created": "2026-10-20T08:35:37+00:00",
+  "end": "2026-10-20T12:08:00+00:00",
+  "modified": "2026-11-05T06:17:42+00:00",
+  "external_desc": "Multiple services were experiencing issues in the europe-west2 region.",
+  "updates": [],
+  "most_recent_update": {
+   "created": "2026-11-04T21:15:26+00:00",
+   "modified": "2026-11-05T06:17:42+00:00",
+   "when": "2026-11-04T21:15:26+00:00",
+   "text": "",
+   "status": "AVAILABLE",
+   "affected_locations": []
+  },
+  "status_impact": "SERVICE_DISRUPTION",
+  "severity": "medium",
+  "service_key": "zall",
+  "service_name": "Multiple Products",
+  "affected_products": [
+   {
+    "title": "AlloyDB for PostgreSQL",
+    "id": "fPovtKbaWN9UTepMm3kJ",
+    "current_title": "AlloyDB for PostgreSQL"
+   },
+   {
+    "title": "Apigee",
+    "id": "9Y13BNFy4fJydvjdsN3X",
+    "current_title": "Apigee"
+   },
+   {
+    "title": "BigQuery Data Transfer Service",
+    "id": "UdjkJSWTHMj2b11ftW6E",
+    "current_title": "BigQuery Data Transfer Service"
+   },
+   {
+    "title": "Cloud Data Fusion",
+    "id": "rLKDHeeaBiXTeutF1air",
+    "current_title": "Cloud Data Fusion"
+   },
+   {
+    "title": "Cloud Filestore",
+    "id": "jog4nyYkquiLeSK5s26q",
+    "current_title": "Cloud Filestore"
+   },
+   {
+    "title": "Cloud Firestore",
+    "id": "CETSkT92V21G6A1x28me",
+    "current_title": "Cloud Firestore"
+   },
+   {
+    "title": "Cloud Load Balancing",
+    "id": "ix7u9beT8ivBdjApTif3",
+    "current_title": "Cloud Load Balancing"
+   },
+   {
+    "title": "Cloud Memorystore",
+    "id": "LGPLu3M5pcUAKU1z6eP3",
+    "current_title": "Cloud Memorystore"
+   },
+   {
+    "title": "Cloud NAT",
+    "id": "hCNpnTQHkUCCGxJy35Yq",
+    "current_title": "Cloud NAT"
+   },
+   {
+    "title": "Cloud Run",
+    "id": "9D7d2iNBQWN24zc1VamE",
+    "current_title": "Cloud Run"
+   },
+   {
+    "title": "Cloud Spanner",
+    "id": "EcNGGUgBtBLrtm4mWvqC",
+    "current_title": "Cloud Spanner"
+   },
+   {
+    "title": "Cloud Workstations",
+    "id": "5UUXCiH1vfFHXmbDixrB",
+    "current_title": "Cloud Workstations"
+   },
+   {
+    "title": "Datastream",
+    "id": "ibJgP4CNKnFojHHw8L3s",
+    "current_title": "Datastream"
+   },
+   {
+    "title": "Google App Engine",
+    "id": "kchyUtnkMHJWaAva8aYc",
+    "current_title": "Google App Engine"
+   },
+   {
+    "title": "Google BigQuery",
+    "id": "9CcrhHUcFevXPSVaSxkf",
+    "current_title": "Google BigQuery"
+   },
+   {
+    "title": "Google Cloud Bigtable",
+    "id": "LfZSuE3xdQU46YMFV5fy",
+    "current_title": "Google Cloud Bigtable"
+   },
+   {
+    "title": "Google Cloud Dataflow",
+    "id": "T9bFoXPqG8w8g1YbWTKY",
+    "current_title": "Google Cloud Dataflow"
+   },
+   {
+    "title": "Google Cloud Dataproc",
+    "id": "yjXrEg3Yvy26BauMwr69",
+    "current_title": "Google Cloud Dataproc"
+   },
+   {
+    "title": "Google Cloud NetApp Volumes",
+    "id": "vtzMUyQ4z9CbA1x6z85s",
+    "current_title": "Google Cloud NetApp Volumes"
+   },
+   {
+    "title": "Google Cloud Pub/Sub",
+    "id": "dFjdLh2v6zuES6t9ADCB",
+    "current_title": "Google Cloud Pub/Sub"
+   },
+   {
+    "title": "Google Cloud SQL",
+    "id": "hV87iK5DcEXKgWU2kDri",
+    "current_title": "Google Cloud SQL"
+   },
+   {
+    "title": "Google Cloud Storage",
+    "id": "UwaYoXQ5bHYHG6EdiPB8",
+    "current_title": "Google Cloud Storage"
+   },
+   {
+    "title": "Google Compute Engine",
+    "id": "L3ggmi3Jy4xJmgodFA9K",
+    "current_title": "Google Compute Engine"
+   },
+   {
+    "title": "Google Kubernetes Engine",
+    "id": "LCSbT57h59oR4W98NHuz",
+    "current_title": "Google Kubernetes Engine"
+   },
+   {
+    "title": "Looker (Google Cloud core)",
+    "id": "QEyA1YSaAS3rJS6O8wHp",
+    "current_title": "Looker (Google Cloud core)"
+   },
+   {
+    "title": "Google Cloud Composer",
+    "id": "YxkG5FfcC42cQmvBCk4j",
+    "current_title": "Managed Airflow"
+   },
+   {
+    "title": "Managed Service for Apache Kafka",
+    "id": "QMZ3IpyG3Ooxotv7JOKV",
+    "current_title": "Managed Service for Apache Kafka"
+   },
+   {
+    "title": "Memorystore for Memcached",
+    "id": "paC6vmsvnjCHsBkp4Wva",
+    "current_title": "Memorystore for Memcached"
+   },
+   {
+    "title": "Memorystore for Redis",
+    "id": "3yFciKa9NQH7pmbnUYUs",
+    "current_title": "Memorystore for Redis"
+   },
+   {
+    "title": "Memorystore for Redis Cluster",
+    "id": "pAQRwuhqRn7Y1E2we8ds",
+    "current_title": "Memorystore for Redis Cluster"
+   },
+   {
+    "title": "Memorystore for Valkey",
+    "id": "QUDi3IaNvixryrShGpGw",
+    "current_title": "Memorystore for Valkey"
+   },
+   {
+    "title": "Network Connectivity Center",
+    "id": "kFBKMAzrhno1We6f7Ydk",
+    "current_title": "Network Connectivity Center"
+   },
+   {
+    "title": "Persistent Disk",
+    "id": "SzESm2Ux129pjDGKWD68",
+    "current_title": "Persistent Disk"
+   },
+   {
+    "title": "Private Service Connect",
+    "id": "fbzQRKqPfxZ2DUScMGV2",
+    "current_title": "Private Service Connect"
+   },
+   {
+    "title": "Speech-to-Text",
+    "id": "5f5oET9B3whnSFHfwy4d",
+    "current_title": "Speech-to-Text"
+   },
+   {
+    "title": "Storage Transfer Service",
+    "id": "reC3xJSY6Gzc8n9eYmmj",
+    "current_title": "Storage Transfer Service"
+   },
+   {
+    "title": "VMWare engine",
+    "id": "9H6gWUHvb2ZubeoxzQ1Y",
+    "current_title": "VMWare engine"
+   },
+   {
+    "title": "Virtual Private Cloud (VPC)",
+    "id": "BSGtCUnz6ZmyajsjgTKv",
+    "current_title": "Virtual Private Cloud (VPC)"
+   }
+  ],
+  "uri": "incidents/Xs2XTHzAVC9YnafnPyzj",
+  "currently_affected_locations": [],
+  "previously_affected_locations": [
+   {
+    "title": "London (europe-west2)",
+    "id": "europe-west2"
+   }
+  ]
+ },
+ {
+  "id": "mSFVt6PiP557bjRyYsut",
+  "number": "2779651412601232975",
+  "begin": "2026-10-08T11:00:00+00:00",
+  "created": "2026-10-08T18:24:18+00:00",
+  "end": "2026-10-09T16:46:00+00:00",
+  "modified": "2026-10-14T07:24:12+00:00",
+  "external_desc": "Google Cloud Storage (GCS) customers experienced elevated latencies and error rates when performing upload or write operations.",
+  "updates": [],
+  "most_recent_update": {
+   "created": "2026-10-14T07:15:32+00:00",
+   "modified": "2026-10-14T07:17:30+00:00",
+   "when": "2026-10-14T07:15:32+00:00",
+   "text": "",
+   "status": "AVAILABLE",
+   "affected_locations": []
+  },
+  "status_impact": "SERVICE_DISRUPTION",
+  "severity": "medium",
+  "service_key": "UwaYoXQ5bHYHG6EdiPB8",
+  "service_name": "Google Cloud Storage",
+  "affected_products": [
+   {
+    "title": "Google Cloud Storage",
+    "id": "UwaYoXQ5bHYHG6EdiPB8",
+    "current_title": "Google Cloud Storage"
+   }
+  ],
+  "uri": "incidents/mSFVt6PiP557bjRyYsut",
+  "currently_affected_locations": [],
+  "previously_affected_locations": [
+   {
+    "title": "Iowa (us-central1)",
+    "id": "us-central1"
+   }
+  ]
+ },
+ {
+  "id": "J5ia5t9p3g9Q5Wi7r8Ev",
+  "number": "847028556969787721",
+  "begin": "2026-09-01T14:42:00+00:00",
+  "created": "2026-09-01T16:03:12+00:00",
+  "end": "2026-09-01T18:52:00+00:00",
+  "modified": "2026-10-17T21:49:14+00:00",
+  "external_desc": "Multiple products in us-central1-b are experiencing network service degradation.",
+  "updates": [],
+  "most_recent_update": {
+   "created": "2026-09-29T16:09:46+00:00",
+   "modified": "2026-10-17T21:49:14+00:00",
+   "when": "2026-09-29T16:09:46+00:00",
+   "text": "",
+   "status": "AVAILABLE",
+   "affected_locations": []
+  },
+  "status_impact": "SERVICE_DISRUPTION",
+  "severity": "medium",
+  "service_key": "zall",
+  "service_name": "Multiple Products",
+  "affected_products": [
+   {
+    "title": "AlloyDB for PostgreSQL",
+    "id": "fPovtKbaWN9UTepMm3kJ",
+    "current_title": "AlloyDB for PostgreSQL"
+   },
+   {
+    "title": "Apigee",
+    "id": "9Y13BNFy4fJydvjdsN3X",
+    "current_title": "Apigee"
+   },
+   {
+    "title": "Cloud Filestore",
+    "id": "jog4nyYkquiLeSK5s26q",
+    "current_title": "Cloud Filestore"
+   },
+   {
+    "title": "Cloud Firestore",
+    "id": "CETSkT92V21G6A1x28me",
+    "current_title": "Cloud Firestore"
+   },
+   {
+    "title": "Cloud Run",
+    "id": "9D7d2iNBQWN24zc1VamE",
+    "current_title": "Cloud Run"
+   },
+   {
+    "title": "Cloud Spanner",
+    "id": "EcNGGUgBtBLrtm4mWvqC",
+    "current_title": "Cloud Spanner"
+   },
+   {
+    "title": "Google App Engine",
+    "id": "kchyUtnkMHJWaAva8aYc",
+    "current_title": "Google App Engine"
+   },
+   {
+    "title": "Google BigQuery",
+    "id": "9CcrhHUcFevXPSVaSxkf",
+    "current_title": "Google BigQuery"
+   },
+   {
+    "title": "Google Cloud Bigtable",
+    "id": "LfZSuE3xdQU46YMFV5fy",
+    "current_title": "Google Cloud Bigtable"
+   },
+   {
+    "title": "Google Cloud Dataflow",
+    "id": "T9bFoXPqG8w8g1YbWTKY",
+    "current_title": "Google Cloud Dataflow"
+   },
+   {
+    "title": "Google Cloud SQL",
+    "id": "hV87iK5DcEXKgWU2kDri",
+    "current_title": "Google Cloud SQL"
+   },
+   {
+    "title": "Google Compute Engine",
+    "id": "L3ggmi3Jy4xJmgodFA9K",
+    "current_title": "Google Compute Engine"
+   },
+   {
+    "title": "Google Kubernetes Engine",
+    "id": "LCSbT57h59oR4W98NHuz",
+    "current_title": "Google Kubernetes Engine"
+   },
+   {
+    "title": "Hybrid Connectivity",
+    "id": "5x6CGnZvSHQZ26KtxpK1",
+    "current_title": "Hybrid Connectivity"
+   },
+   {
+    "title": "Looker (Google Cloud core)",
+    "id": "QEyA1YSaAS3rJS6O8wHp",
+    "current_title": "Looker (Google Cloud core)"
+   },
+   {
+    "title": "Virtual Private Cloud (VPC)",
+    "id": "BSGtCUnz6ZmyajsjgTKv",
+    "current_title": "Virtual Private Cloud (VPC)"
+   }
+  ],
+  "uri": "incidents/J5ia5t9p3g9Q5Wi7r8Ev",
+  "currently_affected_locations": [],
+  "previously_affected_locations": [
+   {
+    "title": "Multi-region: nam5",
+    "id": "nam5"
+   },
+   {
+    "title": "Iowa (us-central1)",
+    "id": "us-central1"
+   }
+  ]
+ }
+]

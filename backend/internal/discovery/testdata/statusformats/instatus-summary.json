@@ -1,0 +1,28 @@
+{
+ "page": {
+  "name": "Gcore",
+  "url": "https://status.gcore.com",
+  "status": "UNDERMAINTENANCE"
+ },
+ "activeMaintenances": [
+  {
+   "id": "cmwor0szd0azu1bp578ur83gi",
+   "name": "[Scheduled] Cloud AI | Chester Maintenance",
+   "start": "2026-12-01T08:00:00.000Z",
+   "status": "INPROGRESS",
+   "duration": 4680,
+   "url": "https://status.gcore.com/cmwor0szd0azu1bp578ur83gi",
+   "updatedAt": "2026-12-01T08:00:06.880Z"
+  }
+ ],
+ "recentlyResolvedIncidents": [
+  {
+   "id": "cmx7i68jm0pj90wpfp8au1e87",
+   "name": "Customer Portal | Global Incident Details",
+   "started": "2026-12-03T12:00:14.014Z",
+   "resolved": "2026-12-03T12:19:04.709Z",
+   "impact": "PARTIALOUTAGE",
+   "url": "https://status.gcore.com/cmx7i68jm0pj90wpfp8au1e87"
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  
+  <title>Google Cloud Service Health Updates</title><updated>2026-11-05T06:17:42+00:00</updated>
+  <link href="https://status.cloud.google.com/" rel="alternate" type="text/html"></link>
+  <link href="https://status.cloud.google.com/en/feed.atom" rel="self"></link>
+  <author>
+    <name>Google Cloud</name>
+  </author>
+  <id>https://status.cloud.google.com/</id>
+  <entry>
+    <title>RESOLVED: Multiple services were experiencing issues in the europe-west2 region.</title>
+    <link href="https://status.cloud.google.com/incidents/Xs2XTHzAVC9YnafnPyzj" rel="alternate" type="text/html"></link>
+    <id>tag:status.cloud.google.com,2026:feed:Xs2XTHzAVC9YnafnPyzj.yDoL9M3VHo6kJAhsNg4D</id>
+    <updated>2026-11-05T06:17:42+00:00</updated>
+    <summary type="html"></summary>
+  </entry>
+</feed>

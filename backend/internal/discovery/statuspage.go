@@ -13,11 +13,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// StatusPages polls the public status API of providers whose
-// status_api_kind is statuspage_io (Atlassian Statuspage) and mirrors their
-// incidents into external_status_events.
+// StatusPages polls the public status API or feed of every provider whose
+// status_api_kind names a supported format and mirrors their incidents into
+// external_status_events. The other formats are in statusformats.go; this
+// file holds Atlassian Statuspage (statuspage_io).
 //
-// Per provider and run: one conditional request for
+// Statuspage, per provider and run: one conditional request for
 // /api/v2/incidents/unresolved.json. Only when an incident that was open is
 // no longer listed, one more request for /api/v2/incidents.json fetches its
 // final state. Scheduled maintenances are ignored. The text of incident
@@ -32,7 +33,7 @@ func (StatusPages) ID() string { return "status_pages" }
 
 func (StatusPages) Describe() SourceInfo {
 	return SourceInfo{
-		Name:               "Provider status pages (Atlassian Statuspage public API)",
+		Name:               "Provider status pages (official status APIs and feeds)",
 		Kind:               "status",
 		URL:                "https://support.atlassian.com/statuspage/docs/what-are-the-different-apis-under-statuspage/",
 		License:            "No license statement. Incident content belongs to each page owner",
@@ -41,7 +42,7 @@ func (StatusPages) Describe() SourceInfo {
 		CommercialUse:      CommercialUnknown,
 		DefaultInterval:    5 * time.Minute,
 		DefaultEnabled:     true,
-		DefaultReason:      "No credentials. The Status API is documented as public and not rate limited. Only pages configured on a provider are polled, with conditional requests.",
+		DefaultReason:      "No credentials. Only the public status API or feed configured on a provider is polled, one conditional request per page and run.",
 		Implemented:        true,
 		MinRequestInterval: time.Second,
 	}
@@ -50,6 +51,8 @@ func (StatusPages) Describe() SourceInfo {
 type statusPagesConfig struct {
 	// MaxProviders bounds one run. Default 100.
 	MaxProviders int `json:"max_providers"`
+	// MaxAgeDays: feed items (RSS, Atom, AWS) older than this are ignored. Default 14.
+	MaxAgeDays int `json:"max_age_days"`
 }
 
 type statuspageIncident struct {
@@ -112,11 +115,12 @@ type statusProvider struct {
 	id   uuid.UUID
 	slug string
 	url  string
+	kind string
 }
 
-func (s *Store) statusProviders(ctx context.Context, kind string, limit int) ([]statusProvider, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, slug::text, CASE WHEN status_api_url <> '' THEN status_api_url ELSE status_page_url END
-		FROM providers WHERE status_api_kind = $1 AND (status_api_url <> '' OR status_page_url <> '') ORDER BY slug LIMIT $2`, kind, limit)
+func (s *Store) statusProviders(ctx context.Context, kinds []string, limit int) ([]statusProvider, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, slug::text, CASE WHEN status_api_url <> '' THEN status_api_url ELSE status_page_url END, status_api_kind
+		FROM providers WHERE status_api_kind = ANY($1) AND (status_api_url <> '' OR status_page_url <> '') ORDER BY slug LIMIT $2`, kinds, limit)
 	if err != nil {
 		return nil, fmt.Errorf("discovery: status providers: %w", err)
 	}
@@ -124,7 +128,7 @@ func (s *Store) statusProviders(ctx context.Context, kind string, limit int) ([]
 	var out []statusProvider
 	for rows.Next() {
 		var p statusProvider
-		if err := rows.Scan(&p.id, &p.slug, &p.url); err != nil {
+		if err := rows.Scan(&p.id, &p.slug, &p.url, &p.kind); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -209,14 +213,29 @@ func (c StatusPages) Sync(ctx context.Context, sc *SyncContext) (SyncStats, erro
 	if cfg.MaxProviders < 1 || cfg.MaxProviders > 1000 {
 		cfg.MaxProviders = 100
 	}
-	providers, err := sc.Store.statusProviders(ctx, "statuspage_io", cfg.MaxProviders)
+	if cfg.MaxAgeDays < 1 {
+		cfg.MaxAgeDays = 14
+	}
+	kinds := []string{KindStatuspage}
+	for k := range statusFormats {
+		kinds = append(kinds, k)
+	}
+	providers, err := sc.Store.statusProviders(ctx, kinds, cfg.MaxProviders)
 	if err != nil {
 		return stats, err
 	}
 	stats.Detail("providers", len(providers))
 	failed, unchanged := 0, 0
+	perKind := map[string]int{}
 	for _, p := range providers {
-		same, err := c.syncProvider(ctx, sc, &stats, p)
+		perKind[p.kind]++
+		var same bool
+		var err error
+		if f, ok := statusFormats[p.kind]; ok {
+			same, err = c.syncFormat(ctx, sc, &stats, p, f, time.Duration(cfg.MaxAgeDays)*24*time.Hour)
+		} else {
+			same, err = c.syncProvider(ctx, sc, &stats, p)
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return stats, ctx.Err()
@@ -229,6 +248,7 @@ func (c StatusPages) Sync(ctx context.Context, sc *SyncContext) (SyncStats, erro
 		}
 	}
 	stats.Detail("providers_not_modified", unchanged)
+	stats.Detail("providers_by_format", perKind)
 	if failed > 0 && failed == len(providers) {
 		return stats, fmt.Errorf("discovery: status pages: every provider failed: %s", stats.Warnings[0])
 	}

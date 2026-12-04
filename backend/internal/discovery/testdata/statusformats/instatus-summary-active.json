@@ -1,0 +1,19 @@
+{
+ "page": {
+  "name": "Gcore",
+  "url": "https://status.gcore.com",
+  "status": "HASISSUES"
+ },
+ "activeIncidents": [
+  {
+   "id": "cmx7i68jm0pj90wpfp8au1e87",
+   "name": "Customer Portal | Global Incident Details",
+   "started": "2026-12-03T12:00:14.014Z",
+   "status": "INVESTIGATING",
+   "impact": "PARTIALOUTAGE",
+   "url": "https://status.gcore.com/cmx7i68jm0pj90wpfp8au1e87",
+   "updatedAt": "2026-12-03T12:05:00.000Z"
+  }
+ ],
+ "activeMaintenances": []
+}
