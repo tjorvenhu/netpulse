@@ -179,16 +179,17 @@ func (a *API) incidentsAt(ctx context.Context, at time.Time) ([]contract.GlobeIn
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	prows, err := a.d.Pool.Query(ctx, `SELECT i.id, i.public_id, i.title FROM incidents i WHERE `+incidentPublic+` AND i.id = ANY($1) ORDER BY i.started_at DESC, i.id`, ids)
+	prows, err := a.d.Pool.Query(ctx, `SELECT i.id, i.public_id, i.title, i.analysis->'title_text' FROM incidents i WHERE `+incidentPublic+` AND i.id = ANY($1) ORDER BY i.started_at DESC, i.id`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("publicapi: replay incidents: %w", err)
 	}
 	var out []contract.IncidentSummary
 	var id uuid.UUID
 	var publicID, title string
-	_, err = pgx.ForEachRow(prows, []any{&id, &publicID, &title}, func() error {
+	var titleText *contract.LocalizedText
+	_, err = pgx.ForEachRow(prows, []any{&id, &publicID, &title, &titleText}, func() error {
 		st := state[id]
-		out = append(out, contract.IncidentSummary{ID: id.String(), PublicID: publicID, Title: title, Severity: st.severity,
+		out = append(out, contract.IncidentSummary{ID: id.String(), PublicID: publicID, Title: title, TitleText: titleText, Severity: st.severity,
 			Status: st.status, AffectedCountries: st.countries})
 		return nil
 	})

@@ -11,23 +11,27 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // DiagnosticsState is the bookkeeping of diagnostics in analysis.diagnostics.
 type DiagnosticsState struct {
-	Requests            int             `json:"requests"`
-	Attempts            int             `json:"attempts"`
-	LastRequestedAt     *time.Time      `json:"last_requested_at,omitempty"`
-	RequestTimes        []time.Time     `json:"request_times,omitempty"`
-	LastError           string          `json:"last_error,omitempty"`
-	TargetIDs           []uuid.UUID     `json:"target_ids,omitempty"`
-	ComparisonTargetIDs []uuid.UUID     `json:"comparison_target_ids,omitempty"`
-	AffectedASNs        []uint32        `json:"affected_asns,omitempty"`
-	AffectedCountries   []string        `json:"affected_countries,omitempty"`
-	Types               []string        `json:"types,omitempty"`
-	Label               string          `json:"label,omitempty"`
-	ComparisonLabel     string          `json:"comparison_label,omitempty"`
-	Findings            []FoldedFinding `json:"findings,omitempty"`
+	Requests            int         `json:"requests"`
+	Attempts            int         `json:"attempts"`
+	LastRequestedAt     *time.Time  `json:"last_requested_at,omitempty"`
+	RequestTimes        []time.Time `json:"request_times,omitempty"`
+	LastError           string      `json:"last_error,omitempty"`
+	TargetIDs           []uuid.UUID `json:"target_ids,omitempty"`
+	ComparisonTargetIDs []uuid.UUID `json:"comparison_target_ids,omitempty"`
+	AffectedASNs        []uint32    `json:"affected_asns,omitempty"`
+	AffectedCountries   []string    `json:"affected_countries,omitempty"`
+	Types               []string    `json:"types,omitempty"`
+	Label               string      `json:"label,omitempty"`
+	// LabelText is Label as a client phrases it: a name or a
+	// LocalizedText. Absent on requests made before keys existed.
+	LabelText       any             `json:"label_text,omitempty"`
+	ComparisonLabel string          `json:"comparison_label,omitempty"`
+	Findings        []FoldedFinding `json:"findings,omitempty"`
 }
 
 // FoldedFinding is a diagnosis finding that is already part of the incident.
@@ -35,6 +39,9 @@ type FoldedFinding struct {
 	Rule       string `json:"rule"`
 	Summary    string `json:"summary"`
 	Hypothesis string `json:"hypothesis"`
+	// HypothesisText is Hypothesis as a key with params, nil when there is
+	// none.
+	HypothesisText *loctext.LocalizedText `json:"hypothesis_text,omitempty"`
 }
 
 // Analysis is the JSON object in incidents.analysis. The first four keys are
@@ -52,6 +59,16 @@ type Analysis struct {
 	MergedInto           string            `json:"merged_into,omitempty"`
 	ClosedBy             string            `json:"closed_by,omitempty"`
 	ConfirmedCauseSource string            `json:"confirmed_cause_source,omitempty"` // operator or status_page
+
+	// The generated texts as keys with params, so that a client can phrase
+	// them in its own language (package loctext). The lists run parallel to
+	// Observations and Hypotheses, with null where a text has no key. They
+	// are absent on incidents stored before keys existed, and an operator who
+	// edits a text removes its key (adminapi).
+	TitleText        *loctext.LocalizedText   `json:"title_text,omitempty"`
+	SummaryText      *loctext.LocalizedText   `json:"summary_text,omitempty"`
+	ObservationsText []*loctext.LocalizedText `json:"observations_text,omitempty"`
+	HypothesesText   []*loctext.LocalizedText `json:"hypotheses_text,omitempty"`
 }
 
 func (a *Analysis) normalize() {
@@ -101,6 +118,16 @@ func (i *Incident) state() State {
 		ConfirmedAt: i.ConfirmedAt, RecoveringSince: i.RecoveringSince, ResolvedAt: i.ResolvedAt}
 }
 
+// setSummary writes Summary and its key form. obsText runs parallel to obs.
+func (i *Incident) setSummary(obs []string, obsText []*ltext, s State) {
+	i.Summary = Summary(obs, s)
+	var first *ltext
+	if len(obs) > 0 && len(obsText) == len(obs) {
+		first = obsText[0]
+	}
+	i.Analysis.SummaryText = SummaryText(obs, first, s)
+}
+
 func (i *Incident) apply(s State) {
 	i.Status, i.StartedAt, i.DetectedAt = s.Status, s.StartedAt, s.DetectedAt
 	i.ConfirmedAt, i.RecoveringSince, i.ResolvedAt = s.ConfirmedAt, s.RecoveringSince, s.ResolvedAt
@@ -128,6 +155,8 @@ type IncidentSummary struct {
 	NodesObserving    int        `json:"nodes_observing"`
 	ASNsAffected      int        `json:"asns_affected"`
 	Visibility        string     `json:"visibility"`
+	// TitleText is Title as a key with params, null when there is none.
+	TitleText *loctext.LocalizedText `json:"title_text"`
 }
 
 func (i *Incident) summary() IncidentSummary {
@@ -135,7 +164,7 @@ func (i *Incident) summary() IncidentSummary {
 		Severity: i.Severity, Impact: i.Impact, Confidence: i.Confidence, StartedAt: i.StartedAt, UpdatedAt: i.UpdatedAt,
 		ResolvedAt: i.ResolvedAt, AffectedCountries: i.AffectedCountries, AffectedASNs: i.AffectedASNs,
 		AffectedProviders: i.AffectedProviders, NodesAffected: i.NodesAffected, NodesObserving: i.NodesObserving,
-		ASNsAffected: i.ASNsAffected, Visibility: i.Visibility}
+		ASNsAffected: i.ASNsAffected, Visibility: i.Visibility, TitleText: i.Analysis.TitleText}
 	if s.AffectedCountries == nil {
 		s.AffectedCountries = []string{}
 	}

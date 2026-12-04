@@ -23,7 +23,8 @@ import (
 const (
 	incidentColumns = `i.id::text, i.public_id, i.title, i.category, i.status, i.severity, i.impact,
 		round(i.confidence::numeric, 2)::float8, i.started_at, i.updated_at, i.resolved_at,
-		i.affected_countries::text[], i.affected_asns, i.affected_providers, i.nodes_affected, i.nodes_observing, i.asns_affected`
+		i.affected_countries::text[], i.affected_asns, i.affected_providers, i.nodes_affected, i.nodes_observing, i.asns_affected,
+		i.analysis->'title_text'`
 	incidentPublic  = `i.visibility = 'public'`
 	incidentOpen    = `i.status NOT IN ('resolved', 'false_positive')`
 	incidentBySever = `array_position(ARRAY['critical','major','moderate','minor','informational'], i.severity), i.started_at DESC, i.id DESC`
@@ -50,7 +51,8 @@ func severityRank(s string) int {
 
 func incidentDest(s *contract.IncidentSummary) []any {
 	return []any{&s.ID, &s.PublicID, &s.Title, &s.Category, &s.Status, &s.Severity, &s.Impact, &s.Confidence, &s.StartedAt,
-		&s.UpdatedAt, &s.ResolvedAt, &s.AffectedCountries, &s.AffectedASNs, &s.AffectedProviders, &s.NodesAffected, &s.NodesObserving, &s.ASNsAffected}
+		&s.UpdatedAt, &s.ResolvedAt, &s.AffectedCountries, &s.AffectedASNs, &s.AffectedProviders, &s.NodesAffected, &s.NodesObserving, &s.ASNsAffected,
+		&s.TitleText}
 }
 
 // queryIncidents lists public incidents. where may be "" and uses the alias i.
@@ -210,7 +212,7 @@ func (a *API) incidentDetail(ctx context.Context, r *http.Request) (httpx.Result
 	if err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: incident: %w", err)
 	}
-	_ = json.Unmarshal(analysis, &d.Analysis)
+	d.SummaryText = contract.DecodeAnalysis(analysis, &d.Analysis)
 
 	rows, err := a.d.Pool.Query(ctx, `SELECT id::text, at, kind, from_value, to_value, message FROM incident_events
 		WHERE incident_id = $1 AND public ORDER BY at, id LIMIT 500`, d.ID)

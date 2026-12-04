@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // Kinds of anomalies. The first block is the vocabulary of the schema
@@ -246,16 +248,19 @@ type Latency struct {
 
 // Routing describes a notable routing event (family routing).
 type Routing struct {
-	RoutingKind       string   `json:"routing_kind"`
-	Prefix            string   `json:"prefix"`
-	OriginASN         uint32   `json:"origin_asn"`
-	PreviousOriginASN uint32   `json:"previous_origin_asn"`
-	RPKI              string   `json:"rpki"`
-	PeersSeen         int      `json:"peers_seen"`
-	Summary           string   `json:"summary"`
-	RelatedTargets    []string `json:"related_targets,omitempty"`
-	RelatedASNs       []uint32 `json:"related_asns,omitempty"` // monitored ASNs the event touches
-	Events            int      `json:"events"`
+	RoutingKind       string `json:"routing_kind"`
+	Prefix            string `json:"prefix"`
+	OriginASN         uint32 `json:"origin_asn"`
+	PreviousOriginASN uint32 `json:"previous_origin_asn"`
+	RPKI              string `json:"rpki"`
+	PeersSeen         int    `json:"peers_seen"`
+	Summary           string `json:"summary"`
+	// SummaryText is Summary as a key with params (routing_notable.details),
+	// nil for events recorded before keys existed.
+	SummaryText    *loctext.LocalizedText `json:"summary_text,omitempty"`
+	RelatedTargets []string               `json:"related_targets,omitempty"`
+	RelatedASNs    []uint32               `json:"related_asns,omitempty"` // monitored ASNs the event touches
+	Events         int                    `json:"events"`
 }
 
 // External describes an event from an official status page (family external).

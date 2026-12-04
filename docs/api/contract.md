@@ -146,6 +146,37 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
   `feed_degraded` `{name}`; `component_down`, `component_degraded` `{name, detail}`. A client that
   does not know a code shows `title` and `detail`.
 
+### Generated sentences as keys
+
+The server writes incident titles, summaries, observations and hypotheses and the summaries of
+routing events as English sentences. Next to each of them it sends the same sentence as a
+`LocalizedText` `{key, params}`, so a client can phrase it in its own language. All fields are
+optional and additive; the English fields are unchanged.
+
+| English field | Key form | Where |
+|---|---|---|
+| `title` | `title_text` | `IncidentSummary` (lists, detail, network and target pages, admin), `GlobeIncident` (globe, replay), `TimeseriesResponse.annotations[]` |
+| `summary` | `summary_text` | `IncidentDetail`, `AdminIncidentDetail` |
+| `analysis.observations[i]` | `analysis.observations_text[i]` | `IncidentDetail`, `AdminIncidentDetail` |
+| `analysis.hypotheses[i]` | `analysis.hypotheses_text[i]` | `IncidentDetail`, `AdminIncidentDetail` |
+| `summary` | `summary_text` | `RoutingEventSummary` (public and admin) |
+
+- `params` holds structured values only: numbers, values that are not words (names of targets and
+  providers, prefixes, codes, UTC times in RFC 3339), booleans, a nested `LocalizedText`, or a list
+  of nested texts that a client joins with a comma. Never a part of an English sentence.
+- The keys are those of `packages/i18n` (namespace `texts`, for example `incident.title.elevated`
+  or `routing.origin_change`). A client shows the English field when the key form is absent or
+  null, or when it does not know the key or a nested key.
+- `observations_text` and `hypotheses_text` have the length of their English lists. An entry is
+  null when that sentence has no key form (an unknown error class or routing kind, a sentence
+  stored before the keys existed). A stored list that does not match the English list is sent as
+  nulls.
+- An operator edit of `title`, `summary`, `analysis.observations` or `analysis.hypotheses`
+  (`PATCH /api/admin/v1/incidents/{id}`) drops the key form of what it changed.
+- Not localised: `analysis.explanation`, `analysis.confirmed_cause`, timeline messages, evidence
+  summaries (a client may match them against the observations), the RSS feed and the admin
+  overview alerts.
+
 ### Session routes (both APIs)
 
 In addition to the routes in the tables: `POST /auth/mfa/setup` and `POST /auth/mfa/enable` also on

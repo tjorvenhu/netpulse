@@ -242,6 +242,11 @@ func TestIncidentsWrite(t *testing.T) {
 		}
 		last = at
 	}
+	// Generated texts carry keys. An edit drops the keys of the texts it
+	// changes, so a client does not show the old sentence in another language.
+	e.exec(`UPDATE incidents SET analysis = analysis || '{"title_text":{"key":"incident.title.elevated","params":{"label":"Quad9"}},
+		"summary_text":{"key":"incident.state.resolved","params":{}},"observations_text":[],"hypotheses_text":[]}'::jsonb WHERE id = $1`, id)
+	last = e.updatedAt(id)
 	edited := data(c.must(200, "PATCH", "/incidents/"+id, map[string]any{"title": "DNS failures at Quad9", "severity": "major",
 		"affected_countries": []string{"DE"}, "affected_targets": []string{},
 		"analysis": map[string]any{"observations": []string{"Timeouts from German nodes."}, "hypotheses": []string{}, "confirmed_cause": nil, "explanation": []string{}}}))
@@ -262,6 +267,10 @@ func TestIncidentsWrite(t *testing.T) {
 	}
 	if got := data(c.must(200, "GET", "/incidents/"+id, nil)); len(obj(got["analysis"])["observations"].([]any)) != 1 {
 		t.Fatalf("analysis after edit: %v", got["analysis"])
+	}
+	if n := e.count(`SELECT count(*) FROM incidents WHERE id = $1 AND NOT analysis ? 'title_text' AND NOT analysis ? 'observations_text'
+		AND analysis ? 'summary_text' AND analysis ? 'hypotheses_text'`, id); n != 1 {
+		t.Fatal("the edit keeps the keys of a changed title or changed observations, or drops keys of texts it did not change")
 	}
 	// The same values again change nothing and write nothing.
 	c.must(200, "PATCH", "/incidents/"+id, map[string]any{"severity": "major"})

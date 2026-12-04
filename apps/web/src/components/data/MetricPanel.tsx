@@ -12,6 +12,7 @@ import {
   type TimeseriesResponse,
 } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
+import { localizeTitles } from '@netpulse/i18n';
 import { CoverageLine, EmptyState, ErrorState, Freshness, Panel, SegmentedControl } from '@netpulse/ui';
 import { TimeSeriesChart } from '@netpulse/ui/charts';
 
@@ -92,7 +93,7 @@ export function MetricPanel({
         <TimeSeriesChart
           aria-label={chartLabel}
           series={data?.series ?? EMPTY_SERIES}
-          annotations={data?.annotations}
+          annotations={data ? localizeTitles(t, data.annotations) : undefined}
           loading={isLoading || isValidating}
           height={height}
           showNoDataBand

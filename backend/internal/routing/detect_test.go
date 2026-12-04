@@ -174,6 +174,7 @@ func checkNotable(t *testing.T, n Notable) {
 	if _, err := json.Marshal(n.Details); err != nil {
 		t.Errorf("details are not JSON: %v", err)
 	}
+	collectText(t, n)
 	if !n.Resolved {
 		if n.Details["suspected"] != true || n.Details["note"] == nil || n.Details["confidence"] == nil {
 			t.Errorf("a finding must be labelled as a suspicion: %v", n.Details)
@@ -622,6 +623,7 @@ func TestVisibilityLossAndRecoveryWithHysteresis(t *testing.T) {
 	if !strings.HasPrefix(got[0].Summary, "203.0.113.0/24 is visible again at 30 of 30 known peers (100%) after ") {
 		t.Errorf("recovery summary %q", got[0].Summary)
 	}
+	collectText(t, got[0])
 	if got[0].Details["phase"] != "recovered" || got[0].Fingerprint != n.Fingerprint {
 		t.Errorf("recovery %v", got[0].Details)
 	}

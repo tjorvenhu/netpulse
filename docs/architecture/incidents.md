@@ -232,6 +232,32 @@ Additional keys in `analysis` (additive to the API contract): `rule`, `category_
 `confidence_terms`, `severity_terms`, `diagnostics`, `merged_into`, `closed_by`,
 `confirmed_cause_source`.
 
+### Texts in other languages
+
+Every template has a stable key. `title()`, `observationFor()`, `Hypotheses()` and `SummaryText()`
+return the English sentence and the same sentence as `loctext.LocalizedText` `{key, params}`
+(package `internal/loctext`). The English templates of the keys live in
+`packages/i18n/src/messages/en/texts.ts`, the German ones next to it. Params are structured values
+(numbers, names, prefixes, codes, RFC 3339 times, nested texts), never parts of a sentence.
+
+- Stored in the `analysis` JSONB, no migration: `title_text`, `summary_text`,
+  `observations_text` and `hypotheses_text` (the last two parallel to their English lists). The
+  NATS incident event carries `title_text`. The API serves them as described in
+  `docs/api/contract.md`, section "Generated sentences as keys".
+- A sentence without a key form gets null: an error class or routing kind the dictionary has no
+  word for, a routing event stored before it had `summary_text`, a diagnosis finding of an
+  incident whose scope label has no key form. A client then shows the English sentence.
+  Incidents stored before the keys existed have none at all and stay English until the engine
+  writes them again.
+- An operator edit of title, summary, observations or hypotheses drops the key form of what it
+  changed, so a client does not show the old sentence in another language.
+- `analysis.explanation` stays English. It quotes rule names, thresholds and detector
+  explanations for operators.
+- `testdata/texts.golden.json` holds every sentence of the text tests with its key form
+  (`go test ./internal/incidents -update` rewrites it). `packages/i18n/src/texts.test.ts` renders
+  each one from the English dictionary and compares it with the English sentence, so the
+  templates cannot drift apart. Changing a sentence here means changing the template there.
+
 ### Hypothesis rules
 
 | Rule | Condition | Text says |

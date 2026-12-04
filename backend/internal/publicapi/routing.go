@@ -10,6 +10,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 var routingKinds = []string{"origin_change", "mass_withdrawal", "leak_suspected", "rpki_invalid", "visibility_loss", "new_prefix", "instability", "path_change"}
@@ -72,7 +73,8 @@ func (a *API) routingEvents(ctx context.Context, q routingQuery) ([]contract.Rou
 		order = "at ASC, prefix ASC, kind ASC"
 	}
 	limit := min(max(q.Limit, 1), httpx.MaxLimit)
-	rows, err := a.ch.Query(ctx, `SELECT at, toString(kind), prefix, origin_asn, previous_origin_asn, peers_seen, toString(rpki), toString(severity), summary
+	rows, err := a.ch.Query(ctx, `SELECT at, toString(kind), prefix, origin_asn, previous_origin_asn, peers_seen, toString(rpki), toString(severity), summary,
+		JSONExtractRaw(details, 'summary_text')
 		FROM routing_notable WHERE `+strings.Join(conds, " AND ")+` ORDER BY `+order+fmt.Sprintf(" LIMIT %d", limit+1), args...)
 	if err != nil {
 		return nil, "", err
@@ -86,11 +88,12 @@ func (a *API) routingEvents(ctx context.Context, q routingQuery) ([]contract.Rou
 			at           time.Time
 			origin, prev uint32
 			peers        uint16
-			rpki         string
+			rpki, text   string
 		)
-		if err := rows.Scan(&at, &e.kindRaw, &e.prefix, &origin, &prev, &peers, &rpki, &e.Severity, &e.Summary); err != nil {
+		if err := rows.Scan(&at, &e.kindRaw, &e.prefix, &origin, &prev, &peers, &rpki, &e.Severity, &e.Summary, &text); err != nil {
 			return nil, "", chq.Err(err)
 		}
+		e.SummaryText = loctext.Parse([]byte(text))
 		e.At, e.atMilli, e.Kind, e.Prefix, e.PeersSeen = contract.T(at), at.UnixMilli(), e.kindRaw, contract.SNE(e.prefix), int(peers)
 		e.Suspected = suspectedKinds[e.Kind]
 		switch rpki {

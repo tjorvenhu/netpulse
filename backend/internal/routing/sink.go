@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // SubjectRoutingEvents is the subject on which notable routing events are
@@ -44,6 +46,8 @@ type RoutingEvent struct {
 	// Country is always null: this package does not locate prefixes.
 	Country   *string `json:"country"`
 	PeersSeen int     `json:"peers_seen"`
+	// SummaryText is Summary as a key with params, null when there is none.
+	SummaryText *loctext.LocalizedText `json:"summary_text"`
 
 	AnomalyKind string `json:"anomaly_kind"`
 	Fingerprint string `json:"fingerprint"`
@@ -217,7 +221,7 @@ func (s *notableSink) publish(ctx context.Context, p *pendingNotable) {
 		return
 	}
 	ev := RoutingEvent{
-		At: n.At, Kind: n.Kind, Summary: n.Summary, Severity: n.Severity, Suspected: true,
+		At: n.At, Kind: n.Kind, Summary: n.Summary, SummaryText: n.SummaryText, Severity: n.Severity, Suspected: true,
 		RPKI: n.RPKI, PeersSeen: n.PeersSeen, AnomalyKind: n.AnomalyKind, Fingerprint: n.Fingerprint,
 		Resolved: n.Resolved, Escalated: p.res.escalated,
 	}
@@ -260,6 +264,9 @@ func anomalyDetails(n *Notable) ([]byte, error) {
 		d[k] = v
 	}
 	d["summary"] = n.Summary
+	if n.SummaryText != nil {
+		d["summary_text"] = n.SummaryText
+	}
 	if n.Prefix.IsValid() {
 		d["prefix"] = n.Prefix.String()
 	}
@@ -399,7 +406,7 @@ func (s *notableSink) insertNotable(ctx context.Context, n *Notable) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	details, err := json.Marshal(n.Details)
+	details, err := json.Marshal(notableDetails(n))
 	if err != nil {
 		details = []byte(`{}`)
 	}
@@ -455,4 +462,18 @@ func loadOpenFindings(ctx context.Context, pg *pgxpool.Pool) ([]OpenFinding, err
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// notableDetails is what is stored in routing_notable.details: the evidence
+// of the detector plus the summary as a key with params.
+func notableDetails(n *Notable) map[string]any {
+	if n.SummaryText == nil {
+		return n.Details
+	}
+	d := make(map[string]any, len(n.Details)+1)
+	for k, v := range n.Details {
+		d[k] = v
+	}
+	d["summary_text"] = n.SummaryText
+	return d
 }

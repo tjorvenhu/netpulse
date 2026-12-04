@@ -259,6 +259,10 @@ components:
           type: string
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         updated_at:
           format: date-time
           type: string
@@ -387,12 +391,20 @@ components:
           type: string
         summary:
           type: string
+        summary_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         timeline:
           items:
             $ref: '#/components/schemas/AdminIncidentEvent'
           type: array
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         updated_at:
           format: date-time
           type: string
@@ -1106,6 +1118,10 @@ components:
           type: string
         summary:
           type: string
+        summary_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         suspected:
           type: boolean
       required:
@@ -1391,6 +1407,10 @@ components:
           type: string
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         to:
           format: date-time
           type:
@@ -3747,6 +3767,10 @@ components:
           type: string
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
       required:
         - countries
         - id
@@ -3910,9 +3934,21 @@ components:
           items:
             type: string
           type: array
+        hypotheses_text:
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/LocalizedText'
+              - type: "null"
+          type: array
         observations:
           items:
             type: string
+          type: array
+        observations_text:
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/LocalizedText'
+              - type: "null"
           type: array
       required:
         - confirmed_cause
@@ -4049,12 +4085,20 @@ components:
           type: string
         summary:
           type: string
+        summary_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         timeline:
           items:
             $ref: '#/components/schemas/IncidentEvent'
           type: array
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         updated_at:
           format: date-time
           type: string
@@ -4322,6 +4366,10 @@ components:
           type: string
         title:
           type: string
+        title_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         updated_at:
           format: date-time
           type: string
@@ -4478,6 +4526,17 @@ components:
         - range
         - regions
         - resolution
+      type: object
+    LocalizedText:
+      properties:
+        key:
+          type: string
+        params:
+          additionalProperties: {}
+          type: object
+      required:
+        - key
+        - params
       type: object
     LogEntry:
       properties:
@@ -7048,6 +7107,10 @@ components:
           type: string
         summary:
           type: string
+        summary_text:
+          anyOf:
+            - $ref: '#/components/schemas/LocalizedText'
+            - type: "null"
         suspected:
           type: boolean
       required:

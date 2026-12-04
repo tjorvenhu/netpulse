@@ -10,7 +10,7 @@
  */
 
 import type { ChannelConfig, IncidentAnalysis, IncidentEntity, IncidentExternalStatus } from "./types-public";
-import type { AdminNode, Freshness, Point, Series } from "./types";
+import type { AdminNode, Freshness, LocalizedText, Point, Series } from "./types";
 
 export interface APIKeyCreate {
   expires_at: string | null;
@@ -72,6 +72,7 @@ export interface AdminIncident {
   started_at: string;
   status: string;
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
   visibility: string;
 }
@@ -108,8 +109,10 @@ export interface AdminIncidentDetail {
   started_at: string;
   status: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   timeline: AdminIncidentEvent[];
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
   visibility: string;
 }
@@ -184,6 +187,7 @@ export interface AdminRoutingEvent {
   rpki: string;
   severity: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   suspected: boolean;
 }
 

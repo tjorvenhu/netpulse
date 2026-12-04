@@ -42,7 +42,7 @@ func (e *Engine) newFindings(ctx context.Context, ps *passState, inc *Incident) 
 		folded[f.Rule] = true
 	}
 	var out []Finding
-	for _, f := range DeriveDiagnosis(results, traces, DiagnosisScope{Label: d.Label, ComparisonLabel: d.ComparisonLabel}, ps.cfg) {
+	for _, f := range DeriveDiagnosis(results, traces, DiagnosisScope{Label: d.Label, LabelText: d.LabelText, ComparisonLabel: d.ComparisonLabel}, ps.cfg) {
 		if !folded[f.Rule] {
 			out = append(out, f)
 		}
@@ -59,12 +59,17 @@ func foldFindings(inc *Incident, findings []Finding) {
 	d := *inc.Analysis.Diagnostics
 	d.Findings = append([]FoldedFinding(nil), d.Findings...)
 	hyps := append([]string(nil), inc.Analysis.Hypotheses...)
+	locs := append([]*ltext(nil), inc.Analysis.HypothesesText...)
+	if len(locs) != len(hyps) {
+		locs = make([]*ltext, len(hyps))
+	}
 	for _, f := range findings {
-		d.Findings = append(d.Findings, FoldedFinding{Rule: f.Rule, Summary: f.Summary, Hypothesis: f.Hypothesis})
+		d.Findings = append(d.Findings, FoldedFinding{Rule: f.Rule, Summary: f.Summary, Hypothesis: f.Hypothesis, HypothesisText: f.HypothesisText})
 		hyps = append(hyps, f.Hypothesis)
+		locs = append(locs, f.HypothesisText)
 	}
 	inc.Analysis.Diagnostics = &d
-	inc.Analysis.Hypotheses = hyps
+	inc.Analysis.Hypotheses, inc.Analysis.HypothesesText = hyps, locs
 }
 
 // loadDiagnosticResults reads the job results for the targets of the

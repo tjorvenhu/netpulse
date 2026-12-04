@@ -33,7 +33,7 @@ import { coverageLevel, derive, probeCells } from './aggregates';
 import { AGENT_VERSIONS } from './catalog';
 import { CONTINENT_NAMES, CONTINENTS, countryByCode, countryName, distanceKm } from './geo';
 import { invalid, notFound, param, type Ctx, type Reply } from './http';
-import { findIncident, incidentDetail, isOpen, routingEvents, SEVERITY_RANK, utcTime } from './incidents';
+import { findIncident, incidentDetail, isOpen, routingEvents, SEVERITY_RANK, withdrawalOf } from './incidents';
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoIncident, DemoTarget, World } from './model';
 import { DAY, iso, noise, rngFor, round } from './rng';
@@ -214,6 +214,7 @@ function globeIncidents(incidents: DemoIncident[]): GlobeIncident[] {
     id: incident.summary.id,
     public_id: incident.summary.public_id,
     title: incident.summary.title,
+    title_text: incident.summary.title_text,
     severity: incident.summary.severity,
     status: incident.summary.status,
     countries: incident.summary.affected_countries,
@@ -748,7 +749,7 @@ export function network(ctx: Ctx): Reply<NetworkDetail> {
       origin_asn: asn,
       origin_name: info.name,
       previous_origin_asn: null,
-      summary: `AS${asn} withdrew ${Math.max(4, Math.round(info.prefixes_v4 * 0.7))} of ${info.prefixes_v4} IPv4 prefixes at ${utcTime(world.outage.startMs)}.`,
+      ...withdrawalOf(asn, Math.max(4, Math.round(info.prefixes_v4 * 0.7)), info.prefixes_v4),
       severity: 'major',
       suspected: false,
       rpki: 'unknown',

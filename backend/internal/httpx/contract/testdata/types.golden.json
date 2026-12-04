@@ -392,7 +392,8 @@
     "radius_km",
     "severity",
     "status",
-    "title"
+    "title",
+    "title_text"
   ],
   "GlobeLink": [
     "from",
@@ -427,7 +428,9 @@
     "analysis.confirmed_cause",
     "analysis.explanation",
     "analysis.hypotheses",
+    "analysis.hypotheses_text",
     "analysis.observations",
+    "analysis.observations_text",
     "asns_affected",
     "category",
     "charts",
@@ -456,8 +459,10 @@
     "started_at",
     "status",
     "summary",
+    "summary_text",
     "timeline",
     "title",
+    "title_text",
     "updated_at"
   ],
   "IncidentEvent": [
@@ -493,7 +498,12 @@
     "started_at",
     "status",
     "title",
+    "title_text",
     "updated_at"
+  ],
+  "LocalizedText": [
+    "key",
+    "params"
   ],
   "MeasurementPlan": [
     "bucket",
@@ -727,6 +737,7 @@
     "rpki",
     "severity",
     "summary",
+    "summary_text",
     "suspected"
   ],
   "SchedulerStatus": [
@@ -885,6 +896,7 @@
     "annotations.public_id",
     "annotations.severity",
     "annotations.title",
+    "annotations.title_text",
     "annotations.to",
     "range",
     "resolution",

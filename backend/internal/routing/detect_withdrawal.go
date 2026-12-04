@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // maxWithdrawalASNs is how many distinct peer networks are remembered per
@@ -367,6 +369,8 @@ func (w *withdrawalTracker) rateNotable(at, minute time.Time, collector string, 
 		Summary: fmt.Sprintf("%s saw %s withdrawn by at least %d peer networks each within one minute, baseline %.0f per minute; %s from %s in total",
 			collector, plural(cm.corroborated, "prefix", "prefixes"), k, med,
 			plural(cm.withdrawals, "withdrawal", "withdrawals"), plural(len(cm.byPeer), "peer", "peers")),
+		SummaryText: loctext.New("routing.mass_withdrawal_rate", loctext.P{"collector": collector, "prefixes": cm.corroborated,
+			"min_peer_asns": k, "baseline": loctext.Round(med, 0), "withdrawals": cm.withdrawals, "peers": len(cm.byPeer)}),
 		Details: map[string]any{
 			"suspected":             true,
 			"confidence":            "medium",
@@ -511,6 +515,9 @@ func (w *withdrawalTracker) tick(now time.Time, out []Notable) []Notable {
 			Summary: fmt.Sprintf("%s originated by %s were withdrawn within %s (%s of the %d prefixes seen from this AS), each confirmed by at least %d peer networks; seen on %s",
 				plural(n, "prefix", "prefixes"), asName(origin), shortDuration(opt.WithdrawalWindow), percent(share), known, k,
 				plural(len(collectors), "collector", "collectors")),
+			SummaryText: loctext.New("routing.mass_withdrawal_origin", loctext.P{"prefixes": n, "origin": origin,
+				"window": loctext.Duration(opt.WithdrawalWindow), "share": percentValue(share), "known": known, "min_peer_asns": k,
+				"collectors": len(collectors)}),
 			Details: map[string]any{
 				"suspected":          true,
 				"confidence":         "medium",

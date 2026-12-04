@@ -223,7 +223,8 @@ func (e *Engine) requestDiagnostics(ctx context.Context, ps *passState, inc *Inc
 	d.RequestTimes = append(append([]time.Time(nil), d.RequestTimes...), t)
 	d.TargetIDs, d.ComparisonTargetIDs = req.TargetIDs, req.ComparisonTargetIDs
 	d.AffectedASNs, d.AffectedCountries, d.Types = req.AffectedASNs, req.AffectedCountries, req.Types
-	d.Label, d.ComparisonLabel = GroupLabel(g, ps.wc), comparisonLabel(g, ps.wc)
+	label := groupPhrase(g, ps.wc)
+	d.Label, d.LabelText, d.ComparisonLabel = label.en, label.loc, comparisonLabel(g, ps.wc)
 	ps.diagHour++
 }
 
@@ -376,22 +377,25 @@ func (e *Engine) applyGroup(ctx context.Context, ps *passState, g Group) error {
 	inc.Analysis.Rule = g.Rule
 	inc.Visibility = Visibility(inc.Category, inc.Severity, inc.ConfirmedAt != nil, inc.Confidence, prev.Visibility, cfg)
 
-	obs := Observations(tg, wc)
-	inc.Title = Title(tg, eff, wc)
-	inc.Analysis.Observations = obs
+	obs, obsText := observations(tg, wc)
+	inc.Title, inc.Analysis.TitleText = title(tg, eff, wc)
+	inc.Analysis.Observations, inc.Analysis.ObservationsText = obs, obsText
 	var hyps []Hypothesis
 	if atPeak {
 		hyps = Hypotheses(tg, eff, wc, cfg)
 		texts := make([]string, 0, len(hyps))
+		locs := make([]*ltext, 0, len(hyps))
 		for _, h := range hyps {
 			texts = append(texts, h.Text)
+			locs = append(locs, h.Loc)
 		}
 		if d := inc.Analysis.Diagnostics; d != nil {
 			for _, f := range d.Findings {
 				texts = append(texts, f.Hypothesis)
+				locs = append(locs, f.HypothesisText)
 			}
 		}
-		inc.Analysis.Hypotheses = texts
+		inc.Analysis.Hypotheses, inc.Analysis.HypothesesText = texts, locs
 	}
 	if atPeak || len(events) > 0 {
 		inc.Analysis.Explanation = Explanation(tg, eff, st, wc, cfg)
@@ -402,7 +406,7 @@ func (e *Engine) applyGroup(ctx context.Context, ps *passState, g Group) error {
 		}
 	}
 	foldFindings(inc, findings)
-	inc.Summary = Summary(obs, st)
+	inc.setSummary(obs, obsText, st)
 	inc.UpdatedAt = now
 
 	if created {
@@ -495,9 +499,9 @@ func (e *Engine) applyIdle(ctx context.Context, ps *passState, inc *Incident) er
 	// The anomalies got their final numbers when they closed.
 	tg := Group{Key: inc.CorrelationKey, Rule: inc.Analysis.Rule, Category: inc.Category, CategoryRule: inc.Analysis.CategoryRule}
 	tg.Primary, tg.Corroborating = splitLinked(linked)
-	obs := inc.Analysis.Observations
+	obs, obsText := inc.Analysis.Observations, inc.Analysis.ObservationsText
 	if len(tg.Primary) > 0 {
-		obs = Observations(tg, wc)
+		obs, obsText = observations(tg, wc)
 	}
 	stateChanged := st.Status != inc.Status || !sameTime(st.RecoveringSince, inc.RecoveringSince)
 	if len(trs) == 0 && len(findings) == 0 && !stateChanged && equalStrings(obs, inc.Analysis.Observations) {
@@ -506,9 +510,9 @@ func (e *Engine) applyIdle(ctx context.Context, ps *passState, inc *Incident) er
 	}
 
 	inc.apply(st)
-	inc.Analysis.Observations = obs
+	inc.Analysis.Observations, inc.Analysis.ObservationsText = obs, obsText
 	foldFindings(inc, findings)
-	inc.Summary = Summary(obs, st)
+	inc.setSummary(obs, obsText, st)
 	inc.UpdatedAt = now
 	var events []eventRow
 	for _, t := range trs {

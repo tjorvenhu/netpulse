@@ -1,5 +1,16 @@
 package contract
 
+import (
+	"encoding/json"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
+)
+
+// LocalizedText is a generated sentence as a stable key with structured
+// params, next to the English field it phrases. A client renders it from its
+// dictionary and shows the English field when the key is null or unknown.
+type LocalizedText = loctext.LocalizedText
+
 // SiteMeta is GET /api/v1/meta.
 type SiteMeta struct {
 	Brand        SiteBrand    `json:"brand"`
@@ -105,12 +116,13 @@ type TimeseriesResponse struct {
 }
 
 type Annotation struct {
-	IncidentID string `json:"incident_id"`
-	PublicID   string `json:"public_id"`
-	Title      string `json:"title"`
-	Severity   string `json:"severity"`
-	From       Time   `json:"from"`
-	To         *Time  `json:"to"`
+	IncidentID string         `json:"incident_id"`
+	PublicID   string         `json:"public_id"`
+	Title      string         `json:"title"`
+	TitleText  *LocalizedText `json:"title_text,omitempty"`
+	Severity   string         `json:"severity"`
+	From       Time           `json:"from"`
+	To         *Time          `json:"to"`
 }
 
 // GlobeData is GET /api/v1/globe.
@@ -150,15 +162,16 @@ type GlobePoint struct {
 }
 
 type GlobeIncident struct {
-	ID        string   `json:"id"`
-	PublicID  string   `json:"public_id"`
-	Title     string   `json:"title"`
-	Severity  string   `json:"severity"`
-	Status    string   `json:"status"`
-	Countries []string `json:"countries"`
-	Lat       *float64 `json:"lat"`
-	Lon       *float64 `json:"lon"`
-	RadiusKm  *float64 `json:"radius_km"`
+	ID        string         `json:"id"`
+	PublicID  string         `json:"public_id"`
+	Title     string         `json:"title"`
+	TitleText *LocalizedText `json:"title_text,omitempty"`
+	Severity  string         `json:"severity"`
+	Status    string         `json:"status"`
+	Countries []string       `json:"countries"`
+	Lat       *float64       `json:"lat"`
+	Lon       *float64       `json:"lon"`
+	RadiusKm  *float64       `json:"radius_km"`
 }
 
 type GlobeLinkEnd struct {
@@ -217,6 +230,8 @@ type IncidentSummary struct {
 	NodesAffected     int      `json:"nodes_affected"`
 	NodesObserving    int      `json:"nodes_observing"`
 	ASNsAffected      int      `json:"asns_affected"`
+	// TitleText is Title as a key with params, null when there is none.
+	TitleText *LocalizedText `json:"title_text,omitempty"`
 }
 
 // IncidentDetail is GET /api/v1/incidents/{id}.
@@ -231,6 +246,8 @@ type IncidentDetail struct {
 	Entities       []IncidentEntity         `json:"entities"`
 	Charts         []Series                 `json:"charts"`
 	ExternalStatus []IncidentExternalStatus `json:"external_status"`
+	// SummaryText is Summary as a key with params, null when there is none.
+	SummaryText *LocalizedText `json:"summary_text,omitempty"`
 }
 
 type IncidentAnalysis struct {
@@ -238,6 +255,30 @@ type IncidentAnalysis struct {
 	Hypotheses     []string `json:"hypotheses"`
 	ConfirmedCause *string  `json:"confirmed_cause"`
 	Explanation    []string `json:"explanation"`
+	// ObservationsText and HypothesesText run parallel to Observations and
+	// Hypotheses: the same length, null where a text has no key. A body
+	// that sets the lists drops them, because they no longer match.
+	ObservationsText []*LocalizedText `json:"observations_text,omitempty"`
+	HypothesesText   []*LocalizedText `json:"hypotheses_text,omitempty"`
+}
+
+// DecodeAnalysis reads incidents.analysis into a. The key forms are kept
+// only where they still match the English lists. It returns the key form of
+// the summary, which is stored in the same object.
+func DecodeAnalysis(raw []byte, a *IncidentAnalysis) (summary *LocalizedText) {
+	var stored struct {
+		IncidentAnalysis
+		SummaryText json.RawMessage `json:"summary_text"`
+	}
+	_ = json.Unmarshal(raw, &stored)
+	*a = stored.IncidentAnalysis
+	if len(a.ObservationsText) != len(a.Observations) {
+		a.ObservationsText = make([]*LocalizedText, len(a.Observations))
+	}
+	if len(a.HypothesesText) != len(a.Hypotheses) {
+		a.HypothesesText = make([]*LocalizedText, len(a.Hypotheses))
+	}
+	return loctext.Parse(stored.SummaryText)
 }
 
 type IncidentEntity struct {
@@ -281,11 +322,13 @@ type RoutingEventSummary struct {
 	OriginName        *string `json:"origin_name"`
 	PreviousOriginASN *int64  `json:"previous_origin_asn"`
 	Summary           string  `json:"summary"`
-	Severity          string  `json:"severity"`
-	Suspected         bool    `json:"suspected"`
-	RPKI              string  `json:"rpki"`
-	Country           *string `json:"country"`
-	PeersSeen         int     `json:"peers_seen"`
+	// SummaryText is Summary as a key with params, null when there is none.
+	SummaryText *LocalizedText `json:"summary_text,omitempty"`
+	Severity    string         `json:"severity"`
+	Suspected   bool           `json:"suspected"`
+	RPKI        string         `json:"rpki"`
+	Country     *string        `json:"country"`
+	PeersSeen   int            `json:"peers_seen"`
 }
 
 // TargetStats is one row of the DNS, cloud and service lists.

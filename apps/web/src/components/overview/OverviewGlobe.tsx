@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import type { GlobeData } from '@netpulse/api-client';
 import type { CellActivity, EntityRef, GlobeEntity, GlobeHandle } from '@netpulse/globe';
+import { localizeTitles } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import { Combobox, SegmentedControl, type SelectItem } from '@netpulse/ui';
 
@@ -80,6 +81,11 @@ export function OverviewGlobe({
     [data?.countries, fmt],
   );
 
+  const localized = useMemo(
+    () => (data ? { ...data, incidents: localizeTitles(t, data.incidents) } : data),
+    [data, t],
+  );
+
   const selected = useMemo<EntityRef | null>(
     () => (selectedCountry ? { type: 'country', id: selectedCountry } : null),
     [selectedCountry],
@@ -131,7 +137,7 @@ export function OverviewGlobe({
       ) : null}
       <SiteGlobe
         ref={ref}
-        data={loading && !data ? undefined : data}
+        data={loading && !data ? undefined : localized}
         dataTime={dataTime ?? null}
         time={replayAt ?? undefined}
         activity={replayAt ? undefined : activity}

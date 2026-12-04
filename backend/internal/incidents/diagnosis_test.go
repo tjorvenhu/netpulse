@@ -52,7 +52,7 @@ func TestDeriveDiagnosis(t *testing.T) {
 	trace := func(before, after []uint32) TraceComparison {
 		return TraceComparison{TargetID: target, Before: before, After: after}
 	}
-	scope := DiagnosisScope{Label: "Quad9", ComparisonLabel: "other DNS resolvers"}
+	scope := DiagnosisScope{Label: "Quad9", LabelText: "Quad9", ComparisonLabel: "other DNS resolvers"}
 
 	tests := []struct {
 		name    string
@@ -180,6 +180,9 @@ func TestDeriveDiagnosis(t *testing.T) {
 				}
 				if !strings.Contains(f.Hypothesis, "points at") && !strings.Contains(f.Hypothesis, "suggests") && !strings.Contains(f.Hypothesis, "not confirmed") {
 					t.Errorf("%s: the hypothesis is not worded as a possibility: %q", f.Rule, f.Hypothesis)
+				}
+				if f.HypothesisText != nil || sc.LabelText != nil {
+					collectText(t, f.Hypothesis, f.HypothesisText)
 				}
 				if len(f.Data) == 0 {
 					t.Errorf("%s: no numbers in the data", f.Rule)

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // GROUPING(target_id, type, ip_version, node_country, node_asn): a set bit
@@ -430,7 +431,8 @@ func (e *Engine) queryPathPairs(ctx context.Context, baseFrom, from, to time.Tim
 
 func (e *Engine) queryRoutingEvents(ctx context.Context, from, to time.Time) ([]RoutingEvent, error) {
 	rows, err := e.chQuery(ctx, "routing_notable", `
-		SELECT at, kind, prefix, origin_asn, previous_origin_asn, rpki, peers_seen, severity, summary
+		SELECT at, kind, prefix, origin_asn, previous_origin_asn, rpki, peers_seen, severity, summary,
+			JSONExtractRaw(details, 'summary_text')
 		FROM routing_notable
 		WHERE at >= toDateTime64(?, 3, 'UTC') AND at <= toDateTime64(?, 3, 'UTC')
 		ORDER BY at LIMIT 5000`, from.Unix(), to.Unix())
@@ -442,10 +444,11 @@ func (e *Engine) queryRoutingEvents(ctx context.Context, from, to time.Time) ([]
 	for rows.Next() {
 		var ev RoutingEvent
 		var peers uint16
-		if err := rows.Scan(&ev.At, &ev.Kind, &ev.Prefix, &ev.OriginASN, &ev.PreviousOriginASN, &ev.RPKI, &peers, &ev.Severity, &ev.Summary); err != nil {
+		var text string
+		if err := rows.Scan(&ev.At, &ev.Kind, &ev.Prefix, &ev.OriginASN, &ev.PreviousOriginASN, &ev.RPKI, &peers, &ev.Severity, &ev.Summary, &text); err != nil {
 			return nil, fmt.Errorf("intelligence: scan routing_notable: %w", err)
 		}
-		ev.PeersSeen = int(peers)
+		ev.PeersSeen, ev.SummaryText = int(peers), loctext.Parse([]byte(text))
 		out = append(out, ev)
 	}
 	return out, rows.Err()

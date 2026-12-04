@@ -2,6 +2,7 @@ import type {
   AdminNode,
   AdminTarget,
   IncidentSummary,
+  LocalizedText,
   MeasurementPlan,
   NetworkType,
   NodeEvent,
@@ -78,6 +79,10 @@ export interface DemoIncident {
     hypotheses: string[];
     confirmed_cause: string | null;
     explanation: string[];
+    /** The generated sentences above as keys with params, as the server sends them. */
+    summary_text?: LocalizedText;
+    observations_text?: LocalizedText[];
+    hypotheses_text?: LocalizedText[];
   };
   startMs: number;
   endMs: number | null;

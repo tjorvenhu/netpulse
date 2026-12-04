@@ -19,6 +19,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 const tagRouting = "Routing"
@@ -171,6 +172,18 @@ func routingDetails(s string) contract.Object {
 	return contract.ObjectOf(map[string]string{"text": s})
 }
 
+// summaryTextOf reads the summary as a key with params from the details of
+// a routing_notable row, nil for rows written before keys existed.
+func summaryTextOf(details string) *contract.LocalizedText {
+	var d struct {
+		SummaryText json.RawMessage `json:"summary_text"`
+	}
+	if json.Unmarshal([]byte(details), &d) != nil {
+		return nil
+	}
+	return loctext.Parse(d.SummaryText)
+}
+
 func (a *API) listRoutingEvents(w http.ResponseWriter, r *http.Request) error {
 	if !a.ch.Ready() {
 		return chq.ErrNotConnected
@@ -259,6 +272,7 @@ func (a *API) listRoutingEvents(w http.ResponseWriter, r *http.Request) error {
 		}
 		e.At, e.atMilli, e.Prefix, e.IPVersion, e.PeersSeen = contract.T(at), at.UnixMilli(), contract.SNE(e.prefix), int(ipv), int(peers)
 		e.Suspected, e.Details = suspectedKinds[e.Kind], routingDetails(detail)
+		e.SummaryText = summaryTextOf(detail)
 		switch rpki {
 		case "valid", "invalid", "not_found":
 			e.RPKI = rpki

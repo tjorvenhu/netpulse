@@ -1,6 +1,7 @@
 'use client';
 
 import type { IncidentSummary } from '@netpulse/api-client';
+import { renderText } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import { EmptyState, Link, SeverityTag, TimeAgo } from '@netpulse/ui';
 
@@ -31,7 +32,7 @@ export function IncidentRows({ incidents, emptyTitle, emptyText }: IncidentRowsP
             <span className={`np-mono ${styles.quiet}`}>{incident.public_id}</span>
           </div>
           <Link href={`/incidents/${incident.public_id}`} variant="quiet" className={styles.rowTitle}>
-            {incident.title}
+            {renderText(t, incident.title_text, incident.title)}
           </Link>
           <p className={styles.rowMeta}>
             <span>

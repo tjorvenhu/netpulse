@@ -3,6 +3,8 @@ package routing
 import (
 	"fmt"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 func (g *engine) countChurn(ps *prefixState, e *Event) {
@@ -71,6 +73,8 @@ func (g *engine) tickChurn(now time.Time, out []Notable) []Notable {
 				Prefix: ps.prefix, PeersSeen: peers, RPKI: RPKIUnknown, Severity: sev,
 				Summary: fmt.Sprintf("%s had %s from %s in %s, baseline %.0f per window",
 					ps.prefix, plural(count, "update", "updates"), plural(peers, "peer", "peers"), shortDuration(now.Sub(windowStart)), med),
+				SummaryText: loctext.New("routing.instability", loctext.P{"prefix": ps.prefix.String(), "updates": count, "peers": peers,
+					"window": loctext.Duration(now.Sub(windowStart)), "baseline": loctext.Round(med, 0)}),
 				Details: map[string]any{
 					"suspected":        true,
 					"confidence":       "medium",

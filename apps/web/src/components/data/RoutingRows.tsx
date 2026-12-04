@@ -1,6 +1,7 @@
 'use client';
 
 import type { RoutingEventSummary } from '@netpulse/api-client';
+import { renderText } from '@netpulse/i18n';
 import { AsnLabel, EmptyState, SeverityTag, Tag, TimeAgo } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
@@ -45,7 +46,7 @@ export function RoutingRows({ events, emptyTitle, emptyText }: RoutingRowsProps)
               </span>
             ) : null}
           </p>
-          <p className={styles.prose}>{event.summary}</p>
+          <p className={styles.prose}>{renderText(t, event.summary_text, event.summary)}</p>
           <p className={styles.rowMeta}>
             <span>{t('overview.routing.rpki', { state: t(`state.rpki.${event.rpki}`) })}</span>
             <span>{t('overview.routing.peers', { count: event.peers_seen })}</span>

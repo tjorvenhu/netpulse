@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { Envelope, Range, TimeseriesResponse } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
+import { localizeTitles } from '@netpulse/i18n';
 import { EmptyState, ErrorState, Freshness, Panel, SegmentedControl } from '@netpulse/ui';
 import { TimeSeriesChart } from '@netpulse/ui/charts';
 
@@ -52,7 +53,7 @@ export function RoutingStatsPanel({ initial }: { initial: Envelope<TimeseriesRes
         <TimeSeriesChart
           aria-label={t('routing.statsLabel')}
           series={data?.series ?? EMPTY_SERIES}
-          annotations={data?.annotations}
+          annotations={data ? localizeTitles(t, data.annotations) : undefined}
           loading={isLoading || isValidating}
           height={200}
           showNoDataBand

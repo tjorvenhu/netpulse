@@ -1,0 +1,666 @@
+[
+  {
+    "en": "198.51.100.0/24 is visible at 0 of 30 known peers (0%), below 50% for 3 minutes",
+    "text": {
+      "key": "routing.visibility_lost",
+      "params": {
+        "carrying": 0,
+        "duration": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 3
+          }
+        },
+        "known": 30,
+        "prefix": "198.51.100.0/24",
+        "share": 0,
+        "stream": false,
+        "threshold": 50
+      }
+    }
+  },
+  {
+    "en": "203.0.113.0/24 had 600 updates from 20 peers in 10 minutes, baseline 2 per window",
+    "text": {
+      "key": "routing.instability",
+      "params": {
+        "baseline": 2,
+        "peers": 20,
+        "prefix": "203.0.113.0/24",
+        "updates": 600,
+        "window": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 10
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "203.0.113.0/24 is visible again at 30 of 30 known peers (100%) after 77 min 10 s",
+    "text": {
+      "key": "routing.visibility_recovered",
+      "params": {
+        "carrying": 30,
+        "known": 30,
+        "lost_for": {
+          "key": "common.duration.min_sec",
+          "params": {
+            "min": 77,
+            "sec": 10
+          }
+        },
+        "prefix": "203.0.113.0/24",
+        "share": 100
+      }
+    }
+  },
+  {
+    "en": "203.0.113.0/24 is visible at 0 of 30 known peers (0%), below 50% for 3 minutes",
+    "text": {
+      "key": "routing.visibility_lost",
+      "params": {
+        "carrying": 0,
+        "duration": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 3
+          }
+        },
+        "known": 30,
+        "prefix": "203.0.113.0/24",
+        "share": 0,
+        "stream": false,
+        "threshold": 50
+      }
+    }
+  },
+  {
+    "en": "203.0.113.0/24 is visible at 0 of 30 known peers (0%), below 50% for 3 minutes; known peers are only those seen in the live stream",
+    "text": {
+      "key": "routing.visibility_lost",
+      "params": {
+        "carrying": 0,
+        "duration": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 3
+          }
+        },
+        "known": 30,
+        "prefix": "203.0.113.0/24",
+        "share": 0,
+        "stream": true,
+        "threshold": 50
+      }
+    }
+  },
+  {
+    "en": "203.0.113.0/24 is visible at 9 of 30 known peers (30%), below 50% for 3 minutes",
+    "text": {
+      "key": "routing.visibility_lost",
+      "params": {
+        "carrying": 9,
+        "duration": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 3
+          }
+        },
+        "known": 30,
+        "prefix": "203.0.113.0/24",
+        "share": 30,
+        "stream": false,
+        "threshold": 50
+      }
+    }
+  },
+  {
+    "en": "34 prefixes originated by AS64500 were withdrawn within 5 minutes (85% of the 40 prefixes seen from this AS), each confirmed by at least 3 peer networks; seen on 2 collectors",
+    "text": {
+      "key": "routing.mass_withdrawal_origin",
+      "params": {
+        "collectors": 2,
+        "known": 40,
+        "min_peer_asns": 3,
+        "origin": 64500,
+        "prefixes": 34,
+        "share": 85,
+        "window": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 5
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "AS64497 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: unknown; both ASes belong to Example Networks, Inc.",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Example Networks, Inc.",
+        "origin": 64497,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "same_org",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64497 started originating 203.0.113.128/25, a more specific of watched 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: invalid (origin not authorised by the covering ROA); both ASes belong to Example Networks, Inc.",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": true,
+        "org": "Example Networks, Inc.",
+        "origin": 64497,
+        "peers": 5,
+        "prefix": "203.0.113.128/25",
+        "previous": 64496,
+        "relation": "same_org",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "invalid_asn",
+            "status": "invalid"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 198.51.100.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "198.51.100.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "198.51.100.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 2 peers on 1 collector; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 1,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 2,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: invalid (origin not authorised by the covering ROA)",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "invalid_asn",
+            "status": "invalid"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: not found",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "not_found"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: unknown; both ASes are configured as siblings",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "sibling",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: valid",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "valid"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 5 peers on 3 collectors; RPKI: invalid (origin not authorised by the covering ROA)",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 3,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "invalid_asn",
+            "status": "invalid"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.0/24, previously AS64496; seen by 6 peers on 2 collectors; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": false,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 6,
+        "prefix": "203.0.113.0/24",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.128/25, a more specific of watched 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: invalid (origin not authorised by the covering ROA)",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": true,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.128/25",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "invalid_asn",
+            "status": "invalid"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64500 started originating 203.0.113.128/25, a more specific of watched 203.0.113.0/24, previously AS64496; seen by 5 peers on 2 collectors; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "history": "previous",
+        "more_specific": true,
+        "org": "Unrelated Carrier Ltd",
+        "origin": 64500,
+        "peers": 5,
+        "prefix": "203.0.113.128/25",
+        "previous": 64496,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "AS64511 started originating 203.0.113.0/24, previously AS64500; seen by 5 peers on 2 collectors; RPKI: unknown",
+    "text": {
+      "key": "routing.origin_change",
+      "params": {
+        "collectors": 2,
+        "expected": [],
+        "history": "previous",
+        "more_specific": false,
+        "org": "",
+        "origin": 64511,
+        "peers": 5,
+        "prefix": "203.0.113.0/24",
+        "previous": 64500,
+        "relation": "none",
+        "rpki": {
+          "key": "routing.rpki",
+          "params": {
+            "reason": "",
+            "status": "unknown"
+          }
+        },
+        "watched": "203.0.113.0/24"
+      }
+    }
+  },
+  {
+    "en": "Possible route leak for 203.0.113.0/24: AS64500 appears between AS1299 and AS3356 in paths from 3 peer networks on 3 collectors; low confidence",
+    "text": {
+      "key": "routing.leak_suspected",
+      "params": {
+        "collectors": 3,
+        "leaker": 64500,
+        "learned_from": 3356,
+        "peer_asns": 3,
+        "prefix": "203.0.113.0/24",
+        "upstream": 1299
+      }
+    }
+  },
+  {
+    "en": "RPKI-invalid announcement of 203.0.113.0/24 by AS64496 (the covering ROA names AS64999), seen by 3 peers on 2 collectors; not necessarily an attack",
+    "text": {
+      "key": "routing.rpki_invalid",
+      "params": {
+        "collectors": 2,
+        "covering": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64999
+            }
+          }
+        ],
+        "more": false,
+        "origin": 64496,
+        "peers": 3,
+        "prefix": "203.0.113.0/24",
+        "reason": "invalid_asn"
+      }
+    }
+  },
+  {
+    "en": "RPKI-invalid announcement of 203.0.113.128/25 by AS64496 (the prefix is more specific than the ROA allows), seen by 3 peers on 2 collectors; not necessarily an attack",
+    "text": {
+      "key": "routing.rpki_invalid",
+      "params": {
+        "collectors": 2,
+        "covering": [
+          {
+            "key": "common.asn",
+            "params": {
+              "asn": 64496
+            }
+          }
+        ],
+        "more": false,
+        "origin": 64496,
+        "peers": 3,
+        "prefix": "203.0.113.128/25",
+        "reason": "invalid_length"
+      }
+    }
+  },
+  {
+    "en": "rrc00 saw 1500 prefixes withdrawn by at least 3 peer networks each within one minute, baseline 25 per minute; 6000 withdrawals from 4 peers in total",
+    "text": {
+      "key": "routing.mass_withdrawal_rate",
+      "params": {
+        "baseline": 25,
+        "collector": "rrc00",
+        "min_peer_asns": 3,
+        "peers": 4,
+        "prefixes": 1500,
+        "withdrawals": 6000
+      }
+    }
+  }
+]

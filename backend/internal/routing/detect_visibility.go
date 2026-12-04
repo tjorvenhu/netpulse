@@ -3,6 +3,8 @@ package routing
 import (
 	"fmt"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // tickVisibility runs the loss-of-visibility state machine of every watched
@@ -77,6 +79,8 @@ func (g *engine) tickVisibility(now time.Time, out []Notable) []Notable {
 			Prefix: ps.prefix, PeersSeen: carrying, RPKI: RPKIUnknown, Severity: SeverityInformational,
 			Summary: fmt.Sprintf("%s is visible again at %d of %s (%s) after %s",
 				ps.prefix, carrying, plural(known, "known peer", "known peers"), percent(share), shortDuration(lostFor)),
+			SummaryText: loctext.New("routing.visibility_recovered", loctext.P{"prefix": ps.prefix.String(), "carrying": carrying, "known": known,
+				"share": percentValue(share), "lost_for": loctext.Duration(lostFor)}),
 			Details: map[string]any{
 				"phase": "recovered", "carrying_peers": carrying, "known_peers": known, "share": share,
 				"lost_for_sec": int(lostFor.Seconds()), "recover_share": g.opt.VisibilityRecoverShare,
@@ -119,6 +123,9 @@ func (g *engine) visibilityLoss(now time.Time, ps *prefixState, carrying, known,
 	if baseline == "stream" {
 		summary += "; known peers are only those seen in the live stream"
 	}
+	text := loctext.New("routing.visibility_lost", loctext.P{"prefix": ps.prefix.String(), "carrying": carrying, "known": known,
+		"share": percentValue(share), "threshold": percentValue(g.opt.VisibilityLossShare),
+		"duration": loctext.Duration(now.Sub(ps.visLossSince)), "stream": baseline == "stream"})
 	var lastOrigin uint32
 	var lastPath []uint32
 	var latest time.Time
@@ -136,7 +143,7 @@ func (g *engine) visibilityLoss(now time.Time, ps *prefixState, carrying, known,
 	return Notable{
 		At: now, Kind: KindVisibilityLoss, AnomalyKind: AnomalyVisibilityLoss,
 		Prefix: ps.prefix, OriginASN: lastOrigin, Path: lastPath, Collectors: sortedKeys(cols),
-		PeersSeen: carrying, PeerASNs: len(asns), RPKI: RPKIUnknown, Severity: sev, Summary: summary,
+		PeersSeen: carrying, PeerASNs: len(asns), RPKI: RPKIUnknown, Severity: sev, Summary: summary, SummaryText: text,
 		Details: map[string]any{
 			"suspected":      true,
 			"confidence":     map[bool]string{true: "medium", false: "low"}[ps.seeded],

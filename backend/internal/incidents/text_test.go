@@ -354,7 +354,10 @@ func TestObservationsOrderAndLimit(t *testing.T) {
 	pooled := observerASN(3320, anomaly.SeverityMajor, label(telekom), detected(at(9)), counts(90, 100, at(1), at(5)),
 		errorClasses(map[string]uint64{"timeout": 12}))
 	g := f.oneGroup(t, append(anoms, pooled, pathChange(anomaly.ScopeASN, "3320", 6, 30))...)
-	obs := Observations(g, f.wc)
+	obs, locs := observations(g, f.wc)
+	for i := range obs {
+		collectText(t, obs[i], locs[i])
+	}
 	if len(obs) != 13 {
 		t.Fatalf("%d observations:\n%s", len(obs), strings.Join(obs, "\n"))
 	}
@@ -437,6 +440,14 @@ func TestObservationFor(t *testing.T) {
 		got := ObservationFor(tt.a, f.wc)
 		if got != tt.want {
 			t.Errorf("%s\n got  %q\n want %q", tt.name, got, tt.want)
+		}
+		// A family without template has no key, the client shows English.
+		if loc := ObservationTextFor(tt.a, f.wc); tt.a.Details.Family == anomaly.FamilyCoverage {
+			if loc != nil {
+				t.Errorf("%s: key %s for a family without template", tt.name, loc.Key)
+			}
+		} else {
+			collectText(t, got, loc)
 		}
 		if err := checkProse(got); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
@@ -624,5 +635,8 @@ func TestHypothesesGlobalSeenFromFewNetworks(t *testing.T) {
 	want := "Only 3 of 12 observing networks see the failures of 10 monitored targets, which suggests a regional problem rather than a global one."
 	if len(hyps) != 1 || hyps[0].Rule != "partial" || hyps[0].Text != want {
 		t.Errorf("hypotheses %+v", hyps)
+	}
+	for _, h := range hyps {
+		collectText(t, h.Text, h.Loc)
 	}
 }

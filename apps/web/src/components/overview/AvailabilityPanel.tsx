@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { Envelope, Range, TimeseriesResponse } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
+import { localizeTitles } from '@netpulse/i18n';
 import {
   CoverageLine,
   EmptyState,
@@ -69,7 +70,7 @@ export function AvailabilityPanel({ initial }: { initial: Envelope<TimeseriesRes
         <TimeSeriesChart
           aria-label={t('overview.availability.chartLabel')}
           series={data?.series ?? EMPTY_SERIES}
-          annotations={data?.annotations}
+          annotations={data ? localizeTitles(t, data.annotations) : undefined}
           loading={isLoading || isValidating}
           height={260}
           showNoDataBand
