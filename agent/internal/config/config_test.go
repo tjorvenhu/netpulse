@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -333,6 +334,35 @@ func TestParseFileErrors(t *testing.T) {
 	vals, err := ParseFile(writeFile(t, "\n  # only comments\n\nNETPULSE_INFO_URL=https://example.org/?a=b\n"))
 	if err != nil || vals["INFO_URL"] != "https://example.org/?a=b" {
 		t.Errorf("value containing '=': %v %v", vals, err)
+	}
+	// Written by Windows PowerShell 5.1 or an older Notepad: byte order mark
+	// and CRLF line ends.
+	vals, err = ParseFile(writeFile(t, "\ufeffNETPULSE_PROFILE=minimal\r\nNETPULSE_STATE_DIR=C:\\ProgramData\\NetPulse\\state\r\n"))
+	if err != nil || vals["PROFILE"] != "minimal" || vals["STATE_DIR"] != `C:\ProgramData\NetPulse\state` {
+		t.Errorf("file with byte order mark and CRLF: %v %v", vals, err)
+	}
+	if _, err := ParseFile(writeFile(t, "NETPULSE_PROFILE=minimal\n\ufeffNETPULSE_CHANNEL=beta\n")); err == nil {
+		t.Error("a byte order mark after the first line was accepted")
+	}
+}
+
+func TestWindowsDefaults(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows paths")
+	}
+	t.Setenv("ProgramData", `D:\Data`)
+	if got := WindowsDataDir(); got != `D:\Data\NetPulse` {
+		t.Errorf("WindowsDataDir = %q", got)
+	}
+	if got := DefaultStateDir(); got != `D:\Data\NetPulse\state` {
+		t.Errorf("DefaultStateDir = %q", got)
+	}
+	if got := defaultFile(); got != `D:\Data\NetPulse\agent.conf` {
+		t.Errorf("defaultFile = %q", got)
+	}
+	t.Setenv("ProgramData", `relative`)
+	if got := WindowsDataDir(); got != `C:\ProgramData\NetPulse` {
+		t.Errorf("WindowsDataDir with a relative ProgramData = %q", got)
 	}
 }
 
