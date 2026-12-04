@@ -13,6 +13,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/cleanup"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
@@ -294,7 +295,16 @@ func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
 		return err
 	}
 
+	// The PostgreSQL cleanup job: single-flight across processes like the
+	// scheduler, so it goes with the role every installation runs once.
+	instance, _ := os.Hostname()
+	clean := cleanup.New(cleanup.Deps{
+		Pool: a.pool, Logger: a.logger.With("module", "cleanup"), Now: a.clock.Now, Metrics: a.metrics, Instance: instance,
+	}, cleanup.Config{})
+	a.health.Register("cleanup", loopHealth(a.clock.Now, clean.Status, clean.Interval))
+
 	*mods = append(*mods,
+		module{name: "cleanup", run: clean.Run},
 		module{name: "scheduler", run: func(ctx context.Context) error {
 			if report, err := reg.LoadEmbeddedCatalog(ctx); err != nil {
 				if ctx.Err() != nil {

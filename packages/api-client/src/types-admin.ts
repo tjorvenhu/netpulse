@@ -1154,10 +1154,16 @@ export interface RetentionChange {
 }
 
 export interface RetentionPatch {
+  "retention.agg_1d_days": number | null;
   "retention.agg_1h_days": number | null;
   "retention.agg_1m_days": number | null;
   "retention.agg_5m_days": number | null;
+  "retention.agg_node_1h_days": number | null;
+  "retention.audit_log_days": number | null;
+  "retention.node_metrics_days": number | null;
   "retention.raw_days": number | null;
+  "retention.routing_raw_days": number | null;
+  "retention.traceroute_days": number | null;
 }
 
 export interface RetentionResult {

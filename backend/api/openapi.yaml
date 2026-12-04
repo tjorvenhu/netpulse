@@ -6513,6 +6513,10 @@ components:
       type: object
     RetentionPatch:
       properties:
+        retention.agg_1d_days:
+          type:
+            - integer
+            - "null"
         retention.agg_1h_days:
           type:
             - integer
@@ -6525,15 +6529,41 @@ components:
           type:
             - integer
             - "null"
+        retention.agg_node_1h_days:
+          type:
+            - integer
+            - "null"
+        retention.audit_log_days:
+          type:
+            - integer
+            - "null"
+        retention.node_metrics_days:
+          type:
+            - integer
+            - "null"
         retention.raw_days:
           type:
             - integer
             - "null"
+        retention.routing_raw_days:
+          type:
+            - integer
+            - "null"
+        retention.traceroute_days:
+          type:
+            - integer
+            - "null"
       required:
+        - retention.agg_1d_days
         - retention.agg_1h_days
         - retention.agg_1m_days
         - retention.agg_5m_days
+        - retention.agg_node_1h_days
+        - retention.audit_log_days
+        - retention.node_metrics_days
         - retention.raw_days
+        - retention.routing_raw_days
+        - retention.traceroute_days
       type: object
     RetentionResult:
       properties:
