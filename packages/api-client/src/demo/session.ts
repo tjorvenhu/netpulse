@@ -87,6 +87,17 @@ export const ADMIN_PERMISSIONS: readonly string[] = [
   'system.read',
 ];
 
+/**
+ * What a super administrator holds on top of ADMIN_PERMISSIONS. The first administrator of an
+ * installation (DEMO_SETUP_EMAIL) is one, as backend/internal/auth/bootstrap.go creates it.
+ */
+export const SUPER_ADMIN_PERMISSIONS: readonly string[] = [
+  'roles.write',
+  'scheduler.emergency_reset',
+  'keys.rotate',
+  'system.update',
+];
+
 const WEB_PERMISSIONS: readonly string[] = ['me.read', 'me.write', 'nodes.own'];
 
 function cookieHeader(options: DemoOptions): string {
@@ -201,12 +212,16 @@ function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): 
           ? 'Demo Administrator'
           : 'Demo Operator'
         : ctx.world.community.me.profile.display_name,
-      role: admin ? 'administrator' : 'contributor',
+      role: admin ? (first ? 'super_administrator' : 'administrator') : 'contributor',
       locale: 'en',
       mfa_enabled: admin ? !steps.factor : webMfaEnabled(ctx.options),
     },
     mfa_verified: mfaVerified,
-    permissions: admin ? (ready ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
+    permissions: admin
+      ? ready
+        ? [...ADMIN_PERMISSIONS, ...(first ? SUPER_ADMIN_PERMISSIONS : [])]
+        : []
+      : [...WEB_PERMISSIONS],
     expires_at: iso(ctx.now + 8 * HOUR),
   };
   if (steps.password) info.password_change_required = true;

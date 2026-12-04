@@ -17,6 +17,7 @@ import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } f
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
 import * as explore from './explore';
 import { OPERATOR_TOKEN_ROUTES } from './operator-tokens';
+import { SERVER_UPDATE_ROUTES } from './server-update';
 import { OPS_NODES_ROUTES } from './ops-nodes';
 import { OPS_PLANNING_ROUTES } from './ops-planning';
 import { OPS_TARGETS_ROUTES } from './ops-targets';
@@ -150,6 +151,7 @@ for (const [method, pattern, handler] of [
   ...COMMUNITY_ADMIN_ROUTES,
   ...ACCOUNT_ROUTES,
   ...OPERATOR_TOKEN_ROUTES,
+  ...SERVER_UPDATE_ROUTES,
 ]) {
   route(method, pattern, handler);
 }

@@ -139,6 +139,7 @@ async function walk(client: Client): Promise<void> {
   await adm.organizations.get(adminOrgs.data[0]?.id ?? '');
   await adm.overview();
   await adm.health();
+  await adm.update.status();
   await adm.search('de');
   const nodes = await adm.nodes.list({ status: 'online', limit: 5 });
   const nodeId = nodes.data[0]?.id ?? '';

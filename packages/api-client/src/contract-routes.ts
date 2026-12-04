@@ -151,6 +151,8 @@ export const OPENAPI_ROUTES = {
   'admin.overview': 'GET /api/admin/v1/overview',
   'admin.health': 'GET /api/admin/v1/system/health',
   'admin.retireInstance': 'POST /api/admin/v1/system/instances/{instance}/retire',
+  'admin.update.status': 'GET /api/admin/v1/system/update',
+  'admin.update.request': 'POST /api/admin/v1/system/update',
   'admin.search': 'GET /api/admin/v1/search',
   'admin.dataRights.deletions': 'GET /api/admin/v1/account-deletions',
   'admin.dataRights.cancelDeletion': 'POST /api/admin/v1/account-deletions/{id}/cancel',

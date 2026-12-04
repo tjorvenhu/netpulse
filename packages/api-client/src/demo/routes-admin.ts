@@ -59,6 +59,7 @@ import {
 } from './routes-public';
 import { nodeMetrics, parseRange } from './timeseries';
 import { queueDiagnosticJob } from './ops-planning';
+import { demoInstalledVersion } from './server-update';
 import { buildLive, emptyLive, isReporting, nextId, touch } from './world';
 
 const MEASUREMENT_TYPES: readonly MeasurementType[] = [
@@ -2021,7 +2022,7 @@ export function health(ctx: Ctx): Reply<SystemHealth> {
     data: {
       state: silent || components.some((component) => component.state !== ok) ? 'degraded' : ok,
       components,
-      version: '0.9.0',
+      version: demoInstalledVersion(world, now),
       commit: rngFor(world.seed, 'commit').hex(10),
       started_at: iso(world.dayStart - 6 * DAY - 3 * HOUR - 12 * MINUTE),
       instances,
