@@ -26,6 +26,7 @@ type method string
 const (
 	methodDatagram method = "icmp_datagram" // unprivileged SOCK_DGRAM ICMP socket
 	methodRaw      method = "icmp_raw"      // raw socket, needs CAP_NET_RAW or administrator rights
+	methodHelper   method = "icmp_iphlpapi" // IP helper API of Windows, unprivileged
 )
 
 type eventKind int
@@ -40,9 +41,12 @@ type event struct {
 	kind eventKind
 	// seq is the probe the event belongs to, or -1 when an ICMP error could
 	// not be attributed (datagram sockets report errors without the probe).
-	seq    int
-	at     time.Time
-	ttl    int
+	seq int
+	at  time.Time
+	ttl int
+	// rtt is the round trip time when the connection measured it itself,
+	// more precisely than at minus the send time allows. Zero otherwise.
+	rtt    time.Duration
 	class  protocol.ErrorClass
 	detail string
 }
@@ -82,6 +86,18 @@ type icmpConn struct {
 	token   []byte
 	buf     []byte
 	woken   atomic.Bool
+}
+
+// openEcho opens a connection of the given method for the family of dst.
+func openEcho(m method, dst, local netip.Addr, token []byte) (echoConn, error) {
+	if m == methodHelper {
+		return openHelper(dst, token)
+	}
+	c, err := openConn(m, dst, local, token)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // openConn opens a socket of the given method for the family of dst. local

@@ -83,7 +83,7 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | POST `/me/notifications/channels/{id}/verify`, POST `/me/notifications/channels/{id}/confirm` | `VerifyChannelResult`, `Channel` | own channels only. 10 attempts per hour and account. `503` without the role `notify` in the process |
 | GET `/me/export`, DELETE `/me` | data export and account deletion | |
 | POST `/reports` | opt-out and abuse reports | rate limited |
-| GET `/install.sh`, `/install/manifest.json` | install script generated from configuration; newest available release of `?channel=` (stable, beta, canary) | `?format=text&os=&arch=` returns `version`, `url`, `sha256`, `size` as `key=value` lines for the script. 404 `no_release` without a release. Only https artifacts with a valid SHA-256 are listed |
+| GET `/install.sh`, `/install.ps1`, `/install/manifest.json` | install scripts generated from configuration (`install.sh` for Linux, `install.ps1` for Windows PowerShell, UTF-8 with byte order mark); newest available release of `?channel=` (stable, beta, canary) | `?format=text&os=&arch=` (`os` is `linux` or `windows`) returns `version`, `url`, `sha256`, `size` as `key=value` lines for the script. 404 `no_release` without a release. Only https artifacts with a valid SHA-256 are listed |
 
 ## Admin API (`/api/admin/v1`)
 

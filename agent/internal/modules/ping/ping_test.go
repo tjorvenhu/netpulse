@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -610,7 +612,13 @@ func TestCapabilityDetails(t *testing.T) {
 	m := &Module{}
 	env := modtest.Env(nil)
 	d := m.CapabilityDetails(context.Background(), env)
-	for _, key := range []string{"icmp_datagram", "icmp_raw"} {
+	keys := []string{"icmp_datagram", "icmp_raw"}
+	if runtime.GOOS == "windows" {
+		keys = append(keys, "icmp_iphlpapi")
+	} else if _, ok := d["icmp_iphlpapi"]; ok {
+		t.Error("icmp_iphlpapi reported outside Windows")
+	}
+	for _, key := range keys {
 		c, ok := d[key]
 		if !ok {
 			t.Fatalf("%s missing from the capability details", key)
@@ -621,7 +629,7 @@ func TestCapabilityDetails(t *testing.T) {
 		t.Logf("%s: ok=%v %s", key, c.OK, c.Reason)
 	}
 	ok, reason := m.Available(context.Background(), env)
-	if ok != (d["icmp_datagram"].OK || d["icmp_raw"].OK) || ok == (reason != "") {
+	if ok != (d["icmp_datagram"].OK || d["icmp_raw"].OK || d["icmp_iphlpapi"].OK) || ok == (reason != "") {
 		t.Errorf("Available = %v, %q", ok, reason)
 	}
 }
@@ -640,10 +648,10 @@ func loopbacks() []netip.Addr {
 // both families. Without any method (no privileges) the test is skipped.
 func TestLiveLoopbackEachMethod(t *testing.T) {
 	ran := false
-	for _, meth := range []method{methodDatagram, methodRaw} {
+	for _, meth := range []method{methodDatagram, methodRaw, methodHelper} {
 		for _, dst := range loopbacks() {
 			token := []byte("livetest")
-			c, err := openConn(meth, dst, dst, token)
+			c, err := openEcho(meth, dst, dst, token)
 			if err != nil {
 				t.Logf("%s to %s unavailable: %v", meth, dst, err)
 				continue
@@ -705,7 +713,7 @@ func TestLiveRun(t *testing.T) {
 			wire, ver = 120+8+40, 6
 		}
 		checks := map[string]bool{
-			"method":   d.Method == string(methodDatagram) || d.Method == string(methodRaw),
+			"method":   slices.Contains(methodOrder, method(d.Method)),
 			"counts":   d.Sent == 4 && d.Received == 4 && d.LossPct == 0,
 			"size":     d.PacketSize == 120,
 			"rtts":     len(d.RTTsMs) == 4,

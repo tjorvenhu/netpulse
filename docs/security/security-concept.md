@@ -292,6 +292,11 @@ container, not yet on a host under systemd (`../../agent/README.md`).
 | Traceroute over UDP and TCP (Linux) | works. Probes go out on ordinary sockets with a limited hop limit, and the ICMP errors of the routers are read from the socket error queue (`IP_RECVERR`). No packet is crafted | works |
 | Traceroute over ICMP | works under the same condition as ping (`net.ipv4.ping_group_range`) | works through raw sockets |
 
+On Windows ping and ICMP traceroute go through the IP helper API (`IcmpSendEcho2`,
+`Icmp6SendEcho2`), which needs no privilege and builds no packet in the agent; the method is
+reported as `icmp_iphlpapi`. Raw sockets and UDP or TCP traceroute need administrator rights
+there and are reported missing (see "Windows" below).
+
 The agent finds out what works and reports it (`protocol.Capabilities`, with the reason for each
 missing capability in `missing`). The scheduler only assigns what a node can run. A node without
 `CAP_NET_RAW` is still a useful node.
@@ -389,10 +394,10 @@ install script, which embeds a copy in `backend/internal/installer`) differs fro
 ### Agent updates
 
 The only way new code reaches a node. The agent installs a release itself only when all of this
-holds: `NETPULSE_AUTO_UPDATE=1`, Linux, not in a container, started by systemd, a release
-version (not a development build), and at least one release key. Otherwise it logs once per
-version that a newer release exists and why it does not install it. Windows and macOS only
-announce. Container nodes pull the new image.
+holds: `NETPULSE_AUTO_UPDATE=1`, Linux started by systemd or Windows started as the service,
+not in a container, a release version (not a development build), and at least one release key.
+Otherwise it logs once per version that a newer release exists and why it does not install it.
+macOS only announces. Container nodes pull the new image.
 
 1. The heartbeat response names the release (`HeartbeatResponse.Update`, no URLs). The controller
    offers only releases whose artifacts verify with its release keys, to nodes in the share of a
@@ -420,6 +425,17 @@ announce. Container nodes pull the new image.
 Because the installed binary checks the staged file before every start, a process with the
 rights of the service user can delete or change it, but cannot make the node run a binary that
 the release key did not sign.
+
+On Windows step 4 differs, because Windows has no `execve` and cannot replace a running program.
+The service process, which runs the installed program from `C:\Program Files\NetPulse`, checks the
+staged file in the same way and starts it as a child process with the same arguments, in a job
+object that ends the child when the service process ends. It stops the child by closing its
+standard input (`NETPULSE_SUPERVISED=1` tells the child to watch it) and ends it after 25 seconds.
+The installed program is never replaced; the service account cannot write to `Program Files`.
+Rollback works through the service manager: a release that fails ends the service with an error
+status, the recovery action starts it again, and the start count leads to the rollback of step 5.
+Between the check and the start of the child the file could be changed by a process with the
+rights of the service account; on Linux the same window lies between the check and `execve`.
 
 ### Containers
 
@@ -462,6 +478,40 @@ the example: it runs as user `65532:65532`, grants no capability by default (`ca
 is commented out) and sets `net.ipv4.ping_group_range` itself, so ping uses unprivileged ICMP
 sockets. Its comment notes that with Docker Engine 29.9 the capability can need the
 `no-new-privileges` line removed to take effect.
+
+### Windows
+
+The Windows service follows the same baseline with the means Windows has. `netpulse-agent service
+install` (run once by an administrator, also through `install.ps1`) sets it up:
+
+| Measure | Setting |
+|---|---|
+| Account | the virtual service account `NT SERVICE\netpulse-agent`. No password, not a member of Administrators, its SID `S-1-5-80-<SHA-1 of the service name>` can be named in access lists. Service SID type `unrestricted` |
+| Privileges | the service configuration lists `SeChangeNotifyPrivilege` as the only required privilege, so the service manager removes all others from the token. At start the agent removes every other privilege it still finds (`agent/internal/privs`), and warns when it runs elevated |
+| Program | `C:\Program Files\NetPulse\netpulse-agent.exe`, access list of `Program Files`: the service reads and runs it, cannot change it |
+| Data | `C:\ProgramData\NetPulse`, protected access list (no inheritance from `ProgramData`, where every user may create files), owner Administrators. SYSTEM and Administrators full control, the service read and run. `state\` and `logs\`: the service full control as well. Nobody else. An OWNER RIGHTS entry with `READ_CONTROL` only takes from any owner the implicit right to change the list |
+| Foreign files | `service install` refuses to continue when files below these directories belong to an account other than SYSTEM, Administrators, the service or the administrator who installs. Somebody could have put a node key or a configuration there before |
+| State directory elsewhere | created with a protected access list for SYSTEM, Administrators and the creating account (`agent/internal/winacl`). `selftest` and `run` warn when Everyone, Users, Authenticated Users, Interactive, Network, Guests or Anonymous have any access to it, or when it has no access list |
+| Configuration and state apart | `service install` refuses a state or log directory that holds the configuration: the service may write there and could otherwise change its own configuration |
+| Restart | recovery actions: restart after 10, 30 and 60 seconds, reset after a day, also after an exit with an error status. Exit status 2 (invalid configuration) stops without restart |
+| Shutdown | stop and pre-shutdown with a 30 second hint; the agent writes its result queue and ends |
+| Logs | the log file in `logs\` (rotated at 10 MiB, one older file) and start, stop and failures in the Application event log |
+| Network | outbound only, like on Linux. No firewall rule is added and no port is opened |
+
+What Windows does not give the agent, and what follows from it:
+
+- There is no counterpart of `ProtectSystem=strict`, `MemoryMax` or `SystemCallFilter` for a
+  service. The service account can read what the Users group can read on the machine. The
+  access lists protect the agent's own files; they do not sandbox the process.
+- Raw sockets need administrator rights. The service has none, so raw ICMP and UDP or TCP
+  traceroute are reported missing. The IP helper API covers ping and ICMP traceroute without
+  privileges.
+- The Windows programs are not Authenticode-signed. Their integrity rests on the SHA-256 and the
+  Ed25519 release signature, which `install.ps1` and the self-update check, and on the Sigstore
+  signature of `SHA256SUMS`.
+- The service setup needs administrator rights and is not part of the automated tests. The unit
+  tests cover the argument handling, the paths, the access lists and the hand-over to a staged
+  release as a child process.
 
 ## Network policy of the agent
 
@@ -632,8 +682,8 @@ Node lifecycle events that no person caused (status changes, renames, address ch
 | GitHub Actions | pinned by commit SHA, the version as a comment | `.github/workflows/*.yml` |
 | Updates | Dependabot opens grouped pull requests once a week for Go modules, the pnpm workspace, base images in Dockerfiles and Compose files, and actions. It changes tag and digest, or version and commit, together | `.github/dependabot.yml` |
 | Known vulnerabilities | `govulncheck` for `protocol`, `agent` and `backend` (only code that is called counts), `pnpm audit --prod --audit-level high`. On every pull request, on `main` and every Monday | `.github/workflows/supply-chain.yml`, govulncheck pinned in `.github/tools/go.mod` |
-| Reproducible agent | the agent is built twice from copies at different paths with empty build caches and the flags of the release (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags`) for `linux/amd64`, `linux/arm64` and `linux/arm`. The SHA-256 must match | `.github/scripts/reproducible-agent.sh`, same workflow |
-| Release artifacts | SPDX bills of materials, build provenance, Sigstore signatures of images and the checksum file, Ed25519 signatures of the agent builds | `.github/workflows/release.yml`, "Agent updates" above |
+| Reproducible agent | the agent is built twice from copies at different paths with empty build caches and the flags of the release (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags`) for `linux/amd64`, `linux/arm64`, `linux/arm`, `windows/amd64` and `windows/arm64`. The SHA-256 must match | `.github/scripts/reproducible-agent.sh`, same workflow |
+| Release artifacts | SPDX bills of materials, build provenance of the images, Sigstore signatures of images and the checksum file, Ed25519 signatures of the agent builds for Linux and Windows. The Windows zip archives hold the signed programs byte for byte, are built with fixed time stamps, and are listed in the checksum file | `.github/workflows/release.yml`, "Agent updates" above |
 
 Limits:
 

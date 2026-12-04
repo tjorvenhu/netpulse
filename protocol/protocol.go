@@ -288,7 +288,7 @@ type Capabilities struct {
 	CPUCores      int    `json:"cpu_cores"`
 	MemoryMB      int    `json:"memory_mb"`
 	DiskFreeMB    int    `json:"disk_free_mb"`
-	TimeSource    string `json:"time_source,omitempty"` // ntp, chrony, systemd-timesyncd, unknown
+	TimeSource    string `json:"time_source,omitempty"` // ntp, chrony, systemd-timesyncd, w32time (Windows), unknown
 	ClockOffsetMs *int64 `json:"clock_offset_ms,omitempty"`
 
 	// Missing lists capabilities that could be enabled, with the reason they
@@ -635,7 +635,7 @@ type Result struct {
 
 // PingResult holds ICMP echo statistics. RTT values are milliseconds.
 type PingResult struct {
-	Method     string    `json:"method"` // icmp_raw, icmp_datagram
+	Method     string    `json:"method"` // icmp_raw, icmp_datagram, icmp_iphlpapi (Windows IP helper API)
 	Sent       int       `json:"sent"`
 	Received   int       `json:"received"`
 	LossPct    float64   `json:"loss_pct"`

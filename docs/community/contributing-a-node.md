@@ -49,8 +49,9 @@ protocol contract (`protocol/`), the install script the controller serves
   the hard limits for every parameter are compiled into the agent.
 - It does not read your files, your browser data, or the traffic of other devices in your
   network. It does not look at your local network at all.
-- It updates itself only if you allow it, only on Linux under systemd, and only to a release
-  signed with the project's release key (see [Updating](#updating)).
+- It updates itself only if you allow it, only on Linux under systemd or on Windows as a
+  service, and only to a release signed with the project's release key (see
+  [Updating](#updating)).
 
 What the controller learns about your machine and what is published is listed in
 `../privacy.md`. In short: the controller sees your public IP address, because you connect to
@@ -61,7 +62,7 @@ public map a community node appears as part of a grid cell.
 
 | Requirement | Detail |
 |---|---|
-| Operating system | Linux is the primary platform. The release workflow publishes binaries for `linux/amd64`, `linux/arm64` and `linux/arm`, and the container image for `linux/amd64` and `linux/arm64`. The code also builds for Windows, with fewer measurement methods (traceroute only over ICMP), but no Windows build is published. Packages for other systems are not provided |
+| Operating system | Linux is the primary platform. The release workflow publishes binaries for `linux/amd64`, `linux/arm64` and `linux/arm`, and the container image for `linux/amd64` and `linux/arm64`. Windows 10, Windows 11 and Windows Server on `amd64` and `arm64` have builds as well, installed as a Windows service (see [Windows](#windows)), with fewer measurement methods: traceroute only over ICMP, no raw sockets. Packages for other systems are not provided |
 | Network | outbound access over IPv4 or IPv6, ideally both. Outbound HTTPS to `<agent-url>`. No inbound port, no port forwarding, no public address of your own. A node behind NAT works |
 | Clock | synchronized by NTP or chrony. Requests are signed with a timestamp and the controller accepts a skew of 90 seconds |
 | Disk | one writable directory. The result buffer is limited to 16 to 512 MB depending on the profile |
@@ -114,7 +115,8 @@ enrollment at the controller. Pick one method.
 
 The installation serves a script that is generated for its domain (`GET /install.sh`, with
 the data it uses at `GET /install/manifest.json`). It needs Linux with systemd. The Join page
-shows the command with the address of the installation, usually `<agent-url>/install.sh`.
+shows the command with the address of the installation, usually `<agent-url>/install.sh`. For
+Windows there is `GET /install.ps1`, see [Windows](#windows).
 
 Inspect first, then run. This is the recommended way:
 
@@ -286,6 +288,56 @@ with a real `execve` in a Linux container. It has not been run on a host under s
 of the tests. If the agent fails to start under it, the usual way to find the directive is
 `systemd-analyze security netpulse-agent` and the journal.
 
+### Windows
+
+The installation also serves a PowerShell script, `<agent-url>/install.ps1`. It downloads the
+program for `amd64` or `arm64`, checks its SHA-256 and the Ed25519 signature of the release (in
+PowerShell itself, nothing else is installed), sets up the Windows service and starts it. Open
+PowerShell with "Run as administrator", inspect the script, then run it:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://<agent-url>/install.ps1 -OutFile netpulse-install.ps1
+notepad netpulse-install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\netpulse-install.ps1
+```
+
+`-ExecutionPolicy Bypass` applies to this one call; Windows runs no downloaded scripts by
+default. The options are those of the Linux script in PowerShell form: `-TokenFile`, `-Profile`,
+`-Channel`, `-Paused`, `-ReleaseKey`, `-RequireSignature`, `-NoAutoUpdate`, `-DryRun`,
+`-Uninstall`, `-Purge`, `-Help`.
+
+What you get:
+
+| | |
+|---|---|
+| Program | `C:\Program Files\NetPulse\netpulse-agent.exe` |
+| Configuration | `C:\ProgramData\NetPulse\agent.conf` |
+| Node key and state | `C:\ProgramData\NetPulse\state\` |
+| Log | `C:\ProgramData\NetPulse\logs\agent.log`, start and stop also in the Application event log |
+| Service | `netpulse-agent`, account `NT SERVICE\netpulse-agent` |
+
+The service runs under its own virtual account without administrator rights and with a single
+privilege. Configuration, node key and log are readable only for that account, SYSTEM and
+Administrators. After a failure the service manager starts the agent again. Check it with
+`Get-Service netpulse-agent` and `Get-Content -Wait C:\ProgramData\NetPulse\logs\agent.log`.
+The claim code is in the log after the first enrollment.
+
+By hand, from the release archive `netpulse-agent-windows-amd64.zip` (or `-arm64`), in an
+administrator PowerShell: check the archive against `SHA256SUMS` of the release
+(`Get-FileHash`), unpack it, then
+
+```powershell
+.\netpulse-agent.exe service install
+notepad C:\ProgramData\NetPulse\agent.conf     # NETPULSE_CONTROLLER=https://<agent-url>
+& "C:\Program Files\NetPulse\netpulse-agent.exe" service start
+```
+
+What a Windows node cannot do: UDP and TCP traceroute and raw ICMP sockets, which Windows gives to
+administrators only. Ping and ICMP traceroute use the IP helper API of Windows, which needs no
+privileges. The controller currently assigns traceroute tasks only to nodes with raw ICMP sockets,
+so a Windows node measures no traceroute for now. Setting up the service needs administrator
+rights and is not part of the automated tests yet.
+
 ### Raspberry Pi
 
 The agent is a static binary without C library dependencies, so it runs on any current
@@ -372,10 +424,10 @@ on purpose: a typing error in a limit must not silently leave the limit off.
 | `NETPULSE_CONTROLLER` | address of the controller, `https://` required | none, must be set |
 | `NETPULSE_ENROLLMENT_TOKEN` | binds the node to an organization or to private infrastructure at enrollment. Not needed where public enrollment is open. Secret | empty |
 | `NETPULSE_ENROLLMENT_TOKEN_FILE` | a file holding the token instead. The agent deletes it after the first enrollment. The install script writes it (`--token-file`) | empty |
-| `NETPULSE_STATE_DIR` | directory for the node key, state, plan cache and result buffer | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) |
+| `NETPULSE_STATE_DIR` | directory for the node key, state, plan cache and result buffer | `/var/lib/netpulse` (Windows: `%ProgramData%\NetPulse\state`) |
 | `NETPULSE_PROFILE` | `minimal`, `balanced`, `high_performance`, `anchor`, `custom` | `balanced` |
 | `NETPULSE_CHANNEL` | release channel: `stable`, `beta`, `canary`. You get releases of this channel and of the more stable ones | `stable` |
-| `NETPULSE_AUTO_UPDATE` | install signed releases the controller offers. Linux under systemd only, see [Updating](#updating) | off (the install script writes `1`) |
+| `NETPULSE_AUTO_UPDATE` | install signed releases the controller offers. Linux under systemd and Windows as a service only, see [Updating](#updating) | off (the install script writes `1`) |
 | `NETPULSE_RELEASE_KEY` | release public key or keys, base64, comma separated, in addition to those built into the agent | empty |
 | `NETPULSE_UPDATE_HOSTS` | hosts a release may be downloaded from, comma separated | the controller host and the hosts built in |
 | `NETPULSE_ALLOW_DOWNGRADE` | let automatic update install an older version | off |
@@ -557,7 +609,14 @@ To turn it off, set `NETPULSE_AUTO_UPDATE=0` in `/etc/netpulse/agent.conf` and r
 service. To go back to the installed version: stop the service, delete
 `/var/lib/netpulse/update`, start it.
 
-**By hand everywhere else.** On Windows and macOS, in Docker, and with automatic update off, the
+**Automatic, on Windows as a service.** The same, with two differences. The new version is kept
+in `C:\ProgramData\NetPulse\state\update\`, and the installed program does not hand over by
+replacing itself but starts the new version as a child process of the service, which ends with
+the service. To turn it off, set `NETPULSE_AUTO_UPDATE=0` in `C:\ProgramData\NetPulse\agent.conf`
+and run `Restart-Service netpulse-agent`. To go back to the installed version: stop the service,
+delete `C:\ProgramData\NetPulse\state\update`, start it.
+
+**By hand everywhere else.** On macOS, on Windows outside the service, in Docker, and with automatic update off, the
 agent logs `a newer agent release is available; this node does not install it itself` with the
 reason, and the dashboard shows the available version. **The state directory or volume stays.**
 
@@ -567,6 +626,7 @@ reason, and the dashboard shows the available version. **The state directory or 
 | Docker Compose | `docker compose pull && docker compose up -d` |
 | systemd | run the install script again, or replace `/usr/local/bin/netpulse-agent` with the new binary after checking its checksum, then `sudo systemctl restart netpulse-agent` |
 | Install script | run it again. It keeps your configuration |
+| Windows by hand | `.\netpulse-agent.exe service install` from the new program, then `netpulse-agent service start`. It keeps configuration and node key |
 
 After the restart the node reports its new version with the first heartbeat. Results that were
 buffered on disk are uploaded.
@@ -592,7 +652,15 @@ sudo rm -r /etc/netpulse /var/lib/netpulse
 sudo systemctl daemon-reload
 ```
 
-Removing the volume or `/var/lib/netpulse` destroys the node's private key. Nobody can
+```powershell
+# Windows, PowerShell as administrator
+powershell -NoProfile -ExecutionPolicy Bypass -File .\netpulse-install.ps1 -Uninstall -Purge
+# or by hand
+& "C:\Program Files\NetPulse\netpulse-agent.exe" service uninstall
+Remove-Item -Recurse -Force "C:\Program Files\NetPulse", C:\ProgramData\NetPulse
+```
+
+Removing the volume, `/var/lib/netpulse` or `C:\ProgramData\NetPulse` destroys the node's private key. Nobody can
 impersonate the node afterwards, including you.
 
 Retire the node: delete it in your dashboard (`DELETE /api/v1/me/contributor/nodes/{id}`). This

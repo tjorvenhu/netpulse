@@ -1,9 +1,11 @@
 // Package ping implements the ICMP echo measurement over IPv4 and IPv6.
 //
-// Two socket methods exist. Unprivileged datagram ICMP sockets are preferred
-// because they need no capability; raw sockets are the fallback. Which one is
-// in use is part of every result, and why one is missing is part of the
-// capability report.
+// Three methods exist. Unprivileged datagram ICMP sockets are preferred
+// because they need no capability; raw sockets are the fallback. Windows has
+// no datagram ICMP sockets and raw sockets only for administrators: there the
+// IP helper API (IcmpSendEcho2) comes first, which needs no privilege. Which
+// method is in use is part of every result, and why one is missing is part of
+// the capability report.
 package ping
 
 import (
@@ -15,6 +17,8 @@ import (
 	"fmt"
 	"net/netip"
 	"runtime"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -117,7 +121,7 @@ func (*Module) Cost(target protocol.Target, raw json.RawMessage) measure.Cost {
 func probeMethod(m method) measure.CapabilityDetail {
 	var firstErr error
 	for _, dst := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
-		c, err := openConn(m, dst, netip.Addr{}, nil)
+		c, err := openEcho(m, dst, netip.Addr{}, nil)
 		if err == nil {
 			c.Close()
 			return measure.CapabilityDetail{OK: true}
@@ -136,6 +140,8 @@ func missingReason(m method, err error) string {
 	switch {
 	case m == methodDatagram && runtime.GOOS == "linux":
 		return "unprivileged ICMP sockets are not permitted for this user (sysctl net.ipv4.ping_group_range): " + detail
+	case m == methodHelper:
+		return "the IP helper API (iphlpapi.dll) is not usable: " + detail
 	case m == methodDatagram && runtime.GOOS == "windows":
 		return "Windows has no unprivileged ICMP sockets"
 	case m == methodDatagram:
@@ -150,30 +156,40 @@ func missingReason(m method, err error) string {
 
 // CapabilityDetails implements measure.CapabilityDetailer.
 func (*Module) CapabilityDetails(context.Context, *measure.Env) map[string]measure.CapabilityDetail {
-	return map[string]measure.CapabilityDetail{
+	d := map[string]measure.CapabilityDetail{
 		"icmp_datagram": probeMethod(methodDatagram),
 		"icmp_raw":      probeMethod(methodRaw),
 	}
+	if slices.Contains(methodOrder, methodHelper) {
+		d[string(methodHelper)] = probeMethod(methodHelper)
+	}
+	return d
 }
 
 // Available implements measure.Module.
 func (m *Module) Available(ctx context.Context, env *measure.Env) (bool, string) {
 	d := m.CapabilityDetails(ctx, env)
-	if d["icmp_datagram"].OK || d["icmp_raw"].OK {
-		return true, ""
+	var reasons []string
+	for _, meth := range methodOrder {
+		if d[string(meth)].OK {
+			return true, ""
+		}
+		reasons = append(reasons, d[string(meth)].Reason)
 	}
-	return false, d["icmp_datagram"].Reason + "; " + d["icmp_raw"].Reason
+	return false, strings.Join(reasons, "; ")
 }
 
-// open returns a socket for dst, preferring datagram sockets.
+// open returns a connection for dst, in the order of methodOrder, and raw
+// sockets first once they were the method that worked.
 func (m *Module) open(dst, local netip.Addr, token []byte) (echoConn, error) {
-	order := []method{methodDatagram, methodRaw}
+	order := slices.Clone(methodOrder)
 	if m.preferRaw.Load() {
-		order = []method{methodRaw, methodDatagram}
+		order = slices.DeleteFunc(order, func(x method) bool { return x == methodRaw })
+		order = slices.Insert(order, 0, methodRaw)
 	}
 	var errs []error
 	for _, meth := range order {
-		c, err := openConn(meth, dst, local, token)
+		c, err := openEcho(meth, dst, local, token)
 		if err == nil {
 			m.preferRaw.Store(meth == methodRaw)
 			return c, nil
@@ -308,7 +324,11 @@ func echo(ctx context.Context, c echoConn, p params, token []byte, check func() 
 		resolved[seq] = true
 		pending--
 		if ev.kind == evReply {
-			out.rtts[seq] = float64(ev.at.Sub(sentAt[seq])) / float64(time.Millisecond)
+			rtt := ev.rtt
+			if rtt <= 0 {
+				rtt = ev.at.Sub(sentAt[seq])
+			}
+			out.rtts[seq] = float64(rtt) / float64(time.Millisecond)
 			if ev.ttl > 0 {
 				out.ttl = ev.ttl
 			}

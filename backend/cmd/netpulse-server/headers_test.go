@@ -17,7 +17,7 @@ func TestSecurityHeadersOnEveryRoute(t *testing.T) {
 		"Referrer-Policy":         "no-referrer",
 		"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
 	}
-	for _, path := range []string{"/healthz", "/readyz", "/metrics", "/install.sh", protocol.PathPlan, "/api/v1/status", "/api/admin/v1/me", "/no-such-path"} {
+	for _, path := range []string{"/healthz", "/readyz", "/metrics", "/install.sh", "/install.ps1", protocol.PathPlan, "/api/v1/status", "/api/admin/v1/me", "/no-such-path"} {
 		status, header, _ := get(t, s.base+path)
 		for k, v := range want {
 			if got := header.Get(k); got != v {

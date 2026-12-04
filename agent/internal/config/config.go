@@ -44,8 +44,26 @@ const (
 	MaxKeyRotateAfter = 10 * 365 * 24 * time.Hour
 )
 
-// DefaultFile is read when it exists and no other file was named.
-const DefaultFile = "/etc/netpulse/agent.conf"
+// DefaultFile is read when it exists and no other file was named:
+// /etc/netpulse/agent.conf, on Windows %ProgramData%\NetPulse\agent.conf.
+var DefaultFile = defaultFile()
+
+func defaultFile() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(WindowsDataDir(), "agent.conf")
+	}
+	return "/etc/netpulse/agent.conf"
+}
+
+// WindowsDataDir is %ProgramData%\NetPulse, the directory of configuration,
+// state and logs on Windows.
+func WindowsDataDir() string {
+	pd := os.Getenv("ProgramData")
+	if pd == "" || !filepath.IsAbs(pd) {
+		pd = `C:\ProgramData`
+	}
+	return filepath.Join(pd, "NetPulse")
+}
 
 // Key documents one configuration key.
 type Key struct {
@@ -166,13 +184,13 @@ type Config struct {
 	Source map[string]string
 }
 
-// DefaultStateDir returns the state directory used when none is configured.
+// DefaultStateDir returns the state directory used when none is configured:
+// /var/lib/netpulse, on Windows %ProgramData%\NetPulse\state. On Windows the
+// state has a directory of its own, because the service may write there and
+// must not be able to replace the configuration next to it.
 func DefaultStateDir() string {
 	if runtime.GOOS == "windows" {
-		if pd := os.Getenv("ProgramData"); pd != "" {
-			return filepath.Join(pd, "netpulse")
-		}
-		return `C:\ProgramData\netpulse`
+		return filepath.Join(WindowsDataDir(), "state")
 	}
 	return "/var/lib/netpulse"
 }
@@ -202,7 +220,12 @@ func ParseFile(path string) (map[string]string, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64<<10), 64<<10)
 	for line := 1; sc.Scan(); line++ {
-		text := strings.TrimSpace(sc.Text())
+		text := sc.Text()
+		if line == 1 {
+			// Editors on Windows may start the file with a byte order mark.
+			text = strings.TrimPrefix(text, "\ufeff")
+		}
+		text = strings.TrimSpace(text)
 		if text == "" || strings.HasPrefix(text, "#") {
 			continue
 		}

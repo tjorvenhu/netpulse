@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -259,7 +260,7 @@ func TestDownload(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(path)
-			if err != nil || !bytes.Equal(got, data) || filepath.Base(path) != "netpulse-agent-1.5.0" {
+			if err != nil || !bytes.Equal(got, data) || filepath.Base(path) != slotFile("1.5.0") {
 				t.Fatalf("file %s: %d bytes, %v", path, len(got), err)
 			}
 			if st, _ := os.Stat(path); os.PathSeparator == '/' && st.Mode().Perm() != 0o700 {
@@ -294,7 +295,7 @@ func TestStagePrepareRollback(t *testing.T) {
 	launch := func(dir, installed string) LaunchOptions {
 		return LaunchOptions{StateDir: dir, Version: installed, Keys: []ed25519.PublicKey{r.pub}, GOOS: "linux", GOARCH: "amd64", Now: clock}
 	}
-	slotPath := func(dir, v string) string { return filepath.Join(dir, "update", "netpulse-agent-"+v) }
+	slotPath := func(dir, v string) string { return filepath.Join(dir, "update", slotFile(v)) }
 
 	type step struct {
 		installed string // version of the installed binary running Prepare
@@ -422,7 +423,7 @@ func TestStageKeepsOnlyCurrentAndPrevious(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if strings.Join(names, ",") != "netpulse-agent-1.6.0,netpulse-agent-1.7.0,status.json" {
+	if strings.Join(names, ",") != slotFile("1.6.0")+","+slotFile("1.7.0")+",status.json" {
 		t.Fatalf("files = %v", names)
 	}
 	st, _ := LoadStatus(dir)
@@ -453,12 +454,17 @@ func TestSlotOf(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := map[string]string{
-		filepath.Join(dir, "update", "netpulse-agent-1.5.0"):        "1.5.0",
-		filepath.Join(dir, "update", "netpulse-agent-1.5.0-rc.1"):   "1.5.0-rc.1",
-		filepath.Join(dir, "update", "netpulse-agent-latest"):       "",
-		filepath.Join(dir, "netpulse-agent-1.5.0"):                  "",
-		filepath.Join(dir, "update", "sub", "netpulse-agent-1.5.0"): "",
-		"/usr/local/bin/netpulse-agent":                             "",
+		filepath.Join(dir, "update", slotFile("1.5.0")):        "1.5.0",
+		filepath.Join(dir, "update", slotFile("1.5.0-rc.1")):   "1.5.0-rc.1",
+		filepath.Join(dir, "update", slotFile("latest")):       "",
+		filepath.Join(dir, slotFile("1.5.0")):                  "",
+		filepath.Join(dir, "update", "sub", slotFile("1.5.0")): "",
+		"/usr/local/bin/netpulse-agent":                        "",
+	}
+	if runtime.GOOS == "windows" {
+		// The suffix is part of the name, the case of the directory is not.
+		tests[filepath.Join(dir, "update", "netpulse-agent-1.5.0")] = ""
+		tests[filepath.Join(strings.ToUpper(dir), "UPDATE", slotFile("1.5.0"))] = "1.5.0"
 	}
 	for exe, want := range tests {
 		if got := slotOf(dir, exe); got != want {

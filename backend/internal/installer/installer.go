@@ -1,6 +1,6 @@
-// Package installer serves the agent install script and the release data it
-// uses: GET /install.sh and GET /install/manifest.json (also as plain text for
-// the script). The script is generated from the configuration of this
+// Package installer serves the agent install scripts and the release data
+// they use: GET /install.sh (Linux), GET /install.ps1 (Windows) and
+// GET /install/manifest.json (also as plain text for the scripts). The script is generated from the configuration of this
 // installation, so it names the right controller and download location.
 package installer
 
@@ -28,6 +28,9 @@ import (
 
 //go:embed install.sh.tmpl
 var scriptTemplate string
+
+//go:embed install.ps1.tmpl
+var psTemplate string
 
 // unit is a copy of agent/packaging/netpulse-agent.service. A test keeps the
 // two equal.
@@ -58,10 +61,18 @@ type Deps struct {
 type Handler struct {
 	d      Deps
 	script []byte
+	ps     []byte
 	cfg    Config
 }
 
-var tmpl = template.Must(template.New("install.sh").Funcs(template.FuncMap{"shq": shellQuote}).Parse(scriptTemplate))
+var (
+	tmpl   = template.Must(template.New("install.sh").Funcs(template.FuncMap{"shq": shellQuote}).Parse(scriptTemplate))
+	psTmpl = template.Must(template.New("install.ps1").Funcs(template.FuncMap{"psq": psQuote}).Parse(psTemplate))
+)
+
+// utf8BOM starts the PowerShell script: Windows PowerShell 5.1 reads a file
+// without it in the ANSI code page.
+const utf8BOM = "\ufeff"
 
 // New renders the script once. The configuration does not change while the
 // server runs.
@@ -97,12 +108,26 @@ func New(cfg Config, d Deps) (*Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("installer: render script: %w", err)
 	}
-	return &Handler{d: d, script: []byte(b.String()), cfg: cfg}, nil
+	var ps strings.Builder
+	ps.WriteString(utf8BOM)
+	err = psTmpl.Execute(&ps, map[string]string{
+		"Brand":       cfg.Brand,
+		"PublicURL":   strings.TrimRight(cfg.PublicURL, "/"),
+		"AgentURL":    strings.TrimRight(cfg.AgentURL, "/"),
+		"ScriptURL":   strings.TrimRight(cfg.AgentURL, "/") + "/install.ps1",
+		"ManifestURL": base + "/install/manifest.json",
+		"ReleaseKeys": strings.Join(keys, " "),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("installer: render PowerShell script: %w", err)
+	}
+	return &Handler{d: d, script: []byte(b.String()), ps: []byte(ps.String()), cfg: cfg}, nil
 }
 
 // Mount registers the routes.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /install.sh", h.serveScript)
+	mux.HandleFunc("GET /install.ps1", h.servePowerShell)
 	mux.HandleFunc("GET /install/manifest.json", h.serveManifest)
 }
 
@@ -111,6 +136,13 @@ func (h *Handler) serveScript(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(h.script)
+}
+
+func (h *Handler) servePowerShell(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(h.ps)
 }
 
 // Manifest is the newest available release of a channel.
@@ -253,6 +285,23 @@ func validArtifact(a protocol.ReleaseArtifact) bool {
 // shellQuote returns s as one single-quoted POSIX shell word.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// psQuote returns s as one single-quoted PowerShell string. PowerShell also
+// takes the typographic single quotes U+2018 to U+201B as quotes; each quote
+// character is doubled.
+func psQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range s {
+		switch r {
+		case '\'', '\u2018', '\u2019', '\u201a', '\u201b':
+			b.WriteRune(r)
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('\'')
+	return b.String()
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {

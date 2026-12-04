@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -44,8 +45,9 @@ func TestHandOverHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	version = "1.4.0"
-	a := &app{environ: os.Environ(), exec: update.Exec}
-	a.handOver(loadConfig(t, "NETPULSE_STATE_DIR="+dir), []ed25519.PublicKey{pub}, []string{"-test.run=^TestHandOverHelper$"},
+	a := &app{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr}
+	a.exec = a.execRelease
+	a.handOver(context.Background(), loadConfig(t, "NETPULSE_STATE_DIR="+dir), []ed25519.PublicKey{pub}, []string{"-test.run=^TestHandOverHelper$"},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	fmt.Println("INSTALLED-BINARY-RUNS")
 }

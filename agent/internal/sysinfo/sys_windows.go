@@ -90,7 +90,26 @@ func diskFree(dir string) int64 {
 	return int64(free)
 }
 
-func timeSource() string { return "unknown" }
+// timeSource reports "w32time" when the Windows time service runs. Asking
+// the service manager for the state of a service needs no privilege.
+func timeSource() string {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "unknown"
+	}
+	defer windows.CloseServiceHandle(m)
+	name, _ := windows.UTF16PtrFromString("W32Time")
+	s, err := windows.OpenService(m, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return "unknown"
+	}
+	defer windows.CloseServiceHandle(s)
+	var st windows.SERVICE_STATUS
+	if err := windows.QueryServiceStatus(s, &st); err != nil || st.CurrentState != windows.SERVICE_RUNNING {
+		return "unknown"
+	}
+	return "w32time"
+}
 
 func osRelease() (family, version string) {
 	major, minor, build := windows.RtlGetNtVersionNumbers()
