@@ -140,6 +140,56 @@
   color: var(--np-text-2);
 }
 
+/* Catalog of distinctions: the mark left, text and criteria right. */
+.catalog {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogItem {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--np-space-3) var(--np-space-6);
+  align-items: start;
+  padding: var(--np-space-4) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.catalogItem:last-child {
+  border-bottom: 0;
+}
+
+.catalogText {
+  display: grid;
+  gap: var(--np-space-2);
+  min-width: 0;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.catalogText p {
+  margin: 0;
+}
+
+.catalogFlags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.rules {
+  margin: 0;
+  padding-left: var(--np-space-5);
+  display: grid;
+  gap: var(--np-space-2);
+  max-width: 76ch;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
 @media (max-width: 1199.98px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
@@ -147,6 +197,10 @@
 }
 
 @media (max-width: 640px) {
+  .catalogItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .needs li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
