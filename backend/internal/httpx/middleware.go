@@ -202,8 +202,11 @@ func Recover(log *slog.Logger) Middleware {
 	}
 }
 
-// AccessLog logs one line per request and puts a request-scoped logger into
-// the context. Query strings are not logged: they can carry tokens.
+// AccessLog puts a request-scoped logger into the context and logs one line
+// per request with the request ID and client address. The server's outer
+// middleware (observability) already logs every request at info, so this line
+// is debug, and warn for server errors. Query strings are not logged: they can
+// carry tokens.
 func AccessLog(log *slog.Logger, clock func() time.Time) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +218,7 @@ func AccessLog(log *slog.Logger, clock func() time.Time) Middleware {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			level := slog.LevelInfo
+			level := slog.LevelDebug
 			if status >= 500 {
 				level = slog.LevelWarn
 			}
