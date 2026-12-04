@@ -300,12 +300,7 @@ export const platform = {
       critical: 'Critical',
     },
     range: 'Time range',
-    ranges: {
-      '1h': '1 h',
-      '24h': '24 h',
-      '7d': '7 d',
-      all: 'All',
-    },
+    rangeAll: 'All',
     node: 'Node ID',
     nodePlaceholder: 'Filter by node ID',
     columns: {

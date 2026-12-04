@@ -91,7 +91,7 @@ export function LogsView({ initial }: LogsViewProps) {
     ],
     [t],
   );
-  const rangeOptions = useMemo(() => RANGES.map((id) => ({ id, label: t(`platform.logs.ranges.${id}`) })), [t]);
+  const rangeOptions = useMemo(() => RANGES.map((id) => ({ id, label: id === 'all' ? t('platform.logs.rangeAll') : t(`common.range.${id}`) })), [t]);
 
   const columns = useMemo<DataTableColumn<LogEntry>[]>(
     () => [

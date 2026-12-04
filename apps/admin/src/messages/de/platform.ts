@@ -161,7 +161,7 @@ export const platform = {
     deleted: 'Rollout gelöscht',
     progressNone: 'Noch von keinem Knoten abgeholt',
     progress: '{updated} von {nodes} aktualisiert',
-    progressFailed: '{count} fehlgeschlagen',
+    progressFailed: '{count} Fehler',
     groupMissing: 'Gruppe gelöscht',
     groupMissingText: 'Die Knotengruppe dieses Rollouts wurde gelöscht. Der Rollout erreicht keinen Knoten.',
     count: {
@@ -299,12 +299,7 @@ export const platform = {
       critical: 'Kritisch',
     },
     range: 'Zeitraum',
-    ranges: {
-      '1h': '1 Std.',
-      '24h': '24 Std.',
-      '7d': '7 Tage',
-      all: 'Alle',
-    },
+    rangeAll: 'Alle',
     node: 'Knoten-ID',
     nodePlaceholder: 'Nach Knoten-ID filtern',
     columns: {

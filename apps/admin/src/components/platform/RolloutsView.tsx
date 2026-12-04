@@ -108,7 +108,7 @@ function Progress({ stats }: { stats: Record<string, unknown> }) {
   if (!progress) return <NoData label={t('platform.rollouts.progressNone')} />;
   const { updated, nodes, failed } = progress.counts;
   return (
-    <span className={styles.toolbar}>
+    <span className={styles.progress}>
       <span>{t('platform.rollouts.progress', { updated: updated ?? 0, nodes: nodes ?? 0 })}</span>
       {failed ? (
         <span className={styles.state}>
@@ -313,7 +313,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
         header: t('platform.rollouts.columns.progress'),
         accessor: (row) => num(row.stats.updated),
         cell: (row) => <Progress stats={row.stats} />,
-        width: 240,
+        width: 290,
       },
       {
         id: 'started_at',
@@ -471,7 +471,7 @@ function RolloutDrawer({ rollout, onClose }: { rollout: Rollout | null; onClose:
             {progress === null ? (
               <p className={workStyles.note}>{t('platform.rollouts.detail.noStats')}</p>
             ) : (
-              <>
+              <div className={styles.drawer}>
                 <DefinitionList
                   variant="columns"
                   dense
@@ -499,7 +499,7 @@ function RolloutDrawer({ rollout, onClose }: { rollout: Rollout | null; onClose:
                     />
                   </section>
                 ) : null}
-              </>
+              </div>
             )}
           </section>
         </div>

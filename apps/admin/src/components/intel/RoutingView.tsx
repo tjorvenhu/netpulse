@@ -235,7 +235,7 @@ function EventsTab({ initial, problem }: { initial: Envelope<AdminRoutingEvent[]
         <SegmentedControl<RangeKey>
           aria-label={t('intel.routing.range')}
           size="sm"
-          options={RANGES.map((id) => ({ id, label: t(`intel.routing.ranges.${id}`) }))}
+          options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           value={range}
           onChange={setRange}
         />

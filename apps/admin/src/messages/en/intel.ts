@@ -287,11 +287,6 @@ export const intel = {
     eventsEmptyText: 'No notable BGP event in this time range.',
     eventsFiltered: 'No event matches these filters.',
     range: 'Time range',
-    ranges: {
-      '24h': '24 hours',
-      '7d': '7 days',
-      '30d': '30 days',
-    },
     columns: {
       at: 'Time',
       kind: 'Kind',
