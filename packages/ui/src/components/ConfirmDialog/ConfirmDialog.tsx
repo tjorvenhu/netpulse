@@ -1,7 +1,7 @@
 'use client';
 
 import { useSharedT } from '@netpulse/i18n/react';
-import { OctagonAlert } from 'lucide-react';
+import { OctagonExclamationPoint } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '../Button/Button';
@@ -104,7 +104,7 @@ export function ConfirmDialog({
           {body ? <div className={styles.text}>{body}</div> : null}
           {errorMessage ? (
             <p className={styles.error} role="alert">
-              <OctagonAlert aria-hidden="true" />
+              <OctagonExclamationPoint aria-hidden="true" />
               <span>{errorMessage}</span>
             </p>
           ) : null}
