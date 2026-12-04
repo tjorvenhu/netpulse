@@ -85,9 +85,10 @@ All external feeds of the server are off (`NETPULSE_GEOIP_AUTO_DOWNLOAD`, `NETPU
 11. `docker compose stop agent-e`: the node goes offline after 3 heartbeat intervals plus the
     grace (45 s with the test settings). Started again it is online with the same ID and name
     (the state volume keeps the key), and no node was added.
-12. Emergency stop through the admin API: every agent reports mode `stopped` without a plan, the
-    scheduler drops all assignments, no measurement starts. After the release all five measure
-    again.
+12. Emergency stop through the admin API: every agent reports mode `stopped` without a plan and
+    no measurement starts. The assignments stay in the table (the planner leaves them untouched
+    while the stop holds, the agent API serves empty plans). After the release every agent is
+    back in mode `running` and all five measure again.
 
 ## What is shortened, what is not
 

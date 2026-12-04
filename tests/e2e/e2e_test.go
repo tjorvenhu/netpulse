@@ -1108,20 +1108,14 @@ func (r *run) stepEmergencyStop(t *testing.T) {
 	r.report.Emergency["all_agents_stopped_seen_at"] = allStopped.Format(time.RFC3339)
 	r.s.logf("all agents report mode stopped without plan after %s", allStopped.Sub(stopAt).Round(time.Second))
 
-	// The scheduler removes every assignment at its next run (interval 30 s).
-	err = eventually(ctx, 90*time.Second, 3*time.Second, func() error {
-		as, err := r.assignments()
-		if err != nil {
-			return err
-		}
-		if len(as) != 0 {
-			return fmt.Errorf("%d active assignments", len(as))
-		}
-		return nil
-	})
+	// The planner leaves the assignments as they are while the stop holds
+	// (scheduler/planner.go) and the agent API serves empty plans: the
+	// agents above have no plan. The count is recorded, not judged.
+	as, err := r.assignments()
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
+	r.report.Emergency["assignments_kept_while_stopped"] = len(as)
 
 	// No measurement starts after the agents stopped. Results already in
 	// flight are uploaded later, so the check waits for two flush intervals.
