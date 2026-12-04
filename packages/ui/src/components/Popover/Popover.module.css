@@ -19,6 +19,10 @@
   color: var(--np-text);
 }
 
+.dialog:focus-visible {
+  box-shadow: none;
+}
+
 .padded {
   padding: var(--np-space-3);
 }

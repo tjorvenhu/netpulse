@@ -42,6 +42,7 @@
   background: var(--np-surface-3);
 }
 
+.listbox:focus-visible,
 .item:focus-visible {
   box-shadow: none;
 }

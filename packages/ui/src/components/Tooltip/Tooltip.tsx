@@ -14,8 +14,9 @@ export interface TooltipProps {
   /** Short text. A tooltip never holds information that is needed to use the page. */
   content: ReactNode;
   /**
-   * The element the tooltip describes. It must take keyboard focus: a Button, IconButton or
-   * Link, or a plain element with `tabIndex={0}` and a role.
+   * The element the tooltip describes. It must take keyboard focus: a Button or IconButton,
+   * or a plain DOM element that is focusable (`<button>`, `<a href>`, or one with a role and
+   * `tabIndex={0}`).
    */
   children: ReactElement;
   placement?: Placement;

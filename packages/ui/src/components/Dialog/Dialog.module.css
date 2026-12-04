@@ -49,6 +49,11 @@
   color: var(--np-text);
 }
 
+/* The dialog takes focus when it opens. Its edge is the surface, not a ring. */
+.dialog:focus-visible {
+  box-shadow: none;
+}
+
 .header {
   display: flex;
   align-items: flex-start;

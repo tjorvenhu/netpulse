@@ -48,24 +48,26 @@ export function Tabs<K extends string = string>({
       {...(defaultSelectedKey !== undefined ? { defaultSelectedKey } : {})}
       onSelectionChange={(key) => onSelectionChange?.(key as K)}
     >
-      <TabList aria-label={ariaLabel} className={styles.list}>
-        {items.map((item) => (
-          <Tab
-            key={item.id}
-            id={item.id}
-            isDisabled={item.disabled ?? false}
-            className={styles.tab}
-            {...(item.href !== undefined ? { href: item.href, render: renderLinkOrDiv } : {})}
-          >
-            <span className={styles.label}>
-              {item.label}
-              {item.count !== undefined ? (
-                <span className={styles.count}>{format.integer(item.count)}</span>
-              ) : null}
-            </span>
-          </Tab>
-        ))}
-      </TabList>
+      <div className={styles.bar}>
+        <TabList aria-label={ariaLabel} className={styles.list}>
+          {items.map((item) => (
+            <Tab
+              key={item.id}
+              id={item.id}
+              isDisabled={item.disabled ?? false}
+              className={styles.tab}
+              {...(item.href !== undefined ? { href: item.href, render: renderLinkOrDiv } : {})}
+            >
+              <span className={styles.label}>
+                {item.label}
+                {item.count !== undefined ? (
+                  <span className={styles.count}>{format.integer(item.count)}</span>
+                ) : null}
+              </span>
+            </Tab>
+          ))}
+        </TabList>
+      </div>
       {children
         ? items.map((item) => (
             <TabPanel key={item.id} id={item.id} className={styles.panel}>

@@ -1,14 +1,24 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { Banner } from '../Banner/Banner';
 import { Checkbox } from '../Checkbox/Checkbox';
+import { Combobox } from '../Combobox/Combobox';
 import { RadioGroup } from '../RadioGroup/RadioGroup';
+import { SegmentedControl } from '../SegmentedControl/SegmentedControl';
 import { Select } from '../Select/Select';
 import { Switch } from '../Switch/Switch';
+import { Tabs } from '../Tabs/Tabs';
 import { Textarea } from '../Textarea/Textarea';
 import { Input } from './Input';
+
+// axe-core probes a canvas for its icon font check. jsdom has none and reports that on
+// every run.
+beforeAll(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
 
 async function violations(container: Element): Promise<string[]> {
   const results = await axe.run(container, {
@@ -18,6 +28,13 @@ async function violations(container: Element): Promise<string[]> {
     (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
   );
 }
+
+describe('the axe check', () => {
+  it('reports a control without a name, so a clean result means something', async () => {
+    const { container } = render(<button type="button" />);
+    expect((await violations(container)).join('\n')).toMatch(/^button-name/);
+  });
+});
 
 describe('form controls', () => {
   it('have no axe violations in a form', async () => {
@@ -49,6 +66,43 @@ describe('form controls', () => {
           ]}
         />
       </form>,
+    );
+
+    expect(await violations(container)).toEqual([]);
+  });
+
+  it('have no axe violations outside of a form', async () => {
+    const { container } = render(
+      <main>
+        <Banner tone="warn" title="Coverage is low" onDismiss={() => {}}>
+          4 of 31 nodes report.
+        </Banner>
+        <SegmentedControl
+          aria-label="Time range"
+          value="1h"
+          onChange={() => {}}
+          options={[
+            { id: '1h', label: '1 h' },
+            { id: '24h', label: '24 h' },
+          ]}
+        />
+        <Combobox
+          label="Network"
+          items={[
+            { id: 'as3320', label: 'AS3320' },
+            { id: 'as13335', label: 'AS13335' },
+          ]}
+        />
+        <Tabs
+          aria-label="Node details"
+          items={[
+            { id: 'overview', label: 'Overview' },
+            { id: 'results', label: 'Results', count: 12 },
+          ]}
+        >
+          {(key) => <p>Panel {key}</p>}
+        </Tabs>
+      </main>,
     );
 
     expect(await violations(container)).toEqual([]);

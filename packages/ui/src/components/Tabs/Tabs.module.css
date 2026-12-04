@@ -6,10 +6,18 @@
   min-width: 0;
 }
 
+.bar {
+  border-bottom: 1px solid var(--np-line);
+}
+
+/* The list scrolls sideways on narrow screens. The side padding keeps the focus ring of the
+   first and last tab inside the scroll box, the bottom margin lays the underline of the
+   selected tab over the hairline. */
 .list {
   display: flex;
   gap: var(--np-space-5);
-  border-bottom: 1px solid var(--np-line);
+  margin: 0 -4px -1px;
+  padding: 0 4px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -75,7 +83,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 2px;
+  padding: 3px 0;
 }
 
 .count {

@@ -92,7 +92,8 @@ export function Combobox<K extends string = string>({
   const baseItems: SelectItem<K>[] = items ?? NO_ITEMS;
   const isRemote = loadItems !== undefined;
 
-  const [query, setQuery] = useState(inputValue ?? '');
+  const [typed, setTyped] = useState('');
+  const query = inputValue ?? typed;
   // Nothing is requested before the reader shows interest in the field.
   const [activated, setActivated] = useState(false);
   const [result, setResult] = useState<{ query: string; items: SelectItem<K>[] } | null>(null);
@@ -142,7 +143,7 @@ export function Combobox<K extends string = string>({
 
   const handleInput = (text: string) => {
     if (isRemote) {
-      setQuery(text);
+      setTyped(text);
       setActivated(true);
     }
     onInputChange?.(text);

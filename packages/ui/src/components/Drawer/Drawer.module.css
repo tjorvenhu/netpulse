@@ -59,6 +59,10 @@
   color: var(--np-text);
 }
 
+.dialog:focus-visible {
+  box-shadow: none;
+}
+
 .header {
   display: flex;
   flex: none;

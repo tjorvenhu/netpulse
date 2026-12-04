@@ -53,13 +53,11 @@ describe('Tooltip', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
-  it('shows on keyboard focus of a plain focusable element', async () => {
+  it('shows on keyboard focus of a plain DOM element', async () => {
     const user = userEvent.setup();
     render(
       <Tooltip content="Median over 5 minutes">
-        <span tabIndex={0} role="note">
-          p50
-        </span>
+        <button type="button">p50</button>
       </Tooltip>,
     );
     await user.tab();

@@ -36,6 +36,11 @@
   color: var(--np-text);
 }
 
+.dialog:focus-visible,
+.list:focus-visible {
+  box-shadow: none;
+}
+
 .search {
   display: flex;
   flex: none;

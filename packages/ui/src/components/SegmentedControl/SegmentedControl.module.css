@@ -70,6 +70,7 @@
 
 .segment[data-focus-visible] {
   position: relative;
+  z-index: 1;
   box-shadow: var(--np-focus-ring);
 }
 

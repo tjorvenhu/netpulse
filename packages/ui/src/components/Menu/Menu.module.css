@@ -42,6 +42,7 @@
   color: var(--np-text);
 }
 
+.menu:focus-visible,
 .item:focus-visible {
   box-shadow: none;
 }
