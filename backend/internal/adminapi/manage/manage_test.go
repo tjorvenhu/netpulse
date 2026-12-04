@@ -709,6 +709,7 @@ func TestSettings(t *testing.T) {
 		{"scheduler.enabled": nil},
 		{"scheduler.enabled": 1},
 		{"scheduler.interval_sec": 5},
+		{"scheduler.interval_sec": 29}, // the scheduler would ignore it and plan every 300 s
 		{"agent.heartbeat_interval_sec": 601},
 		{"scheduler.bucket_shares": map[string]any{"regional": 1}},
 		{"scheduler.bucket_shares": map[string]any{"regional": 0.6, "global_reference": 0.2, "supra_regional": 0.15, "diagnostic": 0.1, "node_to_node": 0.05}},

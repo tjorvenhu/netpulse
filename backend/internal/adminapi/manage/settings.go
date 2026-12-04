@@ -123,7 +123,7 @@ var settingDefs = []settingDef{
 		description: "Emergency stop: while true, no node measures."},
 	{key: "scheduler.bucket_shares", typ: "object", affectsPlans: true, check: checkShares,
 		description: "Share of each node's budget per scheduler bucket. The values sum to 1."},
-	{key: "scheduler.interval_sec", typ: "integer", affectsPlans: true, check: checkInt(10, 3600),
+	{key: "scheduler.interval_sec", typ: "integer", affectsPlans: true, check: checkInt(30, 3600),
 		description: "Seconds between scheduler runs."},
 	{key: "enrollment.public_enabled", typ: "boolean", check: checkBool,
 		description: "Whether nodes can enroll without an enrollment token."},
