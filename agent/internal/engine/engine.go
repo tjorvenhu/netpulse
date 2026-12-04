@@ -227,6 +227,10 @@ func New(o Options) (*Engine, error) {
 	})
 	e.savedOffset = time.Duration(e.st.ClockOffsetMs) * time.Millisecond
 	e.clock = client.NewClock(o.Now, e.savedOffset, e.st.ClockOffsetKnown)
+	e.clock.SetMaxOffset(cfg.MaxClockOffset)
+	// A state file written by a build without these bounds may carry a
+	// plan issue time far ahead, which would refuse every real plan.
+	e.st.PlanIssuedAt = plan.CapIssuedAt(e.st.PlanIssuedAt, o.Now())
 	if cfg.Controller != nil {
 		e.cl = client.New(client.Deps{
 			Base: cfg.Controller, Audience: cfg.Audience(), HTTP: o.HTTP, Identity: id, Clock: e.clock,
@@ -239,7 +243,9 @@ func New(o Options) (*Engine, error) {
 	}); err != nil {
 		return fail(err)
 	}
-	e.budget = limits.NewBudget(e.clock.Now, e.st.Traffic)
+	// Traffic windows run on the system clock. The controller's time
+	// moves the corrected clock and must not open a fresh budget.
+	e.budget = limits.NewBudget(e.clock.Local, e.st.Traffic)
 	e.sampler = sysinfo.NewSampler(o.Now, e.started)
 	e.info = sysinfo.AgentInfo(o.Version, o.Commit, e.local.Profile, cfg.Channel, cfg.AutoUpdate, e.started)
 	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now})
@@ -506,12 +512,17 @@ func (e *Engine) loadCachedPlan() {
 		return
 	}
 	st := e.Snapshot()
-	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.clock.Now(), st.PlanIssuedAt)
+	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 	if err != nil {
 		e.log.Info("cached plan not usable", "reason", err.Error())
 		return
 	}
 	e.applyPlan(sp, p, false)
+}
+
+// planAt is the time plans and keys are judged at.
+func (e *Engine) planAt() plan.At {
+	return plan.At{Now: e.clock.Now(), Expiry: e.clock.Expiry()}
 }
 
 // applyPlan hands a verified plan to the executor.
@@ -542,10 +553,11 @@ func (e *Engine) applyPlan(sp *protocol.SignedPlan, p *protocol.Plan, persist bo
 		Tasks: tasks, Jobs: jobs, Rejected: rejected,
 		Limits: e.local.Effective(p.Limits), DoneJobs: done,
 	})
+	issued := plan.CapIssuedAt(p.IssuedAt, e.clock.Local())
 	e.mu.Lock()
 	e.curPlan, e.curSigned = p, sp
-	if p.IssuedAt.After(e.st.PlanIssuedAt) {
-		e.st.PlanIssuedAt = p.IssuedAt
+	if issued.After(e.st.PlanIssuedAt) {
+		e.st.PlanIssuedAt = issued
 		e.dirty = true
 	}
 	e.mu.Unlock()
@@ -572,7 +584,7 @@ func (e *Engine) dropPlan() {
 // planVersion returns the version being executed, "" if there is none or it
 // has expired.
 func (e *Engine) planVersion() string {
-	now := e.clock.Now()
+	now := e.clock.Expiry()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.curPlan == nil || !now.Before(e.curPlan.ExpiresAt) {
@@ -695,13 +707,13 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 		e.log.Warn("the controller key list is not signed: no key pinned")
 		return false
 	}
-	list, err := protocol.VerifyKeyList(*resp.Signed, trusted, nodeID, e.clock.Now())
+	list, err := protocol.VerifyKeyList(*resp.Signed, trusted, nodeID, e.clock.Expiry())
 	if err != nil {
 		e.log.Warn("the controller key list is not signed by a pinned key: no key pinned", "error", err.Error())
 		return false
 	}
 	e.mu.Lock()
-	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(list.ControllerKeys), e.clock.Now())
+	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(list.ControllerKeys), e.clock.Expiry())
 	if len(m.added) > 0 {
 		e.st.ControllerKeys, e.dirty = merged, true
 	}
@@ -1003,7 +1015,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 	if e.mode() == state.ModeStopped {
 		return
 	}
-	now := e.clock.Now()
+	now := e.clock.Expiry()
 	current := e.planVersion()
 	e.mu.Lock()
 	cur := e.curPlan
@@ -1040,7 +1052,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 		return
 	}
 	st := e.Snapshot()
-	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 	gap := keyRefreshGap
 	if k := e.o.Test.KeyRefreshGap; k > 0 {
 		gap = k
@@ -1051,7 +1063,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 		e.keysTriggeredAt = e.o.Now()
 		if e.refreshKeys(ctx) {
 			st = e.Snapshot()
-			p, err = plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+			p, err = plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 		}
 	}
 	if err != nil {

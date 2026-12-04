@@ -127,7 +127,7 @@ func TestVerify(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Verify(tc.sp, tc.keys, node, now, tc.notBefore)
+			p, err := Verify(tc.sp, tc.keys, node, At{Now: now}, tc.notBefore)
 			if tc.want == nil {
 				if err != nil || p == nil || p.Version != "v7" {
 					t.Fatalf("Verify = %v, %v; want the plan", p, err)
@@ -138,6 +138,53 @@ func TestVerify(t *testing.T) {
 				t.Fatalf("Verify = %v, %v; want %v", p, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestVerifyJudgesExpiryByTheLaterClock: a controller that sets the agent's
+// corrected clock back cannot keep an expired plan or key alive, because
+// expiry is judged by the later of the corrected and the system clock.
+func TestVerifyJudgesExpiryByTheLaterClock(t *testing.T) {
+	pub, priv := newKey(t)
+	keyEnd := now.Add(30 * time.Minute)
+	pinned := []protocol.ControllerKey{{KeyID: "k1", PublicKey: protocol.EncodePublicKey(pub)}}
+	expiring := []protocol.ControllerKey{{KeyID: "k1", PublicKey: protocol.EncodePublicKey(pub), NotAfter: &keyEnd}}
+	p := validPlan() // expires at now + 1 h
+	sp := sign(priv, "k1", encode(t, p))
+	tests := []struct {
+		name string
+		keys []protocol.ControllerKey
+		at   At
+		want error
+	}{
+		{"both clocks before expiry", pinned, At{Now: now, Expiry: now}, nil},
+		{"system clock past the plan, corrected clock set back", pinned, At{Now: now.Add(-10 * time.Minute), Expiry: now.Add(2 * time.Hour)}, ErrExpired},
+		{"system clock past the key, corrected clock set back", expiring, At{Now: now, Expiry: now.Add(45 * time.Minute)}, ErrUnknownKey},
+		{"an earlier Expiry does not extend anything", pinned, At{Now: now.Add(2 * time.Hour), Expiry: now}, ErrExpired},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Verify(sp, tc.keys, node, tc.at, time.Time{})
+			if tc.want == nil {
+				if err != nil || got == nil {
+					t.Fatalf("Verify = %v, %v; want the plan", got, err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Verify = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCapIssuedAt(t *testing.T) {
+	local := now
+	if got := CapIssuedAt(now.Add(-time.Minute), local); !got.Equal(now.Add(-time.Minute)) {
+		t.Errorf("a past issue time changed to %v", got)
+	}
+	if got := CapIssuedAt(now.AddDate(5, 0, 0), local); !got.Equal(local.Add(futureTolerance)) {
+		t.Errorf("an issue time five years ahead is remembered as %v, want the system clock plus the tolerance", got)
 	}
 }
 

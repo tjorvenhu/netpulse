@@ -46,10 +46,41 @@ const (
 	MaxJobRetries   = 5
 )
 
+// At is the time a plan is judged at.
+type At struct {
+	// Now is the local clock corrected by the offset to the controller.
+	Now time.Time
+	// Expiry is the later of Now and the uncorrected system clock. The
+	// expiry of the plan and of the keys is judged by it, so a controller
+	// that sets the agent's clock back cannot keep either alive. A value
+	// before Now counts as Now.
+	Expiry time.Time
+}
+
+func (a At) expiry() time.Time {
+	if a.Expiry.After(a.Now) {
+		return a.Expiry
+	}
+	return a.Now
+}
+
+// CapIssuedAt bounds the issue time that is remembered as the newest plan
+// (the notBefore of the next Verify) to the system clock plus the tolerance
+// for plans from the future. A plan dated ahead, signed with a stolen key or
+// accepted while the clock was wrong, then blocks newer real plans for a few
+// minutes at most instead of until its date.
+func CapIssuedAt(issued, local time.Time) time.Time {
+	if limit := local.Add(futureTolerance); issued.After(limit) {
+		return limit
+	}
+	return issued
+}
+
 // Verify authenticates a signed plan and checks its envelope. keys are the
-// pinned controller keys; now is the corrected clock; notBefore is the issue
-// time of the newest plan accepted so far (zero if none).
-func Verify(sp *protocol.SignedPlan, keys []protocol.ControllerKey, nodeID string, now, notBefore time.Time) (*protocol.Plan, error) {
+// pinned controller keys; notBefore is the issue time of the newest plan
+// accepted so far (zero if none).
+func Verify(sp *protocol.SignedPlan, keys []protocol.ControllerKey, nodeID string, at At, notBefore time.Time) (*protocol.Plan, error) {
+	now, expiry := at.Now, at.expiry()
 	if sp == nil || len(sp.Plan) == 0 || len(sp.Plan) > protocol.MaxRequestBytes*2 {
 		return nil, ErrMalformed
 	}
@@ -61,7 +92,7 @@ func Verify(sp *protocol.SignedPlan, keys []protocol.ControllerKey, nodeID strin
 		if k.KeyID != "" && k.KeyID != sp.KeyID {
 			continue
 		}
-		if k.NotAfter != nil && now.After(*k.NotAfter) {
+		if k.NotAfter != nil && expiry.After(*k.NotAfter) {
 			continue
 		}
 		pub, err := protocol.DecodePublicKey(k.PublicKey)
@@ -92,7 +123,7 @@ func Verify(sp *protocol.SignedPlan, keys []protocol.ControllerKey, nodeID strin
 		return nil, ErrWrongNode
 	case p.ExpiresAt.Sub(p.IssuedAt) > protocol.MaxPlanValidity:
 		return nil, ErrValidity
-	case !now.Before(p.ExpiresAt):
+	case !expiry.Before(p.ExpiresAt):
 		return nil, ErrExpired
 	case p.IssuedAt.After(now.Add(futureTolerance)):
 		return nil, ErrFromFuture

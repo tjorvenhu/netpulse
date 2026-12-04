@@ -304,6 +304,17 @@ func (e *Executor) shutdown() {
 
 func (e *Executor) corrected(local time.Time) time.Time { return local.Add(e.d.Offset()) }
 
+// deadline converts a deadline in controller time to the local clock. It is
+// the earlier of the deadline as the corrected clock sees it and the deadline
+// read on the system clock, so an offset that puts the agent's time back
+// cannot stretch a plan or a job lease.
+func (e *Executor) deadline(controller time.Time) time.Time {
+	if off := e.d.Offset(); off > 0 {
+		return controller.Add(-off)
+	}
+	return controller
+}
+
 func (e *Executor) nextWake() (time.Time, bool) {
 	var wake time.Time
 	set := func(t time.Time) {
@@ -318,7 +329,7 @@ func (e *Executor) nextWake() (time.Time, bool) {
 		set(e.rateWait)
 	}
 	if e.active.Load() {
-		set(e.plan.ExpiresAt.Add(-e.d.Offset()))
+		set(e.deadline(e.plan.ExpiresAt))
 	}
 	return wake, !wake.IsZero()
 }
@@ -477,7 +488,7 @@ func (e *Executor) emit(r protocol.Result, due, started time.Time) {
 }
 
 func (e *Executor) activeNow(now time.Time) bool {
-	return e.plan != nil && !e.plan.Paused && !e.paused && e.corrected(now).Before(e.plan.ExpiresAt)
+	return e.plan != nil && !e.plan.Paused && !e.paused && now.Before(e.deadline(e.plan.ExpiresAt))
 }
 
 // reschedule rebuilds the schedule from the plan. Occurrences that are
@@ -613,7 +624,7 @@ func (e *Executor) dispatch(now time.Time) {
 				heap.Pop(&e.ready)
 				continue
 			}
-			if !e.corrected(now).Before(js.job.NotAfter) {
+			if !now.Before(e.deadline(js.job.NotAfter)) {
 				heap.Pop(&e.ready)
 				e.expireJob(js, now)
 				continue
@@ -772,7 +783,7 @@ func (e *Executor) settle(it readyItem, res protocol.Result, due, started time.T
 		return
 	}
 	js.pending = false
-	notAfter := js.job.NotAfter.Add(-e.d.Offset())
+	notAfter := e.deadline(js.job.NotAfter)
 	if !res.Success && retryable(res.ErrorClass) && js.attempt < js.job.MaxRetries {
 		js.attempt++
 		retryAt := now.Add(time.Duration(1<<min(js.attempt-1, 5))*time.Second + rand.N(time.Second))

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 	"github.com/tjorvenhu/netpulse/protocol"
@@ -24,6 +25,14 @@ import (
 
 // Prefix of every configuration key.
 const Prefix = "NETPULSE_"
+
+// Bounds of NETPULSE_MAX_CLOCK_OFFSET. Below a minute the offset could not
+// even cover the controller's replay window; above a day the host's clock is
+// broken and must be fixed instead.
+const (
+	MinClockOffset = time.Minute
+	MaxClockOffset = 24 * time.Hour
+)
 
 // DefaultFile is read when it exists and no other file was named.
 const DefaultFile = "/etc/netpulse/agent.conf"
@@ -67,6 +76,7 @@ var Keys = []Key{
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
 	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},
 	{Name: "PAUSED", Help: "start paused: heartbeat only, no measurements (0/1)"},
+	{Name: "MAX_CLOCK_OFFSET", Help: "largest correction of the system clock taken from the controller, e.g. 10m (default 10m, at most 24h)"},
 	{Name: "INFO_URL", Help: "URL named in the User-Agent of HTTP measurements"},
 	{Name: "LOG_LEVEL", Help: "debug, info, warn or error"},
 	{Name: "LOG_FORMAT", Help: "json or text"},
@@ -98,6 +108,10 @@ type Config struct {
 	InfoURL                 string
 	LogLevel                slog.Level
 	LogFormat               string
+
+	// MaxClockOffset bounds the offset to the controller's clock. Zero
+	// selects the agent's default.
+	MaxClockOffset time.Duration
 
 	// File is the configuration file that was read, empty if none.
 	File string
@@ -350,6 +364,13 @@ func Load(in Input) (*Config, error) {
 	}
 	if err := boolean("PAUSED", &c.Paused); err != nil {
 		return nil, err
+	}
+	if s := strings.TrimSpace(values["MAX_CLOCK_OFFSET"]); s != "" {
+		d, err := time.ParseDuration(s)
+		if err != nil || d < MinClockOffset || d > MaxClockOffset {
+			return fail("MAX_CLOCK_OFFSET", fmt.Errorf("must be a duration between %s and %s, not %q", MinClockOffset, MaxClockOffset, s))
+		}
+		c.MaxClockOffset = d
 	}
 	if raw := strings.TrimSpace(values["INFO_URL"]); raw != "" {
 		u, err := url.Parse(raw)

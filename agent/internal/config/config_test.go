@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -118,6 +119,7 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_PAUSED=on",
 		"NETPULSE_INFO_URL=https://example.org/about",
 		"NETPULSE_LOG_FORMAT=text",
+		"NETPULSE_MAX_CLOCK_OFFSET=2h",
 	}
 	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
 	if err != nil {
@@ -129,7 +131,7 @@ func TestAllKeys(t *testing.T) {
 	if c.Audience() != "controller.example.org:8443" {
 		t.Errorf("audience = %s", c.Audience())
 	}
-	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" {
+	if c.EnrollmentToken != "tok-123" || !c.AutoUpdate || !c.Paused || c.LogFormat != "text" || c.MaxClockOffset != 2*time.Hour {
 		t.Errorf("%+v", c)
 	}
 	if len(c.ControllerKeys) != 1 || c.ControllerKeys[0] != key {
@@ -220,6 +222,10 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_INFO_URL=javascript:alert(1)",
 		"NETPULSE_LOG_LEVEL=loud",
 		"NETPULSE_LOG_FORMAT=xml",
+		"NETPULSE_MAX_CLOCK_OFFSET=10",
+		"NETPULSE_MAX_CLOCK_OFFSET=30s",
+		"NETPULSE_MAX_CLOCK_OFFSET=720h",
+		"NETPULSE_MAX_CLOCK_OFFSET=-1h",
 		"NETPULSE_ENROLLMENT_TOKEN=" + strings.Repeat("x", 600),
 	}
 	for _, kv := range cases {

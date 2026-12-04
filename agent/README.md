@@ -86,6 +86,7 @@ file.
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
 | `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
 | `NETPULSE_PAUSED` | `0` | `1` starts paused: heartbeat only, no measurements. The controller cannot lift it. |
+| `NETPULSE_MAX_CLOCK_OFFSET` | `10m` | Largest correction of the system clock the agent takes from the controller, `1m` to `24h`. See "Time". |
 | `NETPULSE_INFO_URL` | controller URL + `/about/measurements` | URL named in the User-Agent of HTTP measurements. |
 | `NETPULSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `NETPULSE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to stderr, timestamps are UTC. |
@@ -265,6 +266,22 @@ Not collected: hostname, user names, process lists, interface names, MAC address
 - Both are corrected by the clock offset against the controller. The offset comes from
   `server_time` in the controller's answers, with the round trip halved.
 - A request refused with `clock_skew` makes the agent adopt the controller's time and retry once.
+- The offset is bounded: at most 10 minutes either way, or what the operator set with
+  `NETPULSE_MAX_CLOCK_OFFSET` (at most 24 hours). A controller time beyond the bound is not
+  adopted: the offset stays at the bound and the agent logs an error at most every 10 minutes.
+  The controller, or a party that rewrites `server_time` on the way, can therefore move the
+  agent's time by the bound and no further.
+- Traffic budgets (hour, day, month) run on the system clock alone. The controller's time does
+  not move them. A system clock that steps back keeps the running windows.
+- The expiry of a plan, of a job lease and of a controller key is judged by the later of the
+  corrected and the system clock. An offset that puts the agent's time back does not keep
+  anything alive. The issue time remembered for the rollback check is capped at the system
+  clock plus 5 minutes, so a plan dated ahead blocks newer plans for minutes at most.
+- A host whose clock is off by more than the bound (a Raspberry Pi without a real time clock
+  before NTP has synchronized) gets its requests refused with `clock_skew` and measures nothing.
+  The log says so. Once the system clock is right, the next answer fixes the offset and the
+  agent continues. Fix the clock, raise `NETPULSE_MAX_CLOCK_OFFSET` only where that is not
+  possible.
 - Durations inside a result come from the monotonic clock and do not depend on the offset.
 - Every task runs on a fixed grid: interval boundaries since the Unix epoch plus an offset derived
   from node key and task ID. The offset spreads nodes and tasks evenly and stays the same across

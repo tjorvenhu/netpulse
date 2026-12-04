@@ -40,7 +40,7 @@ confirm or change proposed items. "Planned" names a phase of `../roadmap.md`.
 | Enrollment | `EnrollRequest` with the public key and a proof: signature over `NP1-ENROLL`, the controller host as audience, the public key, a timestamp and a nonce | `protocol.EnrollProofMessage` |
 | Binding to private infrastructure | optional enrollment token, stored as SHA-256 with use limit and expiry | `enrollment_tokens` |
 | Every later request | headers `X-NP-Node`, `X-NP-Timestamp`, `X-NP-Nonce`, `X-NP-Signature`, `X-NP-Protocol`. Signature over `NP1-REQUEST`, method, path and query, node ID, timestamp, nonce and the SHA-256 of the body as sent | `protocol.RequestSigningMessage`, verified in `backend/internal/agentapi` |
-| Freshness | timestamp within 90 seconds of server time, nonce remembered for that window. Error responses carry the server time so that an agent with a wrong clock can adjust | `protocol.MaxClockSkew` |
+| Freshness | timestamp within 90 seconds of server time, nonce remembered for that window. Error responses carry the server time so that an agent with a wrong clock can adjust. The agent adjusts by at most 10 minutes (operator setting `NETPULSE_MAX_CLOCK_OFFSET`, at most 24 hours), and its traffic budgets and the expiry of plans and keys do not follow the controller's time (`threat-model.md`, B3-4) | `protocol.MaxClockSkew`, `agent/internal/client/clock.go` |
 | Authorization | a node may read its own plan, upload results for its own tasks, and deregister itself. Nothing else | `agentapi` |
 | Revocation | `node_identities.revoked_at`. Every request of a revoked identity is answered with the code `revoked` | `agentapi` |
 
@@ -599,7 +599,8 @@ Before the first node enrolls:
 - [ ] Alerts for ingest lag, scheduler and mass offline are connected to a channel somebody
       reads (`../operations/monitoring.md`).
 - [ ] The opt-out address on the measurement information page reaches a person.
-- [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds.
+- [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds, and
+      agents follow the server's time by at most 10 minutes.
 
 ## Responsible disclosure
 

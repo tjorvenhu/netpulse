@@ -370,7 +370,9 @@ func TestClockSkewRecovery(t *testing.T) {
 	t.Parallel()
 	ctl := testcontroller.New()
 	defer ctl.Close()
-	ctl.ShiftClock(17 * time.Minute)
+	// Inside the bound of the offset (client.DefaultMaxOffset); beyond it
+	// see TestOperatorRaisesTheClockBound.
+	ctl.ShiftClock(7 * time.Minute)
 	target := modtest.Listen(t, nil)
 	a := startAgent(t, ctl, t.TempDir(), setup{})
 	id := node(t, ctl)
@@ -381,7 +383,7 @@ func TestClockSkewRecovery(t *testing.T) {
 		t.Errorf("clock_skew answers = %d, want exactly the one that revealed the offset", got)
 	}
 	hb := lastHeartbeat(ctl, id)
-	if hb.Metrics.ClockOffsetMs == nil || *hb.Metrics.ClockOffsetMs < 16*60*1000 || *hb.Metrics.ClockOffsetMs > 18*60*1000 {
+	if hb.Metrics.ClockOffsetMs == nil || *hb.Metrics.ClockOffsetMs < 6*60*1000 || *hb.Metrics.ClockOffsetMs > 8*60*1000 {
 		t.Errorf("reported clock offset = %v", hb.Metrics.ClockOffsetMs)
 	}
 	// Result timestamps are on the controller's clock.
@@ -390,9 +392,9 @@ func TestClockSkewRecovery(t *testing.T) {
 		t.Errorf("started_at is %v away from controller time", d)
 	}
 	// The controller's clock jumps while the agent runs.
-	ctl.ShiftClock(-2 * time.Hour)
+	ctl.ShiftClock(-8 * time.Minute)
 	waitHeartbeat(t, ctl, id, "the new offset", func(hb protocol.HeartbeatRequest) bool {
-		return hb.Metrics.ClockOffsetMs != nil && *hb.Metrics.ClockOffsetMs < -110*60*1000
+		return hb.Metrics.ClockOffsetMs != nil && *hb.Metrics.ClockOffsetMs < -7*60*1000
 	})
 	// The offset is persisted for the next start.
 	waitFor(t, "persisted offset", func() bool { st := a.eng.Snapshot(); return st.ClockOffsetKnown })
