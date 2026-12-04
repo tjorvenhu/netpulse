@@ -246,6 +246,13 @@ export const opsTargets = {
       'Knoten messen das Ziel ab dem nächsten Lauf des Schedulers. Wählen Sie die Grundlage, die das erlaubt.',
     approveAnchorText: 'Ein Anker braucht die Grundlage eigene Infrastruktur.',
     approved: '{name} freigegeben.',
+    approveSelected: '{count, plural, one {# Ziel freigeben} other {# Ziele freigeben}}',
+    bulkApproveTitle: '{count, plural, one {# Ziel freigeben?} other {# Ziele freigeben?}}',
+    bulkApproveText:
+      'Knoten messen die Ziele ab dem nächsten Lauf des Schedulers. Die Grundlage und die Notiz gelten für alle ausgewählten Ziele.',
+    bulkApproveSubmit: '{count, plural, one {# Ziel freigeben} other {# Ziele freigeben}}',
+    bulkApproved: '{count, plural, one {# Ziel freigegeben.} other {# Ziele freigegeben.}}',
+    bulkPartial: '{approved} freigegeben, {failed} nicht. Die übrigen bleiben in der Prüfung.',
     rejectTitle: '{name} ablehnen?',
     rejectText: 'Das Ziel wird nicht gemessen. Es lässt sich später freigeben.',
     rejected: '{name} abgelehnt.',

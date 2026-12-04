@@ -10,6 +10,8 @@ import { Tag, type TagTone } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
 
+import { isApprovalBasis } from './basis';
+
 export const TARGET_STATUSES: readonly TargetStatus[] = [
   'pending_review',
   'approved',
@@ -54,19 +56,7 @@ export const MEASUREMENT_TYPES: readonly MeasurementType[] = [
   'throughput',
 ];
 
-export const APPROVAL_BASES = [
-  'public_service',
-  'operator_documented',
-  'own_infrastructure',
-  'explicit_permission',
-  'community_submitted',
-] as const;
-
-export type ApprovalBasis = (typeof APPROVAL_BASES)[number];
-
-export function isApprovalBasis(value: string): value is ApprovalBasis {
-  return (APPROVAL_BASES as readonly string[]).includes(value);
-}
+export { APPROVAL_BASES, isApprovalBasis, type ApprovalBasis } from './basis';
 
 /** protocol.AllowedPorts: destination ports a measurement may use unless the target is an anchor. */
 export const ALLOWED_PORTS: Partial<Record<MeasurementType, number[]>> = {

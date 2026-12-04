@@ -245,6 +245,13 @@ export const opsTargets = {
       'Nodes measure the target from the next scheduler run on. Choose the basis that allows it.',
     approveAnchorText: 'An anchor needs the basis own infrastructure.',
     approved: '{name} approved.',
+    approveSelected: '{count, plural, one {Approve # target} other {Approve # targets}}',
+    bulkApproveTitle: '{count, plural, one {Approve # target?} other {Approve # targets?}}',
+    bulkApproveText:
+      'Nodes measure the targets from the next scheduler run. The basis and the note apply to every selected target.',
+    bulkApproveSubmit: '{count, plural, one {Approve # target} other {Approve # targets}}',
+    bulkApproved: '{count, plural, one {# target approved.} other {# targets approved.}}',
+    bulkPartial: '{approved} approved, {failed} not. The others stay in review.',
     rejectTitle: 'Reject {name}?',
     rejectText: 'The target is not measured. It can be approved later.',
     rejected: '{name} rejected.',

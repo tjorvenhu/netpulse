@@ -31,6 +31,7 @@ import { useT } from '@/i18n/client';
 
 import { PAGE_SIZE } from '../_parts/filters';
 import { TARGET_CATEGORIES, type ReviewAction } from '../_parts/labels';
+import { BulkApproveDialog } from '../_parts/BulkApproveDialog';
 import { ReviewDialog, type ReviewRequest } from '../_parts/ReviewDialog';
 import local from '../_parts/targets.module.css';
 
@@ -61,6 +62,8 @@ export function PendingView({ initial }: { initial: Envelope<AdminTarget[]> }) {
 
   const [review, setReview] = useState<ReviewRequest | null>(null);
   const ask = (target: AdminTarget, action: ReviewAction) => setReview({ target, action });
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulk, setBulk] = useState<AdminTarget[] | null>(null);
 
   const columns = useMemo<DataTableColumn<AdminTarget>[]>(() => {
     const out: DataTableColumn<AdminTarget>[] = [
@@ -190,6 +193,26 @@ export function PendingView({ initial }: { initial: Envelope<AdminTarget[]> }) {
         columns={columns}
         getRowId={(row) => row.id}
         storageKey="admin.targets.pending"
+        selectable={canReview}
+        selectedIds={selected}
+        onSelectionChange={setSelected}
+        bulkActions={
+          canReview
+            ? (ids) => (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  iconStart={<Check />}
+                  onPress={() => {
+                    const rows = list.rows.filter((row) => ids.includes(row.id));
+                    if (rows.length > 0) setBulk(rows);
+                  }}
+                >
+                  {t('opsTargets.review.approveSelected', { count: ids.length })}
+                </Button>
+              )
+            : undefined
+        }
         toolbar={
           <FilterBar
             filters={filterDefs}
@@ -208,6 +231,14 @@ export function PendingView({ initial }: { initial: Envelope<AdminTarget[]> }) {
         emptyDescription={
           filtered ? t('opsTargets.list.emptyFiltered') : t('opsTargets.pending.emptyText')
         }
+      />
+      <BulkApproveDialog
+        targets={bulk}
+        onClose={() => setBulk(null)}
+        onDone={() => {
+          setSelected([]);
+          list.reload();
+        }}
       />
       <ReviewDialog
         request={review}
