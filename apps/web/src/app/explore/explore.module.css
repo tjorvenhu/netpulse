@@ -1,0 +1,82 @@
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--np-space-3) var(--np-space-5);
+  padding-bottom: var(--np-space-4);
+  border-bottom: 1px solid var(--np-line);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--np-space-3) var(--np-space-5);
+}
+
+.field {
+  display: grid;
+  gap: var(--np-space-1);
+}
+
+.fieldLabel {
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+  color: var(--np-text-2);
+}
+
+.targetTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-1);
+}
+
+.builder {
+  display: grid;
+  gap: var(--np-space-4);
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.note {
+  max-width: 76ch;
+  margin-bottom: var(--np-space-3);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+.quiet {
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.footerLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.heatmap {
+  display: grid;
+  gap: var(--np-space-2);
+  overflow-x: auto;
+}
+
+.axisNote {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
