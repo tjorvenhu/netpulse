@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -140,10 +141,7 @@ func EvaluateDropout(nodes map[uuid.UUID]NodeInfo, now time.Time, cfg Config) []
 		if g.offline < cfg.DropoutMinNodes || float64(g.offline)/float64(g.total) < cfg.DropoutMinShare {
 			continue
 		}
-		scopeType, id := anomaly.ScopeCountry, k[len(anomaly.ScopeCountry)+1:]
-		if k[:len(anomaly.ScopeASN)+1] == anomaly.ScopeASN+"|" {
-			scopeType, id = anomaly.ScopeASN, k[len(anomaly.ScopeASN)+1:]
-		}
+		scopeType, id, _ := strings.Cut(k, "|")
 		if scopeType == anomaly.ScopeCountry && len(g.asns) == 1 {
 			continue
 		}
@@ -236,16 +234,13 @@ func EvaluatePathChanges(pairs []PathPair, cfg Config) []PathBurst {
 			continue
 		}
 		b := PathBurst{Observed: g.observed, Changed: g.changed, Nodes: len(g.nodes)}
-		if k[:len(anomaly.ScopeTarget)+1] == anomaly.ScopeTarget+"|" {
-			b.ScopeType, b.ScopeID = anomaly.ScopeTarget, k[len(anomaly.ScopeTarget)+1:]
+		b.ScopeType, b.ScopeID, _ = strings.Cut(k, "|")
+		if b.ScopeType == anomaly.ScopeTarget {
 			if len(g.asns) < 2 {
 				continue
 			}
-		} else {
-			b.ScopeType, b.ScopeID = anomaly.ScopeASN, k[len(anomaly.ScopeASN)+1:]
-			if len(g.targets) < 2 || b.ScopeID == "0" {
-				continue
-			}
+		} else if len(g.targets) < 2 || b.ScopeID == "0" {
+			continue
 		}
 		for a := range g.asns {
 			b.ASNs = append(b.ASNs, a)
