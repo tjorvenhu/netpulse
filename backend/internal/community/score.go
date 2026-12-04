@@ -766,8 +766,8 @@ func explanations(counted []*scoredNode, pop *Population, now time.Time) [5]stri
 
 // Flag thresholds. Flags are signals for administrators. They never change a score.
 const (
-	flagClusterNodes      = 4   // nodes in one /24 or /48
-	flagBurstNodes        = 4   // nodes registered within flagBurstWindow
+	flagClusterNodes      = 4 // nodes in one /24 or /48
+	flagBurstNodes        = 4 // nodes registered within flagBurstWindow
 	flagBurstWindow       = 10 * time.Minute
 	flagSameCapabilities  = 5   // nodes with an identical capability set
 	flagScoreJumpPoints   = 150 // points gained since the previous day

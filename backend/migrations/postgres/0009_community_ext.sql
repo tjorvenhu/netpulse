@@ -75,6 +75,7 @@ ALTER TABLE node_contributions
   ADD COLUMN trusted_since      timestamptz,    -- start of the current unbroken period at trust level trusted
   ADD COLUMN ipv6_since         timestamptz,
   ADD COLUMN uptime_90d         real,
+  ADD COLUMN uptime_days_90     integer NOT NULL DEFAULT 0, -- days with heartbeat history inside the 90-day window
   ADD COLUMN heartbeat_stability real,          -- share of heartbeats that arrived on time, 30 days
   ADD COLUMN interruptions_30d  integer,
   ADD COLUMN agreement          real,           -- 0..1, success rate compared with other nodes on the same targets
