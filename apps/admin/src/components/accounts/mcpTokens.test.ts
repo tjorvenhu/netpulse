@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { mcpCommand, tokenState } from './mcpTokens';
+import type { SessionInfo } from '@netpulse/api-client';
+
+import { mcpCommand, tokenState, writeScopeBlock } from './mcpTokens';
 
 describe('mcpCommand', () => {
   it.each([
@@ -24,6 +26,7 @@ describe('tokenState', () => {
     last_used_at: null,
     expires_at: '2026-12-31T00:00:00Z',
     revoked_at: null,
+    scope: 'read' as const,
   };
 
   it.each([
@@ -36,5 +39,19 @@ describe('tokenState', () => {
     ],
   ] as const)('is %s', (state, row) => {
     expect(tokenState(row, now)).toBe(state);
+  });
+});
+
+describe('writeScopeBlock', () => {
+  const session = (permissions: string[], mfa: boolean) =>
+    ({ permissions, user: { mfa_enabled: mfa } }) as unknown as SessionInfo;
+
+  it.each([
+    ['an analyst', ['nodes.read', 'views.write'], true, 'role'],
+    ['an operator without a second factor', ['nodes.read', 'nodes.write'], false, 'mfa'],
+    ['an operator with a second factor', ['nodes.read', 'targets.review'], true, null],
+    ['an administrator', ['settings.write'], true, null],
+  ] as const)('blocks %s with %s', (_who, permissions, mfa, want) => {
+    expect(writeScopeBlock(session([...permissions], mfa))).toBe(want);
   });
 });

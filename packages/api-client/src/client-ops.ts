@@ -10,6 +10,7 @@ import type {
   CampaignInput,
   DiscoveryRun,
   DiscoverySource,
+  DiscoverySourceUpdate,
   DiscoverySyncStarted,
   EnrollmentToken,
   EnrollmentTokenCreated,
@@ -329,6 +330,9 @@ export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
       /** Every source at once. Not paginated. */
       sources: (o?: RequestOptions) =>
         get<DiscoverySource[]>(`${ADMIN}/discovery/sources`, undefined, o),
+      /** Switches a source on or off. Needs settings.write: running a source is a licence decision. */
+      update: (id: string, body: DiscoverySourceUpdate, o?: RequestOptions) =>
+        patch<DiscoverySource>(`${ADMIN}/discovery/sources/${seg(id)}`, body, o),
       sync: (id: string, o?: RequestOptions) =>
         post<DiscoverySyncStarted>(`${ADMIN}/discovery/sources/${seg(id)}/sync`, undefined, o),
       runs: (params?: DiscoveryRunListParams, o?: RequestOptions) =>

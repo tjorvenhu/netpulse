@@ -1649,6 +1649,19 @@ function sources(ctx: Ctx): Reply<DiscoverySource[]> {
   return { data: data.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
+/** PATCH /discovery/sources/:id: switches a source on or off, like the server. */
+function updateSource(ctx: Ctx): Reply<DiscoverySource> {
+  const state = settleRuns(ctx.world, ctx.now);
+  const source = state.sources.find((entry) => entry.id === param(ctx, 'id'));
+  if (!source) throw notFound('There is no source with this id.');
+  const body = bodyObject(ctx);
+  if (typeof body.enabled !== 'boolean') {
+    throw validation([{ field: 'enabled', message: 'is required' }]);
+  }
+  source.enabled = body.enabled;
+  return { data: sourceView(state, source) };
+}
+
 function syncSource(ctx: Ctx): Reply<DiscoverySyncStarted> {
   const state = settleRuns(ctx.world, ctx.now);
   const source = state.sources.find((entry) => entry.id === param(ctx, 'id'));
@@ -1715,6 +1728,7 @@ export const OPS_TARGETS_ROUTES: [
   ['PATCH', '/blocklist/:id', updateBlock],
   ['DELETE', '/blocklist/:id', deleteBlock],
   ['GET', '/discovery/sources', sources],
+  ['PATCH', '/discovery/sources/:id', updateSource],
   ['POST', '/discovery/sources/:id/sync', syncSource],
   ['GET', '/discovery/runs', runs],
 ];

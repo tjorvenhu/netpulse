@@ -67,6 +67,19 @@ describe('demo operator tokens', () => {
     }
   });
 
+  it('takes the scope read (default) or write and lists it', async () => {
+    const tokens = demoClient(37).admin.operatorTokens;
+    expect((await tokens.create({ name: 'Reader' })).data.scope).toBe('read');
+    const writer = (await tokens.create({ name: 'Writer', scope: 'write' })).data;
+    expect(writer.scope).toBe('write');
+    const listed = (await tokens.list()).data;
+    expect(listed.find((token) => token.id === writer.id)?.scope).toBe('write');
+    expect(new Set(listed.map((token) => token.scope))).toEqual(new Set(['read', 'write']));
+    const error = await problemOf(tokens.create({ name: 'Odd', scope: 'admin' as never }));
+    expect(error.status).toBe(400);
+    expect(error.fieldErrors).toHaveProperty('scope');
+  });
+
   it('refuses an eleventh active token with a conflict', async () => {
     const tokens = demoClient(34).admin.operatorTokens;
     const activeNow = (await tokens.list()).data.filter(

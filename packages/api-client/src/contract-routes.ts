@@ -236,6 +236,7 @@ export const OPENAPI_ROUTES = {
   'admin.blocklist.update': 'PATCH /api/admin/v1/blocklist/{id}',
   'admin.blocklist.remove': 'DELETE /api/admin/v1/blocklist/{id}',
   'admin.discovery.sources': 'GET /api/admin/v1/discovery/sources',
+  'admin.discovery.update': 'PATCH /api/admin/v1/discovery/sources/{id}',
   'admin.discovery.sync': 'POST /api/admin/v1/discovery/sources/{id}/sync',
   'admin.discovery.runs': 'GET /api/admin/v1/discovery/runs',
   'admin.incidents.list': 'GET /api/admin/v1/incidents',
