@@ -55,6 +55,9 @@ func (a *API) Mount(rt *httpx.Router) {
 	a.mountDiscovery(rt)
 	a.mountPlans(rt)
 	a.mountScheduler(rt)
+	a.mountMeasurements(rt)
+	a.mountJobs(rt)
+	a.mountCampaigns(rt)
 }
 
 // route registers one handler behind a permission.

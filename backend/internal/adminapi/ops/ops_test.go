@@ -305,7 +305,8 @@ func TestHandlersWithoutDatabase(t *testing.T) {
 	a := New(core.Deps{})
 	for name, h := range map[string]httpx.HandlerFunc{"targets": a.listTargets, "pending": a.pendingTargets, "providers": a.listProviders,
 		"entities": a.listEntities, "blocklist": a.listBlocklist, "sources": a.listSources, "runs": a.listRuns,
-		"plans": a.listPlans, "scheduler": a.getScheduler, "assignments": a.listAssignments} {
+		"plans": a.listPlans, "scheduler": a.getScheduler, "assignments": a.listAssignments,
+		"measurements": a.listMeasurements, "jobs": a.listJobs, "campaigns": a.listCampaigns} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 		if rec.Code != 503 {
@@ -322,6 +323,8 @@ func TestHandlersWithoutDatabase(t *testing.T) {
 		"create plan":     {a.createPlan, `{"name":"X","measurement_type":"ping","target_selector":{"tags":["x"]}}`},
 		"emergency stop":  {a.emergencyStop, `{"reason":"test of the stop"}`},
 		"resume":          {a.emergencyResume, ``},
+		"create job":      {a.createJobs, `{"node_ids":["01890000-0000-7000-8000-000000000001"],"target_id":"01890000-0000-7000-8000-000000000002","measurement_type":"ping"}`},
+		"create campaign": {a.createCampaign, `{"name":"X","measurement_type":"ping","target_ids":["01890000-0000-7000-8000-000000000002"],"ends_at":"2999-01-01T00:00:00Z"}`},
 	} {
 		rec := httptest.NewRecorder()
 		c.h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader(c.body)))
