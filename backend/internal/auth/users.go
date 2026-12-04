@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/namecheck"
 )
 
 // errInvalidCredentials is the one answer for an unknown address, a wrong
@@ -286,6 +288,9 @@ func (s *Service) Register(ctx context.Context, email, password, displayName, lo
 	if err := ValidatePassword(password, email); err != nil {
 		return err
 	}
+	if err := s.registerNameProblem(ctx, displayName); err != nil {
+		return err
+	}
 	if locale != "de" {
 		locale = "en"
 	}
@@ -328,6 +333,25 @@ func (s *Service) Register(ctx context.Context, email, password, displayName, lo
 		Text: "Confirm your email address to activate your " + s.opt.BrandName + " account:\n\n" +
 			s.siteLink(ScopeWeb, s.opt.VerifyEmailPath, token) + "\n\nThe link is valid for 48 hours. If you did not sign up, ignore this mail.\n"})
 	return nil
+}
+
+// registerNameProblem refuses a display name that passes for the platform or
+// an official role, or matches a row of reserved_handles. Only for
+// self-service sign-up: administrators name accounts freely.
+func (s *Service) registerNameProblem(ctx context.Context, displayName string) error {
+	if strings.TrimSpace(displayName) == "" {
+		return nil
+	}
+	var reserved []string
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(array_agg(handle::text), '{}') FROM reserved_handles`).Scan(&reserved); err != nil {
+		return fmt.Errorf("auth: reserved names: %w", err)
+	}
+	p := namecheck.Check(displayName, namecheck.Options{Subject: "display name", BrandName: s.opt.BrandName, Reserved: reserved})
+	if p.OK() {
+		return nil
+	}
+	return httpx.Validation("The display name cannot be used.",
+		contract.ProblemField{Field: "display_name", Message: p.Message, Code: p.FieldCode()})
 }
 
 // send delivers a mail in the background and logs a failure. Mail is never

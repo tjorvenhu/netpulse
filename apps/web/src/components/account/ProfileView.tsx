@@ -237,7 +237,10 @@ function ProfileForm({
               value={form.display_name}
               onChange={(value) => set('display_name', value)}
               maxLength={60}
-              errorMessage={fieldError('display_name')}
+              errorMessage={fieldMessage(save.error, 'display_name', {
+                reservedName: t('auth.errors.reservedName'),
+                nameNotAllowed: t('auth.errors.nameNotAllowed'),
+              })}
             />
             <Textarea
               label={t('account.profile.bio')}

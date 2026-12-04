@@ -61,6 +61,9 @@ export const auth = {
     tooLong: 'Use at most 128 characters.',
     required: 'This field is required.',
     email: 'Enter a valid email address.',
+    reservedName:
+      'This name is reserved. It must not look like the name of the platform or an official role such as admin or support.',
+    nameNotAllowed: 'This name is not allowed.',
   },
 };
 

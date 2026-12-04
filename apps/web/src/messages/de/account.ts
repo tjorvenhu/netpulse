@@ -62,6 +62,9 @@ export const auth: typeof enAuth = {
     tooLong: 'Höchstens 128 Zeichen.',
     required: 'Dieses Feld ist erforderlich.',
     email: 'Geben Sie eine gültige E-Mail-Adresse ein.',
+    reservedName:
+      'Dieser Name ist reserviert. Er darf nicht wie der Name der Plattform oder eine offizielle Rolle wie Admin oder Support aussehen.',
+    nameNotAllowed: 'Dieser Name ist nicht erlaubt.',
   },
 };
 

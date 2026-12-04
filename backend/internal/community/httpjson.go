@@ -40,14 +40,22 @@ type fieldError struct {
 	Message string `json:"message"`
 }
 
+// codedFieldError is a field error with a stable code, for messages that
+// clients translate (contract.ProblemField.code).
+type codedFieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+	Code    string `json:"code,omitempty"`
+}
+
 type problem struct {
-	Type          string       `json:"type"`
-	Title         string       `json:"title"`
-	Status        int          `json:"status"`
-	Detail        string       `json:"detail,omitempty"`
-	Code          string       `json:"code"`
-	Errors        []fieldError `json:"errors,omitempty"`
-	RetryAfterSec int          `json:"retry_after_sec,omitempty"`
+	Type          string            `json:"type"`
+	Title         string            `json:"title"`
+	Status        int               `json:"status"`
+	Detail        string            `json:"detail,omitempty"`
+	Code          string            `json:"code"`
+	Errors        []codedFieldError `json:"errors,omitempty"`
+	RetryAfterSec int               `json:"retry_after_sec,omitempty"`
 }
 
 var problemTitles = map[string]string{
@@ -133,6 +141,14 @@ func utcWalk(v reflect.Value) {
 }
 
 func writeProblem(w http.ResponseWriter, status int, code, detail string, errs ...fieldError) {
+	coded := make([]codedFieldError, 0, len(errs))
+	for _, e := range errs {
+		coded = append(coded, codedFieldError{Field: e.Field, Message: e.Message})
+	}
+	writeCodedProblem(w, status, code, detail, coded...)
+}
+
+func writeCodedProblem(w http.ResponseWriter, status int, code, detail string, errs ...codedFieldError) {
 	p := problem{
 		Type:   "about:blank",
 		Title:  problemTitles[code],

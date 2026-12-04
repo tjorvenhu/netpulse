@@ -394,7 +394,8 @@ They are visible to the owner only.
   user and is not derived from the email address or the account ID.
 - Optional free fields: display name, a bio of at most 280 characters, a website (HTTPS only).
   Whatever the user writes there is public once the profile is. A real name in the display
-  name is the user's choice.
+  name is the user's choice. A display name that looks like the platform, an official role or a
+  reserved name is refused, look-alike letters included.
 - Email address, user ID, node names, node IDs, addresses, prefixes, cities and coordinates
   never appear in a public response.
 

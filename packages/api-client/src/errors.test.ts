@@ -80,6 +80,18 @@ describe('ApiError', () => {
     expect(new ApiError({ type: 'about:blank', title: 'x', status: 500, code: 'unavailable' }).fieldErrors).toEqual({});
   });
 
+  it('keys the codes of the field errors that carry one', () => {
+    const coded = new ApiError({
+      ...problem,
+      errors: [
+        { field: 'display_name', message: 'The display name must not suggest an official role.', code: 'reserved_name' },
+        { field: 'bio', message: 'Too long.' },
+      ],
+    });
+    expect(coded.fieldCodes).toEqual({ display_name: 'reserved_name' });
+    expect(new ApiError(problem).fieldCodes).toEqual({});
+  });
+
   it('serializes to the problem', () => {
     const error = new ApiError(problem);
     expect(error.toJSON()).toBe(problem);

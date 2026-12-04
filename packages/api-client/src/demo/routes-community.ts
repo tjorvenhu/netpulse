@@ -38,6 +38,7 @@ import { countryByCode, countryName, distanceKm } from './geo';
 import { bodyObject, conflict, invalid, notFound, param, problem, stringField, validation, type Ctx, type Reply } from './http';
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoContributor, World } from './model';
+import { nameProblem } from './names';
 import { emptyLive, nextId, touch } from './world';
 import { DAY, iso, MINUTE, rngFor, round } from './rng';
 import { dailySeries } from './timeseries';
@@ -613,13 +614,21 @@ export function saveProfile(ctx: Ctx): Reply<ContributorProfileSettings> {
   const body = bodyObject(ctx);
   const handle = stringField(body, 'handle').toLowerCase();
   const displayName = stringField(body, 'display_name');
-  const errors: { field: string; message: string }[] = [];
+  const errors: { field: string; message: string; code?: string }[] = [];
   if (!/^[a-z0-9-]{3,30}$/.test(handle)) {
     errors.push({ field: 'handle', message: 'Use 3 to 30 characters: a to z, 0 to 9 and the hyphen.' });
   } else if (RESERVED_HANDLES.has(handle)) {
     errors.push({ field: 'handle', message: 'This handle is reserved.' });
   }
-  if (displayName.length > 60) errors.push({ field: 'display_name', message: 'Use at most 60 characters.' });
+  const nameRefused =
+    displayName !== '' && displayName !== me.profile.display_name
+      ? nameProblem(displayName, 'display name', [...RESERVED_HANDLES])
+      : null;
+  if (displayName.length > 60) {
+    errors.push({ field: 'display_name', message: 'Use at most 60 characters.' });
+  } else if (nameRefused) {
+    errors.push({ field: 'display_name', message: nameRefused.message, code: nameRefused.fieldCode });
+  }
   if (stringField(body, 'bio').length > 280) errors.push({ field: 'bio', message: 'Use at most 280 characters.' });
   const website = stringField(body, 'website');
   if (website !== '' && !/^https:\/\/[^\s]+$/.test(website)) {
