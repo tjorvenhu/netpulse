@@ -159,7 +159,7 @@ func decode(target protocol.Target, raw json.RawMessage) (config, error) {
 	if c.port == 0 {
 		c.port = defaultPort(c.scheme)
 	}
-	if !netguard.PortAllowed(protocol.TypeHTTP, c.port, target.Anchor) {
+	if !netguard.PortPlausible(protocol.TypeHTTP, c.port, target.Anchor) {
 		return c, fmt.Errorf("target: port %d is not on the http port list", c.port)
 	}
 	return c, nil

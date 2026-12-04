@@ -52,10 +52,10 @@ func Lookup(names map[string][]string) netguard.LookupFunc {
 	}
 }
 
-// Env returns an Env whose Guard exempts loopback and resolves names from the
-// table.
+// Env returns an Env whose Guard exempts loopback, lets anchors use any port
+// and resolves names from the table.
 func Env(names map[string][]string) *measure.Env {
-	return EnvWith(netguard.Options{AllowPrivate: Loopback, Lookup: Lookup(names)})
+	return EnvWith(netguard.Options{AllowPrivate: Loopback, AllowLoopback: true, TestAnchorAnyPort: true, Lookup: Lookup(names)})
 }
 
 // StrictEnv returns an Env with the production policy (no exemptions) and a

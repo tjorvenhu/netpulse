@@ -118,7 +118,7 @@ func loopbackEnv() *measure.Env {
 	return &measure.Env{
 		Guard: netguard.New(netguard.Options{AllowPrivate: []netip.Prefix{
 			netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"),
-		}}),
+		}, AllowLoopback: true, TestAnchorAnyPort: true}),
 		HasIPv4: true, HasIPv6: true, Now: time.Now,
 	}
 }

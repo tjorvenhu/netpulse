@@ -26,9 +26,18 @@ type Options struct {
 	// and for tests against local infrastructure. Any entry is reported to
 	// the controller so the node can be kept out of public data.
 	//
-	// An exemption never unblocks cloud metadata endpoints, multicast or
-	// broadcast addresses, and it never overrides the blocklist.
+	// An exemption never unblocks cloud metadata endpoints, multicast,
+	// broadcast or unspecified addresses, and it never overrides the
+	// blocklist. Loopback needs AllowLoopback in addition.
 	AllowPrivate []netip.Prefix
+	// AllowLoopback lets an AllowPrivate entry open loopback addresses (the
+	// host itself). It is a separate operator switch, so that exempting a
+	// private network never opens services that listen on the host only.
+	AllowLoopback bool
+	// TestAnchorAnyPort lets anchor targets use any port, as a seam for
+	// tests whose servers listen on random ports. Ordinary targets keep
+	// the closed port lists. The agent configuration cannot set it.
+	TestAnchorAnyPort bool
 	// Resolver is used for hostname lookups. nil selects the system resolver.
 	Resolver *net.Resolver
 	// Lookup, if set, replaces Resolver in Resolve. Dialer still uses
@@ -42,9 +51,11 @@ const MaxResolvedAddrs = 16
 // Guard enforces the destination policy for one agent process. It is safe for
 // concurrent use.
 type Guard struct {
-	allow    []netip.Prefix
-	resolver *net.Resolver
-	lookup   LookupFunc
+	allow         []netip.Prefix
+	allowLoopback bool
+	anchorAnyPort bool
+	resolver      *net.Resolver
+	lookup        LookupFunc
 
 	mu         sync.RWMutex
 	blockNets  []netip.Prefix
@@ -69,7 +80,10 @@ func New(opts Options) *Guard {
 	if lookup == nil {
 		lookup = r.LookupNetIP
 	}
-	return &Guard{allow: allow, resolver: r, lookup: lookup, blockHosts: map[string]struct{}{}}
+	return &Guard{
+		allow: allow, allowLoopback: opts.AllowLoopback, anchorAnyPort: opts.TestAnchorAnyPort,
+		resolver: r, lookup: lookup, blockHosts: map[string]struct{}{},
+	}
 }
 
 // normalizePrefix masks a prefix and rewrites an IPv4-mapped IPv6 prefix as
@@ -122,9 +136,9 @@ func ParseAllowPrivate(s string) ([]netip.Prefix, error) {
 // SetBlocklist replaces the dynamic blocklist delivered with a plan. Entries
 // are CIDRs, IP literals, exact hostnames, or domain suffixes written as
 // ".example.org" or "*.example.org". Invalid entries are ignored; use
-// ReplaceBlocklist to learn about them.
+// LoadBlocklist to learn about them.
 func (g *Guard) SetBlocklist(entries []string) {
-	g.ReplaceBlocklist(entries)
+	g.LoadBlocklist(entries)
 }
 
 // ReplaceBlocklist replaces the dynamic blocklist like SetBlocklist and
@@ -132,6 +146,27 @@ func (g *Guard) SetBlocklist(entries []string) {
 // blocklist entry that is silently dropped is a destination that stays
 // reachable.
 func (g *Guard) ReplaceBlocklist(entries []string) (invalid []string) {
+	return g.LoadBlocklist(entries).Invalid
+}
+
+// BlocklistResult describes the entries of a blocklist the Guard does not
+// enforce.
+type BlocklistResult struct {
+	// Invalid entries could not be interpreted at all.
+	Invalid []string
+	// Unsupported entries are well formed but of a kind the agent cannot
+	// enforce: autonomous system numbers ("AS64500", "asn:64500"). The agent
+	// does not know which AS an address belongs to. The controller keeps
+	// targets of a blocked AS out of the plan; for the agent such an entry
+	// blocks nothing and opens nothing.
+	Unsupported []string
+}
+
+// LoadBlocklist replaces the dynamic blocklist and reports the entries it
+// does not enforce. The other entries take effect whatever the rest of the
+// list contains.
+func (g *Guard) LoadBlocklist(entries []string) BlocklistResult {
+	var res BlocklistResult
 	nets := make([]netip.Prefix, 0, len(entries))
 	hosts := make(map[string]struct{}, len(entries))
 	var sufx []string
@@ -140,11 +175,15 @@ func (g *Guard) ReplaceBlocklist(entries []string) (invalid []string) {
 		if e == "" {
 			continue
 		}
+		if isASNEntry(e) {
+			res.Unsupported = append(res.Unsupported, raw)
+			continue
+		}
 		if p, err := netip.ParsePrefix(e); err == nil {
 			if p, ok := normalizePrefix(p); ok {
 				nets = append(nets, p)
 			} else {
-				invalid = append(invalid, raw)
+				res.Invalid = append(res.Invalid, raw)
 			}
 			continue
 		}
@@ -162,7 +201,7 @@ func (g *Guard) ReplaceBlocklist(entries []string) (invalid []string) {
 		}
 		e = strings.TrimSuffix(e, ".")
 		if !validHostnameSyntax(e) {
-			invalid = append(invalid, raw)
+			res.Invalid = append(res.Invalid, raw)
 			continue
 		}
 		if suffix {
@@ -174,7 +213,33 @@ func (g *Guard) ReplaceBlocklist(entries []string) (invalid []string) {
 	g.mu.Lock()
 	g.blockNets, g.blockHosts, g.blockSufx = nets, hosts, sufx
 	g.mu.Unlock()
-	return invalid
+	return res
+}
+
+// isASNEntry recognizes the spellings of an autonomous system number in a
+// blocklist: "as64500", "asn64500", "asn:64500", "asn:as64500" (lower case,
+// trimmed). The number itself is not interpreted, so an absurd value cannot
+// fail anything.
+func isASNEntry(e string) bool {
+	switch {
+	case strings.HasPrefix(e, "asn:"):
+		e = strings.TrimPrefix(strings.TrimSpace(e[4:]), "as")
+	case strings.HasPrefix(e, "asn"):
+		e = e[3:]
+	case strings.HasPrefix(e, "as"):
+		e = e[2:]
+	default:
+		return false
+	}
+	if e == "" {
+		return false
+	}
+	for i := 0; i < len(e); i++ {
+		if e[i] < '0' || e[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // PolicyOverrides reports the operator exemptions in effect, for the
@@ -333,7 +398,7 @@ func (g *Guard) CheckAddr(addr netip.Addr) error {
 	}
 	g.mu.RUnlock()
 	if r := CheckAddr(addr); r != Allowed {
-		if exemptible(r) {
+		if exemptible(r, g.allowLoopback) {
 			for _, p := range g.allow {
 				if p.Contains(addr) {
 					return nil
@@ -345,18 +410,47 @@ func (g *Guard) CheckAddr(addr netip.Addr) error {
 	return nil
 }
 
+// anchorPorts are the ports an anchor target may use beyond
+// protocol.AllowedPorts. The anchor flag comes from the controller, so it
+// must not unlock arbitrary ports: a hostile controller could mark any host as
+// an anchor. The list is fixed in the agent. It is empty while no module needs
+// a port of its own on anchors; a throughput module adds its port here.
+var anchorPorts = map[protocol.MeasurementType][]int{}
+
+// AnchorPorts returns the ports an anchor target may use for a measurement
+// type in addition to protocol.AllowedPorts.
+func AnchorPorts(t protocol.MeasurementType) []int {
+	return slices.Clone(anchorPorts[t])
+}
+
 // PortAllowed reports whether port is on the closed list of a measurement
-// type. Anchors are NetPulse-operated endpoints and may use other ports.
+// type. Anchors (NetPulse-operated endpoints) may also use the few ports of
+// AnchorPorts, never any port.
 func PortAllowed(t protocol.MeasurementType, port int, anchor bool) bool {
 	if port <= 0 || port > 65535 {
 		return false
 	}
-	return anchor || slices.Contains(protocol.AllowedPorts[t], port)
+	return slices.Contains(protocol.AllowedPorts[t], port) || (anchor && slices.Contains(anchorPorts[t], port))
 }
 
-// CheckPort enforces the closed port list of a measurement type. Anchors are
-// NetPulse-operated endpoints and may use other ports.
+// PortPlausible is the port check of a module's Validate, which runs without
+// a Guard: an ordinary target must use a port of the closed list, an anchor a
+// port in range. The anchor port list is enforced by Guard.CheckPort and the
+// dialer of DialerFor at run time, so an anchor on another port is refused
+// with blocked_by_policy before any packet leaves.
+func PortPlausible(t protocol.MeasurementType, port int, anchor bool) bool {
+	if anchor {
+		return port > 0 && port <= 65535
+	}
+	return PortAllowed(t, port, false)
+}
+
+// CheckPort enforces the closed port list of a measurement type, see
+// PortAllowed.
 func (g *Guard) CheckPort(t protocol.MeasurementType, port int, anchor bool) error {
+	if anchor && g.anchorAnyPort && port > 0 && port <= 65535 {
+		return nil
+	}
 	if !PortAllowed(t, port, anchor) {
 		return &BlockedError{Addr: fmt.Sprintf("port %d", port), Reason: ReasonPort}
 	}

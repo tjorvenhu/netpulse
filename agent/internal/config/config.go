@@ -65,11 +65,17 @@ var Keys = []Key{
 	{Name: "ALLOW_THROUGHPUT", Help: "allow bandwidth measurements against anchors (0/1)"},
 	{Name: "PUBLIC_VISIBILITY", Help: "aggregate (default) or hidden"},
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
+	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},
 	{Name: "PAUSED", Help: "start paused: heartbeat only, no measurements (0/1)"},
 	{Name: "INFO_URL", Help: "URL named in the User-Agent of HTTP measurements"},
 	{Name: "LOG_LEVEL", Help: "debug, info, warn or error"},
 	{Name: "LOG_FORMAT", Help: "json or text"},
 }
+
+var (
+	loopback4 = netip.MustParsePrefix("127.0.0.0/8")
+	loopback6 = netip.MustParseAddr("::1")
+)
 
 func known(name string) bool {
 	return slices.ContainsFunc(Keys, func(k Key) bool { return k.Name == name })
@@ -87,6 +93,7 @@ type Config struct {
 	ControllerKeys          []string
 	Limits                  protocol.LocalLimits
 	AllowPrivate            []netip.Prefix
+	AllowLoopback           bool
 	Paused                  bool
 	InfoURL                 string
 	LogLevel                slog.Level
@@ -332,7 +339,13 @@ func Load(in Input) (*Config, error) {
 	if err != nil {
 		return fail("ALLOW_PRIVATE_CIDRS", err)
 	}
+	if err := boolean("ALLOW_LOOPBACK", &c.AllowLoopback); err != nil {
+		return nil, err
+	}
 	for _, p := range c.AllowPrivate {
+		if !c.AllowLoopback && (p.Overlaps(loopback4) || p.Contains(loopback6)) {
+			return fail("ALLOW_PRIVATE_CIDRS", fmt.Errorf("%s covers loopback addresses, which also needs NETPULSE_ALLOW_LOOPBACK=1", p))
+		}
 		l.PolicyOverrides = append(l.PolicyOverrides, p.String())
 	}
 	if err := boolean("PAUSED", &c.Paused); err != nil {

@@ -47,7 +47,7 @@ func testKnobs() engine.TestKnobs {
 		HeartbeatInterval: 40 * time.Millisecond, FlushInterval: 40 * time.Millisecond,
 		BackoffBase: 20 * time.Millisecond, BackoffMax: 80 * time.Millisecond, BackoffMin: 10 * time.Millisecond,
 		PlanRetry: 100 * time.Millisecond, SaveInterval: 50 * time.Millisecond, MinTaskIntervalSec: 1,
-		HasRoute: func(v int) bool { return v == 4 },
+		HasRoute: func(v int) bool { return v == 4 }, AnchorAnyPort: true,
 	}
 }
 
@@ -284,7 +284,7 @@ func TestEnrollStatusRun(t *testing.T) {
 	target := modtest.Listen(t, nil)
 	dir := t.TempDir()
 	base := []string{"--config", emptyConfig(t), "--state-dir", dir, "--controller", ctl.URL, "--allow-insecure-controller=1",
-		"--allow-private-cidrs", "127.0.0.0/8", "--log-level", "debug"}
+		"--allow-private-cidrs", "127.0.0.0/8", "--allow-loopback=1", "--log-level", "debug"}
 	// The token comes from the environment, as it would on a real host.
 	environ := []string{"NETPULSE_ENROLLMENT_TOKEN=" + token, "PATH=/usr/bin"}
 	var transcript syncBuffer

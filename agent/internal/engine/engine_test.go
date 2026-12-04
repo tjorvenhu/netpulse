@@ -64,7 +64,7 @@ func startAgent(t *testing.T, ctl *testcontroller.Controller, dir string, s setu
 	t.Helper()
 	flags := map[string]string{
 		"CONTROLLER": ctl.URL, "ALLOW_INSECURE_CONTROLLER": "1", "STATE_DIR": dir,
-		"ALLOW_PRIVATE_CIDRS": "127.0.0.0/8",
+		"ALLOW_PRIVATE_CIDRS": "127.0.0.0/8", "ALLOW_LOOPBACK": "1",
 	}
 	for k, v := range s.flags {
 		flags[k] = v
@@ -82,6 +82,7 @@ func startAgent(t *testing.T, ctl *testcontroller.Controller, dir string, s setu
 		Phase:              func(string, time.Duration) time.Duration { return 0 },
 		GuardLookup:        modtest.Lookup(testNames),
 		HasRoute:           func(v int) bool { return v == 4 },
+		AnchorAnyPort:      true,
 	}
 	if s.knobs != nil {
 		s.knobs(&knobs)

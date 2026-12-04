@@ -114,6 +114,7 @@ func TestAllKeys(t *testing.T) {
 		"NETPULSE_ALLOW_THROUGHPUT=true",
 		"NETPULSE_PUBLIC_VISIBILITY=hidden",
 		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8, fd00::/8",
+		"NETPULSE_ALLOW_LOOPBACK=1",
 		"NETPULSE_PAUSED=on",
 		"NETPULSE_INFO_URL=https://example.org/about",
 		"NETPULSE_LOG_FORMAT=text",
@@ -148,7 +149,7 @@ func TestAllKeys(t *testing.T) {
 	if !l.AllowNodeToNode || !l.AllowThroughput || l.PublicVisibility != "hidden" {
 		t.Errorf("limits = %+v", l)
 	}
-	if len(c.AllowPrivate) != 2 || strings.Join(l.PolicyOverrides, ",") != "127.0.0.0/8,fd00::/8" {
+	if len(c.AllowPrivate) != 2 || !c.AllowLoopback || strings.Join(l.PolicyOverrides, ",") != "127.0.0.0/8,fd00::/8" {
 		t.Errorf("private cidrs = %v, reported %v", c.AllowPrivate, l.PolicyOverrides)
 	}
 	if got := c.UserAgent("1.2.3"); got != "NetPulse-Agent/1.2.3 (+https://example.org/about)" {
@@ -211,6 +212,11 @@ func TestInvalidValues(t *testing.T) {
 		"NETPULSE_ALLOW_PRIVATE_CIDRS=0.0.0.0/0",
 		"NETPULSE_ALLOW_PRIVATE_CIDRS=::/0",
 		"NETPULSE_ALLOW_PRIVATE_CIDRS=10.0.0.0/8,nonsense",
+		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8", // loopback needs NETPULSE_ALLOW_LOOPBACK as well
+		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.1",
+		"NETPULSE_ALLOW_PRIVATE_CIDRS=::1",
+		"NETPULSE_ALLOW_PRIVATE_CIDRS=::/8",
+		"NETPULSE_ALLOW_LOOPBACK=perhaps",
 		"NETPULSE_INFO_URL=javascript:alert(1)",
 		"NETPULSE_LOG_LEVEL=loud",
 		"NETPULSE_LOG_FORMAT=xml",
@@ -225,6 +231,19 @@ func TestInvalidValues(t *testing.T) {
 	}
 	if _, err := Load(Input{File: writeFile(t, ""), Flags: map[string]string{"NO_SUCH_KEY": "1"}}); err == nil {
 		t.Error("unknown flag key accepted")
+	}
+}
+
+func TestLoopbackNeedsItsOwnSwitch(t *testing.T) {
+	env := []string{"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8,::1,10.0.0.0/8", "NETPULSE_ALLOW_LOOPBACK=1"}
+	c, err := Load(Input{File: writeFile(t, ""), Environ: env})
+	if err != nil || !c.AllowLoopback || len(c.AllowPrivate) != 3 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Without the switch a private network alone is fine.
+	c, err = Load(Input{File: writeFile(t, ""), Environ: []string{"NETPULSE_ALLOW_PRIVATE_CIDRS=10.0.0.0/8"}})
+	if err != nil || c.AllowLoopback || len(c.AllowPrivate) != 1 {
+		t.Fatalf("%+v %v", c, err)
 	}
 }
 

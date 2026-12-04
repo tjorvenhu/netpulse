@@ -69,7 +69,11 @@ type TestKnobs struct {
 	MinTaskIntervalSec int
 	Phase              func(taskID string, interval time.Duration) time.Duration
 	GuardLookup        netguard.LookupFunc
-	HasRoute           func(ipVersion int) bool
+	// AnchorAnyPort lets anchors use any port
+	// (netguard.Options.TestAnchorAnyPort), for targets on random loopback
+	// ports.
+	AnchorAnyPort bool
+	HasRoute      func(ipVersion int) bool
 }
 
 // Options configures an Engine.
@@ -210,7 +214,9 @@ func New(o Options) (*Engine, error) {
 	}
 
 	e.local = limits.Resolve(cfg.Profile, cfg.Limits)
-	e.guard = netguard.New(netguard.Options{AllowPrivate: cfg.AllowPrivate, Lookup: o.Test.GuardLookup})
+	e.guard = netguard.New(netguard.Options{
+		AllowPrivate: cfg.AllowPrivate, AllowLoopback: cfg.AllowLoopback, Lookup: o.Test.GuardLookup, TestAnchorAnyPort: o.Test.AnchorAnyPort,
+	})
 	e.savedOffset = time.Duration(e.st.ClockOffsetMs) * time.Millisecond
 	e.clock = client.NewClock(o.Now, e.savedOffset, e.st.ClockOffsetKnown)
 	if cfg.Controller != nil {
@@ -502,9 +508,14 @@ func (e *Engine) loadCachedPlan() {
 
 // applyPlan hands a verified plan to the executor.
 func (e *Engine) applyPlan(sp *protocol.SignedPlan, p *protocol.Plan, persist bool) {
-	if invalid := e.guard.ReplaceBlocklist(p.Blocklist); len(invalid) > 0 {
+	bl := e.guard.LoadBlocklist(p.Blocklist)
+	if invalid := bl.Invalid; len(invalid) > 0 {
 		e.log.Error("blocklist entries not understood: these destinations are NOT blocked", "count", len(invalid), "first", invalid[0])
 		e.setLastError(fmt.Sprintf("plan %s: %d blocklist entries not understood", p.Version, len(invalid)))
+	}
+	if asn := bl.Unsupported; len(asn) > 0 {
+		e.log.Info("blocklist entries for autonomous systems are left to the controller, which keeps their targets out of the plan",
+			"count", len(asn), "first", asn[0])
 	}
 	e.mu.Lock()
 	unavailable := make(map[protocol.MeasurementType]string, len(e.unavailable))

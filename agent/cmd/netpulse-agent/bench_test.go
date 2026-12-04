@@ -50,7 +50,7 @@ func TestFootprint(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	build := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -X main.version=bench", "-o", bin, ".")
+	build := exec.Command("go", "build", "-tags", "netpulse_testhooks", "-trimpath", "-ldflags", "-s -w -X main.version=bench", "-o", bin, ".")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
@@ -113,7 +113,7 @@ func TestFootprint(t *testing.T) {
 	cmd := exec.Command(bin, "run", "--config", emptyConfig(t))
 	cmd.Env = []string{
 		"NETPULSE_CONTROLLER=" + ctl.URL, "NETPULSE_ALLOW_INSECURE_CONTROLLER=1", "NETPULSE_STATE_DIR=" + stateDir,
-		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8", "NETPULSE_PROFILE=" + profile, "NETPULSE_LOG_LEVEL=warn",
+		"NETPULSE_ALLOW_PRIVATE_CIDRS=127.0.0.0/8", "NETPULSE_ALLOW_LOOPBACK=1", "NETPULSE_TEST_ANCHOR_ANY_PORT=1", "NETPULSE_PROFILE=" + profile, "NETPULSE_LOG_LEVEL=warn",
 		"SSL_CERT_FILE=" + rootFile,
 	}
 	// Go on Windows needs SystemRoot to open sockets.

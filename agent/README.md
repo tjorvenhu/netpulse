@@ -84,6 +84,7 @@ file.
 | `NETPULSE_ALLOW_THROUGHPUT` | `0` | `1` allows bandwidth measurements against anchors. Without it they are refused with `local_limit`. This build has no throughput module. |
 | `NETPULSE_PUBLIC_VISIBILITY` | `aggregate` | `aggregate` or `hidden`. Reported to the controller. |
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
+| `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
 | `NETPULSE_PAUSED` | `0` | `1` starts paused: heartbeat only, no measurements. The controller cannot lift it. |
 | `NETPULSE_INFO_URL` | controller URL + `/about/measurements` | URL named in the User-Agent of HTTP measurements. |
 | `NETPULSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -199,18 +200,30 @@ blocked address is blocked. The policy refuses:
 - IPv6 forms that embed a blocked IPv4 address (mapped, NAT64, 6to4, Teredo),
 - cloud metadata addresses such as `169.254.169.254`,
 - names such as `localhost` and special-use suffixes,
-- every port outside the list of the protocol for the measurement type, unless the target is a
-  NetPulse anchor,
+- every port outside the list of the protocol for the measurement type. A target the plan marks
+  as a NetPulse anchor may also use the ports of a short list fixed in the agent
+  (`netguard.AnchorPorts`, empty in this build), never any port: the anchor mark comes from the
+  controller, and the agent does not trust it to open ports,
 - everything on the blocklist of the current plan (addresses, networks, names, name suffixes).
+  Entries for autonomous systems (`AS64500`, `asn:64500`) are logged and left to the controller,
+  which keeps their targets out of the plan. The agent cannot map an address to its AS, so such
+  an entry blocks nothing on the node and opens nothing.
 
 A refused destination produces a result with the error class `blocked_by_policy`, at most one per
 task and hour.
 
 `NETPULSE_ALLOW_PRIVATE_CIDRS` exempts networks from the address ranges above. It exists for
 private measurement networks and for tests. It is announced with a warning at every start,
-reported to the controller as `policy_overrides`, and shown by `selftest`. It never opens the
-cloud metadata addresses, and the plan's blocklist still wins. Prefixes shorter than /8 (IPv4) or
-/7 (IPv6) are refused.
+reported to the controller as `policy_overrides`, and shown by `selftest`. Prefixes shorter than
+/8 (IPv4) or /7 (IPv6) are refused. What no exemption opens:
+
+- cloud metadata services: `169.254.169.0/24`, `169.254.170.0/24`, `169.254.0.23`,
+  `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `fd00:ec2::/64`, `fd20:ce::254`, also in
+  their mapped, NAT64 and 6to4 forms,
+- multicast, broadcast and the unspecified address (`0.0.0.0/8`, `::`),
+- loopback (`127.0.0.0/8`, `::1`), unless `NETPULSE_ALLOW_LOOPBACK=1` is set as well. An exemption
+  that covers loopback without it is a configuration error,
+- anything on the plan's blocklist.
 
 ## What the node reports about its host
 
@@ -298,7 +311,9 @@ and `CPUQuota` for `high_performance` and `anchor`.
 
 Measured on 2026-12-04 with `TestFootprint` in `cmd/netpulse-agent/bench_test.go`.
 
-Method: the test builds the real binary and starts it as its own process. The test process holds a
+Method: the test builds the real binary and starts it as its own process. It builds with
+`-tags netpulse_testhooks`, which adds one switch: anchors may use any port, so that the targets
+can listen on random loopback ports. A release build does not contain it. The test process holds a
 fake controller and three targets on loopback: a TCP listener, an HTTP server with a 16 KiB answer
 and a TLS server. The plan has 100 tasks with an interval of 30 s: 40 `tcp`, 30 `http`, 20 `tls`
 and 10 `ping` with 5 echo requests each. Profile `balanced`, heartbeat every 30 s, upload every
@@ -328,6 +343,10 @@ a signal, on Linux with SIGTERM.
 
 Go 1.27.4, a desktop machine with 16 logical CPUs. The Linux run used the `golang:1.27` container
 of Docker Desktop.
+
+The binary sizes in the table are from a build with the four core modules. With `dns`, `ntp`,
+`quic` and `traceroute` linked in as well, the stripped Windows binary is 10.4 MB (measured
+2026-12-04).
 
 What these numbers do not show:
 

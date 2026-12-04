@@ -92,11 +92,33 @@ var v6Rules = []rule{
 var metadataAddrs = map[netip.Addr]struct{}{
 	netip.MustParseAddr("169.254.169.254"): {}, // AWS, GCP, Azure, Oracle, DigitalOcean, OpenStack IMDS
 	netip.MustParseAddr("169.254.170.2"):   {}, // AWS ECS task metadata and credentials
+	netip.MustParseAddr("169.254.0.23"):    {}, // Tencent Cloud
 	netip.MustParseAddr("fd00:ec2::254"):   {}, // AWS IMDS over IPv6
 	netip.MustParseAddr("fd20:ce::254"):    {}, // GCP metadata over IPv6
 	netip.MustParseAddr("168.63.129.16"):   {}, // Azure wire server (inside public space)
 	netip.MustParseAddr("100.100.100.200"): {}, // Alibaba Cloud
 	netip.MustParseAddr("192.0.0.192"):     {}, // Oracle Cloud
+}
+
+// metadataNets are whole networks that cloud platforms reserve for their
+// metadata, DNS, time and credential services next to the addresses above.
+// Like those, no operator exemption opens them.
+var metadataNets = []netip.Prefix{
+	netip.MustParsePrefix("169.254.169.0/24"), // AWS IMDS, Route 53 resolver (.253), time sync (.123)
+	netip.MustParsePrefix("169.254.170.0/24"), // AWS ECS and EKS Pod Identity credentials
+	netip.MustParsePrefix("fd00:ec2::/64"),    // AWS IMDS, resolver and time sync over IPv6
+}
+
+func isMetadata(addr netip.Addr) bool {
+	if _, ok := metadataAddrs[addr]; ok {
+		return true
+	}
+	for _, p := range metadataNets {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -125,7 +147,7 @@ func CheckAddr(addr netip.Addr) Reason {
 	if addr.Is4In6() {
 		return CheckAddr(addr.Unmap())
 	}
-	if _, ok := metadataAddrs[addr]; ok {
+	if isMetadata(addr) {
 		return ReasonMetadata
 	}
 	if addr.Is4() {
@@ -205,14 +227,18 @@ func CheckAddrPort(ap netip.AddrPort) error {
 }
 
 // exemptible reports whether an operator exemption may unblock an address
-// that was refused for the given reason. Cloud metadata endpoints, multicast
-// and broadcast stay blocked whatever the operator configured: none of them
-// is a private measurement network, and each is a classic abuse target
-// (credential theft, amplification).
-func exemptible(reason Reason) bool {
+// that was refused for the given reason. Cloud metadata endpoints, multicast,
+// broadcast and the unspecified address stay blocked whatever the operator
+// configured: none of them is a private measurement network, and each is a
+// classic abuse target (credential theft, amplification, a connection to
+// 0.0.0.0 reaching the host itself). Loopback is the host itself and opens
+// only with its own operator switch (Options.AllowLoopback).
+func exemptible(reason Reason, allowLoopback bool) bool {
 	switch reason {
-	case ReasonMetadata, ReasonMulticast, ReasonBroadcast, ReasonInvalid:
+	case ReasonMetadata, ReasonMulticast, ReasonBroadcast, ReasonInvalid, ReasonUnspec:
 		return false
+	case ReasonLoopback:
+		return allowLoopback
 	}
 	return true
 }

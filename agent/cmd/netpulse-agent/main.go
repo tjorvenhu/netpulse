@@ -64,6 +64,7 @@ type invocation struct {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ()}
+	a.knobs = buildKnobs(a.environ)
 	a.netRawRaised, a.netRawErr = privs.RaiseNetRaw()
 	code := a.main(ctx, os.Args[1:])
 	stop()

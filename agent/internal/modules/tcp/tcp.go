@@ -32,7 +32,7 @@ func (Module) Validate(target protocol.Target, params json.RawMessage) error {
 	if err := measure.CheckTarget(target); err != nil {
 		return err
 	}
-	if !netguard.PortAllowed(protocol.TypeTCP, target.Port, target.Anchor) {
+	if !netguard.PortPlausible(protocol.TypeTCP, target.Port, target.Anchor) {
 		return fmt.Errorf("target: port %d is not on the tcp port list", target.Port)
 	}
 	return nil

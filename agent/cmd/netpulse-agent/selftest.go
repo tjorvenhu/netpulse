@@ -70,8 +70,10 @@ func checkPolicy(cfg *config.Config, guard *netguard.Guard, rep *selftestReport)
 		}
 	}
 	// No exemption opens the metadata services of cloud providers.
-	if guard.CheckAddr(netip.MustParseAddr("169.254.169.254")) == nil {
-		wrong = append(wrong, "the cloud metadata address is reachable")
+	for _, s := range []string{"169.254.169.254", "fd00:ec2::254", "100.100.100.200"} {
+		if guard.CheckAddr(netip.MustParseAddr(s)) == nil {
+			wrong = append(wrong, "the cloud metadata address "+s+" is reachable")
+		}
 	}
 	for _, s := range policyMustAllow {
 		if err := guard.CheckAddr(netip.MustParseAddr(s)); err != nil {
@@ -82,7 +84,11 @@ func checkPolicy(cfg *config.Config, guard *netguard.Guard, rep *selftestReport)
 	case len(wrong) > 0:
 		rep.add("address_policy", checkFail, strings.Join(wrong, "; "))
 	case len(cfg.AllowPrivate) > 0:
-		rep.add("address_policy", checkWarn, "exemptions are active for "+strings.Join(guard.PolicyOverrides(), ", ")+
+		loopback := ""
+		if cfg.AllowLoopback {
+			loopback = ", loopback included"
+		}
+		rep.add("address_policy", checkWarn, "exemptions are active for "+strings.Join(guard.PolicyOverrides(), ", ")+loopback+
 			": for private measurement networks and tests only, the controller is told")
 	default:
 		rep.add("address_policy", checkOK, "private, loopback, link-local, multicast and metadata addresses are refused")
@@ -262,7 +268,7 @@ func (a *app) selftest(ctx context.Context, cfg *config.Config, inv *invocation)
 	rep.add("configuration", checkOK, "read from "+source+", profile "+string(local.Profile))
 	checkStateDir(cfg, rep)
 
-	guard := netguard.New(netguard.Options{AllowPrivate: cfg.AllowPrivate})
+	guard := netguard.New(netguard.Options{AllowPrivate: cfg.AllowPrivate, AllowLoopback: cfg.AllowLoopback})
 	checkPolicy(cfg, guard, rep)
 
 	found := sysinfo.Discover(ctx, sysinfo.Deps{

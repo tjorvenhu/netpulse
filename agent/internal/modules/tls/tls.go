@@ -78,7 +78,7 @@ func decode(target protocol.Target, raw json.RawMessage) (protocol.TLSParams, er
 	if err := measure.CheckTarget(target); err != nil {
 		return p, err
 	}
-	if !netguard.PortAllowed(protocol.TypeTLS, port(target), target.Anchor) {
+	if !netguard.PortPlausible(protocol.TypeTLS, port(target), target.Anchor) {
 		return p, fmt.Errorf("target: port %d is not on the tls port list", port(target))
 	}
 	if p.ServerName != "" {

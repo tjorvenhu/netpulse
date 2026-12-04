@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -544,7 +545,7 @@ func TestRedirectToPrivateAddressBlockedAtConnect(t *testing.T) {
 
 	// Only the exact address and port of the "public" test server are
 	// exempt. Everything else on the host stays private.
-	g := New(Options{AllowPrivate: []netip.Prefix{netip.PrefixFrom(publicAP.Addr(), 32)}})
+	g := New(Options{AllowPrivate: []netip.Prefix{netip.PrefixFrom(publicAP.Addr(), 32)}, AllowLoopback: true})
 	g.SetBlocklist([]string{"127.0.0.2"})
 	client := &http.Client{
 		Transport: &http.Transport{DialContext: g.DialContext, DisableKeepAlives: true, Proxy: nil},
@@ -601,7 +602,7 @@ func TestBlocklist(t *testing.T) {
 		"exact.example.com":         {"93.184.216.38"},
 		"v6.example.org":            {"2606:2800:220::1"},
 	}}
-	g := New(Options{Lookup: sl.lookup, AllowPrivate: prefixes(t, "127.0.0.0/8", "10.0.0.0/8", "fd00::/8")})
+	g := New(Options{Lookup: sl.lookup, AllowPrivate: prefixes(t, "127.0.0.0/8", "10.0.0.0/8", "fd00::/8"), AllowLoopback: true})
 	ctx := context.Background()
 
 	// Operator exemptions work before the blocklist arrives.
@@ -703,7 +704,7 @@ func TestExemptions(t *testing.T) {
 	g := New(Options{AllowPrivate: prefixes(t,
 		"10.20.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "192.0.0.0/24", "fd00::/8",
 		"224.0.0.0/4", "255.255.255.255/32", "127.0.0.1/32", "::ffff:192.168.7.0/120",
-	)})
+	), AllowLoopback: true})
 	if got := strings.Join(g.PolicyOverrides(), ","); !strings.Contains(got, "192.168.7.0/24") {
 		t.Errorf("PolicyOverrides = %s, want the mapped prefix normalized to 192.168.7.0/24", got)
 	}
@@ -723,6 +724,14 @@ func TestExemptions(t *testing.T) {
 		"169.254.169.254":        ReasonMetadata,  // never exemptible
 		"::ffff:169.254.169.254": ReasonMetadata,  //
 		"169.254.170.2":          ReasonMetadata,  //
+		"169.254.170.23":         ReasonMetadata,  //
+		"169.254.169.123":        ReasonMetadata,  //
+		"169.254.169.253":        ReasonMetadata,  //
+		"169.254.0.23":           ReasonMetadata,  //
+		"fd00:ec2::253":          ReasonMetadata,  //
+		"fd00:ec2::123":          ReasonMetadata,  //
+		"64:ff9b::a9fe:a9fe":     ReasonMetadata,  // NAT64 form
+		"2002:a9fe:a9fe::1":      ReasonMetadata,  // 6to4 form
 		"100.100.100.200":        ReasonMetadata,  //
 		"192.0.0.192":            ReasonMetadata,  //
 		"fd00:ec2::254":          ReasonMetadata,  //
@@ -831,9 +840,15 @@ func TestCheckPort(t *testing.T) {
 		{protocol.TypeTCP, 65536, false, false},
 		{protocol.TypeTCP, 0, true, false},
 		{protocol.TypeTCP, 65536, true, false},
-		{protocol.TypeTCP, 22, true, true},
-		{protocol.TypeTCP, 65535, true, true},
-		{protocol.TypeThroughput, 5201, true, true},
+		// The anchor flag comes from the controller. It does not open
+		// ports outside the lists.
+		{protocol.TypeTCP, 443, true, true},
+		{protocol.TypeTCP, 22, true, false},
+		{protocol.TypeTCP, 65535, true, false},
+		{protocol.TypeHTTP, 6379, true, false},
+		{protocol.TypeDNS, 5353, true, false},
+		{protocol.TypeNTP, 1234, true, false},
+		{protocol.TypeThroughput, 5201, true, false},
 	}
 	for _, tc := range cases {
 		err := g.CheckPort(tc.typ, tc.port, tc.anchor)
@@ -890,7 +905,7 @@ func TestDialer(t *testing.T) {
 		t.Fatalf("%d connections got through the strict guard", n)
 	}
 
-	lax := New(Options{AllowPrivate: prefixes(t, "127.0.0.0/8")})
+	lax := New(Options{AllowPrivate: prefixes(t, "127.0.0.0/8"), AllowLoopback: true})
 	conn, err := lax.Dialer(2*time.Second).DialContext(ctx, "tcp", target.String())
 	if err != nil {
 		t.Fatalf("exempt dial failed: %v", err)
@@ -906,9 +921,19 @@ func TestDialer(t *testing.T) {
 	if ReasonOf(err) != ReasonPort {
 		t.Errorf("DialerFor on a port outside the list = %v, want port_not_allowed", err)
 	}
-	conn, err = lax.DialerFor(protocol.TypeTCP, true, 2*time.Second).DialContext(ctx, "tcp", target.String())
+	// The anchor flag does not open the random port either.
+	conn, err = lax.DialerFor(protocol.TypeTCP, true, time.Second).DialContext(ctx, "tcp", target.String())
+	if conn != nil {
+		conn.Close()
+	}
+	if ReasonOf(err) != ReasonPort {
+		t.Errorf("DialerFor(anchor) on a port outside the lists = %v, want port_not_allowed", err)
+	}
+	// The test seam does.
+	seam := New(Options{AllowPrivate: prefixes(t, "127.0.0.0/8"), AllowLoopback: true, TestAnchorAnyPort: true})
+	conn, err = seam.DialerFor(protocol.TypeTCP, true, 2*time.Second).DialContext(ctx, "tcp", target.String())
 	if err != nil {
-		t.Fatalf("DialerFor with an anchor target failed: %v", err)
+		t.Fatalf("DialerFor with an anchor target and TestAnchorAnyPort failed: %v", err)
 	}
 	conn.Close()
 	// The address policy still applies to anchors.
@@ -924,7 +949,7 @@ func TestDialer(t *testing.T) {
 // The blocklist is replaced while other goroutines check addresses. Run with
 // -race.
 func TestConcurrentBlocklistUpdates(t *testing.T) {
-	g := New(Options{AllowPrivate: prefixes(t, "127.0.0.0/8")})
+	g := New(Options{AllowPrivate: prefixes(t, "127.0.0.0/8"), AllowLoopback: true})
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {
@@ -961,5 +986,127 @@ func TestBlockedErrorMessage(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "10.0.0.1") || !strings.Contains(err.Error(), "private") {
 		t.Errorf("unexpected message: %v", err)
+	}
+}
+
+func TestAnchorPortSeamAndPlausibility(t *testing.T) {
+	seam := New(Options{TestAnchorAnyPort: true})
+	if err := seam.CheckPort(protocol.TypeTCP, 22, true); err != nil {
+		t.Errorf("TestAnchorAnyPort: anchor on port 22 = %v, want nil", err)
+	}
+	if ReasonOf(seam.CheckPort(protocol.TypeTCP, 22, false)) != ReasonPort {
+		t.Error("TestAnchorAnyPort opened port 22 for an ordinary target")
+	}
+	for _, p := range []int{0, -1, 65536} {
+		if ReasonOf(seam.CheckPort(protocol.TypeTCP, p, true)) != ReasonPort {
+			t.Errorf("TestAnchorAnyPort accepted port %d", p)
+		}
+	}
+	for _, typ := range protocol.AllTypes {
+		for _, p := range AnchorPorts(typ) {
+			if p <= 0 || p > 65535 || !PortAllowed(typ, p, true) || PortAllowed(typ, p, false) && !slices.Contains(protocol.AllowedPorts[typ], p) {
+				t.Errorf("anchor port %d of %s is inconsistent", p, typ)
+			}
+		}
+	}
+	cases := []struct {
+		port   int
+		anchor bool
+		ok     bool
+	}{
+		{443, false, true}, {22, false, false}, {22, true, true}, {0, true, false}, {65536, true, false},
+	}
+	for _, tc := range cases {
+		if got := PortPlausible(protocol.TypeTCP, tc.port, tc.anchor); got != tc.ok {
+			t.Errorf("PortPlausible(tcp, %d, %v) = %v, want %v", tc.port, tc.anchor, got, tc.ok)
+		}
+	}
+}
+
+func TestLoopbackNeedsItsOwnSwitch(t *testing.T) {
+	exempt := prefixes(t, "127.0.0.0/8", "::1/128", "0.0.0.0/8", "10.0.0.0/8")
+	without := New(Options{AllowPrivate: exempt})
+	with := New(Options{AllowPrivate: exempt, AllowLoopback: true})
+	for _, a := range []string{"127.0.0.1", "127.1.2.3", "::1", "::ffff:127.0.0.1"} {
+		addr := netip.MustParseAddr(a)
+		if ReasonOf(without.CheckAddr(addr)) != ReasonLoopback {
+			t.Errorf("without AllowLoopback: CheckAddr(%s) = %v, want loopback", a, without.CheckAddr(addr))
+		}
+		if err := with.CheckAddr(addr); err != nil {
+			t.Errorf("with AllowLoopback: CheckAddr(%s) = %v, want allowed", a, err)
+		}
+	}
+	// The private network of the same exemption is open either way.
+	if err := without.CheckAddr(netip.MustParseAddr("10.1.1.1")); err != nil {
+		t.Errorf("CheckAddr(10.1.1.1) = %v, want allowed", err)
+	}
+	// A connection to the unspecified address reaches the host itself on
+	// most systems. No switch opens it.
+	for _, a := range []string{"0.0.0.0", "0.1.2.3", "::"} {
+		if err := with.CheckAddr(netip.MustParseAddr(a)); ReasonOf(err) != ReasonUnspec {
+			t.Errorf("CheckAddr(%s) = %v, want unspecified", a, err)
+		}
+	}
+	// The switch alone opens nothing.
+	only := New(Options{AllowLoopback: true})
+	if ReasonOf(only.CheckAddr(netip.MustParseAddr("127.0.0.1"))) != ReasonLoopback {
+		t.Error("AllowLoopback without an exemption opened 127.0.0.1")
+	}
+}
+
+func TestMetadataNeverExempt(t *testing.T) {
+	g := New(Options{AllowLoopback: true, AllowPrivate: prefixes(t,
+		"169.254.0.0/16", "100.64.0.0/10", "192.0.0.0/24", "168.63.0.0/16", "fd00::/8", "64:ff9b::/96", "2002::/16",
+		"169.254.169.254/32", "fd00:ec2::254/128",
+	)})
+	for _, a := range []string{
+		"169.254.169.254", "169.254.169.253", "169.254.169.123", "169.254.170.2", "169.254.0.23",
+		"100.100.100.200", "192.0.0.192", "168.63.129.16", "fd00:ec2::254", "fd00:ec2::1", "fd20:ce::254",
+		"::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::", "64:ff9b::6464:64c8",
+	} {
+		if err := g.CheckAddr(netip.MustParseAddr(a)); ReasonOf(err) != ReasonMetadata {
+			t.Errorf("CheckAddr(%s) with every exemption = %v, want cloud_metadata", a, err)
+		}
+	}
+	// Neighbours of the metadata addresses follow the exemption.
+	for _, a := range []string{"169.254.1.1", "100.100.100.201", "fd00:ec3::254"} {
+		if err := g.CheckAddr(netip.MustParseAddr(a)); err != nil {
+			t.Errorf("CheckAddr(%s) = %v, want allowed by exemption", a, err)
+		}
+	}
+}
+
+func TestBlocklistASNEntries(t *testing.T) {
+	sl := &staticLookup{answers: map[string][]string{"www.example.net": {"93.184.216.40"}}}
+	g := New(Options{Lookup: sl.lookup})
+	res := g.LoadBlocklist([]string{
+		"AS13335", "asn:64500", "asn64501", " ASN:AS1 ", "asn:99999999999999999999999999",
+		"93.184.216.0/30", "blocked.example.org", "asn:", "asn:abc",
+	})
+	if len(res.Unsupported) != 5 {
+		t.Errorf("Unsupported = %q, want the five ASN entries", res.Unsupported)
+	}
+	if strings.Join(res.Invalid, ",") != "asn:,asn:abc" {
+		t.Errorf("Invalid = %q", res.Invalid)
+	}
+	// The other entries are in force.
+	if ReasonOf(g.CheckAddr(netip.MustParseAddr("93.184.216.1"))) != ReasonBlocklist {
+		t.Error("the CIDR next to the ASN entries is not enforced")
+	}
+	if ReasonOf(g.CheckHost("blocked.example.org")) != ReasonBlocklist {
+		t.Error("the hostname next to the ASN entries is not enforced")
+	}
+	// ASN entries block nothing else and open nothing.
+	if err := g.CheckAddr(netip.MustParseAddr("93.184.216.40")); err != nil {
+		t.Errorf("an address outside the list = %v, want allowed", err)
+	}
+	if _, err := g.Resolve(context.Background(), "www.example.net", 0); err != nil {
+		t.Errorf("Resolve(www.example.net) = %v, want allowed", err)
+	}
+	if ReasonOf(g.CheckAddr(netip.MustParseAddr("10.0.0.1"))) != ReasonPrivate {
+		t.Error("the static policy is not in force next to ASN entries")
+	}
+	if invalid := g.ReplaceBlocklist([]string{"as64500"}); len(invalid) != 0 {
+		t.Errorf("ReplaceBlocklist reports an ASN entry as invalid: %q", invalid)
 	}
 }
