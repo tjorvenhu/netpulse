@@ -21,7 +21,8 @@ export const apiKeys = {
   create: 'Create key',
   limit: 'An account can have up to 10 active keys.',
   createdTitle: 'Copy the key now',
-  createdText: 'This is the only time the full key is shown. Store it in a safe place. If you lose it, create a new key.',
+  createdText:
+    'This is the only time the full key is shown. Store it in a safe place. If you lose it, create a new key.',
   createdLabel: 'New API key',
   done: 'Done',
   listTitle: 'Your keys',
@@ -46,7 +47,8 @@ export const apiKeys = {
   revoked: 'Key revoked.',
   rotate: 'Replace',
   rotateConfirm: 'Replace the key "{name}"?',
-  rotateText: 'The current key stops working now. A new key with the same name, access and expiry is shown once.',
+  rotateText:
+    'The current key stops working now. A new key with the same name, access and expiry is shown once.',
 };
 
 export const notify = {
@@ -73,7 +75,8 @@ export const notify = {
     address: 'Email address',
     url: 'Webhook URL',
     urlHint: 'An https address. It is stored encrypted and never shown again.',
-    discordHint: 'The webhook URL from the settings of the Discord channel. Stored encrypted, never shown again.',
+    discordHint:
+      'The webhook URL from the settings of the Discord channel. Stored encrypted, never shown again.',
     slackHint: 'The incoming webhook URL of the Slack app. Stored encrypted, never shown again.',
     secret: 'Secret',
     secretHint: 'Optional. Sent as bearer token with every message.',
@@ -104,14 +107,16 @@ export const notify = {
     delete: 'Delete',
     deleteConfirm: 'Delete the channel "{name}"?',
     deleteText: 'The channel and its rules are deleted.',
-    deleteTextRules: 'The channel and its {count, plural, one {# rule} other {# rules}} are deleted.',
+    deleteTextRules:
+      'The channel and its {count, plural, one {# rule} other {# rules}} are deleted.',
     deleted: 'Channel deleted.',
     emptyTitle: 'No channels yet',
     emptyText: 'Add a channel first. Rules send their messages to it.',
   },
   rules: {
     title: 'Rules',
-    description: 'Which incidents send a message, and to which channel. An account can have up to 50 rules.',
+    description:
+      'Which incidents send a message, and to which channel. An account can have up to 50 rules.',
     label: 'Notification rules',
     add: 'Add rule',
     addTitle: 'New rule',

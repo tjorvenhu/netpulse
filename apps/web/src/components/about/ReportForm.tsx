@@ -64,7 +64,12 @@ export function ReportForm({ initialKind }: { initialKind: ReportKind }) {
       return;
     }
     setMissing(false);
-    const result = await send.run({ kind, subject: subject.trim(), contact: contact.trim(), message: message.trim() });
+    const result = await send.run({
+      kind,
+      subject: subject.trim(),
+      contact: contact.trim(),
+      message: message.trim(),
+    });
     if (result) setReceipt({ data: result.data, demo: result.meta.demo === true });
   };
 

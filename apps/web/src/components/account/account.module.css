@@ -282,8 +282,68 @@
   color: var(--np-text-3);
 }
 
+/* A secret shown once (new API key): breaks anywhere, copy button next to it. */
+.secret {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--np-text-sm);
+  user-select: all;
+}
+
+/* A group of checkboxes under one label. */
+.fieldset {
+  display: grid;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  margin-bottom: var(--np-space-1);
+  padding: 0;
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-medium);
+}
+
+.hint {
+  color: var(--np-text-3);
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-normal);
+}
+
+/* Many checkboxes (incident categories): two columns where there is room. */
+.checkGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--np-space-2) var(--np-space-4);
+}
+
+.error {
+  margin: 0;
+  color: var(--np-crit);
+  font-size: var(--np-text-xs);
+  line-height: var(--np-leading-snug);
+}
+
+/* Two fields side by side inside a dialog, one below the other on small screens. */
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--np-space-4);
+  align-items: start;
+}
+
 @media (max-width: 1199.98px) {
   .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .formGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

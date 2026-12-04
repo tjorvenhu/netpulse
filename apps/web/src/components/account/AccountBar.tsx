@@ -14,6 +14,8 @@ const SECTIONS = [
   { id: 'overview', href: '/account' },
   { id: 'profile', href: '/account/profile' },
   { id: 'security', href: '/account/security' },
+  { id: 'apiKeys', href: '/account/api-keys' },
+  { id: 'notifications', href: '/account/notifications' },
   { id: 'data', href: '/account/data' },
 ] as const;
 

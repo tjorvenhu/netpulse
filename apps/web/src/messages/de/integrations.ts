@@ -42,7 +42,8 @@ export const apiKeys = {
   emptyText: 'Erstellen Sie einen Schlüssel, um die API aus einem Skript zu nutzen.',
   revoke: 'Widerrufen',
   revokeConfirm: 'Schlüssel „{name}“ widerrufen?',
-  revokeText: 'Anfragen mit diesem Schlüssel werden ab jetzt abgelehnt. Das lässt sich nicht rückgängig machen.',
+  revokeText:
+    'Anfragen mit diesem Schlüssel werden ab jetzt abgelehnt. Das lässt sich nicht rückgängig machen.',
   revoked: 'Schlüssel widerrufen.',
   rotate: 'Ersetzen',
   rotateConfirm: 'Schlüssel „{name}“ ersetzen?',
@@ -74,8 +75,10 @@ export const notify = {
     address: 'E-Mail-Adresse',
     url: 'Webhook-URL',
     urlHint: 'Eine https-Adresse. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.',
-    discordHint: 'Die Webhook-URL aus den Einstellungen des Discord-Kanals. Verschlüsselt gespeichert, nie wieder angezeigt.',
-    slackHint: 'Die Incoming-Webhook-URL der Slack-App. Verschlüsselt gespeichert, nie wieder angezeigt.',
+    discordHint:
+      'Die Webhook-URL aus den Einstellungen des Discord-Kanals. Verschlüsselt gespeichert, nie wieder angezeigt.',
+    slackHint:
+      'Die Incoming-Webhook-URL der Slack-App. Verschlüsselt gespeichert, nie wieder angezeigt.',
     secret: 'Geheimnis',
     secretHint: 'Optional. Wird bei jeder Nachricht als Bearer-Token gesendet.',
     homeserver: 'Homeserver',
@@ -83,7 +86,8 @@ export const notify = {
     roomId: 'Raum-ID',
     roomIdHint: 'In der Form !id:server',
     accessToken: 'Zugriffstoken',
-    accessTokenHint: 'Des Kontos, das die Nachrichten sendet. Verschlüsselt gespeichert, nie wieder angezeigt.',
+    accessTokenHint:
+      'Des Kontos, das die Nachrichten sendet. Verschlüsselt gespeichert, nie wieder angezeigt.',
     enabled: 'Nachrichten an diesen Kanal senden',
     replace: 'Neues Ziel eingeben',
     replaceHint:
@@ -105,14 +109,16 @@ export const notify = {
     delete: 'Löschen',
     deleteConfirm: 'Kanal „{name}“ löschen?',
     deleteText: 'Der Kanal und seine Regeln werden gelöscht.',
-    deleteTextRules: 'Der Kanal und {count, plural, one {seine # Regel} other {seine # Regeln}} werden gelöscht.',
+    deleteTextRules:
+      'Der Kanal und {count, plural, one {seine # Regel} other {seine # Regeln}} werden gelöscht.',
     deleted: 'Kanal gelöscht.',
     emptyTitle: 'Noch keine Kanäle',
     emptyText: 'Fügen Sie zuerst einen Kanal hinzu. Regeln senden ihre Nachrichten dorthin.',
   },
   rules: {
     title: 'Regeln',
-    description: 'Welche Störungen eine Nachricht auslösen und an welchen Kanal. Ein Konto kann bis zu 50 Regeln haben.',
+    description:
+      'Welche Störungen eine Nachricht auslösen und an welchen Kanal. Ein Konto kann bis zu 50 Regeln haben.',
     label: 'Benachrichtigungsregeln',
     add: 'Regel hinzufügen',
     addTitle: 'Neue Regel',
@@ -133,7 +139,8 @@ export const notify = {
     asns: 'Netze',
     asnsHint: 'AS-Nummern, durch Kommas getrennt, etwa 3320, 13335. Leer: jedes Netz.',
     providers: 'Anbieter',
-    providersHint: 'Kurznamen der Anbieter in Kleinbuchstaben, durch Kommas getrennt. Leer: jeder Anbieter.',
+    providersHint:
+      'Kurznamen der Anbieter in Kleinbuchstaben, durch Kommas getrennt. Leer: jeder Anbieter.',
     digest: 'Zustellung',
     digests: {
       immediate: 'Sofort',
