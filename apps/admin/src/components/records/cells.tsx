@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 
 import type { NeedLevel as NeedLevelValue, NodeStatus, ObservedState, Severity } from '@netpulse/api-client';
-import type { Formatters, Translator } from '@netpulse/i18n';
+import { renderText, type Formatters, type TextValue, type Translator } from '@netpulse/i18n';
 import {
   AsnLabel,
   CountryLabel,
@@ -190,6 +190,11 @@ export function renderField(path: string, value: unknown, row: unknown, ctx: Fie
           {value}
         </Tag>
       );
+    }
+    // Generated sentences of the server (incident titles, routing summaries) carry a key form in
+    // the sibling field "<name>_text".
+    if (key === 'title' || key === 'summary') {
+      return renderText(t, getPath(row, `${path}_text`) as TextValue | null | undefined, value);
     }
     for (const namespace of VOCABULARY[key] ?? []) {
       if (t.has(`${namespace}.${value}`)) return t.dynamic(`${namespace}.${value}`);
