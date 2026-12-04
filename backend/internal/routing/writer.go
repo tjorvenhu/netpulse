@@ -240,9 +240,10 @@ func (w *chWriter) buffered() (watched, global int) {
 }
 
 func (w *chWriter) noteError(err error) {
-	w.writeErrors.Add(1)
+	// The message first: a reader that sees the count must also see the message.
 	w.lastError.Store(err.Error())
 	w.lastErrorAt.Store(w.clock.Now().UnixNano())
+	w.writeErrors.Add(1)
 }
 
 // run writes until ctx ends, then tries once more to write what is buffered.
