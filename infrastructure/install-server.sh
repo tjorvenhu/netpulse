@@ -27,6 +27,8 @@
 # Every question can be answered in advance with an environment variable,
 # which also allows an unattended run: NETPULSE_DOMAIN, NETPULSE_ADMIN_EMAIL,
 # NETPULSE_PROXY_MODE (local|remote), NETPULSE_PROXY_ADDR, NETPULSE_HOST_ADDR,
+# NETPULSE_HTTP_PORT, NETPULSE_WEB_PORT, NETPULSE_ADMIN_PORT (default 8080, 3000,
+# 3001, or the next free ports from 18080, 13000, 13100 when those are taken),
 # NETPULSE_LOCALE, NETPULSE_SMTP_ADDR (empty: no mail; "-" skips the question),
 # NETPULSE_SMTP_FROM, NETPULSE_SMTP_USERNAME, NETPULSE_SMTP_PASSWORD,
 # GITHUB_TOKEN (repository), GHCR_TOKEN (images), NETPULSE_IMAGE_OWNER.
@@ -53,7 +55,7 @@ while [ $# -gt 0 ]; do
     --no-start) START=0 ;;
     --lang) shift; L="${1:-en}" ;;
     --lang=*) L="${1#--lang=}" ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -196,6 +198,21 @@ for k in NETPULSE_PUBLIC_URL NETPULSE_AGENT_URL NETPULSE_ADMIN_URL NETPULSE_BOOT
 done
 
 valid_domain() { grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' <<<"$1"; }
+# port_taken PORT: another program listens on PORT (NetPulse itself does not count).
+port_taken() {
+  command -v ss >/dev/null 2>&1 || return 1
+  [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ] || return 1
+  [ -z "$(docker ps --filter "publish=$1" --filter "label=com.docker.compose.project=netpulse" -q)" ]
+}
+in_list() { local x=$1 y; shift; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
+# free_port WANTED FALLBACK USED...: WANTED when it is free, else the first free port from FALLBACK on.
+free_port() {
+  local want=$1 p=$2; shift 2
+  if ! port_taken "$want" && ! in_list "$want" "$@"; then echo "$want"; return; fi
+  while port_taken "$p" || in_list "$p" "$@"; do p=$((p + 1)); done
+  echo "$p"
+}
+cur_port() { local b; b="$(get_env "$1")"; b="${b##*:}"; printf '%s' "${b:-$2}"; }
 valid_addr() { grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$|^[0-9a-fA-F:]+:[0-9a-fA-F:]*(/[0-9]{1,3})?$' <<<"$1"; }
 
 if [ "$need_questions" = 1 ]; then
@@ -294,9 +311,13 @@ if [ "$need_questions" = 1 ]; then
   set_env NETPULSE_AGENT_URL "https://agents.$DOMAIN"
   set_env NETPULSE_BOOTSTRAP_EMAIL "$ADMIN_EMAIL"
   set_env NETPULSE_TRUSTED_PROXIES "$PROXY_ADDR"
-  set_env NETPULSE_HTTP_BIND "$HOST_ADDR:8080"
-  set_env NETPULSE_WEB_BIND "$HOST_ADDR:3000"
-  set_env NETPULSE_ADMIN_BIND "$HOST_ADDR:3001"
+  HTTP_PORT="${NETPULSE_HTTP_PORT:-$(free_port "$(cur_port NETPULSE_HTTP_BIND 8080)" 18080)}"
+  WEB_PORT="${NETPULSE_WEB_PORT:-$(free_port "$(cur_port NETPULSE_WEB_BIND 3000)" 13000 "$HTTP_PORT")}"
+  ADMIN_PORT="${NETPULSE_ADMIN_PORT:-$(free_port "$(cur_port NETPULSE_ADMIN_BIND 3001)" 13100 "$HTTP_PORT" "$WEB_PORT")}"
+  ok "Ports: server $HTTP_PORT, website $WEB_PORT, operations center $ADMIN_PORT" "Ports: Server $HTTP_PORT, Website $WEB_PORT, Operations Center $ADMIN_PORT"
+  set_env NETPULSE_HTTP_BIND "$HOST_ADDR:$HTTP_PORT"
+  set_env NETPULSE_WEB_BIND "$HOST_ADDR:$WEB_PORT"
+  set_env NETPULSE_ADMIN_BIND "$HOST_ADDR:$ADMIN_PORT"
   set_env NETPULSE_DEFAULT_LOCALE "$LOCALE"
   if [ -n "$SMTP_ADDR" ]; then
     set_env NETPULSE_SMTP_ADDR "$SMTP_ADDR"
@@ -408,11 +429,11 @@ ok "Images $VERSION loaded" "Images $VERSION geladen"
 # ---------------------------------------------------------------------------
 step "Starting" "Starten"
 
-for port in 8080 3000 3001; do
-  if command -v ss >/dev/null 2>&1 && [ -n "$(ss -Hltn "sport = :$port" 2>/dev/null)" ]; then
-    if [ -z "$(docker ps --filter "publish=$port" --filter "label=com.docker.compose.project=netpulse" -q)" ]; then
-      die "Port $port is used by another program on this host. Stop it or change NETPULSE_*_BIND in $ENV_FILE." "Port $port ist auf diesem Host schon belegt. Beende das Programm oder ändere NETPULSE_*_BIND in $ENV_FILE."
-    fi
+for k in NETPULSE_HTTP_BIND NETPULSE_WEB_BIND NETPULSE_ADMIN_BIND; do
+  port="$(cur_port "$k" "")"
+  [ -n "$port" ] || continue
+  if port_taken "$port"; then
+    die "Port $port ($k) is used by another program on this host. Run the script with --reconfigure: it picks free ports." "Port $port ($k) ist auf diesem Host schon belegt. Starte das Skript mit --reconfigure: Es wählt dann freie Ports."
   fi
 done
 
