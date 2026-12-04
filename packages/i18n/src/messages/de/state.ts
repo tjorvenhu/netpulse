@@ -159,7 +159,6 @@ export const state: Shape<typeof en> = {
     reliability: 'Zuverlässigkeit',
     quality: 'Datenqualität',
     longevity: 'Ausdauer',
-    milestone: 'Meilenstein',
   },
   scoreComponent: {
     reliability: 'Zuverlässigkeit',
