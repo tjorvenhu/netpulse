@@ -24,6 +24,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -39,8 +40,8 @@ const (
 	CodeInvalid      = "invalid"
 	CodeUnknownNode  = "unknown_node"
 	CodeUnavailable  = "unavailable"
-	// CodeNoRelease is returned by the release endpoint until the release
-	// system exists. Agents treat any 404 there as "nothing to update".
+	// CodeNoRelease is returned by the release endpoint when no release is
+	// offered to the node. Agents treat any 404 there as "nothing to update".
 	CodeNoRelease = "no_release"
 )
 
@@ -101,7 +102,10 @@ type Deps struct {
 	Logger     *slog.Logger
 	Metrics    prometheus.Registerer // optional
 	Health     *health.Registry      // optional
-	Config     Config
+	// Releases offers agent releases and follows rollouts. Optional: without
+	// it no release is offered.
+	Releases *releases.Service
+	Config   Config
 }
 
 // API serves /agent/v1.
@@ -111,6 +115,7 @@ type API struct {
 	clock   platform.Clock
 	logger  *slog.Logger
 	keys    *KeyRing
+	asns    *asnExpander
 	tracker *nodes.Tracker
 
 	nonces       *nonceCache
@@ -178,7 +183,7 @@ func New(ctx context.Context, d Deps) (*API, error) {
 		return nil, err
 	}
 	a := &API{
-		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys,
+		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys, asns: newASNExpander(d.ClickHouse, d.Logger),
 		tracker:      &nodes.Tracker{LocationCode: d.Location, RenameDebounce: cfg.RenameDebounce},
 		nonces:       newNonceCache(2*protocol.MaxClockSkew+10*time.Second, 4096, 2_000_000),
 		enrollIP:     newKeyedLimiter(),

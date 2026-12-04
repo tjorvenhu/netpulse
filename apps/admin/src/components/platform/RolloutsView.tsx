@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, Eye, Plus, Trash2 } from 'lucide-react';
+import { Ellipsis, Eye, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import type { Envelope, Rollout, RolloutCreate, RolloutPatch } from '@netpulse/api-client';
@@ -47,9 +47,55 @@ function nextStep(percent: number): number | null {
   return STEPS.find((step) => step > percent) ?? null;
 }
 
-/** Numeric entries of `stats`. Nothing in the backend writes them yet, so this is usually empty. */
-function progressEntries(stats: Record<string, unknown>): [string, number][] {
-  return Object.entries(stats).filter((entry): entry is [string, number] => typeof entry[1] === 'number');
+const COUNTS = ['nodes', 'fetched', 'staged', 'updated', 'failed', 'finished'] as const;
+
+interface AutoPause {
+  at: string | null;
+  failed: number | null;
+  finished: number | null;
+  failure_pct: number | null;
+  max_failure_pct: number | null;
+}
+
+/**
+ * `stats` as the controller writes them from the update reports (releases.Counts in the
+ * backend). Empty until the first node fetched the release.
+ */
+interface RolloutProgress {
+  counts: Record<(typeof COUNTS)[number], number | null>;
+  failurePct: number | null;
+  errors: [reason: string, count: number][];
+  updatedAt: string | null;
+  autoPaused: AutoPause | null;
+}
+
+function num(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function progressOf(stats: Record<string, unknown>): RolloutProgress | null {
+  if (num(stats.nodes) === null) return null;
+  const counts = Object.fromEntries(COUNTS.map((key) => [key, num(stats[key])])) as RolloutProgress['counts'];
+  const rawErrors = typeof stats.errors === 'object' && stats.errors !== null ? (stats.errors as Record<string, unknown>) : {};
+  const errors = Object.entries(rawErrors)
+    .flatMap(([reason, count]): [string, number][] => (num(count) === null ? [] : [[reason, count as number]]))
+    .sort((a, b) => b[1] - a[1]);
+  const pause = typeof stats.auto_paused === 'object' && stats.auto_paused !== null ? (stats.auto_paused as Record<string, unknown>) : null;
+  return {
+    counts,
+    failurePct: num(stats.failure_pct),
+    errors,
+    updatedAt: typeof stats.updated_at === 'string' ? stats.updated_at : null,
+    autoPaused: pause
+      ? {
+          at: typeof pause.at === 'string' ? pause.at : null,
+          failed: num(pause.failed),
+          finished: num(pause.finished),
+          failure_pct: num(pause.failure_pct),
+          max_failure_pct: num(pause.max_failure_pct),
+        }
+      : null,
+  };
 }
 
 function Percent({ value }: { value: number | null }) {
@@ -58,17 +104,33 @@ function Percent({ value }: { value: number | null }) {
 
 function Progress({ stats }: { stats: Record<string, unknown> }) {
   const t = useT();
-  const entries = progressEntries(stats);
-  if (entries.length === 0) return <NoData label={t('platform.rollouts.progressNone')} />;
+  const progress = progressOf(stats);
+  if (!progress) return <NoData label={t('platform.rollouts.progressNone')} />;
+  const { updated, nodes, failed } = progress.counts;
   return (
     <span className={styles.toolbar}>
-      {entries.map(([key, value]) => (
-        <span key={key}>
-          <span className={styles.mono}>{key}</span> <Value value={value} />
+      <span>{t('platform.rollouts.progress', { updated: updated ?? 0, nodes: nodes ?? 0 })}</span>
+      {failed ? (
+        <span className={styles.state}>
+          <TriangleAlert className={styles.warn} aria-hidden="true" />
+          {t('platform.rollouts.progressFailed', { count: failed })}
         </span>
-      ))}
+      ) : null}
     </span>
   );
+}
+
+function GroupName({ rollout }: { rollout: Rollout }) {
+  const t = useT();
+  if (rollout.group_missing) {
+    return (
+      <span className={styles.state}>
+        <TriangleAlert className={styles.warn} aria-hidden="true" />
+        {t('platform.rollouts.groupMissing')}
+      </span>
+    );
+  }
+  return <>{rollout.group_name ?? t('platform.rollouts.allNodes')}</>;
 }
 
 export interface RolloutsViewProps {
@@ -216,8 +278,9 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'group',
         header: t('platform.rollouts.columns.group'),
-        accessor: (row) => row.group_name ?? t('platform.rollouts.allNodes'),
-        width: 160,
+        accessor: (row) => (row.group_missing ? '' : (row.group_name ?? t('platform.rollouts.allNodes'))),
+        cell: (row) => <GroupName rollout={row} />,
+        width: 170,
       },
       {
         id: 'status',
@@ -248,9 +311,9 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'progress',
         header: t('platform.rollouts.columns.progress'),
-        accessor: (row) => progressEntries(row.stats).length,
+        accessor: (row) => num(row.stats.updated),
         cell: (row) => <Progress stats={row.stats} />,
-        width: 200,
+        width: 240,
       },
       {
         id: 'started_at',
@@ -313,9 +376,6 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
         }
         demo={table.demo}
       />
-      <Banner tone="info" title={t('platform.rollouts.notExecutedTitle')}>
-        {t('platform.rollouts.notExecutedText')}
-      </Banner>
       <DataTable
         {...table}
         aria-label={t('platform.rollouts.list')}
@@ -343,7 +403,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
 
 function RolloutDrawer({ rollout, onClose }: { rollout: Rollout | null; onClose: () => void }) {
   const t = useT();
-  const entries = rollout ? progressEntries(rollout.stats) : [];
+  const progress = rollout ? progressOf(rollout.stats) : null;
   return (
     <Drawer
       isOpen={rollout !== null}
@@ -373,7 +433,7 @@ function RolloutDrawer({ rollout, onClose }: { rollout: Rollout | null; onClose:
               {
                 id: 'group',
                 term: t('platform.rollouts.columns.group'),
-                value: rollout.group_name ?? t('platform.rollouts.allNodes'),
+                value: <GroupName rollout={rollout} />,
               },
               { id: 'percent', term: t('platform.rollouts.columns.percent'), value: <Percent value={rollout.percent} /> },
               {
@@ -391,16 +451,55 @@ function RolloutDrawer({ rollout, onClose }: { rollout: Rollout | null; onClose:
               },
             ]}
           />
+          {rollout.group_missing ? (
+            <Banner tone="warn" title={t('platform.rollouts.groupMissing')}>
+              {t('platform.rollouts.groupMissingText')}
+            </Banner>
+          ) : null}
+          {progress?.autoPaused ? (
+            <Banner tone="warn" title={t('platform.rollouts.detail.autoPausedTitle')}>
+              {t('platform.rollouts.detail.autoPausedText', {
+                failed: progress.autoPaused.failed ?? 0,
+                finished: progress.autoPaused.finished ?? 0,
+                share: progress.autoPaused.failure_pct ?? 0,
+                limit: progress.autoPaused.max_failure_pct ?? rollout.max_failure_pct,
+              })}
+            </Banner>
+          ) : null}
           <section>
             <h3 className={styles.drawerTitle}>{t('platform.rollouts.detail.stats')}</h3>
-            {entries.length === 0 ? (
+            {progress === null ? (
               <p className={workStyles.note}>{t('platform.rollouts.detail.noStats')}</p>
             ) : (
-              <DefinitionList
-                variant="rows"
-                dense
-                items={entries.map(([key, value]) => ({ id: key, term: key, value: <Value value={value} /> }))}
-              />
+              <>
+                <DefinitionList
+                  variant="columns"
+                  dense
+                  items={[
+                    ...COUNTS.map((key) => ({
+                      id: key,
+                      term: t(`platform.rollouts.count.${key}`),
+                      value: <Value value={progress.counts[key]} />,
+                    })),
+                    { id: 'failure', term: t('platform.rollouts.detail.failureShare'), value: <Percent value={progress.failurePct} /> },
+                    { id: 'reported', term: t('platform.rollouts.detail.reported'), value: <TimeAgo at={progress.updatedAt} /> },
+                  ]}
+                />
+                {progress.errors.length > 0 ? (
+                  <section>
+                    <h4 className={styles.drawerTitle}>{t('platform.rollouts.detail.errors')}</h4>
+                    <DefinitionList
+                      variant="rows"
+                      dense
+                      items={progress.errors.map(([reason, count]) => ({
+                        id: reason,
+                        term: t.dynamic(`platform.rollouts.reason.${reason}`, undefined, reason),
+                        value: <Value value={count} />,
+                      }))}
+                    />
+                  </section>
+                ) : null}
+              </>
             )}
           </section>
         </div>
@@ -431,7 +530,7 @@ function CreateDialog({
     (client, signal) => client.admin.releases.list({ status: 'available', limit: 200 }, { signal }),
   );
   const groups = useQuery(isOpen ? 'admin/rollouts/groups' : null, (client, signal) =>
-    client.admin.records('node-groups', { limit: 200 }, { signal }),
+    client.admin.groups.list({ limit: 200 }, { signal }),
   );
 
   const releaseItems = useMemo(
@@ -446,9 +545,11 @@ function CreateDialog({
   const groupItems = useMemo(
     () => [
       { id: ALL_NODES, label: t('platform.rollouts.allNodes') },
-      ...(groups.data ?? []).flatMap((row) =>
-        typeof row.id === 'string' ? [{ id: row.id, label: typeof row.name === 'string' ? row.name : row.id }] : [],
-      ),
+      ...(groups.data ?? []).map((group) => ({
+        id: group.id,
+        label: group.name,
+        description: t('platform.rollouts.fields.groupMembers', { count: group.members }),
+      })),
     ],
     [groups.data, t],
   );
@@ -537,6 +638,7 @@ function CreateDialog({
               />
               <Input
                 label={t('platform.rollouts.fields.maxFailure')}
+                description={t('platform.rollouts.fields.maxFailureHint')}
                 value={maxFailure}
                 onChange={setMaxFailure}
                 errorMessage={errors.max_failure_pct}
@@ -597,6 +699,7 @@ function EditForm({ rollout, onClose, onDone }: { rollout: Rollout; onClose: () 
             />
             <Input
               label={t('platform.rollouts.fields.maxFailure')}
+              description={t('platform.rollouts.fields.maxFailureHint')}
               value={maxFailure}
               onChange={setMaxFailure}
               errorMessage={errors.max_failure_pct}

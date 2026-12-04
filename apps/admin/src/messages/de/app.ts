@@ -16,10 +16,8 @@ export const shell = {
     node: 'Knoten',
     target: 'Ziel',
     incident: 'Störung',
-    network: 'Netz',
-    country: 'Land',
-    contributor: 'Mitwirkende',
-    page: 'Seite',
+    asn: 'Netz',
+    user: 'Konto',
   },
 };
 
@@ -255,6 +253,8 @@ export const nodes = {
     deleteFailed: 'Die Ansicht konnte nicht gelöscht werden.',
     reset: 'Auf Standard zurücksetzen',
     sharedTag: 'geteilt',
+    byOwner: 'von {name}',
+    byOwnerHint: 'Geteilt von {name}. Nur die Person, die sie angelegt hat, kann sie ändern oder löschen.',
     failed: 'Gespeicherte Ansichten konnten nicht geladen werden.',
   },
   bulk: {

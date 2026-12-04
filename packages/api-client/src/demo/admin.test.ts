@@ -29,7 +29,7 @@ describe('node actions', () => {
     expect(missing.code).toBe('validation');
     expect(missing.fieldErrors).toHaveProperty('reason');
 
-    const changed = (await client.admin.nodes.action(node.id, { action: 'quarantine', reason: 'Results deviate from its neighbors.' })).data;
+    const changed = (await client.admin.nodes.action(node.id, { action: 'quarantine', reason: 'Results deviate from its neighbors.' })).data.node;
     expect(changed.status).toBe('quarantined');
     expect(changed.trust_level).toBe('quarantined');
     expect(changed.status_reason).toBe('Results deviate from its neighbors.');
@@ -48,7 +48,7 @@ describe('node actions', () => {
     const times = events.map((event) => event.at);
     expect(times).toEqual([...times].sort().reverse());
 
-    const released = (await client.admin.nodes.action(node.id, { action: 'release_quarantine' })).data;
+    const released = (await client.admin.nodes.action(node.id, { action: 'release_quarantine' })).data.node;
     expect(released.status).toBe('online');
     expect(released.trust_level).toBe('reduced');
     expect(released.live.measurements_per_min).not.toBeNull();
@@ -57,15 +57,15 @@ describe('node actions', () => {
 
   it('renames, tags, pauses and changes the role', async () => {
     const node = await firstNode(client, 'online');
-    expect((await client.admin.nodes.action(node.id, { action: 'rename', display_name: 'Rack 4, upper shelf' })).data.display_name).toBe('Rack 4, upper shelf');
-    expect((await client.admin.nodes.action(node.id, { action: 'set_tags', tags: ['Lab', 'lab', 'fiber'] })).data.tags).toEqual(['lab', 'fiber']);
+    expect((await client.admin.nodes.action(node.id, { action: 'rename', display_name: 'Rack 4, upper shelf' })).data.node.display_name).toBe('Rack 4, upper shelf');
+    expect((await client.admin.nodes.action(node.id, { action: 'set_tags', tags: ['Lab', 'lab', 'fiber'] })).data.node.tags).toEqual(['lab', 'fiber']);
     expect((await client.admin.nodes.list({ tag: 'lab', q: 'Rack 4' })).data.map((entry) => entry.id)).toContain(node.id);
-    expect((await client.admin.nodes.action(node.id, { action: 'pause', reason: 'Line maintenance.' })).data.paused).toBe(true);
-    expect((await client.admin.nodes.action(node.id, { action: 'resume' })).data.paused).toBe(false);
-    expect((await client.admin.nodes.action(node.id, { action: 'set_role', role: 'anchor' })).data.role).toBe('anchor');
+    expect((await client.admin.nodes.action(node.id, { action: 'pause', reason: 'Line maintenance.' })).data.node.paused).toBe(true);
+    expect((await client.admin.nodes.action(node.id, { action: 'resume' })).data.node.paused).toBe(false);
+    expect((await client.admin.nodes.action(node.id, { action: 'set_role', role: 'anchor' })).data.node.role).toBe('anchor');
     const moved = (
       await client.admin.nodes.action(node.id, { action: 'set_location', country: 'is', city: 'Reykjavik', latitude: 64.1466, longitude: -21.9426 })
-    ).data;
+    ).data.node;
     expect(moved.country).toBe('IS');
     expect(moved.geo_source).toBe('operator');
     const detail = (await client.admin.nodes.get(node.id)).data;
@@ -81,31 +81,33 @@ describe('node actions', () => {
   it('approves a pending node and takes an offline node out of service', async () => {
     const pending = await firstNode(client, 'pending');
     expect(pending.live.measurements_per_min).toBeNull();
-    const approved = (await client.admin.nodes.action(pending.id, { action: 'approve' })).data;
+    const approved = (await client.admin.nodes.action(pending.id, { action: 'approve' })).data.node;
     expect(approved.status).toBe('online');
     expect(approved.live.measurements_per_min).toBeGreaterThan(0);
     expect(approved.online_since).not.toBeNull();
     expect((await problemOf(client.admin.nodes.action(pending.id, { action: 'approve' }))).status).toBe(409);
 
-    const maintenance = (await client.admin.nodes.action(approved.id, { action: 'maintenance', enabled: true })).data;
+    const maintenance = (await client.admin.nodes.action(approved.id, { action: 'maintenance', enabled: true })).data.node;
     expect(maintenance.status).toBe('maintenance');
     expect(maintenance.live.measurements_per_min).toBeNull();
     expect(maintenance.live.uptime_sec).not.toBeNull();
-    expect((await client.admin.nodes.action(approved.id, { action: 'maintenance', enabled: false })).data.status).toBe('online');
+    expect((await client.admin.nodes.action(approved.id, { action: 'maintenance', enabled: false })).data.node.status).toBe('online');
 
-    const revoked = (await client.admin.nodes.action(approved.id, { action: 'revoke', reason: 'Key was published by mistake.' })).data;
+    const revoked = (await client.admin.nodes.action(approved.id, { action: 'revoke', reason: 'Key was published by mistake.' })).data.node;
     expect(revoked.status).toBe('revoked');
     expect(revoked.live.cpu_percent).toBeNull();
     expect(revoked.live.assignments).toBe(0);
     expect((await problemOf(client.admin.nodes.action(approved.id, { action: 'resume' }))).code).toBe('conflict');
-    expect((await client.admin.nodes.action(approved.id, { action: 'rename', display_name: '' })).data.display_name).toBe('');
+    expect((await client.admin.nodes.action(approved.id, { action: 'rename', display_name: '' })).data.node.display_name).toBe('');
   });
 
   it('queues a diagnostic and rejects an unknown action', async () => {
     const node = await firstNode(client, 'online');
     const target = (await client.admin.targets.list({ status: 'approved', limit: 1 })).data[0];
-    await client.admin.nodes.action(node.id, { action: 'diagnostic', measurement_type: 'traceroute', target_id: target?.id ?? '' });
+    const queued = (await client.admin.nodes.action(node.id, { action: 'diagnostic', measurement_type: 'traceroute', target_id: target?.id ?? '' })).data;
+    expect(queued.job_id).not.toBeNull();
     expect((await client.admin.nodes.events(node.id)).data[0]?.kind).toBe('diagnostic_queued');
+    expect((await client.admin.jobs.list({ node: node.id })).data.map((job) => job.id)).toContain(queued.job_id);
     const unknown = await problemOf(
       client.admin.nodes.action(node.id, { action: 'reboot' } as unknown as Parameters<typeof client.admin.nodes.action>[1]),
     );
@@ -113,16 +115,17 @@ describe('node actions', () => {
     expect((await problemOf(client.admin.nodes.action('nope', { action: 'resume' }))).code).toBe('not_found');
   });
 
-  it('applies a bulk action and reports what failed', async () => {
+  it('applies a bulk action to all nodes or to none', async () => {
     const online = (await client.admin.nodes.list({ status: 'online', limit: 3 })).data.map((node) => node.id);
     const retired = await firstNode(client, 'retired');
-    const result = (
-      await client.admin.nodes.bulk({ ids: [...online, retired.id, 'missing'], action: { action: 'maintenance', enabled: true } })
-    ).data;
-    expect(result.succeeded).toEqual(online);
-    expect(result.failed.map((entry) => `${entry.id}:${entry.code}`)).toEqual([`${retired.id}:conflict`, 'missing:not_found']);
-    expect(result.failed.every((entry) => entry.detail !== '')).toBe(true);
+    const refused = await problemOf(client.admin.nodes.bulk({ ids: [...online, retired.id], action: { action: 'maintenance', enabled: true } }));
+    expect(refused.code).toBe('conflict');
+    for (const id of online) expect((await client.admin.nodes.get(id)).data.status).toBe('online');
+    expect((await problemOf(client.admin.nodes.bulk({ ids: [...online, 'missing'], action: { action: 'refresh_plan' } }))).code).toBe('not_found');
+    const result = (await client.admin.nodes.bulk({ ids: online, action: { action: 'maintenance', enabled: true } })).data;
+    expect(result).toEqual({ action: 'maintenance', applied: online.length, node_ids: online });
     for (const id of online) expect((await client.admin.nodes.get(id)).data.status).toBe('maintenance');
+    expect((await problemOf(client.admin.nodes.bulk({ ids: online, action: { action: 'rename', display_name: 'x' } }))).code).toBe('validation');
     expect((await problemOf(client.admin.nodes.bulk({ ids: [], action: { action: 'resume' } }))).code).toBe('validation');
   });
 
@@ -221,7 +224,8 @@ describe('plans, scheduler and targets', () => {
     await client.admin.scheduler.run();
     expect((await client.admin.scheduler.status()).data.last_runs[0]?.trigger).toBe('manual');
 
-    await client.admin.scheduler.emergencyStop();
+    expect((await problemOf(client.admin.scheduler.emergencyStop({ reason: '' }))).fieldErrors).toHaveProperty('reason');
+    expect((await client.admin.scheduler.emergencyStop({ reason: 'Abuse report, cause unknown.' })).data.emergency_stop).toBe(true);
     const stopped = (await client.admin.scheduler.status()).data;
     expect(stopped.emergency_stop).toBe(true);
     expect(Object.values(stopped.assignments_by_bucket).every((value) => value === 0)).toBe(true);
@@ -231,8 +235,8 @@ describe('plans, scheduler and targets', () => {
     expect(overview.alerts[0]?.scope).toBe('platform');
     expect(overview.alerts.some((alert) => alert.href === '/scheduler')).toBe(true);
 
-    await client.admin.scheduler.resume();
-    expect((await client.admin.scheduler.status()).data.emergency_stop).toBe(false);
+    expect((await client.admin.scheduler.resume()).data.emergency_stop).toBe(false);
+    expect((await problemOf(client.admin.scheduler.resume())).code).toBe('conflict');
     expect((await client.admin.overview()).data.scheduler.assignments_active).toBe(byBucket);
   });
 
@@ -240,17 +244,23 @@ describe('plans, scheduler and targets', () => {
     const pending = (await client.admin.targets.pending()).data;
     const [first, second] = pending;
     if (!first || !second) throw new Error('The world lacks pending targets.');
-    expect((await problemOf(client.admin.targets.review(first.id, { action: 'approve', note: '' }))).fieldErrors).toHaveProperty('note');
-    const approved = (await client.admin.targets.review(first.id, { action: 'approve', note: 'Consent of the operator is on file.' })).data;
+    expect((await problemOf(client.admin.targets.review(second.id, { action: 'reject', note: '' }))).fieldErrors).toHaveProperty('note');
+    expect((await problemOf(client.admin.targets.review(first.id, { action: 'approve', note: '', approval_basis: 'nonsense' }))).fieldErrors).toHaveProperty('approval_basis');
+    const approved = (
+      await client.admin.targets.review(first.id, { action: 'approve', note: 'Consent of the operator is on file.', approval_basis: 'explicit_permission' })
+    ).data;
     expect(approved.status).toBe('approved');
+    expect(approved.approval_basis).toBe('explicit_permission');
     expect(approved.enabled).toBe(true);
     const rejected = (await client.admin.targets.review(second.slug, { action: 'reject', note: 'No contact of the operator.' })).data;
     expect(rejected.status).toBe('rejected');
     expect((await client.admin.targets.pending()).page?.total).toBe(pending.length - 2);
     expect((await problemOf(client.admin.targets.review(first.id, { action: 'reject', note: 'Again.' }))).code).toBe('conflict');
     const validated = (await client.admin.targets.validate(first.id)).data;
-    expect(validated.validation_status).toBe('ok');
-    expect(validated.last_validated_at).not.toBeNull();
+    expect(validated.status).toBe('ok');
+    const stored = (await client.admin.targets.get(first.id)).data;
+    expect(stored.validation_status).toBe('ok');
+    expect(stored.last_validated_at).toBe(validated.checked_at);
     // Approved a moment ago: listed for the public, without invented numbers.
     const shown = (await client.public.targets.get(first.slug)).data;
     expect(shown.median_latency_ms).toBeNull();
@@ -273,62 +283,80 @@ describe('plans, scheduler and targets', () => {
 describe('search and saved views', () => {
   const client = demoClient(63);
 
-  it('finds nodes, targets, incidents, networks, countries and pages', async () => {
+  it('finds nodes, targets, incidents, networks and staff accounts in the shape of the server', async () => {
     const node = await firstNode(client, 'online');
     const byName = (await client.admin.search(node.name)).data;
-    expect(byName[0]).toMatchObject({ kind: 'node', id: node.id, href: `/nodes/${node.id}` });
+    expect(byName.query).toBe(node.name);
+    expect(byName.results[0]).toMatchObject({ kind: 'node', id: node.id, title: node.name, href: `/nodes/${node.id}` });
 
     const kinds = new Set<string>();
-    for (const q of ['de-', 'dns', 'outage', 'telekom', 'germany', 'health']) {
-      for (const result of (await client.admin.search(q)).data) {
+    for (const q of ['de-', 'dns', 'outage', 'telekom', 'AS3320', 'operator']) {
+      for (const result of (await client.admin.search(q)).data.results) {
         kinds.add(result.kind);
         expect(result.href.startsWith('/')).toBe(true);
-        expect(result.label).not.toBe('');
+        expect(result.title).not.toBe('');
       }
     }
-    expect([...kinds].sort()).toEqual(expect.arrayContaining(['country', 'incident', 'network', 'node', 'page', 'target']));
-    expect((await client.admin.search('health')).data).toContainEqual(expect.objectContaining({ kind: 'page', href: '/health' }));
-    expect((await client.admin.search('nodes')).data).toContainEqual(expect.objectContaining({ kind: 'page', href: '/nodes' }));
-    expect((await client.admin.search('')).data).toEqual([]);
-    expect((await client.admin.search('zzzzqqqq')).data).toEqual([]);
+    expect([...kinds].sort()).toEqual(['asn', 'incident', 'node', 'target', 'user']);
+    expect((await client.admin.search('AS3320')).data.results).toContainEqual(
+      expect.objectContaining({ kind: 'asn', id: '3320', href: '/nodes?asn=3320' }),
+    );
+    expect((await client.admin.search('zzzzqqqq')).data.results).toEqual([]);
+    expect((await problemOf(client.admin.search('x'))).fieldErrors).toHaveProperty('q');
+    expect((await client.admin.search('de-', { limit: 2 })).data.results.filter((hit) => hit.kind === 'node')).toHaveLength(2);
   });
 
-  it('creates, changes and deletes saved views', async () => {
-    const initial = (await client.admin.savedViews.list('nodes')).data;
-    expect(initial).toHaveLength(2);
-    expect((await client.admin.savedViews.list('targets')).data).toEqual([]);
+  it('creates, changes and deletes own saved views; shared views of others stay read only', async () => {
+    const initial = (await client.admin.savedViews.list('admin.nodes')).data;
+    expect(initial).toHaveLength(3);
+    expect(initial.filter((view) => !view.own)).toEqual([
+      expect.objectContaining({ shared: true, owner_name: 'Keiko Arai' }),
+    ]);
+    expect((await client.admin.savedViews.list('admin.targets')).data).toEqual([]);
+    expect((await problemOf(client.admin.savedViews.list('nodes' as 'admin.nodes'))).fieldErrors).toHaveProperty('scope');
 
     const created = (
       await client.admin.savedViews.create({
-        resource: 'nodes',
+        scope: 'admin.nodes',
         name: 'Mobile nodes in Brazil',
         shared: false,
-        state: { filters: { country: ['BR'], network_type: ['MOB'] }, sort: '-uptime_sec', columns: ['name', 'status'] },
+        query: { filters: { country: ['BR'], network_type: ['MOB'] }, sort: '-uptime_sec', columns: ['name', 'status'] },
       })
     ).data;
-    expect(created.id).not.toBe('');
-    expect(created.owner?.label).toBe('Demo Operator');
-    expect(created.state.filters).toEqual({ country: ['BR'], network_type: ['MOB'] });
-    expect((await client.admin.savedViews.list('nodes')).data).toHaveLength(3);
+    expect(created).toMatchObject({ scope: 'admin.nodes', own: true, owner_name: 'Demo Operator', shared: false });
+    expect(created.query.filters).toEqual({ country: ['BR'], network_type: ['MOB'] });
+    expect((await client.admin.savedViews.list('admin.nodes')).data).toHaveLength(4);
 
-    const duplicate = await problemOf(
-      client.admin.savedViews.create({ resource: 'nodes', name: 'mobile nodes in brazil', shared: false, state: {} }),
+    const badScope = await problemOf(
+      client.admin.savedViews.create({ scope: 'nodes' as 'admin.nodes', name: 'x', shared: false, query: {} }),
     );
-    expect(duplicate.fieldErrors).toHaveProperty('name');
+    expect(badScope.fieldErrors).toHaveProperty('scope');
+    const badQuery = await problemOf(
+      client.admin.savedViews.create({ scope: 'admin.nodes', name: 'x', shared: false, query: [] }),
+    );
+    expect(badQuery.fieldErrors).toHaveProperty('query');
+    const noName = await problemOf(client.admin.savedViews.create({ scope: 'admin.nodes', name: ' ', shared: false, query: {} }));
+    expect(noName.fieldErrors).toHaveProperty('name');
 
     const updated = (await client.admin.savedViews.update(created.id, { name: 'Mobile, Brazil', shared: true })).data;
     expect(updated.name).toBe('Mobile, Brazil');
     expect(updated.shared).toBe(true);
-    expect(updated.state.sort).toBe('-uptime_sec');
+    expect(updated.query.sort).toBe('-uptime_sec');
+
+    const foreign = initial.find((view) => !view.own);
+    expect((await problemOf(client.admin.savedViews.update(foreign?.id ?? '', { name: 'Mine now' }))).code).toBe('not_found');
+    expect((await problemOf(client.admin.savedViews.remove(foreign?.id ?? ''))).code).toBe('not_found');
 
     await client.admin.savedViews.remove(created.id);
-    expect((await client.admin.savedViews.list('nodes')).data).toHaveLength(2);
+    expect((await client.admin.savedViews.list('admin.nodes')).data).toHaveLength(3);
     expect((await problemOf(client.admin.savedViews.remove(created.id))).code).toBe('not_found');
   });
 
-  it('applies the state of a seeded view to the node list', async () => {
-    for (const view of (await client.admin.savedViews.list('nodes')).data) {
-      const page = await client.admin.nodes.list({ ...view.state.filters, sort: view.state.sort, limit: 5 });
+  it('applies the query of a seeded view to the node list', async () => {
+    for (const view of (await client.admin.savedViews.list('admin.nodes')).data) {
+      const filters = view.query.filters as Record<string, string[]>;
+      const sort = typeof view.query.sort === 'string' ? view.query.sort : undefined;
+      const page = await client.admin.nodes.list({ ...filters, sort, limit: 5 });
       expect(page.data.length).toBeGreaterThan(0);
     }
   });
@@ -360,8 +388,9 @@ describe('records and documents', () => {
     expect(anchors?.members).toBe(listed.page?.total);
     expect(listed.page?.total).toBe((await client.admin.overview()).data.nodes.anchors);
 
-    const registrations = await client.admin.records('registrations', { limit: 200 });
-    expect(registrations.data.every((row) => row.status === 'pending')).toBe(true);
+    const registrations = (await client.admin.registrations({ limit: 200 })).data.nodes;
+    const pending = new Set((await client.admin.nodes.list({ status: 'pending', limit: 200 })).data.map((node) => node.id));
+    expect(registrations.every((row) => pending.has(row.id))).toBe(true);
 
     const overview = (await client.admin.overview()).data;
     const storage = (await client.admin.storage.get()).data;

@@ -32,7 +32,7 @@ describe('admin session', () => {
       client.admin.records('users'),
       client.admin.document('settings'),
       client.admin.nodes.exportCsv(),
-      client.admin.savedViews.create({ resource: 'nodes', name: 'x', shared: false, state: {} }),
+      client.admin.savedViews.create({ scope: 'admin.nodes', name: 'x', shared: false, query: {} }),
     ]) {
       const problem = await problemOf(call);
       expect(problem.status).toBe(401);
@@ -89,6 +89,7 @@ describe('admin session', () => {
     expect(session.permissions).toEqual([...ADMIN_PERMISSIONS]);
     expect(session.permissions).toContain('users.write');
     expect(session.permissions).not.toContain('roles.write');
+    expect(session.permissions).not.toContain('scheduler.emergency_reset');
     expect(Date.parse(session.expires_at)).toBeGreaterThan(Date.parse('2026-12-04T10:30:00Z'));
     expect((await client.admin.overview()).data.nodes.total).toBe(5000);
 

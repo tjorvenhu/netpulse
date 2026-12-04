@@ -52,11 +52,21 @@ export interface ScoreComponent {
 // Achievements
 // ---------------------------------------------------------------------------
 
-export type AchievementCategory = "founding" | "coverage" | "network" | "reliability" | "quality" | "longevity" | "milestone";
+/** Categories of backend/internal/community/achievements.go. */
+export type AchievementCategory = "founding" | "coverage" | "network" | "reliability" | "quality" | "longevity";
 
-/** Definition of a distinction. Names and descriptions are i18n keys resolved by the frontend, with English fallbacks here. */
+/**
+ * Definition of a distinction. The frontend translates name and description by key
+ * (contrib.achievement.<key>), the English texts here are the fallback. The catalog and its
+ * criteria: docs/community/achievements.md
+ */
 export interface AchievementDefinition {
-  key: string;                     // founding_contributor, early_adopter, network_pioneer, ipv6_pioneer, ...
+  /**
+   * founding_contributor, early_adopter, network_pioneer, ipv6_pioneer, gap_closer,
+   * long_term_operator, high_availability, trusted_source, multi_network_operator,
+   * multi_region_operator, access_network_contributor, anchor_host
+   */
+  key: string;
   category: AchievementCategory;
   name: string;
   description: string;
@@ -74,16 +84,22 @@ export interface AchievementAward {
   key: string;
   grade: number;                   // 0 for single-grade
   awarded_at: string;
-  /** Facts behind the award that are safe to show, e.g. {"country":"MN"} for a first node in a country. */
+  /**
+   * Facts behind the award that are safe to show. Neutral keys: member_number, firsts, days,
+   * closed, need, networks, countries, uptime_percent, network_type. country, asn and as_name
+   * appear only with show_countries or show_networks and never for a node its owner hides.
+   * since (YYYY-MM) only with show_since.
+   */
   context: Record<string, string | number>;
 }
 
+/** The way to the next grade of a graded distinction. current is whole except for percent. */
 export interface AchievementProgress {
   key: string;
   next_grade: number;
   current: number;
   target: number;
-  unit: "days" | "nodes" | "countries" | "networks" | "percent" | "measurements";
+  unit: "days" | "nodes" | "countries" | "networks" | "percent";
 }
 
 // ---------------------------------------------------------------------------
@@ -271,13 +287,27 @@ export interface CommunityOverview {
   top_needs: CoverageNeed[];
 }
 
+/**
+ * An entry of the public feed. The frontend picks its sentence from kind and params.
+ * Params per kind:
+ *  - network_milestone: {nodes}, the number of validated community nodes reached
+ *  - country_first: {country}
+ *  - need_closed: {reason_code, scope_type, country}, country may be ""
+ *  - achievement: {key, grade} plus the public context of the award
+ * Params whose name starts with "_" never leave the server.
+ */
 export interface CommunityEvent {
   id: string;
   at: string;
   kind: "network_milestone" | "country_first" | "need_closed" | "achievement";
+  /** community.event.<kind>. */
   message_key: string;
   params: Record<string, string | number>;
-  handle: string | null;                 // only for public profiles
+  /**
+   * Only for public profiles. country_first and need_closed carry it only when the owner shows
+   * countries (need_closed of a network also networks) and the node is not hidden.
+   */
+  handle: string | null;
 }
 
 // ---------------------------------------------------------------------------

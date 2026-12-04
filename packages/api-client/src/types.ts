@@ -616,7 +616,8 @@ export interface AdminOverview {
   agent_versions: { version: string; nodes: number }[];
   measurements: { per_sec: number | null; today: number | null; failed_share_1h: number | null };
   scheduler: { last_run_at: string | null; last_run_status: string; assignments_active: number; jobs_queued: number; backlog: number };
-  pipeline: { queue_depth: number | null; ingest_lag_sec: number | null; rejected_1h: number; duplicates_1h: number };
+  /** rejected_1h and duplicates_1h are null: no table records them. */
+  pipeline: { queue_depth: number | null; ingest_lag_sec: number | null; rejected_1h: number | null; duplicates_1h: number | null };
   storage: { postgres_bytes: number | null; clickhouse_bytes: number | null; clickhouse_rows: number | null; compression_ratio: number | null };
   incidents: { open: number; by_severity: Partial<Record<Severity, number>> };
   feeds: { id: string; name: string; health: string; last_success_at: string | null }[];

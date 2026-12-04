@@ -32,6 +32,12 @@ ExecStart=/usr/local/bin/netpulse-agent run
 Restart=on-failure
 RestartSec=15
 RestartPreventExitStatus=2
+# Exit status 3: a new release was downloaded, verified and staged in the
+# state directory (NETPULSE_AUTO_UPDATE=1). It is a clean stop that is always
+# followed by a start; the installed binary then checks the staged one again
+# and hands over to it. The installed binary itself is never replaced.
+SuccessExitStatus=3
+RestartForceExitStatus=3
 TimeoutStopSec=30
 
 # The only privilege: raw ICMP sockets. Remove both lines to run without any;

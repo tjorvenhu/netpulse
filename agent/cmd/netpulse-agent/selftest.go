@@ -272,7 +272,7 @@ func (a *app) selftest(ctx context.Context, cfg *config.Config, inv *invocation)
 	checkPolicy(cfg, guard, rep)
 
 	found := sysinfo.Discover(ctx, sysinfo.Deps{
-		Env:     &measure.Env{Guard: guard, Logger: slog.New(slog.DiscardHandler), UserAgent: cfg.UserAgent(version), Now: time.Now},
+		Env:     &measure.Env{Guard: guard, Logger: slog.New(slog.DiscardHandler), UserAgent: cfg.UserAgent(version), Now: time.Now, DNSReferenceZones: cfg.DNSReferenceZones},
 		Modules: measure.All(), Controller: cfg.Controller, StateDir: cfg.StateDir, HasRoute: a.knobs.HasRoute,
 	})
 	rep.Capabilities = found.Capabilities

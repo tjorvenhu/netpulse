@@ -413,6 +413,7 @@ func TestRecordTypes(t *testing.T) {
 func TestRandomPrefix(t *testing.T) {
 	s := startServers(t)
 	env := loopbackEnv()
+	env.DNSReferenceZones = []string{"rand.example.org", "nx.example.org"}
 	seen := map[string]bool{}
 	for range 3 {
 		res := run(t, &Module{}, env, localTarget(s.udp), protocol.DNSParams{QName: "rand.example.org", RandomPrefix: true}, 5*time.Second)
@@ -435,6 +436,41 @@ func TestRandomPrefix(t *testing.T) {
 	res := run(t, &Module{}, env, localTarget(s.udp), protocol.DNSParams{QName: "nx.example.org", RandomPrefix: true, ExpectRCode: "NXDOMAIN"}, 5*time.Second)
 	if !res.Success || res.DNS.RCode != "NXDOMAIN" {
 		t.Errorf("random name below a missing zone: %s %s", res.ErrorClass, res.DNS.RCode)
+	}
+}
+
+// TestRandomPrefixOutsideReferenceZones: a random label makes the resolver
+// ask the zone's name servers every time. The plan cannot widen that to
+// other zones, an anchor as target does not either: only the zones the
+// operator configured count.
+func TestRandomPrefixOutsideReferenceZones(t *testing.T) {
+	s := startServers(t)
+	cases := []struct {
+		name  string
+		zones []string
+		qname string
+	}{
+		{"no zones configured", nil, "rand.example.org"},
+		{"another zone", []string{"ref.example.net"}, "rand.example.org"},
+		{"look-alike", []string{"and.example.org"}, "rand.example.org"},
+		{"parent of the zone", []string{"rand.example.org"}, "example.org"},
+		{"root", []string{"rand.example.org"}, "."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := loopbackEnv()
+			env.DNSReferenceZones = tc.zones
+			before := s.zone.queries.Load()
+			target := localTarget(s.udp) // an anchor
+			res := run(t, &Module{}, env, target, protocol.DNSParams{QName: tc.qname, RandomPrefix: true}, 2*time.Second)
+			if res.ErrorClass != protocol.ErrBlockedByPolicy || s.zone.queries.Load() != before {
+				t.Fatalf("class %q (%s), queries sent %d", res.ErrorClass, res.ErrorDetail, s.zone.queries.Load()-before)
+			}
+		})
+	}
+	// The same query without the random label is fine.
+	if res := run(t, &Module{}, loopbackEnv(), localTarget(s.udp), protocol.DNSParams{QName: "rand.example.org"}, 2*time.Second); !res.Success {
+		t.Fatalf("plain query: %s %s", res.ErrorClass, res.ErrorDetail)
 	}
 }
 
@@ -591,6 +627,29 @@ func TestBlockedDestinations(t *testing.T) {
 		res := run(t, m, env, localTarget(s.udp), protocol.DNSParams{QName: "ok.example.org"}, 2*time.Second)
 		if res.ErrorClass != protocol.ErrBlockedByPolicy || s.zone.queries.Load() != before {
 			t.Fatalf("class %q, queries sent %d", res.ErrorClass, s.zone.queries.Load()-before)
+		}
+	})
+
+	// The resolver is allowed, the name it is asked for is not: it would
+	// query the name servers of whoever opted out. Neither the exact name nor
+	// a name below a blocked suffix is sent, with or without random prefix.
+	t.Run("blocked query name", func(t *testing.T) {
+		env := loopbackEnv()
+		env.Guard.SetBlocklist([]string{"exact.example.org", ".optout.example.org"})
+		for _, p := range []protocol.DNSParams{
+			{QName: "exact.example.org."},
+			{QName: "optout.example.org"},
+			{QName: "www.OptOut.example.org"},
+			{QName: "optout.example.org", RandomPrefix: true},
+		} {
+			before := s.zone.queries.Load()
+			res := run(t, m, env, localTarget(s.udp), p, 2*time.Second)
+			if res.ErrorClass != protocol.ErrBlockedByPolicy || s.zone.queries.Load() != before {
+				t.Errorf("%+v: class %q (%s), queries sent %d", p, res.ErrorClass, res.ErrorDetail, s.zone.queries.Load()-before)
+			}
+		}
+		if res := run(t, m, env, localTarget(s.udp), protocol.DNSParams{QName: "ok.example.org"}, 2*time.Second); !res.Success {
+			t.Errorf("unblocked name: %s %s", res.ErrorClass, res.ErrorDetail)
 		}
 	})
 

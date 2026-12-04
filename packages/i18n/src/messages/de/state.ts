@@ -144,11 +144,11 @@ export const state: Shape<typeof en> = {
     critical: 'kritischer Bedarf',
   },
   needReason: {
-    no_nodes: 'Kein Node',
-    too_few_nodes: 'Zu wenige Nodes',
+    no_nodes: 'Kein Knoten',
+    too_few_nodes: 'Zu wenige Knoten',
     no_residential: 'Kein Privatanschluss',
     no_mobile: 'Kein Mobilfunkanschluss',
-    no_ipv6: 'Kein IPv6-Node',
+    no_ipv6: 'Kein IPv6-Knoten',
     major_network_missing: 'Ein großes Netz fehlt',
     single_network: 'Nur ein Netz',
   },
@@ -159,7 +159,6 @@ export const state: Shape<typeof en> = {
     reliability: 'Zuverlässigkeit',
     quality: 'Datenqualität',
     longevity: 'Ausdauer',
-    milestone: 'Meilenstein',
   },
   scoreComponent: {
     reliability: 'Zuverlässigkeit',

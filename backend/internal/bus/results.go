@@ -76,13 +76,21 @@ func DecodeEnvelope(data []byte) (*ResultEnvelope, error) {
 
 // ResultMessage is one encoded envelope with its deduplication ID.
 type ResultMessage struct {
-	ID   string // result ID, used as Nats-Msg-Id
+	ID   string // result ID, chosen by the node; see ResultMsgID
 	Data []byte
+}
+
+// ResultMsgID is the Nats-Msg-Id of a result: the node ID and the result ID.
+// The result ID alone is chosen by the node, and the duplicate window spans
+// the whole stream: a node that reused the ID of another node's result would
+// make JetStream drop that result as a duplicate.
+func ResultMsgID(nodeID, resultID string) string {
+	return nodeID + "/" + resultID
 }
 
 // PublishResults stores the messages on StreamResults and waits for every
 // acknowledgement. duplicate[i] is true when JetStream had already stored a
-// message with the same ID inside the duplicate window. On error nothing may
+// message of the same node with the same ID inside the duplicate window. On error nothing may
 // be assumed about the batch: the caller reports the failure and the agent
 // sends the batch again, which is safe because of the message IDs.
 func (b *Bus) PublishResults(ctx context.Context, nodeID string, msgs []ResultMessage) (duplicate []bool, err error) {
@@ -93,7 +101,7 @@ func (b *Bus) PublishResults(ctx context.Context, nodeID string, msgs []ResultMe
 	futures := make([]jetstream.PubAckFuture, 0, len(msgs))
 	for _, m := range msgs {
 		msg := &nats.Msg{Subject: subject, Data: m.Data, Header: nats.Header{HeaderEncoding: []string{EncodingZstdJSON}}}
-		f, err := b.js.PublishMsgAsync(msg, jetstream.WithMsgID(m.ID))
+		f, err := b.js.PublishMsgAsync(msg, jetstream.WithMsgID(ResultMsgID(nodeID, m.ID)))
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}

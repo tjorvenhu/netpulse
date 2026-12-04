@@ -66,6 +66,7 @@ export type RouteId =
   | 'targets'
   | 'discovery'
   | 'pending'
+  | 'blocklist'
   | 'providers'
   | 'categories'
   | 'incidents'
@@ -106,98 +107,31 @@ export const ROUTE_GROUPS: readonly RouteGroupId[] = [
   'administration',
 ];
 
-const MEASUREMENT_COLUMNS = [
-  'started_at',
-  'node.name',
-  'target.name',
-  'type',
-  'ip_version',
-  'success',
-  'error_class',
-  'latency_ms',
-  'loss_pct',
-] as const;
-
 export const ROUTES: readonly AdminRoute[] = [
   { id: 'overview', href: '/', group: 'overview', icon: 'LayoutDashboard', view: { kind: 'custom' } },
 
   // Infrastructure
   { id: 'nodes', href: '/nodes', group: 'infrastructure', icon: 'Server', permission: 'nodes.read', view: { kind: 'custom' } },
-  {
-    id: 'anchors',
-    href: '/anchors',
-    group: 'infrastructure',
-    icon: 'Anchor',
-    permission: 'nodes.read',
-    view: {
-      kind: 'list',
-      source: 'anchors',
-      search: true,
-      columns: ['name', 'status', 'health', 'country', 'city', 'asn', 'agent_version', 'last_heartbeat_at', 'live.measurements_per_min'],
-    },
-  },
-  { id: 'groups', href: '/groups', group: 'infrastructure', icon: 'Boxes', permission: 'nodes.read', view: { kind: 'list', source: 'node-groups' } },
-  { id: 'regions', href: '/regions', group: 'infrastructure', icon: 'Map', permission: 'nodes.read', view: { kind: 'list', source: 'regions' } },
-  { id: 'networks', href: '/networks', group: 'infrastructure', icon: 'Network', permission: 'nodes.read', view: { kind: 'list', source: 'networks', search: true } },
+  { id: 'anchors', href: '/anchors', group: 'infrastructure', icon: 'Anchor', permission: 'nodes.read', view: { kind: 'custom' } },
+  { id: 'groups', href: '/groups', group: 'infrastructure', icon: 'Boxes', permission: 'nodes.read', view: { kind: 'custom' } },
+  { id: 'regions', href: '/regions', group: 'infrastructure', icon: 'Map', permission: 'coverage.read', view: { kind: 'custom' } },
+  { id: 'networks', href: '/networks', group: 'infrastructure', icon: 'Network', permission: 'coverage.read', view: { kind: 'custom' } },
   { id: 'coverage', href: '/coverage', group: 'infrastructure', icon: 'Globe', permission: 'coverage.read', view: { kind: 'custom' } },
 
   // Measurements
-  {
-    id: 'measurements',
-    href: '/measurements',
-    group: 'measurements',
-    icon: 'Activity',
-    permission: 'plans.read',
-    view: { kind: 'list', source: 'measurements', columns: MEASUREMENT_COLUMNS, live: true },
-  },
-  {
-    id: 'plans',
-    href: '/plans',
-    group: 'measurements',
-    icon: 'ClipboardList',
-    permission: 'plans.read',
-    view: {
-      kind: 'list',
-      source: 'plans',
-      columns: ['name', 'status', 'measurement_type', 'bucket', 'interval_sec', 'priority', 'live.targets', 'live.nodes', 'live.requests_per_min', 'updated_at'],
-    },
-  },
-  { id: 'scheduler', href: '/scheduler', group: 'measurements', icon: 'CalendarClock', permission: 'plans.read', view: { kind: 'document', source: 'scheduler' } },
-  { id: 'jobs', href: '/jobs', group: 'measurements', icon: 'ListChecks', permission: 'plans.read', view: { kind: 'list', source: 'jobs' } },
-  { id: 'campaigns', href: '/campaigns', group: 'measurements', icon: 'Flag', permission: 'plans.read', view: { kind: 'list', source: 'campaigns' } },
-  {
-    id: 'results',
-    href: '/results',
-    group: 'measurements',
-    icon: 'Database',
-    permission: 'plans.read',
-    view: { kind: 'list', source: 'measurements', columns: MEASUREMENT_COLUMNS },
-  },
+  { id: 'measurements', href: '/measurements', group: 'measurements', icon: 'Activity', permission: 'measurements.read', view: { kind: 'custom' } },
+  { id: 'plans', href: '/plans', group: 'measurements', icon: 'ClipboardList', permission: 'plans.read', view: { kind: 'custom' } },
+  { id: 'scheduler', href: '/scheduler', group: 'measurements', icon: 'CalendarClock', permission: 'system.read', view: { kind: 'custom' } },
+  { id: 'jobs', href: '/jobs', group: 'measurements', icon: 'ListChecks', permission: 'plans.read', view: { kind: 'custom' } },
+  { id: 'campaigns', href: '/campaigns', group: 'measurements', icon: 'Flag', permission: 'plans.read', view: { kind: 'custom' } },
+  { id: 'results', href: '/results', group: 'measurements', icon: 'Database', permission: 'measurements.read', view: { kind: 'custom' } },
 
   // Targets
-  {
-    id: 'targets',
-    href: '/targets',
-    group: 'targets',
-    icon: 'Crosshair',
-    permission: 'targets.read',
-    view: {
-      kind: 'list',
-      source: 'targets',
-      search: true,
-      columns: ['name', 'category', 'host', 'status', 'country', 'scope', 'enabled', 'validation_status', 'live.nodes_assigned', 'live.success_rate_1h', 'live.median_latency_ms'],
-    },
-  },
-  { id: 'discovery', href: '/discovery', group: 'targets', icon: 'Radar', permission: 'targets.read', view: { kind: 'list', source: 'discovery/runs' } },
-  {
-    id: 'pending',
-    href: '/targets/pending',
-    group: 'targets',
-    icon: 'Inbox',
-    permission: 'targets.review',
-    view: { kind: 'list', source: 'targets-pending', columns: ['name', 'category', 'host', 'source.name', 'approval_basis', 'created_at'] },
-  },
-  { id: 'providers', href: '/providers', group: 'targets', icon: 'Building2', permission: 'targets.read', view: { kind: 'list', source: 'providers', search: true } },
+  { id: 'targets', href: '/targets', group: 'targets', icon: 'Crosshair', permission: 'targets.read', view: { kind: 'custom' } },
+  { id: 'discovery', href: '/discovery', group: 'targets', icon: 'Radar', permission: 'targets.read', view: { kind: 'custom' } },
+  { id: 'pending', href: '/targets/pending', group: 'targets', icon: 'Inbox', permission: 'targets.read', view: { kind: 'custom' } },
+  { id: 'blocklist', href: '/blocklist', group: 'targets', icon: 'ShieldBan', permission: 'targets.read', view: { kind: 'custom' } },
+  { id: 'providers', href: '/providers', group: 'targets', icon: 'Building2', permission: 'targets.read', view: { kind: 'custom' } },
   { id: 'categories', href: '/categories', group: 'targets', icon: 'Tags', permission: 'targets.read', view: { kind: 'custom' } },
 
   // Intelligence

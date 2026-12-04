@@ -41,10 +41,20 @@ function detail(rng: Rng, type: MeasurementType, success: boolean): Record<strin
   }
 }
 
-function buildRow(world: World, rng: Rng, node: AdminNode, target: DemoTarget, startedAt: number): MeasurementRow {
+function buildRow(
+  world: World,
+  rng: Rng,
+  node: AdminNode,
+  target: DemoTarget,
+  startedAt: number,
+): MeasurementRow {
   const type = rng.pick(target.admin.protocols);
-  const v6 = node.has_ipv6 && target.admin.ip_version !== 4 && (target.admin.ip_version === 6 || rng.chance(0.35));
-  const failure = Math.max(node.live.error_rate ?? 0.01, 0.008) + (target.state === 'degraded' ? 0.08 : 0);
+  const v6 =
+    node.has_ipv6 &&
+    target.admin.ip_version !== 4 &&
+    (target.admin.ip_version === 6 || rng.chance(0.35));
+  const failure =
+    Math.max(node.live.error_rate ?? 0.01, 0.008) + (target.state === 'degraded' ? 0.08 : 0);
   const success = !rng.chance(Math.min(0.9, failure));
   const base = target.latency ?? 40;
   return {
@@ -65,17 +75,29 @@ function buildRow(world: World, rng: Rng, node: AdminNode, target: DemoTarget, s
 }
 
 function measuringTargets(world: World): DemoTarget[] {
-  return world.targets.filter((target) => target.admin.status === 'approved' && target.admin.enabled && target.nodes > 0);
+  return world.targets.filter(
+    (target) => target.admin.status === 'approved' && target.admin.enabled && target.nodes > 0,
+  );
 }
 
 /** The result of one global slot, or null when the drawn node does not measure. */
-export function measurementAt(world: World, slot: number, targets = measuringTargets(world)): MeasurementRow | null {
+export function measurementAt(
+  world: World,
+  slot: number,
+  targets = measuringTargets(world),
+): MeasurementRow | null {
   if (targets.length === 0) return null;
   const rng = rngFor(world.seed, 'measurement', slot);
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const node = world.nodes[rng.int(0, world.nodes.length - 1)];
     if (!node || node.live.measurements_per_min === null) continue;
-    return buildRow(world, rng, node, rng.pick(targets), slot * MEASUREMENT_SLOT_MS + rng.int(0, MEASUREMENT_SLOT_MS - 1));
+    return buildRow(
+      world,
+      rng,
+      node,
+      rng.pick(targets),
+      slot * MEASUREMENT_SLOT_MS + rng.int(0, MEASUREMENT_SLOT_MS - 1),
+    );
   }
   return null;
 }
@@ -96,16 +118,46 @@ export function recentMeasurements(world: World, now: number, count = 400): Meas
   return rows;
 }
 
+/**
+ * Results that arrived between from and to, newest first. A long window is sampled evenly, so a
+ * page of results spans it instead of showing only its last minutes.
+ */
+export function windowMeasurements(
+  world: World,
+  from: number,
+  to: number,
+  count = 400,
+): MeasurementRow[] {
+  const targets = measuringTargets(world);
+  const rows: MeasurementRow[] = [];
+  const last = Math.min(arrivedSlot(to), Math.floor(to / MEASUREMENT_SLOT_MS));
+  const first = Math.ceil(from / MEASUREMENT_SLOT_MS);
+  const stride = Math.max(1, Math.ceil((last - first) / count));
+  for (let slot = last; slot >= first && rows.length < count; slot -= stride) {
+    const row = measurementAt(world, slot, targets);
+    if (row) rows.push(row);
+  }
+  return rows;
+}
+
 /** Results of one node, newest first. A node that stopped reporting has results up to its last heartbeat. */
-export function nodeMeasurements(world: World, node: AdminNode, now: number, count = 120): MeasurementRow[] {
+export function nodeMeasurements(
+  world: World,
+  node: AdminNode,
+  now: number,
+  count = 120,
+): MeasurementRow[] {
   const targets = measuringTargets(world);
   if (targets.length === 0 || node.last_result_at === null) return [];
-  const until = node.live.measurements_per_min === null ? Date.parse(node.last_result_at) : now - 10_000;
+  const until =
+    node.live.measurements_per_min === null ? Date.parse(node.last_result_at) : now - 10_000;
   const last = Math.floor(until / NODE_SLOT_MS);
   const rows: MeasurementRow[] = [];
   for (let slot = last; slot > last - count; slot -= 1) {
     const rng = rngFor(world.seed, `node-measurement:${node.id}`, slot);
-    rows.push(buildRow(world, rng, node, rng.pick(targets), slot * NODE_SLOT_MS + rng.int(0, 9000)));
+    rows.push(
+      buildRow(world, rng, node, rng.pick(targets), slot * NODE_SLOT_MS + rng.int(0, 9000)),
+    );
   }
   return rows;
 }

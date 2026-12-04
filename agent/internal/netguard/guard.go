@@ -372,17 +372,59 @@ func (g *Guard) CheckHost(host string) error {
 	if name == "" {
 		return nil // literal
 	}
+	if g.blockedName(name) {
+		return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+	}
+	return nil
+}
+
+// CheckName refuses a DNS name that the plan blocklist names, exactly or
+// below a blocked suffix. It is for names that are not destinations, such as
+// the query name of a DNS measurement: a resolver asked for a blocked name
+// sends traffic to the name servers of whoever asked not to be measured.
+// The rules of CheckHost for destinations (single labels, special-use
+// domains) do not apply here.
+func (g *Guard) CheckName(name string) error {
+	n := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+	if n != "" && g.blockedName(n) {
+		return &BlockedError{Addr: name, Reason: ReasonBlocklist}
+	}
+	return nil
+}
+
+// blockedName reports whether a lower-case name without trailing dot is on
+// the blocklist.
+func (g *Guard) blockedName(name string) bool {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	if _, ok := g.blockHosts[name]; ok {
-		return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+		return true
 	}
 	for _, s := range g.blockSufx {
 		if strings.HasSuffix(name, s) || name == s[1:] {
-			return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+			return true
 		}
 	}
-	return nil
+	return false
+}
+
+// DisclosedClass tells whether an address the agent saw (a traceroute hop,
+// not a destination) may be reported. It returns Allowed for a global
+// address and for one inside the operator's exemptions, and otherwise the
+// class of the address, such as ReasonPrivate. The blocklist plays no part:
+// it says where not to send, not what may be reported.
+func (g *Guard) DisclosedClass(addr netip.Addr) Reason {
+	addr = addr.Unmap()
+	r := CheckAddr(addr)
+	if r == Allowed || !exemptible(r, g.allowLoopback) {
+		return r
+	}
+	for _, p := range g.allow {
+		if p.Contains(addr) {
+			return Allowed
+		}
+	}
+	return r
 }
 
 // CheckAddr applies the static address policy, the operator exemptions and

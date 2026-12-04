@@ -43,6 +43,7 @@ const (
 	CodeInvalid      = "invalid"
 	CodeUnknownNode  = "unknown_node"
 	CodeUnavailable  = "unavailable"
+	CodeNoRelease    = "no_release"
 )
 
 // maxResponseBytes bounds what the agent reads from the controller. The
@@ -101,7 +102,13 @@ type Deps struct {
 type Client struct {
 	d      Deps
 	nodeID atomic.Pointer[string]
+	// clampLogged is the local time in Unix nanoseconds of the last log
+	// line about an offset beyond the bound.
+	clampLogged atomic.Int64
 }
+
+// clampLogEvery spaces the log lines about a clock that is too far off.
+const clampLogEvery = 10 * time.Minute
 
 // NewHTTPClient returns the HTTP client for the controller connection: TLS
 // 1.2 or newer, bounded timeouts, a small idle pool, no redirects.
@@ -192,7 +199,9 @@ func (c *Client) do(ctx context.Context, cl call, out any) (sent, received time.
 		sent, received, err = c.once(ctx, cl, out)
 		var ae *APIError
 		if attempt == 0 && errors.As(err, &ae) && ae.Code == CodeClockSkew && !ae.ServerTime.IsZero() {
-			c.d.Clock.Set(ae.ServerTime.Sub(sent.Add(received.Sub(sent) / 2)))
+			if c.d.Clock.Set(ae.ServerTime.Sub(sent.Add(received.Sub(sent) / 2))) {
+				c.logClamped()
+			}
 			off, _ := c.d.Clock.Offset()
 			c.d.Logger.Warn("controller rejected the request timestamp, local clock offset adopted",
 				"offset_ms", off.Milliseconds())
@@ -200,6 +209,31 @@ func (c *Client) do(ctx context.Context, cl call, out any) (sent, received time.
 		}
 		return sent, received, err
 	}
+}
+
+// observe feeds a server timestamp to the clock.
+func (c *Client) observe(server, sent, received time.Time) {
+	if c.d.Clock.Observe(server, sent, received) {
+		c.logClamped()
+	}
+}
+
+// logClamped reports a controller time beyond the offset bound. The offset is
+// held at the bound; whether the controller then accepts the requests depends
+// on how far the clocks really are apart.
+func (c *Client) logClamped() {
+	now := c.d.Clock.Local().UnixNano()
+	last := c.clampLogged.Load()
+	if last != 0 && time.Duration(now-last) < clampLogEvery {
+		return
+	}
+	c.clampLogged.Store(now)
+	measured, _ := c.d.Clock.Refused()
+	bound := c.d.Clock.MaxOffset()
+	c.d.Logger.Error("THE CONTROLLER'S TIME DIFFERS FROM THE SYSTEM CLOCK BY MORE THAN THE ALLOWED OFFSET: "+
+		"the offset is held at the bound and the controller may refuse requests until the clocks agree. "+
+		"Synchronize the system clock (NTP); raise NETPULSE_MAX_CLOCK_OFFSET only if this host's clock cannot be fixed",
+		"measured_offset", measured.Round(time.Second).String(), "allowed", bound.String())
 }
 
 func (c *Client) once(ctx context.Context, cl call, out any) (sent, received time.Time, err error) {
@@ -350,7 +384,7 @@ func (c *Client) Enroll(ctx context.Context, token string, agent protocol.AgentI
 	if out.NodeID == "" {
 		return nil, errors.New("client: enrollment response carries no node id")
 	}
-	c.d.Clock.Observe(out.ServerTime, sent, received)
+	c.observe(out.ServerTime, sent, received)
 	return &out, nil
 }
 
@@ -364,7 +398,7 @@ func (c *Client) Heartbeat(ctx context.Context, hb *protocol.HeartbeatRequest) (
 	if err != nil {
 		return nil, err
 	}
-	c.d.Clock.Observe(out.ServerTime, sent, received)
+	c.observe(out.ServerTime, sent, received)
 	return &out, nil
 }
 
@@ -386,7 +420,18 @@ func (c *Client) FetchControllerKeys(ctx context.Context) (*protocol.ControllerK
 	if err != nil {
 		return nil, err
 	}
-	c.d.Clock.Observe(out.ServerTime, sent, received)
+	c.observe(out.ServerTime, sent, received)
+	return &out, nil
+}
+
+// FetchRelease asks the controller for the release offered to this node. A
+// controller without one answers 404 with the code CodeNoRelease. The caller
+// verifies the release against its own release keys.
+func (c *Client) FetchRelease(ctx context.Context) (*protocol.ReleaseInfo, error) {
+	var out protocol.ReleaseInfo
+	if _, _, err := c.do(ctx, call{method: http.MethodGet, path: protocol.PathRelease, signed: true}, &out); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -410,6 +455,6 @@ func (c *Client) UploadResults(ctx context.Context, batch *RawBatch) (*protocol.
 	if err != nil {
 		return nil, err
 	}
-	c.d.Clock.Observe(out.ServerTime, sent, received)
+	c.observe(out.ServerTime, sent, received)
 	return &out, nil
 }

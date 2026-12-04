@@ -26,7 +26,8 @@ import type {
   Trust,
 } from '../types-admin-ops';
 import type { AdminContributor, ContributorNode, CoverageNeed } from '../types-community';
-import { ACHIEVEMENT_CATALOG, isOpenNeed, rankContributors, recomputeCommunity } from './community';
+import { achievementRules } from './achievements';
+import { isOpenNeed, rankContributors, recomputeCommunity } from './community';
 import {
   bodyObject,
   conflict,
@@ -272,7 +273,7 @@ function achievementAction(ctx: Ctx): Reply<AdminAward[]> {
   const action = body.action;
   const key = typeof body.key === 'string' ? body.key : '';
   const grade = typeof body.grade === 'number' ? body.grade : Number.NaN;
-  const definition = ACHIEVEMENT_CATALOG.find((entry) => entry.key === key);
+  const definition = achievementRules(ctx.world.community.settings).find((entry) => entry.key === key);
   const errors: { field: string; message: string }[] = [];
   if (action !== 'award' && action !== 'revoke') errors.push({ field: 'action', message: 'Allowed values are award and revoke.' });
   if (!definition) {

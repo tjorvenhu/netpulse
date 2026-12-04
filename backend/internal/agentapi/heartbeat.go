@@ -12,6 +12,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -50,9 +51,10 @@ func (a *API) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *authNod
 
 func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.HeartbeatRequest, obs *nodes.Observation, now time.Time) (*protocol.HeartbeatResponse, metricsRow, error) {
 	var (
-		out  nodes.Outbox
-		resp *protocol.HeartbeatResponse
-		row  metricsRow
+		out     nodes.Outbox
+		resp    *protocol.HeartbeatResponse
+		row     metricsRow
+		changes []releases.Change
 	)
 	err := pgx.BeginFunc(ctx, a.d.Pool, func(tx pgx.Tx) error {
 		out = nodes.Outbox{}
@@ -196,6 +198,11 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 		if _, err := tx.Exec(ctx, "UPDATE node_identities SET last_used_at = $2 WHERE id = $1", n.IdentityID, now); err != nil {
 			return fmt.Errorf("touch identity: %w", err)
 		}
+		offer, ch, err := a.releaseHeartbeat(ctx, tx, &out, n.ID, name, newStatus, req, now)
+		if err != nil {
+			return err
+		}
+		changes = ch
 
 		commands := remaining
 		if req.Capabilities == nil && req.CapabilitiesHash != capsHash {
@@ -210,6 +217,9 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 			PlanVersion: planVersion, HeartbeatIntervalSec: a.heartbeatIntervalSec(), ResultFlushSec: a.resultFlushSec(),
 			Commands: commands,
 		}
+		if offer != nil {
+			resp.Update = offer.Summary()
+		}
 		var gap time.Duration
 		if lastHeartbeat != nil {
 			gap = now.Sub(*lastHeartbeat)
@@ -221,6 +231,13 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 		return nil, metricsRow{}, err
 	}
 	out.Flush(ctx, a.d.Events, a.logger)
+	if len(changes) > 0 {
+		// The heartbeat is committed: a client that hangs up now must not
+		// keep a failure from being counted against the rollout.
+		if err := a.d.Releases.Evaluate(context.WithoutCancel(ctx), a.d.Pool, changes); err != nil {
+			a.logger.ErrorContext(ctx, "rollout not evaluated", "error", err)
+		}
+	}
 	return resp, row, nil
 }
 
@@ -232,12 +249,6 @@ func (a *API) handleControllerKeys(w http.ResponseWriter, r *http.Request, n *au
 		return
 	}
 	a.writeJSON(w, http.StatusOK, protocol.ControllerKeysResponse{ControllerKeys: a.keys.Public(), ServerTime: now, Signed: signed})
-}
-
-// handleRelease answers until the release system exists: there is never an
-// update. The code tells agents this is not an error on their side.
-func (a *API) handleRelease(w http.ResponseWriter, _ *http.Request, _ *authNode, _ []byte) {
-	a.writeError(w, http.StatusNotFound, CodeNoRelease, "no release is available for this node", 0)
 }
 
 // handleDeregister retires the node at its own request. The identity is

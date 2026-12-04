@@ -11,14 +11,21 @@ async function problemOf(call: Promise<unknown>): Promise<ApiError> {
   return error as ApiError;
 }
 
-const ARTIFACT: ReleaseArtifact = {
-  os: 'linux',
-  arch: 'amd64',
-  url: 'https://downloads.netpulse.example/agent/9.0.0/netpulse-agent-linux-amd64',
-  sha256: 'a'.repeat(64),
-  size: 12_000_000,
-};
 const SIGNATURE = btoa('x'.repeat(64));
+
+/** An artifact with the signed manifest `netpulse-release sign` prints for it. */
+function signed(version: string, size = 12_000_000): ReleaseArtifact {
+  const art = {
+    os: 'linux',
+    arch: 'amd64',
+    url: `https://downloads.netpulse.example/agent/${version}/netpulse-agent-linux-amd64`,
+    sha256: 'a'.repeat(64),
+    size,
+  };
+  return { ...art, manifest: btoa(JSON.stringify({ version, ...art, url: undefined })), signature: SIGNATURE, key_id: 'ab12' };
+}
+
+const ARTIFACT = signed('9.0.0');
 
 describe('releases', () => {
   const client = demoClient(71);
@@ -41,7 +48,7 @@ describe('releases', () => {
         channel: 'nightly',
         min_protocol: 7,
         manifest: { artifacts: [{ ...ARTIFACT, url: 'http://example.org/a', sha256: 'xyz' }] },
-        manifest_signature: '',
+        manifest_signature: 'short',
       }),
     );
     expect(bad.code).toBe('validation');
@@ -56,6 +63,15 @@ describe('releases', () => {
       ].sort(),
     );
 
+    const unsigned = await problemOf(
+      client.admin.releases.create({ version: '9.1.0', channel: 'stable', manifest: { artifacts: [{ ...signed('9.1.0'), manifest: '' }] } }),
+    );
+    expect(Object.keys(unsigned.fieldErrors)).toEqual(['manifest.artifacts[0].manifest']);
+    const otherBuild = await problemOf(
+      client.admin.releases.create({ version: '9.1.0', channel: 'stable', manifest: { artifacts: [signed('9.0.0')] } }),
+    );
+    expect(Object.keys(otherBuild.fieldErrors)).toEqual(['manifest.artifacts[0].manifest']);
+
     const taken = (await client.admin.releases.list({ channel: 'stable', limit: 1 })).data[0];
     const duplicate = await problemOf(client.admin.releases.create({ version: taken?.version ?? '', channel: 'stable' }));
     expect(duplicate.status).toBe(409);
@@ -68,10 +84,16 @@ describe('releases', () => {
         channel: 'canary',
         notes: ' Test ',
         manifest: { artifacts: [ARTIFACT] },
-        manifest_signature: SIGNATURE,
       })
     ).data;
-    expect(created).toMatchObject({ version: '9.0.0', status: 'available', notes: 'Test', min_protocol: 1, rollouts: 0 });
+    expect(created).toMatchObject({
+      version: '9.0.0',
+      status: 'available',
+      notes: 'Test',
+      min_protocol: 1,
+      rollouts: 0,
+      signature_status: 'verified',
+    });
     expect(created.released_at).toBe(new Date(TEST_NOW).toISOString());
 
     const moved = (await client.admin.releases.update(created.id, { channel: 'beta' })).data;
@@ -80,7 +102,7 @@ describe('releases', () => {
 
     const rollout = (await client.admin.rollouts.create({ release_id: created.id, percent: 10, status: 'running' })).data;
     const artifacts = await problemOf(
-      client.admin.releases.update(created.id, { manifest: { artifacts: [{ ...ARTIFACT, size: 5 }] }, manifest_signature: SIGNATURE }),
+      client.admin.releases.update(created.id, { manifest: { artifacts: [signed('9.0.0', 5)] } }),
     );
     expect(artifacts.status).toBe(409);
 
@@ -99,6 +121,30 @@ describe('releases', () => {
 
 describe('rollouts', () => {
   const client = demoClient(72);
+
+  it('reports progress as the controller counts it, and a deleted group as missing', async () => {
+    const all = (await client.admin.rollouts.list({ limit: 50 })).data;
+    for (const rollout of all) {
+      if (rollout.status === 'draft') {
+        expect(rollout.stats).toEqual({});
+        continue;
+      }
+      const s = rollout.stats as Record<string, number>;
+      expect(s.nodes).toBe(s.fetched! + s.staged! + s.updated! + s.failed!);
+      expect(s.finished).toBe(s.updated! + s.failed!);
+    }
+    expect(all.find((rollout) => rollout.status === 'aborted')?.stats).toHaveProperty('auto_paused');
+
+    const release = (await client.admin.releases.list({ status: 'available', limit: 1 })).data[0];
+    if (!release) throw new Error('The world has no available release.');
+    const group = (
+      await client.admin.groups.create({ slug: 'rollout-test', name: 'Rollout test', description: '', kind: 'static', node_ids: [] })
+    ).data;
+    const scoped = (await client.admin.rollouts.create({ release_id: release.id, group_id: group.id })).data;
+    expect(scoped).toMatchObject({ group_name: 'Rollout test', group_missing: false });
+    await client.admin.groups.remove(group.id);
+    expect((await client.admin.rollouts.get(scoped.id)).data).toMatchObject({ group_id: null, group_name: null, group_missing: true });
+  });
 
   it('follows the allowed transitions', async () => {
     const release = (await client.admin.releases.list({ status: 'available', channel: 'stable', limit: 1 })).data[0];

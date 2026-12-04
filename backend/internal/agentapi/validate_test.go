@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,18 @@ func TestValidateResult(t *testing.T) {
 			r.Type, r.Ping = protocol.TypeTraceroute, nil
 			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1}, {TTL: 2, Addrs: []string{"2001:db8::1"}, RTTsMs: []float64{3}, Replies: 1}}}
 		}, ""},
+		{"masked hop is fine", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Masked: []string{"private"}, RTTsMs: []float64{1}, Replies: 1}}}
+		}, ""},
+		{"masked class is free text", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Masked: []string{"192.168.1.1"}, Replies: 1}}}
+		}, RejectSchema},
+		{"too many responders at one hop", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Addrs: []string{"2001:db8::1"}, Masked: slices.Repeat([]string{"private"}, 16), Replies: 1}}}
+		}, RejectSchema},
 		{"http status out of range", func(r *protocol.Result) {
 			r.Type, r.Ping = protocol.TypeHTTP, nil
 			r.HTTP = &protocol.HTTPResult{StatusCode: 70000}
@@ -133,9 +146,30 @@ func TestBlocklist(t *testing.T) {
 			t.Errorf("blocks(%q) = %v, want %v", tc.host, got, tc.want)
 		}
 	}
-	want := []string{"198.51.100.0/24", "2001:db8:dead::/48", "203.0.113.9/32", "blocked.example", "optout.example"}
+	want := []string{"198.51.100.0/24", "2001:db8:dead::/48", "203.0.113.9/32", "blocked.example", ".optout.example"}
 	if strings.Join(b.wire, ",") != strings.Join(want, ",") {
 		t.Errorf("wire list = %v, want %v", b.wire, want)
+	}
+
+	qnames := []struct {
+		mtype, params string
+		want          bool
+	}{
+		{"dns", `{"qname":"blocked.example"}`, true},
+		{"dns", `{"qname":"Blocked.Example."}`, true},
+		{"dns", `{"qname":"www.optout.example","qtype":"AAAA"}`, true},
+		{"dns", `{"qname":"optout.example."}`, true},
+		{"dns", `{"qname":"sub.blocked.example"}`, false},
+		{"dns", `{"qname":"fine.example"}`, false},
+		{"dns", `{"qname":"."}`, false},
+		{"dns", `{}`, false},
+		{"dns", `not json`, false},
+		{"http", `{"qname":"blocked.example"}`, false},
+	}
+	for _, tc := range qnames {
+		if got := b.blocksQName(tc.mtype, []byte(tc.params)); got != tc.want {
+			t.Errorf("blocksQName(%s, %s) = %v, want %v", tc.mtype, tc.params, got, tc.want)
+		}
 	}
 }
 

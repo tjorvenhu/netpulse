@@ -105,7 +105,10 @@ In the same transaction (see `../architecture/data-model.md`, plan version token
    guard refuses, before any packet is sent:
    - an address inside a blocked prefix, also when a different, allowed hostname resolves to it,
    - a blocked hostname, and every name below a blocked suffix,
-   - a redirect that leads to either.
+   - a redirect that leads to either,
+   - a DNS query for a blocked name or a name below a blocked suffix, sent to any resolver.
+     A resolver asked for such a name would query the name servers of whoever opted out.
+     The controller leaves such DNS tasks out of the plan, the agent refuses them anyway.
 4. A refused measurement is reported with the error class `blocked_by_policy`. Ingestion and
    detection must not count it as a failure of the target.
 
@@ -115,12 +118,25 @@ mistake.
 
 ### AS numbers
 
-The agent's guard understands prefixes, addresses, hostnames and domain suffixes. It has no
-routing table and cannot tell which AS an address belongs to. An `asn` entry is therefore
-expanded by the controller: targets with that ASN are set to `opted_out`, and the prefixes the
-platform knows for the AS are written into the plans as CIDR entries. The expansion is repeated
-when the routing data changes (proposed). A prefix that the AS starts announcing later is
-covered after the next expansion, not before.
+The agent's guard understands prefixes, addresses, hostnames and domain suffixes (sent as
+`.example.org`). It has no routing table and cannot tell which AS an address belongs to. An `asn`
+entry is therefore handled by the controller in two ways:
+
+1. Targets with that ASN are set to `opted_out` and never planned.
+2. Every plan carries the prefixes the platform knows for the AS as CIDR entries, so the agent
+   also refuses addresses of the AS that it reaches through other names or redirects. Known
+   means: prefixes of the routing watchlist whose expected origins contain the AS, and prefixes
+   that RIS Live showed announced by the AS within the retention of `routing_events` (7 days).
+   The routing data is read again at most every 10 minutes. A prefix that the AS starts
+   announcing later is covered once the controller has seen it and the agent has fetched its
+   next plan.
+
+Limits: at most 512 prefixes per AS and 4096 for all AS entries of a plan. Announcements
+shorter than /8 (IPv4) or /16 (IPv6) are not taken, they are a mistake or a hijack. When an AS
+has more known prefixes than fit, the controller logs a warning. The agent then enforces the
+prefixes that fit, and the controller still keeps all targets of the AS out of the plan. An AS
+that the platform has no routing data for is enforced by the controller only. For a complete
+block, add its prefixes as `cidr` entries as well.
 
 ### What an opt-out does not cover
 
@@ -230,7 +246,7 @@ The rules the platform holds itself to. Each one is enforced in code, and the pl
 | **Low rates.** One task runs at most every 30 seconds per node, traceroutes at most every 5 minutes. A target receives at most 60 requests per minute from the whole network, from at most 50 nodes, unless a reviewer sets other numbers for it | `protocol.MinTaskIntervalSec`, `protocol.MinTracerouteInterval`, `targets.max_requests_per_min`, `targets.max_nodes` |
 | **Small requests.** Ping: at most 20 packets of at most 1400 bytes, at least 100 ms apart. HTTP: `GET` or `HEAD`, at most 1 MiB of the response is read, and it is discarded. Traceroute: at most 3 probes per hop | hard limits in `protocol/params.go`, checked by controller and agent |
 | **No load tests against third parties.** Throughput measurements run only against endpoints the platform operates itself, and only on nodes whose operator switched them on | `ThroughputParams`, `LocalLimits.AllowThroughput` |
-| **No cache busting on other people's resolvers.** Random query names are allowed only for the platform's own reference zones | `DNSParams.RandomPrefix` |
+| **No cache busting on other people's resolvers.** Random query names are allowed only for the platform's own reference zones. The agent checks this against the zones its operator configured, not against the plan | `DNSParams.RandomPrefix`, `NETPULSE_DNS_REFERENCE_ZONES` |
 | **No credentials, no cookies, no request bodies, no form submissions** | `HTTPParams` |
 | **Private networks are never touched.** Loopback, private, link-local, carrier NAT, multicast and metadata addresses are refused, also after DNS resolution and redirects | `agent/internal/netguard` |
 | **Spread in time.** Tasks start with a random offset so that nodes do not hit a target in the same second | `Task.JitterSec` |

@@ -17,6 +17,7 @@ const (
 	domainEnroll  = "NP1-ENROLL"
 	domainPlan    = "NP1-PLAN"
 	domainKeys    = "NP1-KEYS"
+	domainRelease = "NP1-RELEASE"
 )
 
 // ErrBadSignature is returned when a signature does not verify.
@@ -73,6 +74,15 @@ func PlanSigningMessage(planJSON []byte) []byte {
 func KeyListSigningMessage(keyListJSON []byte) []byte {
 	sum := sha256.Sum256(keyListJSON)
 	return []byte(domainKeys + "\n" + hex.EncodeToString(sum[:]))
+}
+
+// ReleaseSigningMessage builds the byte string the release key signs for one
+// build of a release (see ReleaseManifest).
+//
+//	NP1-RELEASE \n HEX(SHA256(MANIFEST_JSON))
+func ReleaseSigningMessage(manifestJSON []byte) []byte {
+	sum := sha256.Sum256(manifestJSON)
+	return []byte(domainRelease + "\n" + hex.EncodeToString(sum[:]))
 }
 
 // Sign signs msg and returns the base64 signature.

@@ -1,0 +1,77 @@
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.headerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3);
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--np-space-6);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--np-space-4);
+}
+
+.tabBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-6);
+  padding-top: var(--np-space-4);
+}
+
+/* A component of the trust score: name, value and a bar filled to the value. */
+.bar {
+  position: relative;
+  width: 100%;
+  min-width: 80px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--np-radius-full);
+  background: var(--np-line);
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--np-radius-full);
+  background: var(--np-accent);
+}
+
+.trustRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 70px minmax(80px, 2fr);
+  align-items: center;
+  gap: var(--np-space-3);
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.trustList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.value {
+  font-family: var(--np-font-mono);
+  text-align: end;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

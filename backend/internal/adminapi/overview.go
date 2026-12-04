@@ -200,8 +200,8 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	// Storage and pipeline. rejected_1h and duplicates_1h stay 0: no table
-	// records what the ingest refused or dropped as a duplicate.
+	// Storage and pipeline. rejected_1h and duplicates_1h stay null: no
+	// table records what the ingest refused or dropped as a duplicate.
 	var pgBytes int64
 	if err := pool.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&pgBytes); err != nil {
 		return err

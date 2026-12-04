@@ -278,9 +278,11 @@ func (a *API) emergencyResume(w http.ResponseWriter, r *http.Request) error {
 		if !was {
 			return httpx.Conflict("The emergency stop is not active.")
 		}
-		// refresh_plan, not resume: the fresh plan says whether a node measures,
-		// so a node that was paused on its own stays paused.
-		cmd, nodes, err := nodectl.QueueCommandAll(ctx, tx, protocol.CmdRefreshPlan, in.Reason)
+		// An agent leaves the stopped mode of an emergency stop only on resume
+		// or pause; it ignores plans and refresh_plan while stopped
+		// (agent/internal/engine). A node an operator paused on its own gets
+		// pause, so it stays paused; every other node gets resume.
+		cmd, nodes, err := releaseCommands(ctx, tx, in.Reason)
 		if err != nil {
 			return err
 		}
@@ -298,6 +300,43 @@ func (a *API) emergencyResume(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.OK(w, out, a.d.Meta())
+}
+
+// releaseCommands queues the commands that end an emergency stop on every
+// node that still talks to the controller: resume, or pause for a node that
+// is paused by an operator. It returns the resume command and the number of
+// nodes reached.
+func releaseCommands(ctx context.Context, tx pgx.Tx, reason string) (protocol.Command, int, error) {
+	rows, err := tx.Query(ctx, `SELECT id, paused FROM nodes WHERE status NOT IN ('revoked', 'retired')`)
+	if err != nil {
+		return protocol.Command{}, 0, err
+	}
+	var running, paused []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		var p bool
+		if err := rows.Scan(&id, &p); err != nil {
+			rows.Close()
+			return protocol.Command{}, 0, err
+		}
+		if p {
+			paused = append(paused, id)
+		} else {
+			running = append(running, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return protocol.Command{}, 0, err
+	}
+	cmd, err := nodectl.QueueCommand(ctx, tx, protocol.CmdResume, reason, running...)
+	if err != nil {
+		return cmd, 0, err
+	}
+	if _, err := nodectl.QueueCommand(ctx, tx, protocol.CmdPause, reason, paused...); err != nil {
+		return cmd, 0, err
+	}
+	return cmd, len(running) + len(paused), nil
 }
 
 func (a *API) listAssignments(w http.ResponseWriter, r *http.Request) error {

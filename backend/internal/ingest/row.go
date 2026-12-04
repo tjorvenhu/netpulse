@@ -298,6 +298,8 @@ func buildTrace(t *protocol.TracerouteResult, asnLookup func(netip.Addr) uint32)
 		tr.rtt = append(tr.rtt, rtt)
 		tr.replies = append(tr.replies, clampUint[uint8](int64(h.Replies)))
 		tr.country = append(tr.country, "")
+		// A hop without a known AS (no lookup, no address, or a masked
+		// non-global responder) stays out of the AS path.
 		if asn != 0 && (len(tr.asPath) == 0 || tr.asPath[len(tr.asPath)-1] != asn) {
 			tr.asPath = append(tr.asPath, asn)
 		}

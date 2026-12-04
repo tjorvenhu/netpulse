@@ -13,7 +13,7 @@ import { notFound, type Ctx, type Reply } from './http';
 import { listReply, type SortValue } from './lists';
 import { arrivedSlot, measurementAt } from './measurements';
 import type { IncidentKind, World } from './model';
-import { DAY, HOUR, iso, MINUTE, noise, rngFor, round, type Rng } from './rng';
+import { DAY, HOUR, iso, MINUTE, rngFor, round, type Rng } from './rng';
 import { freshness } from './routes-public';
 import { ADMIN_PERMISSIONS } from './session';
 
@@ -412,25 +412,6 @@ const BUILDERS: Record<string, Builder> = {
     }));
   },
 
-  queues: (world, now) =>
-    [
-      ['results.raw', 3],
-      ['results.enriched', 2],
-      ['anomalies', 1],
-      ['notifications', 1],
-      ['routing.updates', 2],
-    ].map(([stream, consumers], index) => {
-      const pending = Math.round(noise(world.seed, `queue:${stream}`, Math.floor(now / 5000)) * (index === 0 ? 900 : 120));
-      return {
-        id: stream as string,
-        stream: stream as string,
-        pending,
-        consumers: consumers as number,
-        lag_sec: round(pending / 180, 1),
-        redelivered: Math.round(pending * 0.004),
-      };
-    }),
-
   logs: (world, now) =>
     rows(150, world, 'logs', (rng, index) => {
       const slot = Math.floor(now / (20 * 1000)) - index;
@@ -567,7 +548,7 @@ const BUILDERS: Record<string, Builder> = {
 export const RECORD_RESOURCES: readonly string[] = Object.keys(BUILDERS);
 
 /** Resources that follow the clock or the live state of the world. They are built per request. */
-const LIVE = new Set(['queues', 'logs', 'jobs', 'regions', 'networks', 'registrations', 'node-groups', 'releases']);
+const LIVE = new Set(['logs', 'jobs', 'regions', 'networks', 'registrations', 'node-groups', 'releases']);
 
 function scalars(row: AdminRecord): SortValue[] {
   return Object.values(row).filter(
@@ -636,11 +617,13 @@ const DOCUMENTS: Record<string, DocumentBuilder> = {
     return {
       state: 'operational',
       ingest_lag_sec: lag,
-      queue_depth: Math.round(noise(world.seed, 'queue:results.raw', Math.floor(now / 5000)) * 900),
+      // Like the server: no message bus behind the admin API, and no table counts rejected or
+      // duplicate results.
+      queue_depth: null,
       results_per_sec: round(derived.perMin / 60, 1),
       batches_per_min: Math.round(derived.online * 1.3),
-      rejected_last_hour: 41,
-      duplicates_last_hour: 118,
+      rejected_last_hour: null,
+      duplicates_last_hour: null,
       last_insert_at: iso(now - (lag ?? 6) * 1000),
       last_result_slot_at: measurementAt(world, arrivedSlot(now))?.received_at ?? null,
       stages: { agent_api: 'operational', queue: 'operational', enrichment: 'operational', clickhouse_writer: 'operational', rollups: 'operational' },

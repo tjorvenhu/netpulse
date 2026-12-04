@@ -9,6 +9,10 @@ import {
   CircleX,
   Info,
   OctagonAlert,
+  ShieldCheck,
+  ShieldOff,
+  ShieldQuestionMark,
+  ShieldX,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +37,11 @@ const STATES: Record<string, { icon: LucideIcon; tone: Tone }> = {
   info: { icon: Info, tone: 'info' },
   warning: { icon: TriangleAlert, tone: 'warn' },
   critical: { icon: OctagonAlert, tone: 'crit' },
+  signature_verified: { icon: ShieldCheck, tone: 'ok' },
+  signature_unsigned: { icon: ShieldOff, tone: 'warn' },
+  signature_invalid: { icon: ShieldX, tone: 'crit' },
+  signature_no_key: { icon: ShieldQuestionMark, tone: 'warn' },
+  signature_no_artifacts: { icon: CircleDashed, tone: 'muted' },
 };
 
 /** A state as icon and word, so it never rests on color alone. */

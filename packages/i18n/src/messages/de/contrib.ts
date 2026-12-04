@@ -5,62 +5,60 @@ export const contrib: Shape<typeof en> = {
   achievement: {
     founding_contributor: {
       name: 'Gründungsmitglied',
-      description: 'Gehört zu den ersten Mitwirkenden des Netzes.',
+      description: 'Hat in der Gründungszeit des Netzes einen validierten Knoten betrieben. Trägt die Mitgliedsnummer.',
     },
     early_adopter: {
       name: 'Früh dabei',
-      description: 'Beigetreten, als das Netz noch klein war.',
-    },
-    country_first: {
-      name: 'Erster im Land',
-      description: 'Betreibt den ersten Knoten in einem Land.',
-    },
-    coverage_builder: {
-      name: 'Lückenschließer',
-      description: 'Hat Bedarf an Abdeckung gedeckt.',
+      description: 'Ist in der Anfangsphase des Netzes mit einem validierten Knoten beigetreten.',
     },
     network_pioneer: {
       name: 'Netzpionier',
-      description: 'Betreibt den einzigen Knoten in einem Netz.',
-    },
-    rare_network: {
-      name: 'Seltenes Netz',
-      description: 'Misst aus einem Mobilfunknetz.',
+      description: 'Hat den ersten validierten Knoten in einem Land oder in einem Netz betrieben.',
     },
     ipv6_pioneer: {
       name: 'IPv6-Pionier',
-      description: 'Knoten mit funktionierendem IPv6.',
+      description: 'Hat funktionierende IPv6-Messungen in ein Land gebracht, in dem sie fehlten oder selten waren.',
+    },
+    gap_closer: {
+      name: 'Lückenschließer',
+      description: 'Ein Knoten des Kontos hat einen offenen Bedarf an Abdeckung gedeckt.',
+    },
+    long_term_operator: {
+      name: 'Langzeitbetreiber',
+      description: 'Ein Knoten hat ohne Unterbrechung beigetragen.',
+    },
+    high_availability: {
+      name: 'Hochverfügbarkeit',
+      description: 'Ein gezählter Knoten war 90 Tage lang fast ohne Unterbrechung online.',
+    },
+    trusted_source: {
+      name: 'Vertrauenswürdige Quelle',
+      description: 'Ein Knoten hatte lange die Vertrauensstufe „vertrauenswürdig“.',
+    },
+    multi_network_operator: {
+      name: 'Betreiber in mehreren Netzen',
+      description: 'Betreibt gezählte Knoten in mehreren Netzen.',
+    },
+    multi_region_operator: {
+      name: 'Betreiber in mehreren Ländern',
+      description: 'Betreibt gezählte Knoten in mehreren Ländern.',
+    },
+    access_network_contributor: {
+      name: 'Messpunkt im Zugangsnetz',
+      description: 'Betreibt einen Knoten an einem Privat- oder Mobilfunkanschluss. Solche Messpunkte sind selten.',
     },
     anchor_host: {
       name: 'Anker-Betreiber',
-      description: 'Betreibt einen Anker in einem Rechenzentrum.',
-    },
-    reliability: {
-      name: 'Zuverlässig',
-      description: 'Knoten, die online bleiben.',
-    },
-    data_quality: {
-      name: 'Saubere Daten',
-      description: 'Ergebnisse, die die Plausibilitätsprüfungen bestehen.',
-    },
-    longevity: {
-      name: 'Dauerläufer',
-      description: 'Wirkt seit langer Zeit mit.',
-    },
-    milestone_measurements: {
-      name: 'Messmeilenstein',
-      description: 'Messungen aller eigenen Knoten zusammen.',
+      description: 'Betreibt einen Anker: einen Knoten, gegen den andere Knoten messen.',
     },
   },
   feed: {
-    milestone_nodes: 'Das Netz hat {count, number} Knoten erreicht.',
-    milestone_countries: 'Das Netz hat jetzt Knoten in {count, number} Ländern.',
-    milestone_networks: 'Das Netz misst jetzt aus {count, number} Netzen.',
-    country_first: 'Erster Knoten in {country}.',
-    need_closed_country: 'Ein Bedarf in {country} ist gedeckt.',
-    need_closed_network: 'Ein Bedarf in AS{asn} {name} ist gedeckt.',
-    achievement_awarded: '{name} wurde vergeben.',
-    achievement_awarded_to: '{handle} hat {name} erhalten.',
+    network_milestone: 'Das Netz hat {nodes, number} validierte Community-Knoten erreicht.',
+    country_first: 'Erster validierter Knoten in {country}.',
+    need_closed: 'Bedarf gedeckt: {reason}.',
+    need_closed_in: 'Bedarf in {country} gedeckt: {reason}.',
+    achievement: '{name} wurde vergeben.',
+    achievement_to: '{handle} hat {name} erhalten.',
   },
   progressUnit: {
     days: 'Tage',
@@ -68,6 +66,5 @@ export const contrib: Shape<typeof en> = {
     countries: 'Länder',
     networks: 'Netze',
     percent: '%',
-    measurements: 'Messungen',
   },
 };

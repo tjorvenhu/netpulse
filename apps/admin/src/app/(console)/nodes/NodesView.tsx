@@ -602,19 +602,9 @@ export function NodesView({ initial, initialState, countries, versions }: NodesV
     setBulkError(null);
     try {
       const envelope = await api.admin.nodes.bulk({ ids: bulk.ids, action: bulkBody(bulk.kind, t('nodes.bulk.reason')) });
-      const { succeeded, failed } = envelope.data;
-      if (failed.length === 0) {
-        toast.ok(t('nodes.bulk.done', { count: succeeded.length }));
-      } else if (succeeded.length === 0) {
-        toast.error(t('nodes.bulk.failed'), failed[0]?.detail);
-      } else {
-        toast.show({
-          tone: 'warn',
-          title: t('nodes.bulk.partial', { succeeded: succeeded.length, failed: failed.length }),
-          description: failed[0]?.detail,
-        });
-      }
-      setSelected(failed.map((entry) => entry.id));
+      // The server applies a bulk action to all nodes or to none.
+      toast.ok(t('nodes.bulk.done', { count: envelope.data.applied }));
+      setSelected(NO_IDS);
       reload();
     } catch (error) {
       const problem = toApiError(error).problem;

@@ -257,18 +257,52 @@ func trace(ctx context.Context, p prober, cfg config, dst netip.Addr) outcome {
 // silentHop stands for a hop without reply in the path hash.
 const silentHop = "*"
 
+// maskHops removes the addresses that must not leave the node: the first
+// hops of a trace are the operator's own network and the provider's
+// access network, and their private addresses map the operator's LAN.
+// classify returns "" for an address that may be reported and its class
+// otherwise. A masked responder keeps its replies and round trip times and
+// is named by its class in Masked.
+func maskHops(hops []protocol.TracerouteHop, classify func(netip.Addr) string) {
+	for i := range hops {
+		h := &hops[i]
+		kept := h.Addrs[:0]
+		var masked []string
+		for _, s := range h.Addrs {
+			a, err := netip.ParseAddr(s)
+			if err != nil {
+				continue
+			}
+			if class := classify(a); class != "" {
+				masked = append(masked, class)
+				continue
+			}
+			kept = append(kept, s)
+		}
+		if len(kept) == 0 {
+			kept = nil
+		}
+		h.Addrs = kept
+		if len(masked) > 0 {
+			slices.Sort(masked)
+			h.Masked = masked
+		}
+	}
+}
+
 // pathHash is a stable hash over the responding addresses in hop order.
 // Silent hops inside the path count as a placeholder, silent hops at the end
 // do not count at all: how many of them a trace collects depends on
 // MaxSilentHops and on where it was cut off, not on the path. Several
-// responders at one hop (ECMP) are hashed in sorted order.
+// responders at one hop (ECMP) are hashed in sorted order. A masked
+// responder counts by its class, so the hash does not carry its address.
 //
 // The result is the first 16 bytes of SHA-256 in hex, or "" if no hop
 // answered.
 func pathHash(hops []protocol.TracerouteHop) string {
 	last := -1
 	for i, h := range hops {
-		if len(h.Addrs) > 0 {
+		if len(h.Addrs) > 0 || len(h.Masked) > 0 {
 			last = i
 		}
 	}
@@ -277,11 +311,14 @@ func pathHash(hops []protocol.TracerouteHop) string {
 	}
 	parts := make([]string, 0, last+1)
 	for _, h := range hops[:last+1] {
-		if len(h.Addrs) == 0 {
+		if len(h.Addrs) == 0 && len(h.Masked) == 0 {
 			parts = append(parts, silentHop)
 			continue
 		}
 		addrs := slices.Clone(h.Addrs)
+		for _, class := range h.Masked {
+			addrs = append(addrs, "~"+class)
+		}
 		slices.Sort(addrs)
 		parts = append(parts, strings.Join(addrs, ","))
 	}

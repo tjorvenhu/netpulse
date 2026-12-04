@@ -54,35 +54,46 @@ export interface BulkNodeRequest {
   action: NodeAction;
 }
 
+/**
+ * The action applied to all nodes or to none: the server runs it in one transaction and answers
+ * with a problem when one node cannot take it.
+ */
 export interface BulkNodeResult {
-  succeeded: string[];
-  failed: { id: string; code: string; detail: string }[];
+  action: NodeAction['action'];
+  applied: number;
+  node_ids: string[];
 }
 
-/** GET /api/admin/v1/search?q= */
-export interface SearchResult {
-  kind: 'node' | 'target' | 'incident' | 'network' | 'country' | 'contributor' | 'page';
-  id: string;
-  label: string;
-  /** Second line: a technical value such as an ASN, a host or a public id. */
-  detail: string;
-  /** Path inside the operations center. */
-  href: string;
-}
+/**
+ * GET /api/admin/v1/search?q= (2 to 100 characters) and CRUD /api/admin/v1/saved-views. These
+ * are the server's shapes, generated from its Go types.
+ *
+ * Search kinds the server sends today: node, target, incident, asn, user. `kind` stays a string,
+ * so a newer server can add kinds without breaking a client.
+ */
+export type {
+  SavedView,
+  SavedViewCreate,
+  SavedViewPatch,
+  SearchResponse,
+  SearchResult,
+} from './types-admin';
 
-/** CRUD /api/admin/v1/saved-views */
-export interface SavedView {
-  id: string;
-  /** Which table the view belongs to, e.g. "nodes". */
-  resource: string;
-  name: string;
-  shared: boolean;
-  owner: { id: string; label: string } | null;
-  state: SavedViewState;
-  created_at: string;
-  updated_at: string;
-}
+/** Tables and tools a saved view can belong to (`scope`). The server rejects other values. */
+export type SavedViewScope =
+  | 'admin.nodes'
+  | 'admin.targets'
+  | 'admin.incidents'
+  | 'admin.measurements'
+  | 'admin.anomalies'
+  | 'admin.audit'
+  | 'admin.users'
+  | 'explore';
 
+/**
+ * What the tables of the operations center store in `SavedView.query`. The server keeps any JSON
+ * object of at most 16 KiB, so a reader checks every field before it uses it.
+ */
 export interface SavedViewState {
   q?: string;
   /** Filter id to selected values. */
@@ -93,8 +104,6 @@ export interface SavedViewState {
   columns?: string[];
   dense?: boolean;
 }
-
-export type SavedViewInput = Pick<SavedView, 'resource' | 'name' | 'shared' | 'state'>;
 
 /**
  * A row of an admin list whose shape the contract does not define yet. The operations center

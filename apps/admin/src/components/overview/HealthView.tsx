@@ -21,6 +21,7 @@ import {
 } from '@netpulse/ui';
 
 import { fieldLabel, renderField, type FieldContext } from '@/components/records/cells';
+import { EmergencyStopBanner } from '@/components/ops/EmergencyStop';
 import { useT } from '@/i18n/client';
 
 import { formatSeconds } from './format';
@@ -56,6 +57,7 @@ export function HealthView({ initial, problem }: HealthViewProps) {
         demo={meta?.demo}
         meta={meta?.freshness ? <Freshness freshness={meta.freshness} /> : undefined}
       />
+      <EmergencyStopBanner withLink />
       {data && meta ? (
         <HealthBody health={data} generatedAt={meta.generated_at} demo={meta.demo} />
       ) : failure ? (
@@ -83,7 +85,9 @@ function HealthBody({
   const fmt = useFormatters();
   // Uptime at the moment of the answer, so the number agrees with the rest of the page.
   const uptime = (Date.parse(generatedAt) - Date.parse(health.started_at)) / 1000;
-  const operational = health.components.filter((component) => component.state === 'operational').length;
+  const operational = health.components.filter(
+    (component) => component.state === 'operational',
+  ).length;
   const attention = health.components.filter((component) => component.state !== 'operational');
 
   return (
@@ -126,7 +130,11 @@ function HealthBody({
                 term: t('health.started'),
                 value: <span className="np-mono">{fmt.stamp(health.started_at)}</span>,
               },
-              { id: 'uptime', term: t('health.uptime'), value: <Value value={uptime} unit="duration" /> },
+              {
+                id: 'uptime',
+                term: t('health.uptime'),
+                value: <Value value={uptime} unit="duration" />,
+              },
             ]}
           />
         </div>
@@ -178,7 +186,11 @@ function ComponentTable({ components }: { components: Component[] }) {
               {component.name}
             </th>
             <td className={styles.detail} data-label={t('health.detail')}>
-              {component.detail ? component.detail : <span className={styles.quiet}>{t('health.noDetail')}</span>}
+              {component.detail ? (
+                component.detail
+              ) : (
+                <span className={styles.quiet}>{t('health.noDetail')}</span>
+              )}
             </td>
             <td className={styles.metricsCell} data-label={t('health.metrics')}>
               <Metrics metrics={component.metrics} />
@@ -203,7 +215,8 @@ function Metrics({ metrics }: { metrics: Component['metrics'] }) {
   const render = (name: string, value: number | string | null): ReactNode => {
     if (typeof value === 'number') {
       if (name.endsWith('_per_sec')) return <Value value={value} unit="per_sec" />;
-      if (name.endsWith('_sec') || name.endsWith('_sec_ago')) return <Value value={value} format={formatSeconds(fmt)} />;
+      if (name.endsWith('_sec') || name.endsWith('_sec_ago'))
+        return <Value value={value} format={formatSeconds(fmt)} />;
     }
     if (typeof value === 'string' && name.endsWith('_status')) {
       return t.dynamic(`overview.scheduler.status.${value}`, undefined, value);

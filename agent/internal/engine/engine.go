@@ -30,6 +30,7 @@ import (
 	"github.com/tjorvenhu/netpulse/agent/internal/queue"
 	"github.com/tjorvenhu/netpulse/agent/internal/state"
 	"github.com/tjorvenhu/netpulse/agent/internal/sysinfo"
+	"github.com/tjorvenhu/netpulse/agent/internal/update"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -80,6 +81,11 @@ type TestKnobs struct {
 	// ports.
 	AnchorAnyPort bool
 	HasRoute      func(ipVersion int) bool
+	// UpdateRetry is the pause before a release that failed is tried
+	// again. UpdateConfirmWithin bounds the time a freshly started release
+	// has to reach the controller.
+	UpdateRetry         time.Duration
+	UpdateConfirmWithin time.Duration
 }
 
 // Options configures an Engine.
@@ -94,7 +100,37 @@ type Options struct {
 	HTTP    *http.Client
 	Now     func() time.Time
 	Test    TestKnobs
+	Update  UpdateOptions
 }
+
+// UpdateOptions configure the self-update.
+type UpdateOptions struct {
+	// Updater installs releases. Nil: releases are only announced in the
+	// log.
+	Updater *update.Updater
+	// Reason says why this agent does not install releases itself, for the
+	// log. Empty when it does.
+	Reason string
+	// RunningSlot is the version of the staged release this process was
+	// started from, empty for the installed binary.
+	RunningSlot string
+}
+
+// Errors returned by Run when the engine stops by itself.
+var (
+	// ErrRestart: a release is staged; the process should exit with
+	// update.ExitRestart so that the service manager starts it.
+	ErrRestart = errors.New("engine: a new release is staged, restart to run it")
+	// ErrUnconfirmed: the release this process runs did not reach the
+	// controller in time. Exiting lets the installed binary count the
+	// failed start and roll back.
+	ErrUnconfirmed = errors.New("engine: the new release did not reach the controller in time")
+)
+
+const (
+	updateRetry         = time.Hour
+	updateConfirmWithin = 10 * time.Minute
+)
 
 // Engine is one running agent.
 type Engine struct {
@@ -140,6 +176,15 @@ type Engine struct {
 	announcedUpdate string
 	keysFetchedAt   time.Time
 	keysTriggeredAt time.Time
+	updateTried     map[string]time.Time
+
+	updating     atomic.Bool
+	updWG        sync.WaitGroup
+	updateReport atomic.Pointer[protocol.UpdateReport]
+	confirmed    atomic.Bool
+	stopCh       chan struct{}
+	stopOnce     sync.Once
+	stopErr      error
 
 	wake      chan struct{}
 	kick      chan struct{}
@@ -174,8 +219,8 @@ func New(o Options) (*Engine, error) {
 	}
 	e := &Engine{
 		o: o, cfg: cfg, log: o.Logger, store: store, started: o.Now(),
-		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1), revokedCh: make(chan struct{}),
-		hbInterval: defaultHeartbeat, flushEvery: defaultFlush,
+		wake: make(chan struct{}, 1), kick: make(chan struct{}, 1), revokedCh: make(chan struct{}), stopCh: make(chan struct{}),
+		hbInterval: defaultHeartbeat, flushEvery: defaultFlush, updateTried: map[string]time.Time{},
 	}
 	fail := func(err error) (*Engine, error) {
 		store.Close()
@@ -194,6 +239,13 @@ func New(o Options) (*Engine, error) {
 	}
 	if e.st, err = store.LoadState(); err != nil {
 		return fail(err)
+	}
+	if u := o.Update.Updater; u != nil {
+		if st, err := u.Status(); err != nil {
+			e.log.Warn("update status unreadable", "error", err.Error())
+		} else if st.Report != nil {
+			e.updateReport.Store(st.Report)
+		}
 	}
 
 	if cfg.Controller != nil {
@@ -227,6 +279,10 @@ func New(o Options) (*Engine, error) {
 	})
 	e.savedOffset = time.Duration(e.st.ClockOffsetMs) * time.Millisecond
 	e.clock = client.NewClock(o.Now, e.savedOffset, e.st.ClockOffsetKnown)
+	e.clock.SetMaxOffset(cfg.MaxClockOffset)
+	// A state file written by a build without these bounds may carry a
+	// plan issue time far ahead, which would refuse every real plan.
+	e.st.PlanIssuedAt = plan.CapIssuedAt(e.st.PlanIssuedAt, o.Now())
 	if cfg.Controller != nil {
 		e.cl = client.New(client.Deps{
 			Base: cfg.Controller, Audience: cfg.Audience(), HTTP: o.HTTP, Identity: id, Clock: e.clock,
@@ -239,10 +295,12 @@ func New(o Options) (*Engine, error) {
 	}); err != nil {
 		return fail(err)
 	}
-	e.budget = limits.NewBudget(e.clock.Now, e.st.Traffic)
+	// Traffic windows run on the system clock. The controller's time
+	// moves the corrected clock and must not open a fresh budget.
+	e.budget = limits.NewBudget(e.clock.Local, e.st.Traffic)
 	e.sampler = sysinfo.NewSampler(o.Now, e.started)
 	e.info = sysinfo.AgentInfo(o.Version, o.Commit, e.local.Profile, cfg.Channel, cfg.AutoUpdate, e.started)
-	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now})
+	e.env.Store(&measure.Env{Guard: e.guard, Logger: e.log, UserAgent: cfg.UserAgent(o.Version), Now: e.clock.Now, DNSReferenceZones: cfg.DNSReferenceZones})
 	e.ex = executor.New(executor.Deps{
 		Logger: e.log, NodeID: id.Fingerprint(),
 		Offset: func() time.Duration { off, _ := e.clock.Offset(); return off },
@@ -484,11 +542,38 @@ func (e *Engine) Run(ctx context.Context) error {
 	lw.Go(func() { e.control(loops) })
 	lw.Go(func() { e.uploader(loops) })
 	lw.Go(func() { e.saver(loops) })
-	<-ctx.Done()
+	if slot := e.o.Update.RunningSlot; slot != "" && e.o.Update.Updater != nil {
+		lw.Go(func() { e.confirmDeadline(loops, slot) })
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case <-e.stopCh:
+		err = e.stopErr
+	}
+	stopLoops()
 	lw.Wait()
+	e.updWG.Wait()
 	stopExecutor()
 	wg.Wait()
-	return nil
+	return err
+}
+
+// stop ends Run with err.
+func (e *Engine) stop(err error) {
+	e.stopOnce.Do(func() {
+		e.stopErr = err
+		close(e.stopCh)
+	})
+}
+
+func (e *Engine) stopping() bool {
+	select {
+	case <-e.stopCh:
+		return true
+	default:
+		return false
+	}
 }
 
 // loadCachedPlan resumes the plan of the previous run, if it still verifies.
@@ -506,12 +591,17 @@ func (e *Engine) loadCachedPlan() {
 		return
 	}
 	st := e.Snapshot()
-	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.clock.Now(), st.PlanIssuedAt)
+	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 	if err != nil {
 		e.log.Info("cached plan not usable", "reason", err.Error())
 		return
 	}
 	e.applyPlan(sp, p, false)
+}
+
+// planAt is the time plans and keys are judged at.
+func (e *Engine) planAt() plan.At {
+	return plan.At{Now: e.clock.Now(), Expiry: e.clock.Expiry()}
 }
 
 // applyPlan hands a verified plan to the executor.
@@ -542,10 +632,11 @@ func (e *Engine) applyPlan(sp *protocol.SignedPlan, p *protocol.Plan, persist bo
 		Tasks: tasks, Jobs: jobs, Rejected: rejected,
 		Limits: e.local.Effective(p.Limits), DoneJobs: done,
 	})
+	issued := plan.CapIssuedAt(p.IssuedAt, e.clock.Local())
 	e.mu.Lock()
 	e.curPlan, e.curSigned = p, sp
-	if p.IssuedAt.After(e.st.PlanIssuedAt) {
-		e.st.PlanIssuedAt = p.IssuedAt
+	if issued.After(e.st.PlanIssuedAt) {
+		e.st.PlanIssuedAt = issued
 		e.dirty = true
 	}
 	e.mu.Unlock()
@@ -572,7 +663,7 @@ func (e *Engine) dropPlan() {
 // planVersion returns the version being executed, "" if there is none or it
 // has expired.
 func (e *Engine) planVersion() string {
-	now := e.clock.Now()
+	now := e.clock.Expiry()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.curPlan == nil || !now.Before(e.curPlan.ExpiresAt) {
@@ -659,6 +750,7 @@ func (e *Engine) enroll(ctx context.Context) error {
 	e.save()
 	e.log.Info("enrolled", "node_id", resp.NodeID, "name", resp.Name, "status", string(resp.Status),
 		"claim_code", resp.ClaimCode, "claim_url", resp.ClaimURL, "key", e.id.Fingerprint())
+	e.forgetEnrollmentToken()
 	return nil
 }
 
@@ -667,9 +759,10 @@ func (e *Engine) enroll(ctx context.Context) error {
 //
 // A key is pinned only from a list signed for this node by a key that is
 // already pinned, so whoever answers in the controller's name cannot add a
-// key without a pinned private key. Pinned keys are never removed or
-// replaced, and keys pinned from the operator's configuration are never
-// extended from the network.
+// key without a pinned private key. The same list can end a pinned key
+// earlier (retirement), never later; expired keys are dropped as long as one
+// valid key stays. A pinned key is never replaced, and keys pinned from the
+// operator's configuration are never changed from the network.
 func (e *Engine) refreshKeys(ctx context.Context) bool {
 	e.keysFetchedAt = e.o.Now()
 	e.mu.Lock()
@@ -695,14 +788,15 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 		e.log.Warn("the controller key list is not signed: no key pinned")
 		return false
 	}
-	list, err := protocol.VerifyKeyList(*resp.Signed, trusted, nodeID, e.clock.Now())
+	list, err := protocol.VerifyKeyList(*resp.Signed, trusted, nodeID, e.clock.Expiry())
 	if err != nil {
 		e.log.Warn("the controller key list is not signed by a pinned key: no key pinned", "error", err.Error())
 		return false
 	}
 	e.mu.Lock()
-	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(list.ControllerKeys), e.clock.Now())
-	if len(m.added) > 0 {
+	merged, m := mergeKeys(e.st.ControllerKeys, decodableKeys(list.ControllerKeys, maxListedKeys), e.clock.Expiry())
+	changed := m.changed()
+	if changed {
 		e.st.ControllerKeys, e.dirty = merged, true
 	}
 	e.mu.Unlock()
@@ -712,48 +806,114 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 	if m.noRoom > 0 {
 		e.log.Warn("no room to pin more controller keys", "dropped", m.noRoom, "pinned", maxPinnedKeys)
 	}
-	if len(m.added) == 0 {
-		return false
+	if m.keptLast {
+		e.log.Error("the controller key list would end every pinned key: the pinned keys stay as they are. " +
+			"If the controller's keys were replaced after a compromise, this node needs the new key out of band (NETPULSE_CONTROLLER_KEY or a new enrollment)")
 	}
-	e.log.Warn("new controller plan signing keys pinned in addition to the existing ones", "key_ids", m.added)
-	e.save()
-	return true
+	if len(m.shortened) > 0 {
+		e.log.Warn("the controller retired pinned plan signing keys: they end earlier", "key_ids", m.shortened)
+	}
+	if len(m.removed) > 0 {
+		e.log.Info("expired controller plan signing keys unpinned", "key_ids", m.removed)
+	}
+	if len(m.added) > 0 {
+		e.log.Warn("new controller plan signing keys pinned in addition to the existing ones", "key_ids", m.added)
+	}
+	if changed {
+		e.save()
+	}
+	return len(m.added) > 0
+}
+
+// maxListedKeys bounds how many entries of a key list are looked at: the
+// valid keys and the retired ones the controller still names.
+const maxListedKeys = 64
+
+// decodableKeys returns the first limit keys with a readable public key.
+func decodableKeys(keys []protocol.ControllerKey, limit int) []protocol.ControllerKey {
+	var out []protocol.ControllerKey
+	for _, k := range keys {
+		if _, err := protocol.DecodePublicKey(k.PublicKey); err == nil && len(out) < limit {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 type keyMerge struct {
 	added     []string
 	conflicts []string
 	noRoom    int
+	shortened []string
+	removed   []string
+	// keptLast is set when the list would have left no valid key; the
+	// pinned keys were then kept unchanged.
+	keptLast bool
 }
 
-// mergeKeys adds the offered keys that are new to the pinned ones. A pinned
-// key stays as it is. An offered key that is expired, or that reuses the ID
-// of a pinned key with another public key, is not taken. When the list is
-// full, an expired pinned key makes room; otherwise the new key is dropped.
+func (m keyMerge) changed() bool {
+	return len(m.added) > 0 || len(m.shortened) > 0 || len(m.removed) > 0
+}
+
+// mergeKeys applies a verified key list to the pinned keys.
+//
+//   - A pinned key named in the list with an earlier NotAfter takes that
+//     NotAfter. A later one, or none, changes nothing: a list can end a key,
+//     never extend it.
+//   - Pinned keys past their NotAfter are dropped.
+//   - Offered keys that are new are added. One that is expired, or that
+//     reuses the ID of a pinned key with another public key, is not taken.
+//     When maxPinnedKeys are pinned, the new key is dropped.
+//   - A pinned key missing from the list stays: whoever signs the list must
+//     name a key to end it.
+//   - If the result had no valid key left, the pinned keys stay unchanged:
+//     the agent never ends its last valid key by itself.
 func mergeKeys(pinned, offered []protocol.ControllerKey, now time.Time) ([]protocol.ControllerKey, keyMerge) {
-	out := slices.Clone(pinned)
 	var m keyMerge
-	for _, k := range offered {
-		if slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.PublicKey == k.PublicKey }) {
+	valid := func(k protocol.ControllerKey) bool { return k.NotAfter == nil || !now.After(*k.NotAfter) }
+	out := make([]protocol.ControllerKey, 0, len(pinned))
+	for _, p := range pinned {
+		for _, k := range offered {
+			if k.PublicKey != p.PublicKey || k.NotAfter == nil || (p.NotAfter != nil && !k.NotAfter.Before(*p.NotAfter)) {
+				continue
+			}
+			end := *k.NotAfter
+			p.NotAfter = &end
+			if !slices.Contains(m.shortened, p.KeyID) {
+				m.shortened = append(m.shortened, p.KeyID)
+			}
+		}
+		if !valid(p) {
+			m.removed = append(m.removed, p.KeyID)
 			continue
 		}
-		if k.KeyID != "" && slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.KeyID == k.KeyID }) {
+		out = append(out, p)
+	}
+	// A key that was pinned and dropped above is known too: it does not come
+	// back.
+	known := func(f func(protocol.ControllerKey) bool) bool {
+		return slices.ContainsFunc(pinned, f) || slices.ContainsFunc(out, f)
+	}
+	for _, k := range offered {
+		if known(func(p protocol.ControllerKey) bool { return p.PublicKey == k.PublicKey }) {
+			continue
+		}
+		if k.KeyID != "" && known(func(p protocol.ControllerKey) bool { return p.KeyID == k.KeyID }) {
 			m.conflicts = append(m.conflicts, k.KeyID)
 			continue
 		}
-		if k.NotAfter != nil && now.After(*k.NotAfter) {
+		if !valid(k) {
 			continue
 		}
 		if len(out) >= maxPinnedKeys {
-			i := slices.IndexFunc(out, func(p protocol.ControllerKey) bool { return p.NotAfter != nil && now.After(*p.NotAfter) })
-			if i < 0 {
-				m.noRoom++
-				continue
-			}
-			out = slices.Delete(out, i, i+1)
+			m.noRoom++
+			continue
 		}
 		out = append(out, k)
 		m.added = append(m.added, k.KeyID)
+	}
+	if !slices.ContainsFunc(out, valid) {
+		return slices.Clone(pinned), keyMerge{keptLast: true}
 	}
 	return out, m
 }
@@ -822,6 +982,7 @@ func (e *Engine) tick(ctx context.Context, bo *client.Backoff) time.Duration {
 	e.setLastError("")
 	e.sentCapsHash = sentHash
 	e.forceCaps = false
+	e.confirmSlot()
 	every := keyRefreshEvery
 	if k := e.o.Test.KeyRefreshEvery; k > 0 {
 		every = k
@@ -879,6 +1040,7 @@ func (e *Engine) buildHeartbeat() (*protocol.HeartbeatRequest, string) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	req.Update = e.updateReport.Load()
 	req.Metrics.RestartCount = e.st.RestartCount
 	req.Metrics.LastError = e.lastError
 	req.AckedCommands = slices.Clone(e.st.PendingAcks)
@@ -915,10 +1077,7 @@ func (e *Engine) afterHeartbeat(ctx context.Context, req *protocol.HeartbeatRequ
 	if resp.HeartbeatIntervalSec > 0 {
 		e.hbInterval = time.Duration(resp.HeartbeatIntervalSec) * time.Second
 	}
-	if u := resp.Update; u != nil && u.Version != "" && u.Version != e.announcedUpdate {
-		e.announcedUpdate = u.Version
-		e.log.Info("a newer agent release is available; this build does not update itself", "version", u.Version, "channel", u.Channel, "mandatory", u.Mandatory)
-	}
+	e.considerUpdate(ctx, resp.Update)
 
 	for _, cmd := range resp.Commands {
 		if e.command(cmd) {
@@ -1003,7 +1162,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 	if e.mode() == state.ModeStopped {
 		return
 	}
-	now := e.clock.Now()
+	now := e.clock.Expiry()
 	current := e.planVersion()
 	e.mu.Lock()
 	cur := e.curPlan
@@ -1040,7 +1199,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 		return
 	}
 	st := e.Snapshot()
-	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 	gap := keyRefreshGap
 	if k := e.o.Test.KeyRefreshGap; k > 0 {
 		gap = k
@@ -1051,7 +1210,7 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 		e.keysTriggeredAt = e.o.Now()
 		if e.refreshKeys(ctx) {
 			st = e.Snapshot()
-			p, err = plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+			p, err = plan.Verify(sp, st.ControllerKeys, st.NodeID, e.planAt(), st.PlanIssuedAt)
 		}
 	}
 	if err != nil {

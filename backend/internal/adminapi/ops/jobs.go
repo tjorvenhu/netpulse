@@ -31,8 +31,8 @@ const (
 	maxJobNodes        = 50
 	maxJobValidity     = time.Hour
 	defaultJobValidity = 15 * time.Minute
-	maxJobRepeat       = 5
-	maxJobRetries      = 2
+	maxJobRepeat       = protocol.MaxJobRepeat
+	maxJobRetries      = protocol.MaxJobRetries
 	maxOpenJobsPerNode = 20
 	defaultJobPriority = 70
 	defaultJobTimeout  = 10000

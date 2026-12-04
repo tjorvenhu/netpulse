@@ -7,7 +7,6 @@ import type { Envelope, Release, ReleaseArtifact, ReleaseCreate, ReleasePatch } 
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   Button,
-  CodeBlock,
   DataTable,
   DefinitionList,
   Drawer,
@@ -48,7 +47,21 @@ interface ArtifactDraft {
   url: string;
   sha256: string;
   size: string;
+  manifest: string;
+  signature: string;
+  keyId: string;
 }
+
+const EMPTY_ARTIFACT: Omit<ArtifactDraft, 'key'> = {
+  os: 'linux',
+  arch: '',
+  url: '',
+  sha256: '',
+  size: '',
+  manifest: '',
+  signature: '',
+  keyId: '',
+};
 
 /** The artifacts of a manifest. `manifest` is an open object in the contract. */
 export function artifactsOf(release: Release): ReleaseArtifact[] {
@@ -184,6 +197,18 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
           <StateLabel state={row.status} label={t.dynamic(`platform.releaseStatus.${row.status}`, undefined, row.status)} />
         ),
         width: 150,
+      },
+      {
+        id: 'signature_status',
+        header: t('platform.releases.columns.signature'),
+        accessor: (row) => row.signature_status,
+        cell: (row) => (
+          <StateLabel
+            state={`signature_${row.signature_status}`}
+            label={t.dynamic(`platform.signatureStatus.${row.signature_status}`, undefined, row.signature_status)}
+          />
+        ),
+        width: 170,
       },
       {
         id: 'released_at',
@@ -322,6 +347,16 @@ function ReleaseDrawer({ release, onClose }: { release: Release | null; onClose:
                   />
                 ),
               },
+              {
+                id: 'signature',
+                term: t('platform.releases.columns.signature'),
+                value: (
+                  <StateLabel
+                    state={`signature_${release.signature_status}`}
+                    label={t.dynamic(`platform.signatureStatus.${release.signature_status}`, undefined, release.signature_status)}
+                  />
+                ),
+              },
               { id: 'released', term: t('platform.releases.columns.released'), value: <TimeAgo at={release.released_at} /> },
               { id: 'created', term: t('platform.releases.detail.created'), value: <TimeAgo at={release.created_at} /> },
               { id: 'protocol', term: t('platform.releases.detail.minProtocol'), value: <Value value={release.min_protocol} /> },
@@ -329,6 +364,9 @@ function ReleaseDrawer({ release, onClose }: { release: Release | null; onClose:
               { id: 'rollouts', term: t('platform.releases.columns.rollouts'), value: <Value value={release.rollouts} /> },
             ]}
           />
+          {release.signature_status !== 'verified' ? (
+            <p className={workStyles.note}>{t('platform.releases.detail.notOffered')}</p>
+          ) : null}
           <section>
             <h3 className={styles.drawerTitle}>{t('platform.releases.detail.notes')}</h3>
             <p className={styles.prose}>{release.notes || t('platform.releases.detail.noNotes')}</p>
@@ -351,17 +389,21 @@ function ReleaseDrawer({ release, onClose }: { release: Release | null; onClose:
                       {artifact.url}
                     </Link>
                     <span className={styles.mono}>{artifact.sha256}</span>
+                    <span className={styles.toolbar}>
+                      {artifact.manifest && artifact.signature ? (
+                        <StateLabel state="signature_verified" label={t('platform.releases.detail.signed')} />
+                      ) : (
+                        <StateLabel state="signature_unsigned" label={t('platform.releases.detail.unsigned')} />
+                      )}
+                      {artifact.key_id ? (
+                        <span>
+                          {t('platform.releases.detail.keyId')} <span className={styles.mono}>{artifact.key_id}</span>
+                        </span>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-          <section>
-            <h3 className={styles.drawerTitle}>{t('platform.releases.detail.signature')}</h3>
-            {release.manifest_signature ? (
-              <CodeBlock code={release.manifest_signature} wrap />
-            ) : (
-              <p className={workStyles.note}>{t('platform.releases.detail.noSignature')}</p>
             )}
           </section>
         </div>
@@ -393,7 +435,6 @@ function RegisterDialog({
   const [minProtocol, setMinProtocol] = useState('');
   const [releasedAt, setReleasedAt] = useState('');
   const [notes, setNotes] = useState('');
-  const [signature, setSignature] = useState('');
   const [artifacts, setArtifacts] = useState<ArtifactDraft[]>([]);
   const [nextKey, setNextKey] = useState(1);
   const [local, setLocal] = useState<FieldErrors>({});
@@ -404,7 +445,6 @@ function RegisterDialog({
     setMinProtocol('');
     setReleasedAt('');
     setNotes('');
-    setSignature('');
     setArtifacts([]);
     setLocal({});
   };
@@ -437,9 +477,11 @@ function RegisterDialog({
           url: row.url.trim(),
           sha256: row.sha256.trim(),
           size: wholeNumber(row.size) ?? 0,
+          manifest: row.manifest.trim(),
+          signature: row.signature.trim(),
+          key_id: row.keyId.trim(),
         })),
       },
-      manifest_signature: signature.trim(),
     };
     if (protocol !== null) body.min_protocol = protocol;
     if (released) body.released_at = released;
@@ -567,6 +609,31 @@ function RegisterDialog({
                       errorMessage={errors[`${at}sha256`]}
                       mono
                     />
+                    <Textarea
+                      label={t('platform.releases.fields.manifest')}
+                      description={t('platform.releases.fields.manifestHint')}
+                      value={row.manifest}
+                      onChange={(value) => patchArtifact(row.key, { manifest: value })}
+                      errorMessage={errors[`${at}manifest`]}
+                      rows={2}
+                      mono
+                    />
+                    <div className={workStyles.row}>
+                      <Input
+                        label={t('platform.releases.fields.signature')}
+                        value={row.signature}
+                        onChange={(value) => patchArtifact(row.key, { signature: value })}
+                        errorMessage={errors[`${at}signature`]}
+                        mono
+                      />
+                      <Input
+                        label={t('platform.releases.fields.keyId')}
+                        value={row.keyId}
+                        onChange={(value) => patchArtifact(row.key, { keyId: value })}
+                        errorMessage={errors[`${at}key_id`]}
+                        mono
+                      />
+                    </div>
                   </fieldset>
                 );
               })}
@@ -575,7 +642,7 @@ function RegisterDialog({
                   size="sm"
                   iconStart={<Plus />}
                   onPress={() => {
-                    setArtifacts((rows) => [...rows, { key: nextKey, os: 'linux', arch: '', url: '', sha256: '', size: '' }]);
+                    setArtifacts((rows) => [...rows, { key: nextKey, ...EMPTY_ARTIFACT }]);
                     setNextKey((key) => key + 1);
                   }}
                 >
@@ -583,15 +650,6 @@ function RegisterDialog({
                 </Button>
               </div>
             </div>
-            <Textarea
-              label={t('platform.releases.fields.signature')}
-              description={t('platform.releases.fields.signatureHint')}
-              value={signature}
-              onChange={setSignature}
-              errorMessage={errors.manifest_signature}
-              rows={2}
-              mono
-            />
           </>
         );
       }}

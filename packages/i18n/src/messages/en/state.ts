@@ -162,7 +162,6 @@ export const state = {
     reliability: 'Reliability',
     quality: 'Data quality',
     longevity: 'Longevity',
-    milestone: 'Milestone',
   },
   scoreComponent: {
     reliability: 'Reliability',

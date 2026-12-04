@@ -80,8 +80,8 @@ verified second factor. Every mutation writes an audit log entry.
 | Area | Routes |
 |---|---|
 | Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/mfa/setup`, `/auth/mfa/enable` |
-| Overview | GET `/overview` (`AdminOverview`), GET `/system/health` (`SystemHealth`), GET `/stream` (SSE), GET `/search?q=` |
-| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv` |
+| Overview | GET `/overview` (`AdminOverview`), GET `/system/health` (`SystemHealth`), GET `/stream` (SSE), GET `/search?q=` (`SearchResponse`, q 2 to 100 characters) |
+| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/commands` (`NodeCommand[]`: commands queued for the node that it has not fetched yet, oldest first, one page), GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv` |
 | Enrollment | GET/POST/DELETE `/enrollment-tokens` |
 | Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
 | Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |
@@ -90,7 +90,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
 | Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
 | Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters) |
-| Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` |
+| Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
 
 ## Roles
 
@@ -150,7 +150,76 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
   refused message is `sent: false` with the reason, not an error status. A platform channel is verified
   by its first accepted test message; before that the notifier sends it nothing. `503` in a process
   without the role `notify`.
+- Admin overview: `pipeline.rejected_1h` and `pipeline.duplicates_1h` are `null` instead of `0`,
+  like in `GET /pipeline`: no table records what the ingest refused or dropped as a duplicate.
 - `POST /users` invites: the account is created without a password and a link to set one is mailed.
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
   `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
+
+### Agent releases and rollouts
+
+Added with the agent self-update. All changes are additive in shape; the validation of release
+artifacts became stricter.
+
+- Agent API: `GET /agent/v1/release` returns `protocol.ReleaseInfo` with one artifact, the one for
+  the node's platform as its last heartbeat described it, or 404 `no_release`. The artifact
+  carries `manifest` (the signed `protocol.ReleaseManifest`, base64), `signature` and `key_id`.
+  `HeartbeatResponse.update` names the offered release without artifacts.
+  `HeartbeatRequest.update` (`protocol.UpdateReport`) reports `staged`, `updated`, `failed` or
+  `rolled_back` with a reason class. A release is offered only from a running rollout of an
+  available release, to nodes on a fitting channel (stable takes stable, beta takes stable and
+  beta, canary takes all), with an artifact for their platform that verifies with
+  `NETPULSE_RELEASE_KEY`, inside the rollout's share (SHA-256 of rollout and node ID, 10000
+  buckets), and only when the release is newer than the node's version. Without a release key on
+  the server nothing is offered.
+- Admin `Release`: new field `signature_status` (`verified`, `unsigned`, `invalid`, `no_key`,
+  `no_artifacts`). `ReleaseArtifact` has the optional fields `manifest`, `signature`, `key_id`.
+  `POST /releases` and `PATCH /releases/{id}` require them for every artifact; with a release
+  key configured the signature must verify, and the signed manifest must match version, os,
+  arch, sha256 and size of the artifact (400 with the field `manifest.artifacts[i].manifest`,
+  `.signature` or `.key_id`). The output of `netpulse-release sign` (`release-manifest.json` of
+  a GitHub release) is a valid body once a channel is added. `manifest_signature` is optional
+  and no longer used.
+- Admin `Rollout`: new field `group_missing`: the rollout was for a group that was deleted since
+  and reaches no node. `stats` is written by the controller: `nodes`, `fetched`, `staged`,
+  `updated`, `failed`, `finished`, `failure_pct` (null while none finished), `errors` (reason
+  class to count), `updated_at`, and `auto_paused` (`at`, `failed`, `finished`, `failure_pct`,
+  `max_failure_pct`) once the controller paused it.
+- `max_failure_pct` pauses a running rollout (`running` to `paused`, audit action
+  `rollout.auto_pause`, actor `system`, event `np.events.rollout.paused`) when the failed share
+  of finished updates passes it, after 5 finished updates or as soon as the share cannot fall
+  below the limit. Pause, resume, complete and abort stay `PATCH /rollouts/{id}` with `status`.
+  Withdrawing a release (`PATCH /releases/{id}`, `status: withdrawn`) aborts its running and
+  paused rollouts.
+- `GET /install/manifest.json`: with a release key configured only artifacts that verify are
+  listed. `?format=text` adds the lines `manifest=`, `signature=` and `key_id=` when the artifact
+  is signed.
+
+### Agent API (`/agent/v1`)
+
+The shapes are in `protocol/`. These are additive: an older agent ignores or tolerates them.
+
+- `KeyList.controller_keys` (signed key list) also names retired and deactivated controller keys
+  with a `not_after` in the past, at most 16. An agent only ever shortens the validity of a key it
+  pinned from such an entry and drops keys whose validity has passed, never the last valid one.
+- `Plan.blocklist` carries, next to CIDRs and exact hostnames:
+  - blocklist entries of kind `domain_suffix` as `.example.org` (leading dot): the name and every
+    name below it. Older controllers sent the bare apex. The admin API keeps the stored value
+    without the dot.
+  - for entries of kind `asn`, the prefixes the controller knows for the AS as CIDRs: the routing
+    watchlist (expected origins) and the announcements in `routing_events`. At most 512 prefixes
+    per AS and 4096 per plan, nothing shorter than /8 (IPv4) or /16 (IPv6).
+  - The agent also checks the query name of DNS measurements against the hostnames and suffixes;
+    the controller leaves DNS tasks and jobs with a blocked query name out of the plan.
+- `DNSParams.random_prefix` runs only for query names in a zone the node operator listed in
+  `NETPULSE_DNS_REFERENCE_ZONES`, otherwise the result is `blocked_by_policy`. The controller
+  accepts it only for names in its reference zones, an anchor target is no longer enough.
+- `Job.repeat_gap_sec` is sent by the controller for jobs with more than one run: the shortest
+  task interval of the type (`MinTaskIntervalSec`, `MinTracerouteInterval` for traceroute).
+  Shared bounds are new constants in `protocol/`: `MaxPlanJobs` (200), `MaxJobRepeat` (5),
+  `MaxJobRetries` (2). The agent refuses plans and jobs beyond them and raises a shorter gap to
+  the task interval.
+- `TracerouteHop.masked`: responders whose address is not global are reported by their class
+  (`private`, `cgnat`, `link_local`, `unique_local`, `documentation`, ...), not by address. The
+  controller accepts at most 16 responders per hop in `addrs` and `masked` together.

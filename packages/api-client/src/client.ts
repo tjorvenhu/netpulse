@@ -58,9 +58,22 @@ import type {
   RegistryEntity,
   Replay,
   SavedView,
-  SavedViewInput,
-  SearchResult,
+  SavedViewCreate,
+  SavedViewPatch,
+  SavedViewScope,
+  SearchResponse,
 } from './types-additions';
+import { opsAdminApi } from './client-ops';
+import type {
+  NodeActionResult,
+  PlanInput,
+  SchedulerRunStarted,
+  TargetHistoryEntry,
+  TargetInput,
+  TargetNode,
+  TargetReview,
+  TargetValidation,
+} from './types-ops';
 import type {
   Export as AccountExport,
   MFAEnabledResponse,
@@ -217,6 +230,22 @@ export interface AdminTargetListParams extends ListParams {
   status?: Many<TargetStatus>;
   category?: Many<TargetCategory>;
   country?: Many<string>;
+  provider?: Many<string>;
+  asn?: Many<number>;
+  enabled?: boolean | undefined;
+  protocol?: Many<MeasurementType>;
+  tag?: Many<string>;
+  source?: Many<string>;
+  scope?: Many<AdminTarget['scope']>;
+  anchor?: boolean | undefined;
+}
+
+export interface AdminPlanListParams extends ListParams {
+  q?: string | undefined;
+  status?: Many<MeasurementPlan['status']>;
+  type?: Many<MeasurementType>;
+  bucket?: Many<string>;
+  built_in?: boolean | undefined;
 }
 
 export interface AdminMeasurementListParams extends ListParams {
@@ -224,6 +253,13 @@ export interface AdminMeasurementListParams extends ListParams {
   target?: string | undefined;
   type?: Many<MeasurementType>;
   success?: boolean | undefined;
+  country?: Many<string>;
+  asn?: Many<number>;
+  ip_version?: 4 | 6 | undefined;
+  error_class?: Many<string>;
+  /** RFC 3339. The window spans at most 24 hours. Default: the last hour. */
+  from?: string | undefined;
+  to?: string | undefined;
 }
 
 export interface NeedListParams extends ListParams {
@@ -511,15 +547,18 @@ export function createApiClient(transport: Transport) {
     },
     overview: (o?: RequestOptions) => get<AdminOverview>(`${ADMIN}/overview`, undefined, o),
     health: (o?: RequestOptions) => get<SystemHealth>(`${ADMIN}/system/health`, undefined, o),
-    search: (q: string, o?: RequestOptions) => get<SearchResult[]>(`${ADMIN}/search`, { q }, o),
+    /** `q` needs 2 to 100 characters. Results per kind, only kinds the role may read. */
+    search: (q: string, params?: { limit?: number | undefined }, o?: RequestOptions) =>
+      get<SearchResponse>(`${ADMIN}/search`, { q, ...params }, o),
 
     nodes: {
       list: (params?: AdminNodeListParams, o?: RequestOptions) =>
         get<AdminNode[]>(`${ADMIN}/nodes`, params, o),
       get: (id: string, o?: RequestOptions) =>
         get<AdminNodeDetail>(`${ADMIN}/nodes/${seg(id)}`, undefined, o),
+      /** The node as it is after the action, and the job id of a diagnostic. */
       action: (id: string, action: NodeAction, o?: RequestOptions) =>
-        post<AdminNode>(`${ADMIN}/nodes/${seg(id)}/actions`, action, o),
+        post<NodeActionResult>(`${ADMIN}/nodes/${seg(id)}/actions`, action, o),
       bulk: (body: BulkNodeRequest, o?: RequestOptions) =>
         post<BulkNodeResult>(`${ADMIN}/nodes/bulk`, body, o),
       events: (id: string, params?: ListParams, o?: RequestOptions) =>
@@ -547,11 +586,18 @@ export function createApiClient(transport: Transport) {
         get<MeasurementRow[]>(`${ADMIN}/measurements`, params, o),
     },
     plans: {
-      list: (params?: ListParams, o?: RequestOptions) =>
+      list: (params?: AdminPlanListParams, o?: RequestOptions) =>
         get<MeasurementPlan[]>(`${ADMIN}/plans`, params, o),
       get: (id: string, o?: RequestOptions) =>
         get<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, undefined, o),
-      simulate: (body: Partial<MeasurementPlan>, o?: RequestOptions) =>
+      /** A new plan starts as a draft. */
+      create: (body: PlanInput, o?: RequestOptions) => post<MeasurementPlan>(`${ADMIN}/plans`, body, o),
+      /** Changes the named fields. status takes "archived" or, for an archived plan, "draft". */
+      update: (id: string, body: Partial<PlanInput>, o?: RequestOptions) =>
+        patch<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, body, o),
+      /** Only a plan that is not built in and not active. */
+      remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/plans/${seg(id)}`, o),
+      simulate: (body: Partial<PlanInput> & { id?: string }, o?: RequestOptions) =>
         post<PlanSimulation>(`${ADMIN}/plans/simulate`, body, o),
       activate: (id: string, o?: RequestOptions) =>
         post<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}/activate`, undefined, o),
@@ -560,37 +606,61 @@ export function createApiClient(transport: Transport) {
     },
     scheduler: {
       status: (o?: RequestOptions) => get<SchedulerStatus>(`${ADMIN}/scheduler`, undefined, o),
-      run: (o?: RequestOptions) => post<void>(`${ADMIN}/scheduler/run`, undefined, o),
-      emergencyStop: (o?: RequestOptions) =>
-        post<void>(`${ADMIN}/scheduler/emergency-stop`, undefined, o),
-      resume: (o?: RequestOptions) => post<void>(`${ADMIN}/scheduler/resume`, undefined, o),
+      run: (o?: RequestOptions) => post<SchedulerRunStarted>(`${ADMIN}/scheduler/run`, undefined, o),
+      /** Every node stops measuring. The reason (3 to 200 characters) goes to the nodes and the audit log. */
+      emergencyStop: (body: { reason: string }, o?: RequestOptions) =>
+        post<SchedulerStatus>(`${ADMIN}/scheduler/emergency-stop`, body, o),
+      /** Lifts the emergency stop. Needs the permission scheduler.emergency_reset. */
+      resume: (body?: { reason?: string }, o?: RequestOptions) =>
+        post<SchedulerStatus>(`${ADMIN}/scheduler/resume`, body ?? {}, o),
     },
 
     targets: {
       list: (params?: AdminTargetListParams, o?: RequestOptions) =>
         get<AdminTarget[]>(`${ADMIN}/targets`, params, o),
-      pending: (params?: ListParams, o?: RequestOptions) =>
+      pending: (params?: Omit<AdminTargetListParams, 'status'>, o?: RequestOptions) =>
         get<AdminTarget[]>(`${ADMIN}/targets/pending`, params, o),
       get: (id: string, o?: RequestOptions) =>
         get<AdminTarget>(`${ADMIN}/targets/${seg(id)}`, undefined, o),
+      /** A new target starts in review. */
+      create: (body: TargetInput, o?: RequestOptions) => post<AdminTarget>(`${ADMIN}/targets`, body, o),
+      /** Changes the named fields. A new host sends an approved target back to review. */
+      update: (id: string, body: Partial<TargetInput>, o?: RequestOptions) =>
+        patch<AdminTarget>(`${ADMIN}/targets/${seg(id)}`, body, o),
+      remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/targets/${seg(id)}`, o),
+      /**
+       * approve (from pending_review, rejected, disabled), reject (from pending_review), disable
+       * (from pending_review, approved), opt_out (from any but opted_out). Every action but
+       * approve needs a note of at least 3 characters.
+       */
       review: (
         id: string,
-        body: { action: 'approve' | 'reject'; note: string },
+        body: { action: 'approve' | 'reject' | 'disable' | 'opt_out'; note: string; approval_basis?: TargetReview['approval_basis'] },
         o?: RequestOptions,
       ) => post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/review`, body, o),
       validate: (id: string, o?: RequestOptions) =>
-        post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/validate`, undefined, o),
+        post<TargetValidation>(`${ADMIN}/targets/${seg(id)}/validate`, undefined, o),
+      /** source_id is merged into target_id, which stays. */
+      merge: (body: { source_id: string; target_id: string }, o?: RequestOptions) =>
+        post<AdminTarget>(`${ADMIN}/targets/merge`, body, o),
+      history: (id: string, params?: ListParams, o?: RequestOptions) =>
+        get<TargetHistoryEntry[]>(`${ADMIN}/targets/${seg(id)}/history`, params, o),
+      nodes: (id: string, params?: ListParams, o?: RequestOptions) =>
+        get<TargetNode[]>(`${ADMIN}/targets/${seg(id)}/nodes`, params, o),
     },
 
+    /** Own views and the views others shared. Only the owner changes or deletes a view. */
     savedViews: {
-      list: (resource: string, o?: RequestOptions) =>
-        get<SavedView[]>(`${ADMIN}/saved-views`, { resource }, o),
-      create: (body: SavedViewInput, o?: RequestOptions) =>
+      list: (scope?: SavedViewScope | readonly SavedViewScope[], o?: RequestOptions) =>
+        get<SavedView[]>(`${ADMIN}/saved-views`, { scope }, o),
+      create: (body: SavedViewCreate & { scope: SavedViewScope }, o?: RequestOptions) =>
         post<SavedView>(`${ADMIN}/saved-views`, body, o),
-      update: (id: string, body: Partial<SavedViewInput>, o?: RequestOptions) =>
+      update: (id: string, body: Partial<SavedViewPatch>, o?: RequestOptions) =>
         patch<SavedView>(`${ADMIN}/saved-views/${seg(id)}`, body, o),
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/saved-views/${seg(id)}`, o),
     },
+
+    ...opsAdminApi({ get, post, patch, del }),
 
     /** Lists without a typed row shape in the contract. See AdminRecordResource. */
     records: (

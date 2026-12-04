@@ -153,6 +153,12 @@ export function NeedList({ needs }: { needs: CoverageNeed[] }) {
   );
 }
 
+const ROMAN = ['', 'I', 'II', 'III'];
+
+/**
+ * One line of the feed. The sentence follows from kind and params (see CommunityEvent), not from
+ * message_key. Without the params a sentence needs, the line says only what kind of event it was.
+ */
 function FeedSentence({
   event,
   definitions,
@@ -164,18 +170,38 @@ function FeedSentence({
   const fmt = useFormatters();
   const achievementName = useAchievementName();
 
-  const params: Record<string, string | number> = { ...event.params };
-  if (typeof params.country === 'string') params.country = fmt.countryName(params.country);
-  let key = event.message_key;
-  if (event.kind === 'achievement' && typeof event.params.key === 'string') {
-    const definition = definitions?.find((item) => item.key === event.params.key);
-    params.name = achievementName(event.params.key, definition?.name);
-    if (event.handle) {
-      params.handle = event.handle;
-      key = `${event.message_key}_to`;
+  const { params } = event;
+  const generic = t.dynamic(`community.feed.kind.${event.kind}`, undefined, '');
+  const country =
+    typeof params.country === 'string' && params.country !== '' ? fmt.countryName(params.country) : null;
+  let text = generic;
+  switch (event.kind) {
+    case 'network_milestone':
+      if (typeof params.nodes === 'number') text = t('contrib.feed.network_milestone', { nodes: params.nodes });
+      break;
+    case 'country_first':
+      if (country) text = t('contrib.feed.country_first', { country });
+      break;
+    case 'need_closed': {
+      const reasonKey = `state.needReason.${String(params.reason_code)}`;
+      if (!t.has(reasonKey)) break;
+      const reason = t.dynamic(reasonKey);
+      text = country
+        ? t('contrib.feed.need_closed_in', { country, reason })
+        : t('contrib.feed.need_closed', { reason });
+      break;
+    }
+    case 'achievement': {
+      if (typeof params.key !== 'string') break;
+      const definition = definitions?.find((item) => item.key === params.key);
+      const numeral = typeof params.grade === 'number' ? (ROMAN[params.grade] ?? '') : '';
+      const name = achievementName(params.key, definition?.name) + (numeral ? ` ${numeral}` : '');
+      text = event.handle
+        ? t('contrib.feed.achievement_to', { handle: event.handle, name })
+        : t('contrib.feed.achievement', { name });
+      break;
     }
   }
-  const text = t.dynamic(`contrib.feed.${key}`, params, t(`community.feed.kind.${event.kind}`));
 
   return (
     <span>

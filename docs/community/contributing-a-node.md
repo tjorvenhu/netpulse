@@ -52,7 +52,8 @@ Consequences for the reader:
   the hard limits for every parameter are compiled into the agent.
 - It does not read your files, your browser data, or the traffic of other devices in your
   network. It does not look at your local network at all.
-- It does not update itself in the current build (see [Updating](#updating)).
+- It updates itself only if you allow it, only on Linux under systemd, and only to a release
+  signed with the project's release key (see [Updating](#updating)).
 
 What the controller learns about your machine and what is published is listed in
 `../privacy.md`. In short: the controller sees your public IP address, because you connect to
@@ -134,7 +135,8 @@ curl -fsSL https://<site>/install.sh | sudo sh
 What to look for when you read the script:
 
 - It downloads the agent only from the installation's own domain or from the release location
-  named in the manifest, and it checks a checksum or signature before it installs anything.
+  named in the manifest. It checks the SHA-256 and, when OpenSSL 3 is installed, the Ed25519
+  signature of the release key before it runs or installs anything.
 - It installs a systemd unit that runs the agent as an unprivileged user with at most the
   capability `CAP_NET_RAW`. The unit in [Native with systemd](#native-with-systemd) is the
   baseline.
@@ -142,6 +144,29 @@ What to look for when you read the script:
   agent, its configuration file and its unit.
 
 If the script does something else, do not run it and tell the operators of the installation.
+
+What the signature check proves, and what not: the script names the release keys of the
+installation, and it comes from the same server. The check catches a binary that was swapped
+at the download location. It does not protect you from a server that hands out a wrong script
+with a wrong key. For that, take the release key from the project's release page and pass it:
+
+```bash
+sudo sh netpulse-install.sh --release-key <base64 public key>
+```
+
+Then only a binary signed with that key is installed, and the key is written to the
+configuration, so that automatic updates use it as well.
+
+Options of the script that concern updates:
+
+| Option | Effect |
+|---|---|
+| `--release-key KEY` | install only a binary signed with this key. Needs OpenSSL 3 |
+| `--require-signature` | refuse to install when the signature cannot be checked (no OpenSSL 3, no key) |
+| `--no-auto-update` | write `NETPULSE_AUTO_UPDATE=0`: the agent tells you about new releases but does not install them |
+
+A new configuration gets `NETPULSE_AUTO_UPDATE=1` unless you pass `--no-auto-update`. An existing
+`/etc/netpulse/agent.conf` is kept as it is.
 
 ### Docker
 
@@ -380,10 +405,14 @@ on purpose: a typing error in a limit must not silently leave the limit off.
 |---|---|---|
 | `NETPULSE_CONTROLLER` | address of the controller, `https://` required | none, must be set |
 | `NETPULSE_ENROLLMENT_TOKEN` | binds the node to an organization or to private infrastructure at enrollment. Not needed where public enrollment is open. Secret | empty |
+| `NETPULSE_ENROLLMENT_TOKEN_FILE` | a file holding the token instead. The agent deletes it after the first enrollment. The install script writes it (`--token-file`) | empty |
 | `NETPULSE_STATE_DIR` | directory for the node key, state, plan cache and result buffer | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) |
 | `NETPULSE_PROFILE` | `minimal`, `balanced`, `high_performance`, `anchor`, `custom` | `balanced` |
-| `NETPULSE_CHANNEL` | release channel reported to the controller: `stable`, `beta`, `canary` | `stable` |
-| `NETPULSE_AUTO_UPDATE` | reported to the controller. The current build does not update itself | off |
+| `NETPULSE_CHANNEL` | release channel: `stable`, `beta`, `canary`. You get releases of this channel and of the more stable ones | `stable` |
+| `NETPULSE_AUTO_UPDATE` | install signed releases the controller offers. Linux under systemd only, see [Updating](#updating) | off (the install script writes `1`) |
+| `NETPULSE_RELEASE_KEY` | release public key or keys, base64, comma separated, in addition to those built into the agent | empty |
+| `NETPULSE_UPDATE_HOSTS` | hosts a release may be downloaded from, comma separated | the controller host and the hosts built in |
+| `NETPULSE_ALLOW_DOWNGRADE` | let automatic update install an older version | off |
 | `NETPULSE_CONTROLLER_KEY` | public key or keys of the controller to pin, base64, comma separated. Without it the agent pins the keys it receives at its first enrollment | empty |
 | `NETPULSE_PAUSED` | start paused: heartbeat only, no measurements | off |
 | `NETPULSE_INFO_URL` | link named in the User-Agent of HTTP measurements | `<controller address>/about/measurements` |
@@ -529,19 +558,41 @@ for a resume. The log line is `command applied` with the type `emergency_stop`.
 
 ## Updating
 
-The current agent build does not update itself. It logs
-`a newer agent release is available; this build does not update itself` when the controller
-announces one, and the dashboard shows the available version. Self-update with signed release
-manifests is planned for phase 4 (`../roadmap.md`).
+**Automatic, on Linux under systemd.** With `NETPULSE_AUTO_UPDATE=1` the agent installs new
+releases itself when the operators of the installation roll them out. The install script sets it
+for new installs. What happens:
 
-Until then an update is done by hand. **The state directory or volume stays.**
+- The agent downloads the new version only over HTTPS, from the release location, and only after
+  it checked the signature with the release key built into it. It never uses a key of the
+  controller for this. It then checks size and SHA-256 of the file.
+- The new binary is kept in `/var/lib/netpulse/update/`. The agent exits and systemd starts it
+  again. The installed `/usr/local/bin/netpulse-agent` checks the new binary once more and hands
+  over to it. The installed file itself is never changed.
+- The new version has 10 minutes to reach the controller. If it does not, it is started at most
+  once more, then the previous version runs again and the new one is not tried again on your
+  machine.
+- It never installs an older version than it runs, unless you set
+  `NETPULSE_ALLOW_DOWNGRADE=1`.
+
+Log lines: `release downloaded, checked and staged: the agent exits and the service manager
+starts it`, then `starting the staged release` and `release confirmed: it reached the
+controller`. A refused release logs `release refused, the running version stays` with the
+reason.
+
+To turn it off, set `NETPULSE_AUTO_UPDATE=0` in `/etc/netpulse/agent.conf` and restart the
+service. To go back to the installed version: stop the service, delete
+`/var/lib/netpulse/update`, start it.
+
+**By hand everywhere else.** On Windows and macOS, in Docker, and with automatic update off, the
+agent logs `a newer agent release is available; this node does not install it itself` with the
+reason, and the dashboard shows the available version. **The state directory or volume stays.**
 
 | Installed with | Update |
 |---|---|
 | Docker | `docker pull <agent image>`, then `docker rm -f netpulse-agent` and the same `docker run` command as before. The named volume keeps the identity |
 | Docker Compose | `docker compose pull && docker compose up -d` |
-| systemd | replace `/usr/local/bin/netpulse-agent` with the new binary after checking its checksum, then `sudo systemctl restart netpulse-agent` |
-| Install script | run it again (provisional, depends on the script) |
+| systemd | run the install script again, or replace `/usr/local/bin/netpulse-agent` with the new binary after checking its checksum, then `sudo systemctl restart netpulse-agent` |
+| Install script | run it again. It keeps your configuration |
 
 After the restart the node reports its new version with the first heartbeat. Results that were
 buffered on disk are uploaded.

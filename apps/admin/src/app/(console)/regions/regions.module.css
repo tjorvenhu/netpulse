@@ -1,0 +1,22 @@
+.counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-3);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-1);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+}
+
+.names {
+  overflow: hidden;
+  color: var(--np-text-2);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

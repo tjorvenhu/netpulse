@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"net/url"
 	"strings"
@@ -59,6 +60,7 @@ func TestLoadReportsAllProblems(t *testing.T) {
 	env["NETPULSE_INGEST_BATCH_SIZE"] = "0"
 	env["NETPULSE_NODE_RENAME_DEBOUNCE"] = "six hours"
 	env["NETPULSE_LOG_LEVEL"] = "loud"
+	env["NETPULSE_RELEASE_KEY"] = "not-a-key"
 
 	_, err := Load(getenv(env))
 	if err == nil {
@@ -67,7 +69,7 @@ func TestLoadReportsAllProblems(t *testing.T) {
 	for _, name := range []string{
 		"NETPULSE_DATABASE_URL", "NETPULSE_SECRET_KEY", "NETPULSE_ROLES", "NETPULSE_TRUSTED_PROXIES",
 		"NETPULSE_PUBLIC_ENROLLMENT", "NETPULSE_LISTEN", "NETPULSE_AGENT_URL", "NETPULSE_INGEST_BATCH_SIZE",
-		"NETPULSE_NODE_RENAME_DEBOUNCE", "NETPULSE_LOG_LEVEL",
+		"NETPULSE_NODE_RENAME_DEBOUNCE", "NETPULSE_LOG_LEVEL", "NETPULSE_RELEASE_KEY",
 	} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not mention %s:\n%v", name, err)
@@ -84,6 +86,32 @@ func TestLoadMissingSecret(t *testing.T) {
 	_, err := Load(getenv(env))
 	if err == nil || !strings.Contains(err.Error(), "openssl rand -base64 32") {
 		t.Fatalf("expected a hint how to create the key, got %v", err)
+	}
+}
+
+func TestReleaseKeys(t *testing.T) {
+	a := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	b := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32))
+	for _, tc := range []struct {
+		value string
+		keys  int
+		ok    bool
+	}{
+		{"", 0, true},
+		{a, 1, true},
+		{a + ", " + b + "," + a, 2, true},
+		{a + ",AAAA", 0, false},
+	} {
+		env := validEnv()
+		env["NETPULSE_RELEASE_KEY"] = tc.value
+		c, err := Load(getenv(env))
+		if (err == nil) != tc.ok {
+			t.Errorf("%q: err = %v", tc.value, err)
+			continue
+		}
+		if err == nil && len(c.ReleaseKeys) != tc.keys {
+			t.Errorf("%q: %d keys, want %d", tc.value, len(c.ReleaseKeys), tc.keys)
+		}
 	}
 }
 

@@ -272,7 +272,8 @@ func TestPlanAndResults(t *testing.T) {
 }
 
 func TestClockSkewRecovery(t *testing.T) {
-	for _, shift := range []time.Duration{10 * time.Minute, -3 * time.Hour} {
+	// Both shifts and the second move stay inside client.DefaultMaxOffset.
+	for _, shift := range []time.Duration{4 * time.Minute, -9 * time.Minute} {
 		t.Run(shift.String(), func(t *testing.T) {
 			f := setup(t)
 			f.ctl.ShiftClock(shift)
@@ -372,19 +373,73 @@ func TestClock(t *testing.T) {
 		t.Errorf("smoothed offset = %v", off)
 	}
 	// A step of the local clock is adopted at once.
-	c.Observe(local.Add(-time.Hour), local, local)
-	if off, _ := c.Offset(); off != -time.Hour {
+	if c.Observe(local.Add(-8*time.Minute), local, local) {
+		t.Error("a step inside the bound reported as clamped")
+	}
+	if off, _ := c.Offset(); off != -8*time.Minute {
 		t.Errorf("after a step: %v", off)
 	}
 	// Nonsense samples are ignored.
 	c.Observe(time.Time{}, local, local)
 	c.Observe(local, local, local.Add(-time.Second))
-	if off, _ := c.Offset(); off != -time.Hour {
+	if off, _ := c.Offset(); off != -8*time.Minute {
 		t.Errorf("after nonsense: %v", off)
 	}
 	saved := client.NewClock(func() time.Time { return local }, 42*time.Millisecond, true)
 	if off, known := saved.Offset(); !known || off != 42*time.Millisecond {
 		t.Errorf("saved offset: %v %v", off, known)
+	}
+}
+
+// TestClockOffsetIsBounded: whoever answers in the controller's name cannot
+// move the corrected clock further than the bound the operator allows.
+func TestClockOffsetIsBounded(t *testing.T) {
+	local := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	base := func() time.Time { return local }
+	month := 31 * 24 * time.Hour
+	tests := []struct {
+		name  string
+		max   time.Duration // 0: default
+		feed  func(c *client.Clock) bool
+		want  time.Duration
+		clamp bool
+	}{
+		{"sample a month ahead", 0, func(c *client.Clock) bool { return c.Observe(local.Add(month), local, local) }, client.DefaultMaxOffset, true},
+		{"sample a month back", 0, func(c *client.Clock) bool { return c.Observe(local.Add(-month), local, local) }, -client.DefaultMaxOffset, true},
+		{"clock_skew answer a month ahead", 0, func(c *client.Clock) bool { return c.Set(month) }, client.DefaultMaxOffset, true},
+		{"inside the bound", 0, func(c *client.Clock) bool { return c.Set(9 * time.Minute) }, 9 * time.Minute, false},
+		{"bound raised by the operator", 2 * time.Hour, func(c *client.Clock) bool { return c.Set(90 * time.Minute) }, 90 * time.Minute, false},
+		{"beyond the raised bound", 2 * time.Hour, func(c *client.Clock) bool { return c.Set(month) }, 2 * time.Hour, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := client.NewClock(base, 0, false)
+			c.SetMaxOffset(tc.max)
+			if got := tc.feed(c); got != tc.clamp {
+				t.Errorf("clamped = %v, want %v", got, tc.clamp)
+			}
+			if off, _ := c.Offset(); off != tc.want {
+				t.Errorf("offset = %v, want %v", off, tc.want)
+			}
+			if _, refused := c.Refused(); refused != tc.clamp {
+				t.Errorf("Refused = %v, want %v", refused, tc.clamp)
+			}
+		})
+	}
+
+	// A saved offset from a build without the bound is held to it.
+	saved := client.NewClock(base, month, true)
+	if off, _ := saved.Offset(); off != client.DefaultMaxOffset {
+		t.Errorf("saved offset of a month kept as %v", off)
+	}
+	// Expiry is the later of the corrected and the local clock.
+	back := client.NewClock(base, -5*time.Minute, true)
+	if !back.Expiry().Equal(local) || !back.Now().Equal(local.Add(-5*time.Minute)) {
+		t.Errorf("offset back: Expiry %v, Now %v", back.Expiry(), back.Now())
+	}
+	ahead := client.NewClock(base, 5*time.Minute, true)
+	if !ahead.Expiry().Equal(local.Add(5 * time.Minute)) {
+		t.Errorf("offset ahead: Expiry %v", ahead.Expiry())
 	}
 }
 

@@ -531,6 +531,26 @@ func TestExpiryFollowsControllerTime(t *testing.T) {
 	})
 }
 
+func TestOffsetBackDoesNotStretchThePlan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// The controller claims a time ten minutes behind the local clock.
+		// The plan still ends when the system clock reaches ExpiresAt.
+		mod := &fakeModule{}
+		h := start(t, mod, func(d *Deps) { d.Offset = func() time.Duration { return -10 * time.Minute } })
+		p := planOf(task("a", 60))
+		p.ExpiresAt = time.Now().Add(150 * time.Second)
+		h.ex.SetPlan(p)
+		time.Sleep(20 * time.Minute)
+		starts, _, _ := mod.snapshot()
+		if !equalDurations(h.since(starts), seconds(60, 120)) {
+			t.Errorf("starts = %v, want only the two before the system clock reached the expiry", h.since(starts))
+		}
+		if h.ex.Active() {
+			t.Error("still active after the plan expired")
+		}
+	})
+}
+
 func TestPauseResumeAndPausedPlan(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		mod := &fakeModule{}

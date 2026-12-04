@@ -198,7 +198,7 @@ a warning.
 | Key | Default | Meaning |
 |---|---|---|
 | `scheduler.enabled` | `true` | `false`: the loop does nothing, assignments stay as they are |
-| `scheduler.emergency_stop` | `false` | `true`: the next run removes every assignment, and no diagnostic job is created |
+| `scheduler.emergency_stop` | `false` | `true`: runs keep the assignments unchanged and create no diagnostic job. The agent API serves every node a stopped plan at once, and the admin API queues the command `emergency_stop` for every node. Lifting the stop sends `resume` (or `pause` to nodes an operator paused), so measuring restarts without a new planning run |
 | `scheduler.interval_sec` | `300` | time between runs, at least 30 |
 | `scheduler.bucket_shares` | see above | object with the five bucket names, scaled to sum to 1 |
 | `scheduler.profile_budgets` | see above | object by profile: `max_assignments`, `max_requests_per_min`, `max_bytes_per_day` |

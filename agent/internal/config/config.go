@@ -8,6 +8,8 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/agent/internal/netguard"
 	"github.com/tjorvenhu/netpulse/protocol"
@@ -24,6 +27,14 @@ import (
 
 // Prefix of every configuration key.
 const Prefix = "NETPULSE_"
+
+// Bounds of NETPULSE_MAX_CLOCK_OFFSET. Below a minute the offset could not
+// even cover the controller's replay window; above a day the host's clock is
+// broken and must be fixed instead.
+const (
+	MinClockOffset = time.Minute
+	MaxClockOffset = 24 * time.Hour
+)
 
 // DefaultFile is read when it exists and no other file was named.
 const DefaultFile = "/etc/netpulse/agent.conf"
@@ -47,10 +58,14 @@ var Keys = []Key{
 	{Name: "CONTROLLER", Help: "controller base URL (https)"},
 	{Name: "ALLOW_INSECURE_CONTROLLER", Help: "accept an http controller URL, for local tests only (0/1)"},
 	{Name: "ENROLLMENT_TOKEN", Help: "binds the node to an organization or private infrastructure", Secret: true},
+	{Name: "ENROLLMENT_TOKEN_FILE", Help: "file holding the enrollment token instead; the agent deletes it after the first enrollment, a missing file means no token"},
 	{Name: "STATE_DIR", Help: "directory for the node key, state, plan cache and result queue"},
 	{Name: "PROFILE", Help: "minimal, balanced, high_performance, anchor or custom"},
 	{Name: "CHANNEL", Help: "release channel: stable, beta or canary"},
-	{Name: "AUTO_UPDATE", Help: "reported to the controller; this build does not update itself (0/1)"},
+	{Name: "AUTO_UPDATE", Help: "install signed releases the controller offers, Linux under systemd only (0/1, default 0)"},
+	{Name: "RELEASE_KEY", Help: "release public key(s), base64, comma separated, in addition to the key(s) built in"},
+	{Name: "UPDATE_HOSTS", Help: "hosts releases may be downloaded from, comma separated (default: the controller host and the hosts built in)"},
+	{Name: "ALLOW_DOWNGRADE", Help: "let automatic update install a version lower than the running one (0/1)"},
 	{Name: "CONTROLLER_KEY", Help: "pinned controller public key(s), base64, comma separated"},
 	{Name: "MAX_CONCURRENT", Help: "most measurements running at once"},
 	{Name: "MAX_RPS", Help: "most measurement starts per second"},
@@ -67,6 +82,8 @@ var Keys = []Key{
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
 	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},
 	{Name: "PAUSED", Help: "start paused: heartbeat only, no measurements (0/1)"},
+	{Name: "DNS_REFERENCE_ZONES", Help: "zones whose name servers DNS measurements may ask with a random label in front of the name (cache busting), comma separated (default: none, off)"},
+	{Name: "MAX_CLOCK_OFFSET", Help: "largest correction of the system clock taken from the controller, e.g. 10m (default 10m, at most 24h)"},
 	{Name: "INFO_URL", Help: "URL named in the User-Agent of HTTP measurements"},
 	{Name: "LOG_LEVEL", Help: "debug, info, warn or error"},
 	{Name: "LOG_FORMAT", Help: "json or text"},
@@ -90,14 +107,33 @@ type Config struct {
 	Profile                 protocol.Profile
 	Channel                 string
 	AutoUpdate              bool
-	ControllerKeys          []string
-	Limits                  protocol.LocalLimits
-	AllowPrivate            []netip.Prefix
-	AllowLoopback           bool
-	Paused                  bool
-	InfoURL                 string
-	LogLevel                slog.Level
-	LogFormat               string
+	// ReleaseKeys are the configured release keys (base64). The keys built
+	// into the binary are added by the caller.
+	ReleaseKeys []string
+	// UpdateHosts are lower case host names. Empty: the default list.
+	UpdateHosts    []string
+	AllowDowngrade bool
+	ControllerKeys []string
+	Limits         protocol.LocalLimits
+	AllowPrivate   []netip.Prefix
+	AllowLoopback  bool
+	Paused         bool
+	InfoURL        string
+	LogLevel       slog.Level
+	LogFormat      string
+
+	// EnrollmentTokenFile is the file the token was read from, empty if
+	// it came from NETPULSE_ENROLLMENT_TOKEN.
+	EnrollmentTokenFile string
+
+	// MaxClockOffset bounds the offset to the controller's clock. Zero
+	// selects the agent's default.
+	MaxClockOffset time.Duration
+
+	// DNSReferenceZones are the zones in which a DNS measurement may put a
+	// random label in front of the query name. Lower case, without dots at
+	// either end.
+	DNSReferenceZones []string
 
 	// File is the configuration file that was read, empty if none.
 	File string
@@ -264,6 +300,16 @@ func Load(in Input) (*Config, error) {
 	if len(c.EnrollmentToken) > 512 {
 		return fail("ENROLLMENT_TOKEN", errors.New("longer than 512 characters"))
 	}
+	if path := strings.TrimSpace(values["ENROLLMENT_TOKEN_FILE"]); path != "" {
+		if c.EnrollmentToken != "" {
+			return fail("ENROLLMENT_TOKEN_FILE", errors.New("set either NETPULSE_ENROLLMENT_TOKEN or NETPULSE_ENROLLMENT_TOKEN_FILE"))
+		}
+		token, err := readTokenFile(path)
+		if err != nil {
+			return fail("ENROLLMENT_TOKEN_FILE", err)
+		}
+		c.EnrollmentToken, c.EnrollmentTokenFile = token, path
+	}
 	c.StateDir = strings.TrimSpace(values["STATE_DIR"])
 	if c.StateDir == "" {
 		c.StateDir = DefaultStateDir()
@@ -287,6 +333,21 @@ func Load(in Input) (*Config, error) {
 		return fail("CHANNEL", fmt.Errorf("unknown channel %q", c.Channel))
 	}
 	if err := boolean("AUTO_UPDATE", &c.AutoUpdate); err != nil {
+		return nil, err
+	}
+	for _, k := range splitList(values["RELEASE_KEY"]) {
+		if _, err := protocol.DecodePublicKey(k); err != nil {
+			return fail("RELEASE_KEY", errors.New("not a base64 Ed25519 public key"))
+		}
+		c.ReleaseKeys = append(c.ReleaseKeys, k)
+	}
+	for _, h := range splitList(strings.ToLower(values["UPDATE_HOSTS"])) {
+		if !netguard.ValidHostname(h) {
+			return fail("UPDATE_HOSTS", fmt.Errorf("%q is not a host name", h))
+		}
+		c.UpdateHosts = append(c.UpdateHosts, h)
+	}
+	if err := boolean("ALLOW_DOWNGRADE", &c.AllowDowngrade); err != nil {
 		return nil, err
 	}
 	for _, k := range splitList(values["CONTROLLER_KEY"]) {
@@ -350,6 +411,20 @@ func Load(in Input) (*Config, error) {
 	}
 	if err := boolean("PAUSED", &c.Paused); err != nil {
 		return nil, err
+	}
+	if s := strings.TrimSpace(values["MAX_CLOCK_OFFSET"]); s != "" {
+		d, err := time.ParseDuration(s)
+		if err != nil || d < MinClockOffset || d > MaxClockOffset {
+			return fail("MAX_CLOCK_OFFSET", fmt.Errorf("must be a duration between %s and %s, not %q", MinClockOffset, MaxClockOffset, s))
+		}
+		c.MaxClockOffset = d
+	}
+	for _, z := range splitList(strings.ToLower(values["DNS_REFERENCE_ZONES"])) {
+		z = strings.Trim(z, ".")
+		if !referenceZone(z) {
+			return fail("DNS_REFERENCE_ZONES", fmt.Errorf("%q is not a DNS name with at least two labels", z))
+		}
+		c.DNSReferenceZones = append(c.DNSReferenceZones, z)
 	}
 	if raw := strings.TrimSpace(values["INFO_URL"]); raw != "" {
 		u, err := url.Parse(raw)
@@ -446,4 +521,55 @@ func (c *Config) UserAgent(version string) string {
 		return "NetPulse-Agent/" + version
 	}
 	return "NetPulse-Agent/" + version + " (+" + info + ")"
+}
+
+// referenceZone accepts a DNS name of at least two labels. The root and top
+// level domains are refused: a random label below them loads name servers
+// that nobody running a node operates.
+func referenceZone(z string) bool {
+	if len(z) > 200 {
+		return false
+	}
+	labels := strings.Split(z, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			ch := l[i]
+			if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// readTokenFile returns the first line of the token file. A missing file is
+// no token: the agent deletes the file after the first enrollment, while the
+// configuration still names it.
+func readTokenFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(io.LimitReader(f, 4096))
+	token := ""
+	if sc.Scan() {
+		token = strings.TrimSpace(sc.Text())
+	}
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
+	if len(token) > 512 {
+		return "", errors.New("the token is longer than 512 characters")
+	}
+	return token, nil
 }

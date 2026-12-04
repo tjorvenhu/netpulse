@@ -143,7 +143,7 @@ async function walk(client: Client): Promise<void> {
   await adm.anomalies();
   await adm.correlation();
   await adm.externalStatus();
-  await adm.savedViews.list('nodes');
+  await adm.savedViews.list('admin.nodes');
   const contributors = await adm.community.contributors.list({ limit: 5 });
   await adm.community.contributors.get(contributors.data[0]?.user_id ?? '');
   await adm.community.achievements();
@@ -161,6 +161,29 @@ async function walk(client: Client): Promise<void> {
   const users = await adm.users.list({ role: ['administrator'] });
   await adm.users.get(users.data[0]?.id ?? '');
   await adm.notifications.deliveries({ status: ['sent'] });
+  // Operations and measurement planning (ops-*.ts).
+  const groups = await adm.groups.list();
+  await adm.groups.get(groups.data[0]?.id ?? '');
+  await adm.groups.members(groups.data[0]?.id ?? '');
+  const policies = await adm.policies.list();
+  await adm.policies.get(policies.data[0]?.id ?? '');
+  await adm.enrollmentTokens.list();
+  await adm.registrations();
+  await adm.regions({ level: 'country' });
+  await adm.networks();
+  await adm.nodeCommands(nodeId);
+  await adm.assignments({ node: nodeId });
+  await adm.jobs.list();
+  const campaigns = await adm.campaigns.list();
+  await adm.campaigns.get(campaigns.data[0]?.id ?? '');
+  const providers = await adm.providers.list();
+  await adm.providers.get(providers.data[0]?.id ?? '');
+  await adm.entities();
+  await adm.blocklist.list();
+  await adm.discovery.sources();
+  await adm.discovery.runs();
+  await adm.targets.history(targets.data[0]?.id ?? '');
+  await adm.targets.nodes(targets.data[0]?.id ?? '');
   // Like the server, the demo has no message bus behind the queues and answers 503.
   for (const resource of RECORDS) if (resource !== 'queues') await adm.records(resource, { limit: 20 });
   for (const resource of DOCUMENTS) await adm.document(resource);

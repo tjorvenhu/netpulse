@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -172,6 +173,46 @@ func TestKeyRotationCommands(t *testing.T) {
 	}
 	if pubs := ring.Public(); len(pubs) != 1 || pubs[0].KeyID != created.KeyID {
 		t.Fatalf("announced keys after retiring the old one = %+v", pubs)
+	}
+	// The signed key list names the retired key with its end of validity,
+	// so that agents which pinned it drop it. Only the valid key signs.
+	signed, err := ring.SignKeyList("node-1", e.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(signed.Signatures) != 1 || signed.Signatures[0].KeyID != created.KeyID {
+		t.Fatalf("key list signed by %+v, want only %s", signed.Signatures, created.KeyID)
+	}
+	var list protocol.KeyList
+	if err := json.Unmarshal(signed.KeyList, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.ControllerKeys) != 2 || list.ControllerKeys[0].KeyID != created.KeyID || list.ControllerKeys[0].NotAfter != nil ||
+		list.ControllerKeys[1].KeyID != first.KeyID || list.ControllerKeys[1].NotAfter == nil || list.ControllerKeys[1].NotAfter.After(e.clock.Now()) {
+		t.Fatalf("key list after retiring the old key = %+v", list.ControllerKeys)
+	}
+	// A deactivated key is named as ended, even if its row says later.
+	third, err := agentapi.CreateKey(ctx, e.pool, sealer, clockAt(e.clock.Now().Add(2*time.Minute)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE controller_keys SET active = false, not_after = $2 WHERE key_id = $1`, third.KeyID, e.clock.Now().Add(time.Hour))
+	if err := ring.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if signed, err = ring.SignKeyList("node-1", e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	list = protocol.KeyList{}
+	if err := json.Unmarshal(signed.KeyList, &list); err != nil {
+		t.Fatal(err)
+	}
+	ended := map[string]bool{}
+	for _, k := range list.ControllerKeys {
+		ended[k.KeyID] = k.NotAfter != nil && !k.NotAfter.After(e.clock.Now())
+	}
+	if len(list.ControllerKeys) != 3 || !ended[third.KeyID] || !ended[first.KeyID] || ended[created.KeyID] {
+		t.Fatalf("key list with a deactivated key = %+v", list.ControllerKeys)
 	}
 	if err := agentapi.RetireKey(ctx, e.pool, created.KeyID, e.clock.Now(), true); !errors.Is(err, agentapi.ErrLastKey) {
 		t.Fatalf("retiring the remaining key: %v, want ErrLastKey", err)

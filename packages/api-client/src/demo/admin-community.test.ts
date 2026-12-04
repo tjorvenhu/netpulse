@@ -1,5 +1,4 @@
 import { ApiError } from '../errors';
-import { ACHIEVEMENT_CATALOG } from './community';
 import { demoClient } from './testkit';
 
 async function problemOf(call: Promise<unknown>): Promise<ApiError> {
@@ -30,7 +29,8 @@ describe('admin community: contributors', () => {
     const client = demoClient(82);
     const row = (await client.admin.community.contributors.list({ limit: 1 })).data[0];
     if (!row) throw new Error('no contributor');
-    const single = ACHIEVEMENT_CATALOG.find((entry) => entry.grades === 1 && !row.achievements.some((award) => award.key === entry.key));
+    const catalog = (await client.admin.community.achievements()).data;
+    const single = catalog.find((entry) => entry.grades === 1 && !row.achievements.some((award) => award.key === entry.key));
     if (!single) throw new Error('no free distinction');
 
     const badGrade = await problemOf(client.admin.community.contributors.achievement(row.user_id, { action: 'award', key: single.key, grade: 2, note: '' }));

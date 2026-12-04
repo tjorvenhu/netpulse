@@ -1,6 +1,5 @@
 import type {
   AchievementAward,
-  AchievementCategory,
   AchievementDefinition,
   CoverageSummary,
   Freshness,
@@ -14,6 +13,7 @@ import type {
   Severity,
   TimeseriesResponse,
 } from '@netpulse/api-client';
+import type { DistinctionCategory } from '@netpulse/ui';
 
 /**
  * Sample data of the component reference. Everything here is invented and deterministic: no
@@ -311,13 +311,13 @@ export const NO_NODES: SampleNode[] = [];
 
 // Community.
 
-export const ACHIEVEMENT_CATEGORIES: AchievementCategory[] = [
+export const ACHIEVEMENT_CATEGORIES: DistinctionCategory[] = [
   'founding',
   'coverage',
   'network',
+  'longevity',
   'reliability',
   'quality',
-  'longevity',
   'milestone',
 ];
 
@@ -326,29 +326,29 @@ export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
     key: 'founding_contributor',
     category: 'founding',
     name: 'Founding Contributor',
-    description: 'Among the first contributors of the network.',
-    criteria: 'Registered a node that passed validation before the cutoff date.',
+    description: 'Operated a validated node while the network was being founded. Carries the member number.',
+    criteria: 'The member number is at most 100.',
     grades: 1,
     limited: true,
     held_by_share: null,
   },
   {
-    key: 'country_first',
+    key: 'network_pioneer',
     category: 'coverage',
-    name: 'First in a Country',
-    description: 'Operates the first node in a country.',
-    criteria: 'The first validated node in a country that had none.',
-    grades: 1,
+    name: 'Network Pioneer',
+    description: 'Operated the first validated node in a country or in a network.',
+    criteria: 'Grade I: 1 first, grade II: 5 firsts, grade III: 15 firsts.',
+    grades: 3,
     limited: false,
     held_by_share: 0.04,
   },
   {
-    key: 'reliability',
+    key: 'high_availability',
     category: 'reliability',
-    name: 'Reliable',
-    description: 'Nodes that stay online.',
-    criteria: 'All nodes online more than 99 % of 90 days (grade II).',
-    grades: 3,
+    name: 'High Availability',
+    description: 'Kept a counted node online almost without interruption for 90 days.',
+    criteria: 'Grade I: 99.5 % uptime, grade II: 99.9 % uptime over 90 days for one counted node.',
+    grades: 2,
     limited: false,
     held_by_share: 0.31,
   },
@@ -356,19 +356,19 @@ export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
     key: 'ipv6_pioneer',
     category: 'network',
     name: 'IPv6 Pioneer',
-    description: 'Nodes with working IPv6.',
-    criteria: 'At least one node measures over IPv6 for 30 days.',
+    description: 'Brought working IPv6 measurements to a country where they were missing or rare.',
+    criteria: 'Operated the first validated node with working IPv6 in a country.',
     grades: 1,
     limited: false,
-    held_by_share: 0.46,
+    held_by_share: 0.06,
   },
 ];
 
 export const ACHIEVEMENT_AWARDS: AchievementAward[] = [
-  { key: 'founding_contributor', grade: 0, awarded_at: '2026-03-02T09:00:00Z', context: {} },
-  { key: 'country_first', grade: 0, awarded_at: '2026-05-18T14:30:00Z', context: { country: 'MN' } },
-  { key: 'reliability', grade: 2, awarded_at: '2026-09-01T00:00:00Z', context: {} },
-  { key: 'ipv6_pioneer', grade: 0, awarded_at: '2026-10-11T06:15:00Z', context: {} },
+  { key: 'founding_contributor', grade: 0, awarded_at: '2026-03-02T09:00:00Z', context: { member_number: 87 } },
+  { key: 'network_pioneer', grade: 1, awarded_at: '2026-05-18T14:30:00Z', context: { country: 'MN', firsts: 2 } },
+  { key: 'high_availability', grade: 2, awarded_at: '2026-09-01T00:00:00Z', context: { uptime_percent: 99.93 } },
+  { key: 'ipv6_pioneer', grade: 0, awarded_at: '2026-10-11T06:15:00Z', context: { country: 'MN' } },
 ];
 
 export const NO_AWARDS: AchievementAward[] = [];

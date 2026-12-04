@@ -1030,7 +1030,9 @@ components:
     AdminPipelineSummary:
       properties:
         duplicates_1h:
-          type: integer
+          type:
+            - integer
+            - "null"
         ingest_lag_sec:
           type:
             - integer
@@ -1040,7 +1042,9 @@ components:
             - integer
             - "null"
         rejected_1h:
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - duplicates_1h
         - ingest_lag_sec
@@ -5104,6 +5108,19 @@ components:
         - applied
         - node_ids
       type: object
+    NodeCommand:
+      properties:
+        id:
+          type: string
+        reason:
+          type: string
+        type:
+          type: string
+      required:
+        - id
+        - reason
+        - type
+      type: object
     NodeEvent:
       properties:
         actor:
@@ -6462,6 +6479,8 @@ components:
           type: string
         rollouts:
           type: integer
+        signature_status:
+          type: string
         status:
           type: string
         version:
@@ -6477,6 +6496,7 @@ components:
         - notes
         - released_at
         - rollouts
+        - signature_status
         - status
         - version
       type: object
@@ -6484,9 +6504,16 @@ components:
       properties:
         arch:
           type: string
+        key_id:
+          type: string
+        manifest:
+          contentEncoding: base64
+          type: string
         os:
           type: string
         sha256:
+          type: string
+        signature:
           type: string
         size:
           type: integer
@@ -6849,6 +6876,8 @@ components:
           type:
             - string
             - "null"
+        group_missing:
+          type: boolean
         group_name:
           type:
             - string
@@ -6880,6 +6909,7 @@ components:
         - created_by
         - finished_at
         - group_id
+        - group_missing
         - group_name
         - id
         - max_failure_pct
@@ -11963,6 +11993,59 @@ paths:
         - Nodes
       x-auth: permission
       x-permission: nodes.read
+  /api/admin/v1/nodes/{id}/commands:
+    get:
+      operationId: get_api_admin_v1_nodes_by_id_commands
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/NodeCommand'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Commands queued for a node that it has not fetched yet, oldest first
+      tags:
+        - Nodes
+      x-auth: permission
+      x-permission: nodes.read
   /api/admin/v1/nodes/{id}/events:
     get:
       operationId: get_api_admin_v1_nodes_by_id_events
@@ -14993,7 +15076,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Change the share of a rollout, start, pause, resume, complete or abort it
+      summary: Change the share of a rollout, start, pause, resume, complete or abort it (status)
       tags:
         - Releases
       x-auth: permission

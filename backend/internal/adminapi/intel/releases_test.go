@@ -2,16 +2,55 @@ package intel
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
+// signedArtifact returns an artifact of version as JSON fields, with mod
+// applied, signed with key over a manifest that matches the result.
+func signedArtifact(version string, key ed25519.PrivateKey, mod map[string]any) map[string]any {
+	a := map[string]any{"os": "linux", "arch": "amd64", "url": "https://releases.netpulse.example/agent-linux-amd64", "sha256": strings.Repeat("ab", 32), "size": 9_400_000}
+	for k, v := range mod {
+		a[k] = v
+	}
+	size, _ := a["size"].(int)
+	m := protocol.ReleaseManifest{Version: version, OS: a["os"].(string), Arch: a["arch"].(string), SHA256: strings.ToLower(a["sha256"].(string)), Size: int64(size)}
+	if v, ok := mod["signed_size"].(int); ok {
+		m.Size = int64(v)
+		delete(a, "signed_size")
+	}
+	raw, _ := json.Marshal(m)
+	if _, ok := a["manifest"]; !ok {
+		a["manifest"] = base64.StdEncoding.EncodeToString(raw)
+	}
+	if _, ok := a["signature"]; !ok {
+		a["signature"] = protocol.Sign(key, protocol.ReleaseSigningMessage(raw))
+	}
+	if _, ok := a["key_id"]; !ok {
+		a["key_id"] = protocol.KeyFingerprint(key.Public().(ed25519.PublicKey))
+	}
+	for k, v := range mod {
+		if v == nil {
+			delete(a, k)
+		}
+	}
+	return a
+}
+
 func TestReleasesAndRollouts(t *testing.T) {
-	e := newEnv(t)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	_, stranger, _ := ed25519.GenerateKey(rand.Reader)
+	e := newEnv(t, withDeps(func(d *core.Deps) { d.Options.ReleaseKeys = []ed25519.PublicKey{pub} }))
 	c := e.admin
 	fixture := uuid.Must(uuid.NewV7())
 	group := uuid.Must(uuid.NewV7())
@@ -22,13 +61,7 @@ func TestReleasesAndRollouts(t *testing.T) {
 
 	sha := strings.Repeat("ab", 32)
 	sig := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 64))
-	artifact := func(mod map[string]any) map[string]any {
-		a := map[string]any{"os": "linux", "arch": "amd64", "url": "https://releases.netpulse.example/agent-linux-amd64", "sha256": sha, "size": 9_400_000}
-		for k, v := range mod {
-			a[k] = v
-		}
-		return a
-	}
+	artifact := func(mod map[string]any) map[string]any { return signedArtifact("1.5.0", priv, mod) }
 	manifest := func(arts ...map[string]any) map[string]any { return map[string]any{"artifacts": arts} }
 
 	// Validation of a release.
@@ -51,8 +84,12 @@ func TestReleasesAndRollouts(t *testing.T) {
 		"no size":           {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"size": 0})), "manifest_signature": sig}, "manifest.artifacts[0].size"},
 		"os":                {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"os": "Linux x86"})), "manifest_signature": sig}, "manifest.artifacts[0].os"},
 		"same platform":     {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(nil), artifact(nil)), "manifest_signature": sig}, "manifest.artifacts[1].arch"},
-		"unsigned":          {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(nil))}, "manifest_signature"},
-		"short signature":   {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(nil)), "manifest_signature": base64.StdEncoding.EncodeToString([]byte("short"))}, "manifest_signature"},
+		"unsigned":          {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"manifest": nil, "signature": nil}))}, "manifest.artifacts[0].manifest"},
+		"short signature":   {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"signature": base64.StdEncoding.EncodeToString([]byte("short"))}))}, "manifest.artifacts[0].signature"},
+		"foreign key":       {map[string]any{"version": "1.5.0", "manifest": manifest(signedArtifact("1.5.0", stranger, nil))}, "manifest.artifacts[0].signature"},
+		"signed other size": {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"signed_size": 1}))}, "manifest.artifacts[0].manifest"},
+		"signed other ver":  {map[string]any{"version": "1.5.1", "manifest": manifest(artifact(nil))}, "manifest.artifacts[0].manifest"},
+		"key id format":     {map[string]any{"version": "1.5.0", "manifest": manifest(artifact(map[string]any{"key_id": "not hex"}))}, "manifest.artifacts[0].key_id"},
 		"signature format":  {map[string]any{"version": "1.5.0", "manifest_signature": "not base64!"}, "manifest_signature"},
 	} {
 		status, out, raw := c.do("POST", "/releases", tc.body)
@@ -64,13 +101,15 @@ func TestReleasesAndRollouts(t *testing.T) {
 		t.Fatalf("%d releases after refused creates", n)
 	}
 
+	rc := func(mod map[string]any) map[string]any { return signedArtifact("1.5.0-rc.1+build.7", priv, mod) }
 	created := data(c.must(201, "POST", "/releases", map[string]any{"version": "1.5.0-rc.1+build.7", "channel": "beta", "notes": "First candidate.\nSecond line.",
-		"manifest": manifest(artifact(map[string]any{"sha256": strings.ToUpper(sha)}), artifact(map[string]any{"arch": "arm64"})), "manifest_signature": sig}))
+		"manifest": manifest(rc(map[string]any{"sha256": strings.ToUpper(sha)}), rc(map[string]any{"arch": "arm64"})), "manifest_signature": sig}))
 	id := created["id"].(string)
 	arts := obj(created["manifest"])["artifacts"].([]any)
 	if created["version"] != "1.5.0-rc.1+build.7" || created["channel"] != "beta" || created["status"] != "available" || created["min_protocol"] != 1.0 ||
 		created["manifest_signature"] != sig || len(arts) != 2 || obj(arts[0])["sha256"] != sha || obj(arts[1])["arch"] != "arm64" ||
-		created["rollouts"] != 0.0 || created["nodes"] != 0.0 || created["released_at"] == nil {
+		created["rollouts"] != 0.0 || created["nodes"] != 0.0 || created["released_at"] == nil || created["signature_status"] != "verified" ||
+		obj(arts[0])["key_id"] != protocol.KeyFingerprint(pub) || obj(arts[0])["signature"] == "" || obj(arts[0])["manifest"] == "" {
 		t.Fatalf("created release: %v", created)
 	}
 	if e.audits("release.create", id) != 1 {
@@ -94,7 +133,7 @@ func TestReleasesAndRollouts(t *testing.T) {
 		t.Fatalf("release pages: %v", versions)
 	}
 	if got := data(e.analyst.must(200, "GET", "/releases/"+fixture.String(), nil)); got["version"] != "1.4.2" || got["nodes"] != 1.0 ||
-		len(obj(got["manifest"])) != 0 || got["manifest_signature"] != "" {
+		len(obj(got["manifest"])) != 0 || got["manifest_signature"] != "" || got["signature_status"] != "no_artifacts" {
 		t.Fatalf("fixture release: %v", got)
 	}
 
@@ -112,17 +151,18 @@ func TestReleasesAndRollouts(t *testing.T) {
 		t.Fatal("a PATCH without a difference wrote an audit row")
 	}
 	for field, body := range map[string]map[string]any{
-		"status":             {"status": "gone"},
-		"channel":            {"channel": ""},
-		"min_protocol":       {"min_protocol": 2},
-		"manifest_signature": {"manifest_signature": ""},
+		"status":                          {"status": "gone"},
+		"channel":                         {"channel": ""},
+		"min_protocol":                    {"min_protocol": 2},
+		"manifest_signature":              {"manifest_signature": "short"},
+		"manifest.artifacts[0].signature": {"manifest": manifest(signedArtifact("1.5.0-rc.1+build.7", stranger, nil))},
 	} {
 		if status, out, raw := c.do("PATCH", "/releases/"+id, body); status != 400 || problemFields(out) != field {
 			t.Errorf("patch release with invalid %s: %d %s", field, status, raw)
 		}
 	}
 	// Before any rollout started the artifacts may still be replaced.
-	c.must(200, "PATCH", "/releases/"+id, map[string]any{"manifest": manifest(artifact(nil)), "manifest_signature": sig})
+	c.must(200, "PATCH", "/releases/"+id, map[string]any{"manifest": manifest(rc(nil)), "manifest_signature": ""})
 
 	// Validation of a rollout.
 	for name, tc := range map[string]struct {
@@ -152,7 +192,7 @@ func TestReleasesAndRollouts(t *testing.T) {
 
 	ro := data(c.must(201, "POST", "/rollouts", map[string]any{"release_id": id, "group_id": group.String()}))
 	rid := ro["id"].(string)
-	if ro["status"] != "draft" || ro["percent"] != 0.0 || ro["max_failure_pct"] != 10.0 || ro["started_at"] != nil || ro["finished_at"] != nil ||
+	if ro["status"] != "draft" || ro["group_missing"] != false || ro["percent"] != 0.0 || ro["max_failure_pct"] != 10.0 || ro["started_at"] != nil || ro["finished_at"] != nil ||
 		ro["group_name"] != "Canary nodes" || ro["release_version"] != "1.5.0-rc.1+build.7" || ro["release_channel"] != "canary" || ro["created_by"] != c.id.String() {
 		t.Fatalf("created rollout: %v", ro)
 	}
@@ -192,7 +232,7 @@ func TestReleasesAndRollouts(t *testing.T) {
 	c.must(409, "DELETE", "/rollouts/"+rid, nil)
 	// A release in use stays, and its artifacts are fixed once a rollout started.
 	c.must(409, "DELETE", "/releases/"+id, nil)
-	c.must(409, "PATCH", "/releases/"+id, map[string]any{"manifest": manifest(artifact(map[string]any{"size": 1})), "manifest_signature": sig})
+	c.must(409, "PATCH", "/releases/"+id, map[string]any{"manifest": manifest(rc(map[string]any{"size": 1}))})
 	c.must(200, "PATCH", "/releases/"+id, map[string]any{"notes": "Notes can still change."})
 	step(map[string]any{"status": "completed"}, func(r map[string]any) bool { return r["status"] == "completed" && r["finished_at"] != nil })
 	c.must(409, "PATCH", "/rollouts/"+rid, map[string]any{"percent": 50})
@@ -248,5 +288,15 @@ func TestReleasesAndRollouts(t *testing.T) {
 	c.must(404, "PATCH", "/releases/not-a-uuid", map[string]any{"notes": "x"})
 	if e.audits("release.delete", id) != 1 || e.count(`SELECT count(*) FROM agent_releases`) != 1 {
 		t.Fatal("delete release: row or audit row not as expected")
+	}
+
+	// A rollout whose group is deleted reaches nobody and says so; it does
+	// not become a rollout to all nodes.
+	gone := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO node_groups (id, slug, name) VALUES ($1, 'gone', 'Gone')`, gone)
+	orphan := data(c.must(201, "POST", "/rollouts", map[string]any{"release_id": fixture.String(), "group_id": gone.String()}))["id"].(string)
+	e.exec(`DELETE FROM node_groups WHERE id = $1`, gone)
+	if got := data(e.analyst.must(200, "GET", "/rollouts/"+orphan, nil)); got["group_id"] != nil || got["group_missing"] != true {
+		t.Fatalf("rollout of a deleted group: %v", got)
 	}
 }

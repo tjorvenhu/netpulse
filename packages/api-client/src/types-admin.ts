@@ -170,10 +170,10 @@ export interface AdminNodeLive {
 }
 
 export interface AdminPipelineSummary {
-  duplicates_1h: number;
+  duplicates_1h: number | null;
   ingest_lag_sec: number | null;
   queue_depth: number | null;
-  rejected_1h: number;
+  rejected_1h: number | null;
 }
 
 export interface AdminRoutingEvent {
@@ -819,6 +819,12 @@ export interface NodeBulkResult {
   node_ids: string[];
 }
 
+export interface NodeCommand {
+  id: string;
+  reason: string;
+  type: string;
+}
+
 export interface NodeExplanation {
   assigned: boolean;
   assignments: ExplainedAssignment[];
@@ -1155,14 +1161,18 @@ export interface Release {
   notes: string;
   released_at: string;
   rollouts: number;
+  signature_status: string;
   status: string;
   version: string;
 }
 
 export interface ReleaseArtifact {
   arch: string;
+  key_id?: string;
+  manifest?: string;
   os: string;
   sha256: string;
+  signature?: string;
   size: number;
   url: string;
 }
@@ -1261,6 +1271,7 @@ export interface Rollout {
   created_by: string | null;
   finished_at: string | null;
   group_id: string | null;
+  group_missing: boolean;
   group_name: string | null;
   id: string;
   max_failure_pct: number;

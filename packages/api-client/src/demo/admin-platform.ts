@@ -39,6 +39,7 @@ import {
 } from './http';
 import { listReply, oneOf, paginate } from './lists';
 import type { World } from './model';
+import { demoGroupScope } from './ops-nodes';
 import { NODE_GROUPS } from './records';
 import { DAY, HOUR, iso, MINUTE, noise, rngFor, round, type Rng } from './rng';
 import { freshness } from './routes-public';
@@ -60,12 +61,16 @@ const ROLLOUT_NEXT: Record<string, string[]> = {
 const PROTOCOL_MIN = 1;
 const PROTOCOL_MAX = 1;
 const MAX_ARTIFACTS = 32;
-const MAX_ARTIFACT_BYTES = 2 ** 31;
+/** protocol.MaxReleaseBytes */
+const MAX_ARTIFACT_BYTES = 256 * 1024 * 1024;
+/** releases.MinFinished: finished updates before the failure share can pause a rollout. */
+const MIN_FINISHED = 5;
 const MAX_NOTES = 20000;
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-((0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 const PLATFORM = /^[a-z0-9]{1,16}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+const KEY_ID = /^[0-9a-f]{0,64}$/;
 
 interface RetentionDef {
   key: string;
@@ -116,18 +121,64 @@ function signature(rng: Rng): string {
   return btoa(bytes);
 }
 
-function artifacts(rng: Rng, version: string): ReleaseArtifact[] {
+function artifacts(rng: Rng, version: string, keyId: string): ReleaseArtifact[] {
   return [
     ['linux', 'amd64'],
     ['linux', 'arm64'],
     ['linux', 'armv7'],
-  ].map(([os = '', arch = '']) => ({
-    os,
-    arch,
-    url: `https://downloads.netpulse.example/agent/${version}/netpulse-agent-${os}-${arch}`,
-    sha256: rng.hex(64),
-    size: rng.int(9_000_000, 14_000_000),
-  }));
+  ].map(([os = '', arch = '']) => {
+    const sha256 = rng.hex(64);
+    const size = rng.int(9_000_000, 14_000_000);
+    return {
+      os,
+      arch,
+      url: `https://downloads.netpulse.example/agent/${version}/netpulse-agent-${os}-${arch}`,
+      sha256,
+      size,
+      manifest: btoa(JSON.stringify({ version, os, arch, sha256, size })),
+      signature: signature(rng),
+      key_id: keyId,
+    };
+  });
+}
+
+/**
+ * releases.SignatureStatus. The demo installation counts as one with a release key: it cannot
+ * check an Ed25519 signature without the key pair, so a well-formed signed manifest that
+ * describes its artifact counts as verified.
+ */
+function signatureStatus(release: Release): string {
+  const list = artifactList(release);
+  if (list.length === 0) return 'no_artifacts';
+  if (list.some((art) => !art.manifest || !art.signature)) return 'unsigned';
+  return list.every((art) => manifestProblem(release.version, art) === null) ? 'verified' : 'invalid';
+}
+
+function artifactList(release: Release): ReleaseArtifact[] {
+  const list = (release.manifest as { artifacts?: unknown }).artifacts;
+  return Array.isArray(list) ? (list as ReleaseArtifact[]) : [];
+}
+
+/** protocol.CheckReleaseManifest: the signed manifest names exactly this artifact. */
+function manifestProblem(version: string, art: ReleaseArtifact): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(atob(art.manifest ?? ''));
+  } catch {
+    return 'is not a signed manifest in base64';
+  }
+  const m = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Record<string, unknown>;
+  const same =
+    m.version === version && m.os === art.os && m.arch === art.arch && m.sha256 === art.sha256 && m.size === art.size;
+  return same ? null : 'does not describe this artifact: version, os, arch, sha256 and size must be the signed ones';
+}
+
+function base64Bytes(value: string): number {
+  try {
+    return /^[A-Za-z0-9+/]*={0,2}$/.test(value) && value.length % 4 === 0 ? atob(value).length : -1;
+  } catch {
+    return -1;
+  }
 }
 
 const RELEASE_SEEDS: [version: string, channel: string, ageDays: number, notes: string][] = [
@@ -148,7 +199,64 @@ const RELEASE_SEEDS: [version: string, channel: string, ageDays: number, notes: 
   ),
 ];
 
+/**
+ * agent_rollouts.stats as the controller writes them from the update reports (releases.Counts),
+ * for a seeded rollout of the demo world. Empty until the first node fetched the release.
+ */
+function seededStats(
+  rng: Rng,
+  scope: number,
+  percent: number,
+  status: string,
+  maxFailure: number,
+  at: number,
+): Record<string, unknown> {
+  if (status === 'draft' || scope === 0 || percent === 0) return {};
+  const nodes = Math.max(1, Math.round((scope * percent) / 100));
+  let fetched = 0;
+  let staged = 0;
+  let updated = 0;
+  let failed = 0;
+  const errors: Record<string, number> = {};
+  if (status === 'aborted') {
+    const finished = Math.min(nodes, Math.max(MIN_FINISHED, Math.round(nodes * 0.5)));
+    failed = Math.min(finished, Math.max(1, Math.ceil((finished * (maxFailure + 8)) / 100)));
+    updated = finished - failed;
+    fetched = nodes - finished;
+    errors.start = failed > 1 ? failed - 1 : failed;
+    if (failed > 1) errors.install = 1;
+  } else if (status === 'completed') {
+    failed = Math.min(rng.int(0, 2), Math.floor((nodes * maxFailure) / 200));
+    updated = nodes - failed;
+    if (failed > 0) errors.download = failed;
+  } else {
+    failed = nodes >= 8 ? 1 : 0;
+    updated = Math.floor((nodes - failed) * 0.6);
+    staged = Math.min(nodes - failed - updated, rng.int(0, 2));
+    fetched = nodes - failed - updated - staged;
+    if (failed > 0) errors.download = failed;
+  }
+  const finished = updated + failed;
+  const failurePct = finished === 0 ? null : Math.round((failed * 1000) / finished) / 10;
+  const stats: Record<string, unknown> = {
+    nodes,
+    fetched,
+    staged,
+    updated,
+    failed,
+    finished,
+    failure_pct: failurePct,
+    errors,
+    updated_at: iso(at),
+  };
+  if (status === 'aborted') {
+    stats.auto_paused = { at: iso(at), failed, finished, failure_pct: failurePct, max_failure_pct: maxFailure };
+  }
+  return stats;
+}
+
 function buildState(world: World): PlatformState {
+  const keyId = rngFor(world.seed, 'platform-release-key').hex(16);
   const releases: Release[] = RELEASE_SEEDS.map(([version, channel, ageDays, notes], index) => {
     const rng = rngFor(world.seed, 'platform-release', index);
     const released = world.dayStart - ageDays * DAY + rng.int(8, 16) * HOUR;
@@ -159,8 +267,9 @@ function buildState(world: World): PlatformState {
       min_protocol: 1,
       released_at: iso(released),
       notes,
-      manifest: { artifacts: artifacts(rng, version) },
-      manifest_signature: signature(rng),
+      manifest: { artifacts: artifacts(rng, version, keyId) },
+      manifest_signature: '',
+      signature_status: '',
       status: version === '1.2.9' ? 'withdrawn' : 'available',
       created_at: iso(released - 2 * HOUR),
       rollouts: 0,
@@ -182,6 +291,8 @@ function buildState(world: World): PlatformState {
     if (!release) return;
     const rng = rngFor(world.seed, 'platform-rollout', index);
     const created = startedDays === null ? world.dayStart - 3 * HOUR : world.dayStart - startedDays * DAY - HOUR;
+    const scope = group && beta ? world.nodes.filter(beta.match).length : world.nodes.length;
+    const reported = finishedDays === null ? world.dayStart - HOUR : world.dayStart - finishedDays * DAY - 2 * HOUR;
     rollouts.push({
       id: rng.uuid(),
       release_id: release.id,
@@ -189,13 +300,13 @@ function buildState(world: World): PlatformState {
       release_channel: release.channel,
       group_id: group && beta ? beta.id : null,
       group_name: group && beta ? beta.name : null,
+      group_missing: false,
       status,
       percent,
       max_failure_pct: 10,
       started_at: startedDays === null ? null : iso(world.dayStart - startedDays * DAY),
       finished_at: finishedDays === null ? null : iso(world.dayStart - finishedDays * DAY),
-      // Nothing in the backend writes stats yet. The demo shows what the server would send.
-      stats: {},
+      stats: seededStats(rng, scope, percent, status, 10, reported),
       created_by: OPERATOR_ID,
       created_at: iso(created),
     });
@@ -219,7 +330,16 @@ function withCounts(world: World, s: PlatformState, release: Release): Release {
     ...release,
     rollouts: s.rollouts.filter((rollout) => rollout.release_id === release.id).length,
     nodes: derive(world).versions.find((entry) => entry.version === release.version)?.nodes ?? 0,
+    signature_status: signatureStatus(release),
   };
+}
+
+/** The group of a rollout as the select of the backend joins it: renamed, or missing once deleted. */
+function withGroup(ctx: Ctx, rollout: Rollout): Rollout {
+  if (rollout.group_id === null) return rollout;
+  const group = demoGroupScope(ctx.world, ctx.now, rollout.group_id);
+  if (!group) return { ...rollout, group_id: null, group_name: null, group_missing: true };
+  return { ...rollout, group_name: group.name };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +364,7 @@ function checkMinProtocol(fields: Fields, value: number): void {
   }
 }
 
-function cleanManifest(fields: Fields, value: unknown): { artifacts: ReleaseArtifact[] } | null {
+function cleanManifest(fields: Fields, version: string, value: unknown): { artifacts: ReleaseArtifact[] } | null {
   const out: ReleaseArtifact[] = [];
   if (value === undefined || value === null) return { artifacts: out };
   const list = typeof value === 'object' ? (value as { artifacts?: unknown }).artifacts : undefined;
@@ -256,6 +376,7 @@ function cleanManifest(fields: Fields, value: unknown): { artifacts: ReleaseArti
   const seen = new Set<string>();
   items.forEach((raw, index) => {
     const at = `manifest.artifacts[${index}].`;
+    const before = fields.length;
     const item = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
     const os = typeof item.os === 'string' ? item.os : '';
     const arch = typeof item.arch === 'string' ? item.arch : '';
@@ -278,25 +399,50 @@ function cleanManifest(fields: Fields, value: unknown): { artifacts: ReleaseArti
     if (!Number.isInteger(size) || size < 1 || size > MAX_ARTIFACT_BYTES) {
       fields.push({ field: `${at}size`, message: `must be the size of the file in bytes, at most ${MAX_ARTIFACT_BYTES}` });
     }
-    out.push({ os, arch, url, sha256, size });
+    const art: ReleaseArtifact = {
+      os,
+      arch,
+      url,
+      sha256,
+      size,
+      manifest: typeof item.manifest === 'string' ? item.manifest.trim() : '',
+      signature: typeof item.signature === 'string' ? item.signature.trim() : '',
+      key_id: typeof item.key_id === 'string' ? item.key_id.trim().toLowerCase() : '',
+    };
+    if (fields.length === before) checkArtifactSignature(fields, version, art, at);
+    out.push(art);
   });
   return { artifacts: out };
 }
 
-function checkSignature(fields: Fields, sig: string, manifest: { artifacts: ReleaseArtifact[] } | null): void {
-  if (sig === '') {
-    if ((manifest?.artifacts.length ?? 0) > 0) {
-      fields.push({ field: 'manifest_signature', message: 'is required for a release with artifacts: agents refuse an unsigned manifest' });
-    }
+/** checkArtifactSignature in releases.go, without the Ed25519 check (see signatureStatus). */
+function checkArtifactSignature(fields: Fields, version: string, art: ReleaseArtifact, at: string): void {
+  if (!art.manifest) {
+    fields.push({
+      field: `${at}manifest`,
+      message:
+        'is required: the manifest signed with the release key, base64, as netpulse-release sign prints it. Agents refuse an unsigned build',
+    });
     return;
   }
-  let length = -1;
-  try {
-    length = /^[A-Za-z0-9+/]*={0,2}$/.test(sig) && sig.length % 4 === 0 ? atob(sig).length : -1;
-  } catch {
-    length = -1;
+  if (base64Bytes(art.signature ?? '') !== 64) {
+    fields.push({ field: `${at}signature`, message: 'must be an Ed25519 signature: 64 bytes in base64 with padding' });
+    return;
   }
-  if (length !== 64) fields.push({ field: 'manifest_signature', message: 'must be an Ed25519 signature: 64 bytes in base64 with padding' });
+  if (!KEY_ID.test(art.key_id ?? '')) {
+    fields.push({ field: `${at}key_id`, message: 'must be the key ID of the release key in hexadecimal' });
+    return;
+  }
+  if (!SEMVER.test(version)) return;
+  const problemText = manifestProblem(version, art);
+  if (problemText !== null) fields.push({ field: `${at}manifest`, message: problemText });
+}
+
+/** The deprecated release-wide signature: optional, and when given, 64 bytes in base64. */
+function checkSignature(fields: Fields, sig: string): void {
+  if (sig !== '' && base64Bytes(sig) !== 64) {
+    fields.push({ field: 'manifest_signature', message: 'must be an Ed25519 signature: 64 bytes in base64 with padding' });
+  }
 }
 
 function timeField(fields: Fields, body: Record<string, unknown>, key: string): string | null | undefined {
@@ -353,9 +499,9 @@ function createRelease(ctx: Ctx): Reply<Release> {
   const releasedAt = timeField(fields, body, 'released_at');
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (notes.length > MAX_NOTES) fields.push({ field: 'notes', message: `must have at most ${MAX_NOTES} characters` });
-  const manifest = cleanManifest(fields, body.manifest);
+  const manifest = cleanManifest(fields, version, body.manifest);
   const sig = typeof body.manifest_signature === 'string' ? body.manifest_signature.trim() : '';
-  checkSignature(fields, sig, manifest);
+  checkSignature(fields, sig);
   if (fields.length > 0) throw validation(fields, 'The release is not valid.');
   if (s.releases.some((release) => release.version === version)) {
     throw conflict(`A release with the version ${version} exists already.`);
@@ -370,6 +516,7 @@ function createRelease(ctx: Ctx): Reply<Release> {
     notes,
     manifest: manifest ?? { artifacts: [] },
     manifest_signature: sig,
+    signature_status: '',
     status: 'available',
     created_at: iso(ctx.now),
     rollouts: 0,
@@ -404,18 +551,14 @@ function patchRelease(ctx: Ctx): Reply<Release> {
     next.status = body.status;
     if (!RELEASE_STATUSES.includes(next.status)) fields.push({ field: 'status', message: `must be one of: ${RELEASE_STATUSES.join(', ')}` });
   }
-  let manifest = next.manifest as { artifacts: ReleaseArtifact[] };
-  const manifestGiven = body.manifest !== undefined && body.manifest !== null;
-  if (manifestGiven) {
-    const cleaned = cleanManifest(fields, body.manifest);
-    if (cleaned) {
-      manifest = cleaned;
-      next.manifest = cleaned;
-    }
+  if (body.manifest !== undefined && body.manifest !== null) {
+    const cleaned = cleanManifest(fields, next.version, body.manifest);
+    if (cleaned) next.manifest = cleaned;
   }
-  const sigGiven = typeof body.manifest_signature === 'string';
-  if (sigGiven) next.manifest_signature = (body.manifest_signature as string).trim();
-  if (manifestGiven || sigGiven) checkSignature(fields, next.manifest_signature, manifest);
+  if (typeof body.manifest_signature === 'string') {
+    next.manifest_signature = body.manifest_signature.trim();
+    checkSignature(fields, next.manifest_signature);
+  }
   if (fields.length > 0) throw validation(fields, 'The release was not changed.');
 
   const artifactsChanged =
@@ -463,18 +606,22 @@ function releaseAvailable(s: PlatformState, id: string): Release {
 }
 
 function listRollouts(ctx: Ctx): Reply<Rollout[]> {
-  return listReply(state(ctx.world).rollouts, ctx.query, {
+  return listReply(
+    state(ctx.world).rollouts.map((rollout) => withGroup(ctx, rollout)),
+    ctx.query,
+    {
     filters: {
       status: (item, values) => oneOf(item.status, values),
       release: (item, values) => oneOf(item.release_id, values),
       group: (item, values) => oneOf(item.group_id, values),
     },
     defaultSort: '-created_at',
-  });
+    },
+  );
 }
 
 function getRollout(ctx: Ctx): Reply<Rollout> {
-  return { data: findRollout(ctx, state(ctx.world)) };
+  return { data: withGroup(ctx, findRollout(ctx, state(ctx.world))) };
 }
 
 function createRollout(ctx: Ctx): Reply<Rollout> {
@@ -492,16 +639,19 @@ function createRollout(ctx: Ctx): Reply<Rollout> {
   if (status !== 'draft' && status !== 'running') fields.push({ field: 'status', message: 'must be one of: draft, running' });
   if (fields.length > 0) throw validation(fields, 'The rollout is not valid.');
   const release = releaseAvailable(s, releaseId);
-  const group = groupId === null ? null : NODE_GROUPS.find((entry) => entry.id === groupId);
-  if (group === undefined) throw validation([{ field: 'group_id', message: 'must be the ID of a node group' }], 'The rollout is not valid.');
+  const group = groupId === null ? null : demoGroupScope(ctx.world, ctx.now, groupId);
+  if (group === null && groupId !== null) {
+    throw validation([{ field: 'group_id', message: 'must be the ID of a node group' }], 'The rollout is not valid.');
+  }
   const rng = rngFor(ctx.world.seed, 'platform-rollout-new', ctx.world.counter++);
   const rollout: Rollout = {
     id: rng.uuid(),
     release_id: release.id,
     release_version: release.version,
     release_channel: release.channel,
-    group_id: group?.id ?? null,
+    group_id: groupId,
     group_name: group?.name ?? null,
+    group_missing: false,
     status,
     percent,
     max_failure_pct: maxFailure,
@@ -512,7 +662,7 @@ function createRollout(ctx: Ctx): Reply<Rollout> {
     created_at: iso(ctx.now),
   };
   s.rollouts.unshift(rollout);
-  return { data: rollout };
+  return { data: withGroup(ctx, rollout) };
 }
 
 function patchRollout(ctx: Ctx): Reply<Rollout> {
@@ -536,7 +686,7 @@ function patchRollout(ctx: Ctx): Reply<Rollout> {
     status: status ?? old.status,
   };
   if (next.percent === old.percent && next.max_failure_pct === old.max_failure_pct && next.status === old.status) {
-    return { data: old };
+    return { data: withGroup(ctx, old) };
   }
   const allowed = ROLLOUT_NEXT[old.status] ?? [];
   if (allowed.length === 0) throw conflict(`The rollout is ${old.status} and cannot be changed.`);
@@ -551,7 +701,7 @@ function patchRollout(ctx: Ctx): Reply<Rollout> {
     if (next.status === 'completed' || next.status === 'aborted') old.finished_at = iso(ctx.now);
   }
   Object.assign(old, next);
-  return { data: old };
+  return { data: withGroup(ctx, old) };
 }
 
 function deleteRollout(ctx: Ctx): Reply<undefined> {

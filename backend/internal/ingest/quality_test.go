@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -170,6 +171,17 @@ func TestBuildTrace(t *testing.T) {
 		t.Fatal("as path hash is not stable")
 	}
 
+	// Agents mask the private first hop. The AS path is the one an older
+	// agent produced with the address (the lookup knows no AS for it), so
+	// path change detection does not fire on the update.
+	asns["192.168.1.1"] = 0
+	old := &protocol.TracerouteResult{Hops: append([]protocol.TracerouteHop{{TTL: 1, Addrs: []string{"192.168.1.1"}, RTTsMs: []float64{0.5}, Replies: 1}}, in.Hops...)}
+	masked := &protocol.TracerouteResult{Hops: append([]protocol.TracerouteHop{{TTL: 1, Masked: []string{"private"}, RTTsMs: []float64{0.5}, Replies: 1}}, in.Hops...)}
+	before, after := buildTrace(old, lookup), buildTrace(masked, lookup)
+	if !slices.Equal(before.asPath, after.asPath) || before.asPathHash != after.asPathHash || after.addr[0] != "" || after.replies[0] != 1 || after.rtt[0] != 0.5 {
+		t.Fatalf("masked hop: as path %v (%q), before %v (%q), addr %q replies %d", after.asPath, after.asPathHash, before.asPath, before.asPathHash, after.addr[0], after.replies[0])
+	}
+
 	// Without an ASN source nothing is invented.
 	plain := buildTrace(in, nil)
 	if len(plain.asPath) != 0 || plain.asPathHash != "" || plain.asn[0] != 0 {
@@ -244,10 +256,15 @@ func TestClampDateTime(t *testing.T) {
 func TestRecentIDs(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	s := newRecentIDs(10 * time.Minute)
-	a, b := [16]byte{1}, [16]byte{2}
+	nodeA, nodeB := [16]byte{9}, [16]byte{8}
+	a, b := resultKey{nodeA, [16]byte{1}}, resultKey{nodeA, [16]byte{2}}
 	s.add(a, now)
 	if !s.has(a) || s.has(b) {
 		t.Fatal("membership wrong after add")
+	}
+	// The same result ID from another node is another result.
+	if s.has(resultKey{nodeB, a.result}) {
+		t.Fatal("a result ID of one node hides the same ID of another")
 	}
 	s.rotate(now.Add(5 * time.Minute))
 	s.add(b, now.Add(5*time.Minute))

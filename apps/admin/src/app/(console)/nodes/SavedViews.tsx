@@ -20,9 +20,9 @@ import {
 import { useT } from '@/i18n/client';
 
 import styles from './nodes.module.css';
-import { SAVED_VIEW_RESOURCE } from './view-state';
+import { readSavedViewState, SAVED_VIEW_SCOPE } from './view-state';
 
-const VIEWS_KEY = `admin/saved-views?resource=${SAVED_VIEW_RESOURCE}`;
+const VIEWS_KEY = `admin/saved-views?scope=${SAVED_VIEW_SCOPE}`;
 
 export interface SavedViewsProps {
   /** The state of the table right now, for "Save current view". */
@@ -37,9 +37,13 @@ export function SavedViews({ currentState, onApply }: SavedViewsProps) {
   const api = useApiClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const views = useQuery(VIEWS_KEY, (client, signal) => client.admin.savedViews.list(SAVED_VIEW_RESOURCE, { signal }), {
-    revalidateOnFocus: false,
-  });
+  const views = useQuery(
+    VIEWS_KEY,
+    (client, signal) => client.admin.savedViews.list(SAVED_VIEW_SCOPE, { signal }),
+    {
+      revalidateOnFocus: false,
+    },
+  );
 
   const [saveOpen, setSaveOpen] = useState(false);
 
@@ -69,9 +73,7 @@ export function SavedViews({ currentState, onApply }: SavedViewsProps) {
         aria-label={t('nodes.views.saved')}
         placement="bottom end"
         width={320}
-        trigger={
-          <Button iconStart={<Bookmark />}>{t('nodes.views.button')}</Button>
-        }
+        trigger={<Button iconStart={<Bookmark />}>{t('nodes.views.button')}</Button>}
       >
         {(close) => (
           <div className={styles.views}>
@@ -93,27 +95,36 @@ export function SavedViews({ currentState, onApply }: SavedViewsProps) {
                       size="sm"
                       className={styles.viewApply}
                       onPress={() => {
-                        onApply(view.state);
+                        onApply(readSavedViewState(view.query));
                         close();
                       }}
                     >
                       {view.name}
                     </Button>
-                    {view.shared ? (
+                    {!view.own ? (
+                      <Tag
+                        size="sm"
+                        title={t('nodes.views.byOwnerHint', { name: view.owner_name })}
+                      >
+                        {t('nodes.views.byOwner', { name: view.owner_name })}
+                      </Tag>
+                    ) : view.shared ? (
                       <Tag size="sm" title={t('nodes.views.shared')}>
                         {t('nodes.views.sharedTag')}
                       </Tag>
                     ) : null}
-                    <IconButton
-                      size="sm"
-                      label={`${t('nodes.views.delete')}: ${view.name}`}
-                      onPress={() => {
-                        close();
-                        void remove(view);
-                      }}
-                    >
-                      <Trash2 />
-                    </IconButton>
+                    {view.own ? (
+                      <IconButton
+                        size="sm"
+                        label={`${t('nodes.views.delete')}: ${view.name}`}
+                        onPress={() => {
+                          close();
+                          void remove(view);
+                        }}
+                      >
+                        <Trash2 />
+                      </IconButton>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -149,7 +160,12 @@ export function SavedViews({ currentState, onApply }: SavedViewsProps) {
         <SaveViewDialog
           onClose={() => setSaveOpen(false)}
           onSave={async (name, shared) => {
-            await api.admin.savedViews.create({ resource: SAVED_VIEW_RESOURCE, name, shared, state: currentState() });
+            await api.admin.savedViews.create({
+              scope: SAVED_VIEW_SCOPE,
+              name,
+              shared,
+              query: { ...currentState() },
+            });
             toast.ok(t('nodes.views.savedToast'));
             void views.reload();
           }}
