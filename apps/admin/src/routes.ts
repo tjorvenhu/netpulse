@@ -98,6 +98,7 @@ export type RouteId =
   | 'audit'
   | 'notifications'
   | 'settings'
+  | 'dataRights'
   | 'security';
 
 export const ROUTE_GROUPS: readonly RouteGroupId[] = [
@@ -172,6 +173,7 @@ export const ROUTES: readonly AdminRoute[] = [
   { id: 'audit', href: '/audit', group: 'administration', icon: 'History', permission: 'audit.read', view: { kind: 'custom' } },
   { id: 'notifications', href: '/notifications', group: 'administration', icon: 'Bell', permission: 'notifications.read', view: { kind: 'custom' } },
   { id: 'settings', href: '/settings', group: 'administration', icon: 'Settings', permission: 'settings.read', view: { kind: 'custom' } },
+  { id: 'dataRights', href: '/data-rights', group: 'administration', icon: 'FileX2', permission: 'users.read', view: { kind: 'custom' } },
 
   // Own account
   { id: 'security', href: '/security', group: 'account', icon: 'LockKeyhole', view: { kind: 'custom' } },

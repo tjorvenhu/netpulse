@@ -1,6 +1,6 @@
 'use client';
 
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Eraser, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import type {
@@ -27,6 +27,7 @@ import {
   type FilterDefinition,
 } from '@netpulse/ui';
 
+import { useEraseMeasurements } from '@/components/accounts/useEraseMeasurements';
 import { ActionDialog } from '@/components/ops/ActionDialog';
 import { FormDialog, type FieldErrors } from '@/components/ops/FormDialog';
 import { fromLocalInput, toLocalInput } from '@/components/ops/form';
@@ -90,6 +91,7 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
   const [editing, setEditing] = useState<BlocklistEntry | null>(null);
   const [removing, setRemoving] = useState<BlocklistEntry | null>(null);
   const [effect, setEffect] = useState<{ value: string; effect: BlocklistEffect } | null>(null);
+  const erase = useEraseMeasurements();
 
   const columns = useMemo<DataTableColumn<BlocklistEntry>[]>(() => {
     const out: DataTableColumn<BlocklistEntry>[] = [
@@ -162,11 +164,29 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
         header: '',
         hideable: false,
         resizable: false,
-        width: 100,
-        cell: (row) =>
-          row.origin === 'system' ? (
-            <span className={local.quiet} title={t('opsTargets.blocklist.systemHint')}>
-              {t('opsTargets.blocklist.originName.system')}
+        width: 136,
+        cell: (row) => {
+          const eraseButton = (
+            <IconButton
+              size="sm"
+              label={t('dataRights.erase.action')}
+              onPress={() =>
+                void erase({
+                  title: t('dataRights.erase.blocklistTitle', { value: row.value }),
+                  description: t('dataRights.erase.blocklistText'),
+                  call: () => api.admin.dataRights.eraseBlocklisted(row.id),
+                })
+              }
+            >
+              <Eraser />
+            </IconButton>
+          );
+          return row.origin === 'system' ? (
+            <span className={local.rowActions}>
+              <span className={local.quiet} title={t('opsTargets.blocklist.systemHint')}>
+                {t('opsTargets.blocklist.originName.system')}
+              </span>
+              {eraseButton}
             </span>
           ) : (
             <span
@@ -187,12 +207,14 @@ export function BlocklistView({ initial }: { initial: Envelope<BlocklistEntry[]>
               >
                 <Trash2 />
               </IconButton>
+              {eraseButton}
             </span>
-          ),
+          );
+        },
       });
     }
     return out;
-  }, [t, canWrite, kindLabel, originLabel]);
+  }, [t, api, erase, canWrite, kindLabel, originLabel]);
 
   const filterDefs = useMemo<FilterDefinition[]>(
     () => [

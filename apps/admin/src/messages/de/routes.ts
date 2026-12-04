@@ -59,6 +59,7 @@ export const routes = {
   audit: { title: 'Audit-Logs', description: 'Wer was wann geändert hat.' },
   notifications: { title: 'Benachrichtigungen', description: 'Plattform-Kanäle, ihre Regeln und Zustellungen.' },
   settings: { title: 'Einstellungen', description: 'Konfiguration der Installation.' },
+  dataRights: { title: 'Datenrechte', description: 'Geplante Kontolöschungen und Aufträge, gespeicherte Messdaten zu löschen.' },
   security: { title: 'Sicherheit', description: 'Zweite Faktoren und Passkeys Ihres Kontos.' },
   devUi: { title: 'Komponentenreferenz', description: 'Jede Komponente des Designsystems in ihren Zuständen.' },
 };
