@@ -24,6 +24,7 @@ import {
   type SidebarGroup,
 } from '@netpulse/ui';
 
+import { EmergencyStopControl } from '@/components/ops/EmergencyStop';
 import { useT } from '@/i18n/client';
 import { canSee, ROUTE_GROUPS, ROUTES } from '@/routes';
 
@@ -99,13 +100,19 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
 
   const search = useCallback(
     async (query: string, signal: AbortSignal): Promise<CommandSection[]> => {
-      const found = await api.admin.search(query, { signal });
-      const items = found.data.map((result: SearchResult) => ({
-        id: `${result.kind}:${result.id}`,
-        label: result.label,
-        detail: `${t(`shell.kind.${result.kind}`)} · ${result.detail}`,
-        href: result.href,
-      }));
+      // The server answers queries of 2 to 100 characters. Pages are matched locally all the same.
+      const text = query.trim();
+      if ([...text].length < 2) return [];
+      const found = await api.admin.search(text.slice(0, 100), undefined, { signal });
+      const items = found.data.results.map((result: SearchResult) => {
+        const kind = isSearchKind(result.kind) ? t(`shell.kind.${result.kind}`) : result.kind;
+        return {
+          id: `${result.kind}:${result.id}`,
+          label: result.title,
+          detail: result.subtitle === '' ? kind : `${kind} · ${result.subtitle}`,
+          href: result.href,
+        };
+      });
       return [{ id: 'results', title: t('shell.results'), items }];
     },
     [api, t],
@@ -177,6 +184,7 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
           }
           end={
             <>
+              <EmergencyStopControl />
               <PlatformState state={platform} />
               <LocaleSwitch onChange={changeLocale} />
               <Menu
@@ -196,14 +204,26 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
                       {
                         id: 'role',
                         label: session.user.email,
-                        description: t('shell.role', { role: t(`state.role.${session.user.role}`) }),
+                        description: t('shell.role', {
+                          role: t(`state.role.${session.user.role}`),
+                        }),
                         disabled: true,
                       },
                     ],
                   },
                   { type: 'separator', id: 'sep' },
-                  { id: 'public', label: t('shell.publicSite'), icon: <ExternalLink />, href: publicUrl },
-                  { id: 'signout', label: t('shell.signOut'), icon: <LogOut />, onAction: () => void signOut() },
+                  {
+                    id: 'public',
+                    label: t('shell.publicSite'),
+                    icon: <ExternalLink />,
+                    href: publicUrl,
+                  },
+                  {
+                    id: 'signout',
+                    label: t('shell.signOut'),
+                    icon: <LogOut />,
+                    onAction: () => void signOut(),
+                  },
                 ]}
               />
             </>
@@ -242,6 +262,13 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
   );
 }
 
+const SEARCH_KINDS = ['node', 'target', 'incident', 'asn', 'user'] as const;
+
+/** Kinds of GET /search with a label. A kind of a newer server is shown as it comes. */
+function isSearchKind(kind: string): kind is (typeof SEARCH_KINDS)[number] {
+  return (SEARCH_KINDS as readonly string[]).includes(kind);
+}
+
 function PlatformState({ state }: { state: ObservedState | null }) {
   const t = useT();
   if (state === null) {
@@ -255,7 +282,11 @@ function PlatformState({ state }: { state: ObservedState | null }) {
   }
   const word = t(`state.observed.${state}`);
   return (
-    <RouterLink href="/health" className={styles.platform} title={t('shell.platformState', { state: word })}>
+    <RouterLink
+      href="/health"
+      className={styles.platform}
+      title={t('shell.platformState', { state: word })}
+    >
       <StatusMark state={state} size="sm" />
       <span className={styles.platformText}>{t('shell.platform')}</span>
       <span className={styles.platformWord}>{word}</span>

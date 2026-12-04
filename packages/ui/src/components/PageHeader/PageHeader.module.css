@@ -50,5 +50,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--np-space-2);
-  flex: none;
+  /* May shrink, so that three buttons wrap on a phone instead of running off the screen. */
+  flex: 0 1 auto;
+  min-width: 0;
 }

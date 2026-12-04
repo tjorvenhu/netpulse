@@ -730,15 +730,25 @@ function buildTarget(
     max_nodes: spec.anycast ? 500 : rng.pick([100, 200, 300]),
     min_nodes: spec.category === 'isp' ? 5 : 20,
     status,
+    // One of the approval bases of the API. The note says what the basis rests on.
     approval_basis:
       status === 'pending_review'
         ? ''
         : spec.category === 'anchor'
-          ? 'Operated by the platform.'
+          ? 'own_infrastructure'
           : spec.category === 'isp'
-            ? 'Consent of the operator is on file.'
-            : 'Public infrastructure that is operated for general use.',
-    approval_note: status === 'rejected' ? 'The operator asked for at most 1 request per hour, below the minimum of a plan.' : '',
+            ? 'explicit_permission'
+            : 'public_service',
+    approval_note:
+      status === 'rejected'
+        ? 'The operator asked for at most 1 request per hour, below the minimum of a plan.'
+        : status === 'pending_review'
+          ? ''
+          : spec.category === 'anchor'
+            ? 'Operated by the platform.'
+            : spec.category === 'isp'
+              ? 'Consent of the operator is on file.'
+              : 'Public infrastructure that is operated for general use.',
     source,
     source_url: source?.url ?? '',
     enabled,
@@ -984,29 +994,45 @@ function buildPlans(seed: number, dayStart: number, targets: DemoTarget[]): Meas
   });
 }
 
+const DEMO_OWNER = 'Demo Operator';
+
+/** The views of a new world: two of the demo operator, one a colleague shared. */
 function buildSavedViews(seed: number, dayStart: number): SavedView[] {
   const rng = rngFor(seed, 'saved-views');
-  const owner = { id: rng.uuid(), label: 'Demo Operator' };
   return [
     {
-      id: `view-${rng.hex(12)}`,
-      resource: 'nodes',
+      id: rng.uuid(),
+      scope: 'admin.nodes',
       name: 'Offline for more than a day',
+      query: {
+        filters: { status: ['offline'] },
+        sort: 'last_heartbeat_at',
+        columns: ['status', 'name', 'country', 'asn', 'last_heartbeat_at'],
+      },
       shared: true,
-      owner,
-      state: { filters: { status: ['offline'] }, sort: 'last_heartbeat_at', columns: ['name', 'status', 'country', 'asn', 'last_heartbeat_at'] },
+      own: true,
+      owner_name: DEMO_OWNER,
       created_at: iso(dayStart - 41 * DAY),
-      updated_at: iso(dayStart - 9 * DAY),
     },
     {
-      id: `view-${rng.hex(12)}`,
-      resource: 'nodes',
+      id: rng.uuid(),
+      scope: 'admin.nodes',
       name: 'Anchors by error rate',
+      query: { filters: { role: ['anchor'] }, sort: '-error_rate', dense: true },
       shared: false,
-      owner,
-      state: { filters: { role: ['anchor'] }, sort: '-error_rate', dense: true },
+      own: true,
+      owner_name: DEMO_OWNER,
       created_at: iso(dayStart - 12 * DAY),
-      updated_at: iso(dayStart - 12 * DAY),
+    },
+    {
+      id: rng.uuid(),
+      scope: 'admin.nodes',
+      name: 'Mobile networks with working IPv6',
+      query: { filters: { network_type: ['MOB'], ipv6: ['true'] } },
+      shared: true,
+      own: false,
+      owner_name: 'Keiko Arai',
+      created_at: iso(dayStart - 27 * DAY),
     },
   ];
 }

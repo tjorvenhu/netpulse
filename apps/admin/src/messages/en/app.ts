@@ -17,10 +17,8 @@ export const shell = {
     node: 'Node',
     target: 'Target',
     incident: 'Incident',
-    network: 'Network',
-    country: 'Country',
-    contributor: 'Contributor',
-    page: 'Page',
+    asn: 'Network',
+    user: 'Account',
   },
 };
 
@@ -256,6 +254,8 @@ export const nodes = {
     deleteFailed: 'The view could not be deleted.',
     reset: 'Reset to default',
     sharedTag: 'shared',
+    byOwner: 'by {name}',
+    byOwnerHint: 'Shared by {name}. Only the owner can change or delete it.',
     failed: 'Saved views could not be loaded.',
   },
   bulk: {

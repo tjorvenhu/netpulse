@@ -12,6 +12,7 @@ func (a *API) mount(rt *httpx.Router) {
 	a.mountNodeResources(rt)
 	a.mountExplain(rt)
 	a.mountNodeHistory(rt)
+	a.mountNodeCommands(rt)
 	a.mountEnrollment(rt)
 	a.mountGroups(rt)
 	a.mountPolicies(rt)

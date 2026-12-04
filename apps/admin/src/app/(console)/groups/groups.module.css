@@ -1,0 +1,67 @@
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+}
+
+.conditions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Field, operator, value and the remove button on one line; stacked on phones. */
+.condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: start;
+  gap: var(--np-space-2);
+}
+
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+}
+
+.error {
+  color: var(--np-crit);
+  font-size: var(--np-text-sm);
+}
+
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-1);
+  padding-left: var(--np-space-2);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-sm);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+}
+
+.drawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-6);
+}
+
+@media (max-width: 640px) {
+  .condition {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

@@ -1,0 +1,77 @@
+/* Target pages: the form sections, the inline review buttons and the detail layout. */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  margin-bottom: var(--np-space-2);
+  padding: 0;
+  color: var(--np-text-3);
+  font-size: var(--np-text-xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--np-space-3);
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--np-crit);
+  font-size: var(--np-text-sm);
+}
+
+.rowActions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--np-space-1);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--np-space-6);
+  align-items: start;
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1);
+}
