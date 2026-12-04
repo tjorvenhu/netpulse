@@ -60,6 +60,8 @@ export const explore = {
     loss_pct: 'Verlust',
     nodes: 'Knoten',
     asns: 'Netze',
+    throughput_mbps: 'Download (Mbit/s)',
+    throughput_upload_mbps: 'Upload (Mbit/s)',
   },
   groups: {
     all: 'Alle Messungen',
@@ -69,6 +71,8 @@ export const explore = {
     sort: 'Reihenfolge',
     sortByTime: 'Nach Zeit',
     withheld: 'Gruppen mit zu wenigen Knoten zeigen ihre Anzahlen, aber keine Messwerte.',
+    throughputNote:
+      'Download und Upload sind der Median der Durchsatztests in der Gruppe. Nur wenige Knoten führen sie aus, deshalb brauchen diese Werte für sich genug solcher Knoten und Netze.',
     truncatedTitle: 'Ergebnis gekürzt',
     truncatedText: 'Nur die ersten {limit} Gruppen werden gezeigt. Grenzen Sie die Auswahl ein, um den Rest zu sehen.',
     chartTitle: 'Über die Zeit',

@@ -93,6 +93,7 @@ export const state: Shape<typeof en> = {
     ntp: 'NTP-Server',
     reference: 'Referenzziel',
     test: 'Testziel',
+    throughput: 'Durchsatz-Endpunkt',
   },
   targetStatus: {
     pending_review: 'Prüfung ausstehend',

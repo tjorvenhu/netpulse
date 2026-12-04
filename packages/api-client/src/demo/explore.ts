@@ -27,6 +27,8 @@ const METRICS = [
   'loss_pct',
   'nodes',
   'asns',
+  'throughput_mbps',
+  'throughput_upload_mbps',
 ] as const;
 type Metric = (typeof METRICS)[number];
 
@@ -36,7 +38,7 @@ const DEFAULT_METRICS: Metric[] = ['measurements', 'success_rate', 'latency_p50'
 const SORTS = ['time', '-measurements', '-nodes', 'success_rate', '-latency_p50'] as const;
 type Sort = (typeof SORTS)[number];
 
-const TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute'];
+const TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'throughput'];
 const TYPE_FACTOR: Record<string, number> = { ping: 1, dns: 0.8, http: 2.6, tcp: 1.1, tls: 2.2, traceroute: 1.4 };
 const MAX_SERIES = 20;
 const MAX_GROUPS = 4000;
@@ -53,6 +55,8 @@ interface Group {
   latency: number | null;
   success: number | null;
   loss: number | null;
+  /** Median download rate of the throughput tests in Mbit/s, null where the group has none. */
+  throughput: number | null;
   /** Measurements per minute. */
   rate: number;
   key: string;
@@ -72,6 +76,7 @@ function baseGroup(ctx: Ctx): Group {
   const derived = derive(ctx.world);
   const latencies = derived.countries.map((entry) => entry.median_latency_ms).filter((value): value is number => value !== null);
   const latency = latencies.length > 0 ? latencies.reduce((sum, value) => sum + value, 0) / latencies.length : null;
+  const types = ctx.query.list('type');
   return {
     target: null,
     type: null,
@@ -83,6 +88,7 @@ function baseGroup(ctx: Ctx): Group {
     latency,
     success: derived.online > 0 ? 0.992 : null,
     loss: derived.online > 0 ? 0.6 : null,
+    throughput: derived.online > 0 && (types === null || types.includes('throughput')) ? 180 : null,
     rate: derived.perMin,
     key: '',
   };
@@ -96,8 +102,11 @@ function narrow(ctx: Ctx, group: Group, dimension: Exclude<Dimension, 'time'>, v
   const next: Group = { ...group, key };
   if (dimension === 'type') {
     next.type = value;
-    next.latency = group.latency === null ? null : group.latency * (TYPE_FACTOR[value] ?? 1);
-    next.rate = group.rate * share * 0.4;
+    const throughput = value === 'throughput';
+    next.latency = group.latency === null || throughput ? null : group.latency * (TYPE_FACTOR[value] ?? 1);
+    next.loss = throughput ? null : group.loss;
+    next.throughput = throughput ? group.throughput : null;
+    next.rate = group.rate * share * (throughput ? 0.002 : 0.4);
   } else if (dimension === 'ip_version') {
     next.ip_version = Number(value);
     const v6 = value === '6';
@@ -106,10 +115,14 @@ function narrow(ctx: Ctx, group: Group, dimension: Exclude<Dimension, 'time'>, v
     next.latency = group.latency === null ? null : group.latency * (v6 ? 1.04 : 1);
     next.success = group.success === null ? null : group.success - (v6 ? 0.003 : 0);
     next.rate = group.rate * (v6 ? 0.36 : 0.64);
+    next.throughput = group.throughput === null ? null : group.throughput * (v6 ? 0.94 : 1);
   } else {
     next.nodes = Math.max(0, Math.round(Math.min(group.nodes, group.nodes * share + 1)));
     next.asns = Math.max(next.nodes > 0 ? 1 : 0, Math.min(group.asns, Math.round(next.nodes / 3)));
     next.rate = group.rate * share * 0.3;
+    // Throughput tests run against the platform's own endpoints, which are not public targets.
+    next.throughput =
+      group.throughput === null || dimension === 'target' ? null : group.throughput * (0.45 + noise(seed, `explore-tp:${key}`, 0) * 1.3);
   }
   next.success = next.success === null ? null : clamp(next.success + (noise(seed, `explore-ok:${key}`, 0) - 0.6) * 0.01, 0, 1);
   next.loss = next.loss === null ? null : next.loss * (0.6 + noise(seed, `explore-loss:${key}`, 0));
@@ -188,7 +201,22 @@ function expand(ctx: Ctx, groups: Group[], dimension: Exclude<Dimension, 'time'>
   return out;
 }
 
-function values(group: Group, metrics: Metric[], measurements: number, withhold: boolean): Record<string, number | null> {
+/**
+ * Throughput tests are opt-in and run a few times a day, so only a quarter of the nodes of a group
+ * report them. Their values are judged on those nodes alone, as on the server.
+ */
+function throughputCoverage(group: Group): { nodes: number; asns: number } {
+  const nodes = Math.floor(group.nodes / 4);
+  return { nodes, asns: Math.min(group.asns, Math.ceil(nodes / 2)) };
+}
+
+function values(
+  group: Group,
+  metrics: Metric[],
+  measurements: number,
+  withhold: boolean,
+  withholdThroughput: boolean,
+): Record<string, number | null> {
   const out: Record<string, number | null> = {};
   const latency = group.latency;
   for (const metric of metrics) {
@@ -224,13 +252,27 @@ function values(group: Group, metrics: Metric[], measurements: number, withhold:
       case 'latency_avg':
         value = latency === null ? null : round(latency * 1.25, 2);
         break;
+      case 'throughput_mbps':
+        value = group.throughput === null || withholdThroughput ? null : round(group.throughput, 1);
+        break;
+      case 'throughput_upload_mbps':
+        value = group.throughput === null || withholdThroughput ? null : round(group.throughput * 0.38, 1);
+        break;
     }
-    out[metric] = FACTS.has(metric) || !withhold ? value : null;
+    out[metric] = FACTS.has(metric) || !withhold || metric.startsWith('throughput_') ? value : null;
   }
   return out;
 }
 
-function row(group: Group, grouped: Set<Dimension>, metrics: Metric[], measurements: number, level: CoverageSummary['level'], time: number | null): ExploreRow {
+function row(
+  group: Group,
+  grouped: Set<Dimension>,
+  metrics: Metric[],
+  measurements: number,
+  level: CoverageSummary['level'],
+  throughputLevel: CoverageSummary['level'],
+  time: number | null,
+): ExploreRow {
   const withhold = level === 'insufficient';
   return {
     time: grouped.has('time') && time !== null ? iso(time) : null,
@@ -240,7 +282,7 @@ function row(group: Group, grouped: Set<Dimension>, metrics: Metric[], measureme
     ip_version: grouped.has('ip_version') ? group.ip_version : null,
     country: grouped.has('country') ? group.country : null,
     asn: grouped.has('asn') ? group.asn : null,
-    values: values(group, metrics, measurements, withhold),
+    values: values(group, metrics, measurements, withhold, throughputLevel === 'insufficient'),
     nodes: group.nodes,
     coverage_level: level,
   };
@@ -293,7 +335,12 @@ export function measurements(ctx: Ctx): Reply<ExploreResult> {
   for (const dimension of dims) groups = expand(ctx, groups, dimension);
   const singleAsn = grouped.has('asn') || (ctx.query.list('asn')?.length ?? 0) === 1;
   // Within one network the number of networks cannot grow, so it does not count against coverage.
-  const levelOf = (group: Group) => coverageLevel(group.nodes, singleAsn ? Math.max(3, group.asns) : group.asns);
+  const levelFor = (nodes: number, asns: number) => coverageLevel(nodes, singleAsn ? Math.max(3, asns) : asns);
+  const levelOf = (group: Group) => levelFor(group.nodes, group.asns);
+  const throughputLevelOf = (group: Group) => {
+    const tested = throughputCoverage(group);
+    return levelFor(tested.nodes, tested.asns);
+  };
 
   let rows: ExploreRow[] = [];
   let truncated = false;
@@ -307,6 +354,7 @@ export function measurements(ctx: Ctx): Reply<ExploreResult> {
     const times = bucketTimes(range, ctx.now);
     for (const group of groups) {
       const level = levelOf(group);
+      const throughputLevel = throughputLevelOf(group);
       for (const start of times) {
         if (isGap(ctx.world.seed, `explore:${group.key}`, start, step)) continue;
         const wave = 1 + (noise(ctx.world.seed, `explore-t:${group.key}`, start / step) - 0.5) * 0.12;
@@ -314,12 +362,15 @@ export function measurements(ctx: Ctx): Reply<ExploreResult> {
           ...group,
           latency: group.latency === null ? null : group.latency * wave,
           success: group.success === null ? null : clamp(group.success + (wave - 1) * 0.02, 0, 1),
+          throughput: group.throughput === null ? null : group.throughput * (2 - wave),
         };
-        rows.push(row(bucket, grouped, metrics, Math.round(group.rate * (step / 60_000)), level, start));
+        rows.push(row(bucket, grouped, metrics, Math.round(group.rate * (step / 60_000)), level, throughputLevel, start));
       }
     }
   } else {
-    rows = groups.map((group) => row(group, grouped, metrics, Math.round(group.rate * (ms / 60_000)), levelOf(group), null));
+    rows = groups.map((group) =>
+      row(group, grouped, metrics, Math.round(group.rate * (ms / 60_000)), levelOf(group), throughputLevelOf(group), null),
+    );
     sortRows(rows, sort);
     if (rows.length > limit) {
       rows = rows.slice(0, limit);

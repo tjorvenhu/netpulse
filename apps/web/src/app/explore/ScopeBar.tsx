@@ -12,7 +12,7 @@ import { useT } from '@/i18n/client';
 
 import styles from './explore.module.css';
 
-export const MEASUREMENT_TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp', 'quic'];
+export const MEASUREMENT_TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp', 'quic', 'throughput'];
 
 /** What every Explore query is narrowed to. null means "all". */
 export interface Scope {

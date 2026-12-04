@@ -61,6 +61,7 @@ export const TARGET_CATEGORIES = [
   'ntp',
   'reference',
   'test',
+  'throughput',
 ] as const satisfies readonly TargetCategory[];
 
 export const NETWORK_TYPES = [

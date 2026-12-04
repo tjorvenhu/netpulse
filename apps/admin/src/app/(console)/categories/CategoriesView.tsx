@@ -22,6 +22,7 @@ const CATEGORIES = [
   'ntp',
   'reference',
   'test',
+  'throughput',
 ] as const satisfies readonly TargetCategory[];
 
 type Row = { key: TargetCategory };

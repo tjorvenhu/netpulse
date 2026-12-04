@@ -60,6 +60,8 @@ export const explore = {
     loss_pct: 'Loss',
     nodes: 'Nodes',
     asns: 'Networks',
+    throughput_mbps: 'Download (Mbit/s)',
+    throughput_upload_mbps: 'Upload (Mbit/s)',
   },
   groups: {
     all: 'All measurements',
@@ -69,6 +71,8 @@ export const explore = {
     sort: 'Order',
     sortByTime: 'By time',
     withheld: 'Groups with too few nodes show their counts but no measured values.',
+    throughputNote:
+      'Download and upload are the median of the throughput tests in the group. Few nodes run them, so these values need enough of those nodes and networks on their own.',
     truncatedTitle: 'Result shortened',
     truncatedText: 'Only the first {limit} groups are shown. Narrow the scope to see the rest.',
     chartTitle: 'Over time',

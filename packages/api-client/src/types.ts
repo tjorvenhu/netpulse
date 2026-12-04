@@ -102,7 +102,7 @@ export type IncidentCategory =
 
 export type TargetCategory =
   | "dns_resolver" | "dns_root" | "dns_tld" | "dns_authoritative" | "cloud" | "cdn" | "ixp" | "isp"
-  | "service" | "anchor" | "ntp" | "reference" | "test";
+  | "service" | "anchor" | "ntp" | "reference" | "test" | "throughput";
 export type TargetStatus = "pending_review" | "approved" | "rejected" | "disabled" | "opted_out";
 export type SchedulerBucket = "regional" | "global_reference" | "supra_regional" | "diagnostic" | "node_to_node";
 
