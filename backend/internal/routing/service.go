@@ -113,6 +113,10 @@ type Service struct {
 	samples    []rateSample
 
 	running atomic.Bool
+
+	// tap, if set, sees every event after classification and validation.
+	// Tests use it; it runs on the processor goroutine.
+	tap func(e *Event)
 }
 
 type rpkiProgress struct {
@@ -489,6 +493,9 @@ func (s *Service) handle(b batch) {
 		if e.Type == Announcement {
 			e.RPKI = s.validate(now, e.Prefix, e.OriginASN).Status
 		}
+		if s.tap != nil {
+			s.tap(e)
+		}
 		s.emit(g.Observe(now, e))
 		switch {
 		case e.Watched:
@@ -609,6 +616,12 @@ func (s *Service) RefreshRPKI(ctx context.Context, force bool) error {
 	fctx, cancel := context.WithTimeout(ctx, s.opt.RPKITimeout)
 	defer cancel()
 	now := s.clock.Now()
+	if cur != nil && now.Sub(cur.dataTime) > 3*s.opt.RPKIRefresh {
+		// "Not modified" has been the answer for several refreshes while
+		// the set aged. A validator publishes a new set every few minutes,
+		// so the cache validators are not to be trusted: ask for the body.
+		s.vrps.etag, s.vrps.lastModified = "", ""
+	}
 	load, err := s.vrps.Fetch(fctx, now, previous, force)
 	info := *s.rpkiInfo.Load()
 	info.lastAttempt = now

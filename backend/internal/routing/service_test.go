@@ -750,3 +750,53 @@ func TestAutoWatchPrefixRules(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceRPKIDoesNotTrustNotModifiedForever(t *testing.T) {
+	// A source that keeps answering "not modified" although its set gets
+	// older must not freeze the data: after three refresh intervals the
+	// request is sent without cache validators.
+	fixture := fixtureBytes(t, "vrps.csv")
+	var conditional, full atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") != "" {
+			conditional.Add(1)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		full.Add(1)
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = w.Write(fixture)
+	}))
+	defer srv.Close()
+	clock := newFakeClock(time.Now())
+	opt := testOptions(nil)
+	opt.RPKIURL = srv.URL
+	opt.RPKIMinVRPs = 100
+	opt.RPKIRefresh = time.Hour
+	s, err := New(Deps{Options: opt, Clock: clock, Log: testLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for i, step := range []struct {
+		advance           time.Duration
+		conditional, full int64
+	}{
+		{0, 0, 1},         // first download
+		{time.Hour, 1, 1}, // not modified
+		{time.Hour, 2, 1}, // not modified
+		{time.Hour, 2, 2}, // the set is older than three intervals: unconditional
+		{time.Hour, 3, 2}, // fresh again: conditional
+	} {
+		clock.advance(step.advance)
+		if err := s.RefreshRPKI(ctx, false); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		if conditional.Load() != step.conditional || full.Load() != step.full {
+			t.Fatalf("step %d: %d conditional and %d full requests, want %d and %d", i, conditional.Load(), full.Load(), step.conditional, step.full)
+		}
+	}
+	if info := s.Status().RPKI; info.State != "ok" || info.NotModified != 3 || info.DataAge > time.Hour+time.Minute {
+		t.Errorf("rpki info %+v", info)
+	}
+}
