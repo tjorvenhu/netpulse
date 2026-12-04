@@ -155,14 +155,12 @@ export const coverage: typeof enCoverage = {
   map: {
     title: 'Karte',
     label: 'Weltkarte des Bedarfs an Abdeckung nach Land',
-    loading: 'Die Karte wird geladen.',
     failed: 'Die Karte konnte nicht gezeichnet werden. Die Tabellen unten enthalten dieselben Daten.',
     legend: 'Bedarf pro Land',
     noData: 'nicht in der Liste',
     needs: 'Offener Bedarf, in der Mitte seines Landes oder seiner Region',
     hint: 'Zeigen Sie auf ein Land oder eine Markierung für Einzelheiten. Die Tabellen unten enthalten dieselben Daten.',
     tooltipCountry: '{country}: {level}, {nodes} von {wanted} Knoten online',
-    tooltipNeed: '{place}: {reason}',
   },
   needs: {
     title: 'Offener Bedarf',
@@ -185,6 +183,7 @@ export const coverage: typeof enCoverage = {
     emptyTitle: 'Kein offener Bedarf',
     emptyText: 'Jeder erfasste Ort und jedes erfasste Netz hat genug Knoten.',
     pledgeHint: 'Eine Zusage heißt, dass Sie dort einen Knoten aufstellen wollen. Andere sehen, wie viele zugesagt haben, nicht wer.',
+    signInToPledge: 'Zum Zusagen anmelden',
   },
   countries: {
     title: 'Länder',

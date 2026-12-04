@@ -1,7 +1,9 @@
 import { settle } from '@netpulse/api-client';
-import { Button, DemoTag, ErrorState, PageHeader, Section, Stat, TimeAgo } from '@netpulse/ui';
+import { Banner, Button, DemoTag, ErrorState, PageHeader, Section, Stat, TimeAgo } from '@netpulse/ui';
 
 import styles from '@/components/community/community.module.css';
+import { CoverageMapView } from '@/components/needmap/CoverageMapView';
+import { MAP_VIEWBOX, worldOutlines } from '@/components/needmap/worldShapes';
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
 import { titled } from '@/lib/metadata';
@@ -10,13 +12,23 @@ import { CoverageTables } from './CoverageTables';
 
 export const generateMetadata = titled('coverage.title');
 
-/** Where the network has nodes and where it needs more: summary, map slot, needs, countries. */
+/** Where the network has nodes and where it needs more: summary, map, needs, countries. */
 export default async function CoveragePage() {
   const { t, fmt } = await getI18n();
   const api = await getApi();
-  const result = await settle(api.public.community.coverageMap());
+  const [result, session] = await Promise.all([
+    settle(api.public.community.coverageMap()),
+    settle(api.public.me.session()),
+  ]);
   const demo = result.envelope?.meta.demo;
   const tag = demo ? <DemoTag /> : undefined;
+
+  let outlines: ReturnType<typeof worldOutlines> = [];
+  try {
+    outlines = worldOutlines();
+  } catch {
+    // The tables below carry the same data; the map is left out.
+  }
 
   return (
     <div className="np-page np-stack">
@@ -61,15 +73,20 @@ export default async function CoveragePage() {
             </div>
           </Section>
 
-          <Section title={t('coverage.map.title')}>
-            {/* Integration point for the 2D map of @netpulse/globe: it replaces the text and
-                receives result.envelope.data (countries with need_level, needs with lat/lon). */}
-            <div className={styles.mapSlot} data-slot="coverage-map">
-              <p role="status">{t('coverage.map.unavailable')}</p>
-            </div>
+          <Section title={t('coverage.map.title')} description={t('coverage.privacy')} aside={tag}>
+            {outlines.length > 0 ? (
+              <CoverageMapView
+                outlines={outlines}
+                viewBox={MAP_VIEWBOX}
+                countries={result.envelope.data.countries}
+                needs={result.envelope.data.needs}
+              />
+            ) : (
+              <Banner tone="neutral">{t('coverage.map.failed')}</Banner>
+            )}
           </Section>
 
-          <CoverageTables map={result.envelope.data} demo={demo} />
+          <CoverageTables map={result.envelope.data} demo={demo} signedIn={session.ok} />
         </>
       )}
     </div>

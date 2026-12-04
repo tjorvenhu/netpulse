@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@netpulse/api-client": "workspace:*",
+    "@netpulse/globe": "workspace:*",
     "@netpulse/i18n": "workspace:*",
     "@netpulse/ui": "workspace:*",
     "lucide-react": "^1.87.0",

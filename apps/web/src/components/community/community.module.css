@@ -140,27 +140,6 @@
   color: var(--np-text-2);
 }
 
-.signIn {
-  display: grid;
-  gap: var(--np-space-4);
-  max-width: 380px;
-}
-
-.mapSlot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 320px;
-  height: min(52vh, 520px);
-  background: var(--np-globe-space);
-  border: 1px solid var(--np-line);
-  border-radius: var(--np-radius-md);
-  color: var(--np-text-2);
-  font-size: var(--np-text-sm);
-  text-align: center;
-  padding: var(--np-space-6);
-}
-
 @media (max-width: 1199.98px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);

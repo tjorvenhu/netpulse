@@ -113,6 +113,9 @@ importers:
       '@netpulse/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@netpulse/globe':
+        specifier: workspace:*
+        version: link:../../packages/globe
       '@netpulse/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

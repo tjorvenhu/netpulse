@@ -154,14 +154,12 @@ export const coverage = {
   map: {
     title: 'Map',
     label: 'World map of coverage needs by country',
-    loading: 'The map is loading.',
     failed: 'The map could not be drawn. The tables below hold the same data.',
     legend: 'Need per country',
     noData: 'not in the list',
     needs: 'Open needs, at the center of their country or region',
     hint: 'Move over a country or a mark for details. The tables below hold the same data.',
     tooltipCountry: '{country}: {level}, {nodes} of {wanted} nodes online',
-    tooltipNeed: '{place}: {reason}',
   },
   needs: {
     title: 'Open needs',
@@ -184,6 +182,7 @@ export const coverage = {
     emptyTitle: 'No open needs',
     emptyText: 'Every tracked place and network has enough nodes.',
     pledgeHint: 'A pledge says you plan to put a node there. Others see how many pledged, not who.',
+    signInToPledge: 'Sign in to pledge',
   },
   countries: {
     title: 'Countries',

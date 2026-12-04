@@ -1,0 +1,141 @@
+/* Flat map of coverage needs. Need is shaded with the sequential scale, not a status color:
+   a gap in coverage is not an outage (docs/design/concept.md). */
+.figure {
+  display: grid;
+  gap: var(--np-space-3);
+  margin: 0;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  background: var(--np-globe-space);
+}
+
+.sea {
+  fill: var(--np-globe-space);
+}
+
+.country {
+  fill: var(--np-surface-2);
+  stroke: var(--np-bg);
+  stroke-width: 0.25;
+  stroke-linejoin: round;
+}
+
+.country[data-need='none'] {
+  fill: var(--np-seq-1);
+}
+
+.country[data-need='low'] {
+  fill: var(--np-seq-2);
+}
+
+.country[data-need='medium'] {
+  fill: var(--np-seq-3);
+}
+
+.country[data-need='high'] {
+  fill: var(--np-seq-4);
+}
+
+.country[data-need='critical'] {
+  fill: var(--np-seq-5);
+}
+
+.map .country:hover {
+  stroke: var(--np-text);
+  stroke-width: 0.4;
+}
+
+.hatch {
+  stroke: var(--np-line-strong);
+  stroke-width: 0.8;
+}
+
+.mark {
+  fill: none;
+  stroke: var(--np-text);
+  stroke-width: 0.45;
+}
+
+.mark[data-level='critical'],
+.mark[data-level='high'] {
+  stroke-width: 0.6;
+}
+
+.map .mark:hover {
+  fill: var(--np-overlay);
+}
+
+.caption {
+  display: grid;
+  gap: var(--np-space-3);
+}
+
+.readout {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-4);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+.legendTitle {
+  color: var(--np-text-3);
+}
+
+.legendList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendList li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.swatch .mark {
+  stroke-width: 1.2;
+}
+
+.swatch .country {
+  stroke: var(--np-line-strong);
+  stroke-width: 1;
+}
+
+.hint {
+  margin: 0;
+  color: var(--np-text-3);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .country,
+  .mark {
+    transition: stroke-width 120ms ease;
+  }
+}
