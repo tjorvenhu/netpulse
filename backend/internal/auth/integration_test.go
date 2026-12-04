@@ -783,7 +783,8 @@ func (c *client) do(method, path string, body any) (*httptest.ResponseRecorder, 
 	rec := httptest.NewRecorder()
 	c.mux.ServeHTTP(rec, r)
 	for _, ck := range rec.Result().Cookies() {
-		if ck.Name == CookieName {
+		// The expiry of the cookie of the former path (legacyCookiePath) is not the session.
+		if (ck.Name == CookieName || ck.Name == AdminCookieName) && ck.Path == "/" {
 			if ck.MaxAge < 0 {
 				c.cookie = nil
 			} else {
@@ -820,6 +821,73 @@ func adminMux(e *env) http.Handler {
 	return mux
 }
 
+// TestSessionCookies checks what the apps rely on when they render a page:
+// the session cookie of each scope has the path "/", so the browser sends it
+// with page requests, and the two scopes use different names. A cookie of
+// the former path that arrives first does not hide a valid one.
+func TestSessionCookies(t *testing.T) {
+	e := newEnv(t, nil)
+	e.user(t, "web@example.org", RoleContributor)
+	e.user(t, "ops@example.org", RoleAnalyst)
+
+	web := http.NewServeMux()
+	rt := httpx.NewRouter(web, "/api/v1", httpx.RealIP(nil), httpx.CSRF(e.s.AllowedOrigins()...), e.s.Sessions(ScopeWeb))
+	e.s.Handlers(ScopeWeb).Mount(rt)
+	cases := []struct {
+		name, origin, prefix, cookie, legacyPath string
+		mux                                      http.Handler
+		email                                    string
+		session                                  string
+	}{
+		{"web", "https://netpulse.example", "/api/v1", CookieName, "/api/v1", web, "web@example.org", "/api/v1/me"},
+		{"admin", "https://ops.netpulse.example", "/api/admin/v1", AdminCookieName, "/api/admin/v1", adminMux(e), "ops@example.org", "/api/admin/v1/session"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &client{t: t, mux: tc.mux, origin: tc.origin}
+			rec, body := c.do("POST", tc.prefix+"/auth/login", LoginRequest{Email: tc.email, Password: "a good password"})
+			if rec.Code != 200 || c.cookie == nil {
+				t.Fatalf("login: %d %v", rec.Code, body)
+			}
+			if c.cookie.Name != tc.cookie || c.cookie.Path != "/" {
+				t.Fatalf("session cookie %s on %s, want %s on /", c.cookie.Name, c.cookie.Path, tc.cookie)
+			}
+			legacyExpired := false
+			for _, ck := range rec.Result().Cookies() {
+				if ck.Name == CookieName && ck.Path == tc.legacyPath && ck.MaxAge < 0 {
+					legacyExpired = true
+				}
+			}
+			if !legacyExpired {
+				t.Fatal("login does not expire the cookie of the former path")
+			}
+
+			r := httptest.NewRequest("GET", tc.session, nil)
+			r.Header.Add("Cookie", tc.cookie+"=stale-token-of-the-former-path")
+			r.AddCookie(c.cookie)
+			got := httptest.NewRecorder()
+			tc.mux.ServeHTTP(got, r)
+			if got.Code != 200 {
+				t.Fatalf("valid cookie after a stale one: %d %s", got.Code, got.Body.String())
+			}
+
+			r = httptest.NewRequest("GET", tc.session, nil)
+			r.Header.Add("Cookie", tc.cookie+"=stale-token-of-the-former-path")
+			got = httptest.NewRecorder()
+			tc.mux.ServeHTTP(got, r)
+			cleared := false
+			for _, ck := range got.Result().Cookies() {
+				if ck.Name == tc.cookie && ck.Path == "/" && ck.MaxAge < 0 {
+					cleared = true
+				}
+			}
+			if got.Code != 401 || !cleared {
+				t.Fatalf("stale cookie alone: %d, cleared %v", got.Code, cleared)
+			}
+		})
+	}
+}
+
 func TestAdminHTTPFlow(t *testing.T) {
 	e := newEnv(t, nil)
 	e.user(t, "admin@example.org", RoleAdministrator)
@@ -841,7 +909,8 @@ func TestAdminHTTPFlow(t *testing.T) {
 	if rec.Code != 200 || c.cookie == nil {
 		t.Fatalf("login: %d %v", rec.Code, body)
 	}
-	if !c.cookie.HttpOnly || !c.cookie.Secure || c.cookie.SameSite != http.SameSiteLaxMode || c.cookie.Path != "/api/admin/v1" {
+	if !c.cookie.HttpOnly || !c.cookie.Secure || c.cookie.SameSite != http.SameSiteLaxMode ||
+		c.cookie.Path != "/" || c.cookie.Name != AdminCookieName {
 		t.Fatalf("cookie attributes: %+v", c.cookie)
 	}
 	var info contract.SessionInfo

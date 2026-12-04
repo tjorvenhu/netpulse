@@ -9700,7 +9700,7 @@ components:
       scheme: bearer
       type: http
     session:
-      description: 'Session cookie. Mutating requests also need the header X-NP-CSRF: 1 and an Origin that matches a configured site URL.'
+      description: 'Session cookie, path /: np_session on /api/v1, np_admin_session on /api/admin/v1. Mutating requests also need the header X-NP-CSRF: 1 and an Origin that matches a configured site URL.'
       in: cookie
       name: np_session
       type: apiKey

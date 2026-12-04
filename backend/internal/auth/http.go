@@ -16,11 +16,26 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 )
 
-// CookieName is the session cookie. The web and the admin session use the
-// same name on different paths, so both can exist on one host (development).
-const CookieName = "np_session"
+// CookieName is the session cookie of the website, AdminCookieName the one of
+// the operations center. Both have the path "/": the apps check the session
+// while they render a page, with the cookies the browser sent for that page.
+// Two names let both sessions exist on one host (development).
+const (
+	CookieName      = "np_session"
+	AdminCookieName = "np_admin_session"
+)
 
-func cookiePath(scope string) string {
+// SessionCookie returns the name of the session cookie of a scope.
+func SessionCookie(scope string) string {
+	if scope == ScopeAdmin {
+		return AdminCookieName
+	}
+	return CookieName
+}
+
+// legacyCookiePath is where np_session lived before it moved to "/". A cookie
+// left there would be sent before the new one on API requests.
+func legacyCookiePath(scope string) string {
 	if scope == ScopeAdmin {
 		return "/api/admin/v1"
 	}
@@ -28,12 +43,19 @@ func cookiePath(scope string) string {
 }
 
 func (s *Service) setCookie(w http.ResponseWriter, scope, token string, expires time.Time) {
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: token, Path: cookiePath(scope), Expires: expires,
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie(scope), Value: token, Path: "/", Expires: expires,
 		HttpOnly: true, Secure: !s.opt.CookieInsecure, SameSite: http.SameSiteLaxMode})
+	s.expireLegacyCookie(w, scope)
 }
 
 func (s *Service) clearCookie(w http.ResponseWriter, scope string) {
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: cookiePath(scope), MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie(scope), Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: !s.opt.CookieInsecure, SameSite: http.SameSiteLaxMode})
+	s.expireLegacyCookie(w, scope)
+}
+
+func (s *Service) expireLegacyCookie(w http.ResponseWriter, scope string) {
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: legacyCookiePath(scope), MaxAge: -1,
 		HttpOnly: true, Secure: !s.opt.CookieInsecure, SameSite: http.SameSiteLaxMode})
 }
 
@@ -72,23 +94,29 @@ func APIKeyFrom(ctx context.Context) (*KeyIdentity, bool) {
 func (s *Service) Sessions(scope string) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			c, err := r.Cookie(CookieName)
-			if err != nil || c.Value == "" {
-				next.ServeHTTP(w, r)
-				return
-			}
-			id, err := s.Authenticate(r.Context(), c.Value, scope)
-			if err != nil {
+			// More than one cookie of the name arrives when a cookie of the
+			// former path is still in the browser: the first valid one counts.
+			seen := false
+			for _, c := range r.CookiesNamed(SessionCookie(scope)) {
+				if c.Value == "" {
+					continue
+				}
+				seen = true
+				id, err := s.Authenticate(r.Context(), c.Value, scope)
+				if err == nil {
+					next.ServeHTTP(w, r.WithContext(WithIdentity(r.Context(), id)))
+					return
+				}
 				var he *httpx.Error
 				if !errors.As(err, &he) {
 					httpx.WriteProblem(w, r, err)
 					return
 				}
-				s.clearCookie(w, scope)
-				next.ServeHTTP(w, r)
-				return
 			}
-			next.ServeHTTP(w, r.WithContext(WithIdentity(r.Context(), id)))
+			if seen {
+				s.clearCookie(w, scope)
+			}
+			next.ServeHTTP(w, r)
 		})
 	}
 }

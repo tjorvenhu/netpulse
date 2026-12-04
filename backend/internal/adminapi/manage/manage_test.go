@@ -138,7 +138,7 @@ func (c *client) do(method, path string, body any) (int, map[string]any, string)
 	}
 	req := httptest.NewRequest(method, core.Prefix+path, rd)
 	if c.token != "" {
-		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: c.token})
+		req.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: c.token})
 	}
 	if method != http.MethodGet {
 		req.Header.Set(httpx.HeaderCSRF, "1")
@@ -291,7 +291,7 @@ func TestAccessByRole(t *testing.T) {
 	}
 	// A mutating request without the CSRF header is refused before the handler.
 	req := httptest.NewRequest("POST", core.Prefix+"/saved-views", strings.NewReader(`{}`))
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: analyst.token})
+	req.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: analyst.token})
 	rec := httptest.NewRecorder()
 	e.mux.ServeHTTP(rec, req)
 	if rec.Code != 403 {

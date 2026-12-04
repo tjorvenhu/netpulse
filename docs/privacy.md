@@ -171,7 +171,7 @@ platform only by its key and address.
 |---|---|---|
 | Client address, path, status, duration of each request | the server log and the reverse proxy log | written to the container output. Retention is set by the deployment's log system, not by NetPulse |
 | Rate limit counters per address | memory of the server process | gone on restart |
-| Cookie `np_session` | the browser | set at sign-in only. The contract defines no other cookie and no tracking |
+| Cookies `np_session` (website) and `np_admin_session` (operations center) | the browser | set at sign-in only. The contract defines no other cookie and no tracking |
 | Opt-out and abuse reports: contact, subject, message | `abuse_reports`, `target_blocklist.requested_by` | see `security/abuse-and-opt-out.md` |
 
 The public site works without an account and without a cookie. The software contains no

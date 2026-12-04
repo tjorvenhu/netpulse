@@ -521,7 +521,7 @@ func openStream(t *testing.T, ctx context.Context, url, cookie string) <-chan ss
 		t.Fatal(err)
 	}
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: cookie})
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

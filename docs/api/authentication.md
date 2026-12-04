@@ -43,11 +43,14 @@ create one account (advisory lock). The creation is recorded in the audit log (`
 
 ## Sessions
 
-- Cookie `np_session`: 256 random bits, `HttpOnly`, `Secure`, `SameSite=Lax`. The database stores
+- Session cookies `np_session` and `np_admin_session`: 256 random bits, `HttpOnly`, `Secure`, `SameSite=Lax`. The database stores
   only the SHA-256 of the token.
-- Two scopes with separate cookies: `web` (path `/api/v1`, 14 days idle, 30 days absolute) and
-  `admin` (path `/api/admin/v1`, 1 hour idle, 12 hours absolute). A contributor account cannot open
-  an admin session.
+- Two scopes with separate cookies, both on path `/`: `web` (`np_session`, 14 days idle, 30 days
+  absolute) and `admin` (`np_admin_session`, 1 hour idle, 12 hours absolute). The path is `/`
+  because the apps check the session while they render a page, with the cookies the browser sends
+  for that page. Two names keep both sessions apart on one host (development). A cookie of the
+  former paths (`/api/v1`, `/api/admin/v1`) is expired at the next sign-in. A contributor account
+  cannot open an admin session.
 - The token is replaced when the privileges of the session change (after the second factor, after a
   password change). Enabling a second factor, changing or resetting the password, a role change and
   disabling an account end the other sessions of the account.

@@ -218,7 +218,7 @@ func (e *env) sendCtx(ctx context.Context, method, fullPath, token string, ident
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if token != "" {
-		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+		r.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: token})
 	}
 	if identity != nil {
 		r = r.WithContext(auth.WithIdentity(r.Context(), identity))
