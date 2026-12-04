@@ -116,7 +116,10 @@ func (s *Service) ownNodes(ctx context.Context, userID, nodeID string) ([]nodeJS
 		}
 		n.TrustScore = round1(float64(trust))
 		n.Contribution.Rarity = round4(float64(rarity))
-		n.Stats.Uptime30d = f64(up)
+		if up != nil {
+			v := round4(float64(*up))
+			n.Stats.Uptime30d = &v
+		}
 		if n.Country != nil {
 			c := strings.TrimSpace(*n.Country)
 			n.Country = &c
