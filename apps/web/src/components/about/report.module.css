@@ -1,0 +1,33 @@
+/* The report form: one column of fields, as wide as a line of text. */
+.form {
+  display: grid;
+  gap: var(--np-space-5);
+  max-width: 640px;
+}
+
+.note,
+.reference {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--np-text-3);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+.reference {
+  color: var(--np-text-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-3);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  justify-self: start;
+  width: fit-content;
+}

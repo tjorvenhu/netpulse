@@ -1,0 +1,6 @@
+/* The measurement types table: the name of the type stands out from its description. */
+:global(.site-table) th.type {
+  white-space: nowrap;
+  color: var(--np-text);
+  font-weight: var(--np-weight-medium);
+}

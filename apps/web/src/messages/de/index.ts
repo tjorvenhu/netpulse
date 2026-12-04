@@ -1,8 +1,10 @@
+import { about, report } from './about';
 import { account, auth } from './account';
 import { apiDocs, community, coverage } from './community';
 import { countries } from './countries';
 import { data } from './data';
 import { explore } from './explore';
+import { apiKeys, notify } from './integrations';
 import { ixps } from './ixps';
 import { join } from './join';
 import { overview } from './overview';
@@ -35,4 +37,8 @@ export const de = {
   account,
   community,
   coverage,
+  about,
+  report,
+  apiKeys,
+  notify,
 };
