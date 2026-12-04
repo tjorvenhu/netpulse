@@ -43,7 +43,7 @@ func TestSpreadAddr(t *testing.T) {
 }
 
 func TestOptionsCheck(t *testing.T) {
-	base := options{URL: "http://server:8080/", Token: "t", Agents: 10, EnrollRate: 1, EnrollWorkers: 1, Duration: time.Minute, SuccessRate: 0.9}
+	base := options{URL: "http://server:8080/", Token: "t", Agents: 10, EnrollRate: 1, EnrollWorkers: 1, Duration: time.Minute, SuccessRate: 0.9, RateFactor: 1}
 	tests := []struct {
 		name   string
 		mutate func(o *options)
@@ -57,6 +57,7 @@ func TestOptionsCheck(t *testing.T) {
 		{"xff prefix fits", func(o *options) { o.XFFCIDR, o.Agents = "198.18.0.0/24", 254 }, true},
 		{"xff prefix not ipv4", func(o *options) { o.XFFCIDR = "2001:db8::/48" }, false},
 		{"success rate", func(o *options) { o.SuccessRate = 1.5 }, false},
+		{"rate factor", func(o *options) { o.RateFactor = 0 }, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

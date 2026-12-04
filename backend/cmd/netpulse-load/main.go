@@ -57,6 +57,7 @@ type options struct {
 
 	QueueMax    int
 	SuccessRate float64
+	RateFactor  float64 // results per task interval; above 1 is more than the plan asks for
 	ReportPath  string
 }
 
@@ -77,6 +78,7 @@ func main() {
 	flag.IntVar(&o.SSE, "sse", 0, "open event streams (GET /api/v1/stream)")
 	flag.IntVar(&o.QueueMax, "queue-max", 10000, "results an agent buffers before it drops the oldest")
 	flag.Float64Var(&o.SuccessRate, "success-rate", 0.97, "share of generated results that are successful")
+	flag.Float64Var(&o.RateFactor, "rate-factor", 1, "results per task and plan interval: 1 is what the plan asks for, above 1 drives ingest harder than the plan (the server allows a node its plan rate times 3 plus 120 results per minute)")
 	flag.StringVar(&o.ReportPath, "report", "", "write the JSON report here instead of stdout")
 	flag.Parse()
 
@@ -120,6 +122,8 @@ func (o *options) check() error {
 		return errors.New("-duration must be positive")
 	case o.SuccessRate < 0 || o.SuccessRate > 1:
 		return errors.New("-success-rate must be between 0 and 1")
+	case o.RateFactor <= 0 || o.RateFactor > 100:
+		return errors.New("-rate-factor must be above 0 and at most 100")
 	}
 	if o.XFFCIDR != "" {
 		p, err := netip.ParsePrefix(o.XFFCIDR)

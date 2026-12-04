@@ -262,6 +262,7 @@ type params struct {
 	Readers    int
 	SSE        int
 	EnrollRate float64
+	RateFactor float64
 	SkipBuild  bool
 	Keep       bool
 }
@@ -284,10 +285,13 @@ func loadParams(t *testing.T) params {
 	p := params{
 		Warmup: envDuration("NETPULSE_LOAD_WARMUP", 3*time.Minute), Duration: envDuration("NETPULSE_LOAD_DURATION", 5*time.Minute),
 		Drain: envDuration("NETPULSE_LOAD_DRAIN", 2*time.Minute), Readers: envInt("NETPULSE_LOAD_READERS", 0), SSE: envInt("NETPULSE_LOAD_SSE", 0),
-		EnrollRate: 20, SkipBuild: os.Getenv("NETPULSE_LOAD_SKIP_BUILD") == "1", Keep: os.Getenv("NETPULSE_LOAD_KEEP") == "1",
+		EnrollRate: 20, RateFactor: 1, SkipBuild: os.Getenv("NETPULSE_LOAD_SKIP_BUILD") == "1", Keep: os.Getenv("NETPULSE_LOAD_KEEP") == "1",
 	}
 	if v, err := strconv.ParseFloat(os.Getenv("NETPULSE_LOAD_ENROLL_RATE"), 64); err == nil && v > 0 {
 		p.EnrollRate = v
+	}
+	if v, err := strconv.ParseFloat(os.Getenv("NETPULSE_LOAD_RATE_FACTOR"), 64); err == nil && v > 0 {
+		p.RateFactor = v
 	}
 	sizes := os.Getenv("NETPULSE_LOAD_AGENTS")
 	if sizes == "" {
@@ -337,7 +341,7 @@ func runSize(t *testing.T, p params, agents int, build bool) {
 	s := newStack(t, fmt.Sprintf("%d", agents))
 	res := &result{Project: s.project, Date: time.Now().UTC().Format(time.RFC3339), Server: map[string]any{},
 		Params: map[string]any{"agents": agents, "warmup": p.Warmup.String(), "duration": p.Duration.String(), "drain": p.Drain.String(),
-			"readers": p.Readers, "sse": p.SSE, "enroll_rate": p.EnrollRate}}
+			"readers": p.Readers, "sse": p.SSE, "enroll_rate": p.EnrollRate, "rate_factor": p.RateFactor}}
 	s.logf("compose project %s, artifacts %s", s.project, s.dir)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -417,7 +421,7 @@ VALUES (gen_random_uuid(), sha256('%s'::bytea), 'load test', 'platform', true, %
 	args := []string{"--profile", "generator", "run", "--rm", "--no-deps", "load",
 		"-url", "http://server:8080", "-agents", strconv.Itoa(agents), "-enroll-rate", fmt.Sprint(p.EnrollRate),
 		"-warmup", p.Warmup.String(), "-duration", p.Duration.String(), "-drain", p.Drain.String(),
-		"-xff-cidr", agentRange, "-readers", strconv.Itoa(p.Readers), "-sse", strconv.Itoa(p.SSE), "-report", "/out/report.json"}
+		"-xff-cidr", agentRange, "-readers", strconv.Itoa(p.Readers), "-sse", strconv.Itoa(p.SSE), "-rate-factor", fmt.Sprint(p.RateFactor), "-report", "/out/report.json"}
 	s.logf("generator: %s", strings.Join(args[6:], " "))
 	genStart := time.Now()
 	// The metrics are read once in the middle of the window.

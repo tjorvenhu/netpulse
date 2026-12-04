@@ -108,9 +108,10 @@ type simAgent struct {
 }
 
 type taskRun struct {
-	t    protocol.Task
-	next time.Time
-	base float64 // typical round trip in ms of this pair
+	t     protocol.Task
+	every time.Duration // the task interval divided by -rate-factor
+	next  time.Time
+	base  float64 // typical round trip in ms of this pair
 }
 
 func newTransport() *http.Transport {
@@ -358,14 +359,15 @@ func (a *simAgent) fetchPlan(ctx context.Context) {
 			if t.IntervalSec <= 0 {
 				continue
 			}
+			every := time.Duration(float64(t.IntervalSec) * float64(time.Second) / f.o.RateFactor)
 			if tr, ok := old[t.ID]; ok {
-				tr.t = t
+				tr.t, tr.every = t, every
 				runs = append(runs, tr)
 				continue
 			}
 			// First run somewhere in the first interval, like the agent's
 			// jitter.
-			runs = append(runs, &taskRun{t: t, next: now.Add(time.Duration(a.rng.Int64N(int64(t.IntervalSec) * int64(time.Second)))),
+			runs = append(runs, &taskRun{t: t, every: every, next: now.Add(time.Duration(a.rng.Int64N(int64(every)))),
 				base: 5 + a.rng.Float64()*120})
 		}
 	}
@@ -380,7 +382,7 @@ func (a *simAgent) generate(now time.Time) {
 	for _, tr := range a.tasks {
 		for !now.Before(tr.next) {
 			r := fakeResult(a.rng, tr.t, tr.next, tr.next.Add(time.Duration(a.rng.Int64N(int64(time.Second)))), tr.base, f.o.SuccessRate)
-			tr.next = tr.next.Add(time.Duration(tr.t.IntervalSec) * time.Second)
+			tr.next = tr.next.Add(tr.every)
 			if r.StartedAt.After(now) {
 				r.StartedAt = now.UTC()
 			}

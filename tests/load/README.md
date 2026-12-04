@@ -31,6 +31,7 @@ Without `NETPULSE_TEST_LOAD=1` the test skips itself, so `go test ./...` stays f
 | `NETPULSE_LOAD_READERS` | `0` | anonymous readers of the public API, one request every 2 s each |
 | `NETPULSE_LOAD_SSE` | `0` | open event streams (`/api/v1/stream`) |
 | `NETPULSE_LOAD_ENROLL_RATE` | `20` | enrollments per second during the ramp |
+| `NETPULSE_LOAD_RATE_FACTOR` | `1` | results per task and plan interval. `1` is what the plans ask for. Above 1 every task reports that many times per interval, to drive ingest harder than the built-in catalog does; the server accepts it up to its per-node budget (its plan rate times 3 plus 120 results per minute, `agentapi.Config.ResultHeadroom`, `resultBaseline`) |
 | `NETPULSE_LOAD_SKIP_BUILD=1` | | use the images `netpulse-load-server:local` and `netpulse-load-generator:local` as they are |
 | `NETPULSE_LOAD_KEEP=1` | | leave the stack running at the end (the log names the `down -v` command) |
 | `NETPULSE_LOAD_MACHINE` | | free text about the host (CPU, memory), copied into the result |

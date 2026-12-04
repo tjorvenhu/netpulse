@@ -154,7 +154,7 @@ func (o options) public() map[string]any {
 	return map[string]any{
 		"url": o.URL, "audience": o.Audience, "agents": o.Agents, "enroll_rate": o.EnrollRate, "enroll_workers": o.EnrollWorkers,
 		"warmup": o.Warmup.String(), "duration": o.Duration.String(), "drain": o.Drain.String(), "xff_cidr": o.XFFCIDR,
-		"readers": o.Readers, "reader_pause": o.ReaderPause.String(), "sse": o.SSE, "queue_max": o.QueueMax, "success_rate": o.SuccessRate,
+		"readers": o.Readers, "reader_pause": o.ReaderPause.String(), "sse": o.SSE, "queue_max": o.QueueMax, "success_rate": o.SuccessRate, "rate_factor": o.RateFactor,
 	}
 }
 
@@ -174,7 +174,7 @@ func (r *report) finish(o options, f *fleet, rec *recorder, rs *readerStats, now
 	for _, a := range f.agents {
 		a.mu.Lock()
 		for _, tr := range a.tasks {
-			perSec += 1 / float64(tr.t.IntervalSec)
+			perSec += 1 / tr.every.Seconds()
 		}
 		a.mu.Unlock()
 	}
