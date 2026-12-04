@@ -102,6 +102,9 @@ const (
 	PermRolesWrite     = "roles.write" // grant or change administrator roles
 	PermSchedulerReset = "scheduler.emergency_reset"
 	PermKeysRotate     = "keys.rotate"
+	// Update the server stack through the host updater: pulls new images
+	// and restarts every service of the installation.
+	PermSystemUpdate = "system.update"
 )
 
 // permissionMinRole is the RBAC matrix: the lowest role that holds a
@@ -127,6 +130,7 @@ var permissionMinRole = map[string]Role{
 	PermNotificationsWrite: RoleAdministrator, PermStorageWrite: RoleAdministrator,
 
 	PermRolesWrite: RoleSuperAdmin, PermSchedulerReset: RoleSuperAdmin, PermKeysRotate: RoleSuperAdmin,
+	PermSystemUpdate: RoleSuperAdmin,
 }
 
 // MinRole returns the lowest role holding a permission. ok is false for an

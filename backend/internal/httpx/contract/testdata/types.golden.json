@@ -831,6 +831,47 @@
     "silent_since",
     "state"
   ],
+  "ServerUpdateJob": [
+    "backup",
+    "finished_at",
+    "from_version",
+    "id",
+    "log_tail",
+    "message",
+    "reason",
+    "requested_at",
+    "rolled_back",
+    "started_at",
+    "state",
+    "updated_at",
+    "version"
+  ],
+  "ServerUpdateRelease": [
+    "html_url",
+    "notes",
+    "notes_truncated",
+    "published_at",
+    "verified",
+    "version"
+  ],
+  "ServerUpdateRequest": [
+    "version"
+  ],
+  "ServerUpdateStatus": [
+    "available",
+    "blocked_reason",
+    "can_request",
+    "check_error",
+    "checked_at",
+    "enabled",
+    "history",
+    "host_version",
+    "installed_version",
+    "job",
+    "update_available",
+    "updater_heartbeat_at",
+    "updater_installed"
+  ],
   "SessionInfo": [
     "expires_at",
     "mfa_setup_required",

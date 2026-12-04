@@ -6,6 +6,7 @@
 //	netpulse-server version      print the build version
 //	netpulse-server controller-key list|create|retire|deactivate  rotate the plan signing key
 //	netpulse-server rekey [-dry-run]  re-seal stored secrets with the current NETPULSE_SECRET_KEY
+//	netpulse-server update-latest|update-check  release checks of the host updater (update_cmd.go)
 package main
 
 import (
@@ -38,8 +39,10 @@ func main() {
 			os.Exit(runControllerKey(os.Args[2:]))
 		case "rekey":
 			os.Exit(runRekey(os.Args[2:]))
+		case "update-latest", "update-check":
+			os.Exit(runUpdate(context.Background(), os.Args[1], os.Args[2:], os.Stdout, os.Stderr))
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version, controller-key, rekey)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version, controller-key, rekey, update-latest, update-check)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}

@@ -107,6 +107,10 @@ type Config struct {
 	// administrator still runs.
 	DiscoverySync bool
 	SMTP          SMTP
+	// UpdaterDir is the directory shared with the host updater
+	// (NETPULSE_UPDATER_DIR, internal/updater). Empty: the operations
+	// center cannot update the stack.
+	UpdaterDir string
 
 	// Getenv is the source Load read from. Packages with many options of
 	// their own (routing) parse them from it.
@@ -220,6 +224,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		DataDir:          l.str("NETPULSE_DATA_DIR", "data"),
 		GeoIPFixedFile:   l.str("NETPULSE_GEOIP_FIXED_FILE", ""),
 		DiscoverySync:    l.boolean("NETPULSE_DISCOVERY_SYNC", true),
+		UpdaterDir:       l.str("NETPULSE_UPDATER_DIR", ""),
 		SMTP: SMTP{
 			Addr:        l.str("NETPULSE_SMTP_ADDR", ""),
 			From:        l.str("NETPULSE_SMTP_FROM", ""),

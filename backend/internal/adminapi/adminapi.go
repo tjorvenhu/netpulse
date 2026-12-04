@@ -44,6 +44,7 @@ type (
 	InstanceSource   = core.InstanceSource
 	QueueSource      = core.QueueSource
 	QueueInfo        = core.QueueInfo
+	UpdateSource     = core.UpdateSource
 )
 
 // API is the admin API. Create it with New, then call Mount once.

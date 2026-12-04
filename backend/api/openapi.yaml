@@ -8654,6 +8654,160 @@ components:
         - silent_since
         - state
       type: object
+    ServerUpdateJob:
+      properties:
+        backup:
+          type:
+            - string
+            - "null"
+        finished_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        from_version:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        log_tail:
+          items:
+            type: string
+          type: array
+        message:
+          type: string
+        reason:
+          type:
+            - string
+            - "null"
+        requested_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        rolled_back:
+          type: boolean
+        started_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        state:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          type: string
+      required:
+        - backup
+        - finished_at
+        - from_version
+        - id
+        - log_tail
+        - message
+        - reason
+        - requested_at
+        - rolled_back
+        - started_at
+        - state
+        - updated_at
+        - version
+      type: object
+    ServerUpdateRelease:
+      properties:
+        html_url:
+          type: string
+        notes:
+          type: string
+        notes_truncated:
+          type: boolean
+        published_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        verified:
+          type: boolean
+        version:
+          type: string
+      required:
+        - html_url
+        - notes
+        - notes_truncated
+        - published_at
+        - verified
+        - version
+      type: object
+    ServerUpdateRequest:
+      properties:
+        version:
+          type: string
+      required:
+        - version
+      type: object
+    ServerUpdateStatus:
+      properties:
+        available:
+          anyOf:
+            - $ref: '#/components/schemas/ServerUpdateRelease'
+            - type: "null"
+        blocked_reason:
+          type:
+            - string
+            - "null"
+        can_request:
+          type: boolean
+        check_error:
+          type:
+            - string
+            - "null"
+        checked_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        enabled:
+          type: boolean
+        history:
+          items:
+            $ref: '#/components/schemas/ServerUpdateJob'
+          type: array
+        host_version:
+          type:
+            - string
+            - "null"
+        installed_version:
+          type: string
+        job:
+          anyOf:
+            - $ref: '#/components/schemas/ServerUpdateJob'
+            - type: "null"
+        update_available:
+          type: boolean
+        updater_heartbeat_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        updater_installed:
+          type: boolean
+      required:
+        - available
+        - blocked_reason
+        - can_request
+        - check_error
+        - checked_at
+        - enabled
+        - history
+        - host_version
+        - installed_version
+        - job
+        - update_available
+        - updater_heartbeat_at
+        - updater_installed
+      type: object
     SessionInfo:
       properties:
         expires_at:
@@ -19761,6 +19915,101 @@ paths:
       x-auth: permission
       x-needs: Instances
       x-permission: settings.write
+  /api/admin/v1/system/update:
+    get:
+      operationId: get_api_admin_v1_system_update
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ServerUpdateStatus'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Installed and available server version, and the state of the host updater
+      tags:
+        - Overview
+      x-auth: permission
+      x-permission: system.read
+    post:
+      operationId: post_api_admin_v1_system_update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerUpdateRequest'
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ServerUpdateJob'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Ask the host updater to update the server stack to a release (the stack restarts)
+      tags:
+        - Overview
+      x-auth: permission
+      x-permission: system.update
   /api/admin/v1/targets:
     get:
       operationId: get_api_admin_v1_targets

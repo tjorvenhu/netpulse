@@ -2873,6 +2873,51 @@ export interface ServerInstance {
   state: string;
 }
 
+export interface ServerUpdateJob {
+  backup: string | null;
+  finished_at: string | null;
+  from_version: string | null;
+  id: string;
+  log_tail: string[];
+  message: string;
+  reason: string | null;
+  requested_at: string | null;
+  rolled_back: boolean;
+  started_at: string | null;
+  state: string;
+  updated_at: string;
+  version: string;
+}
+
+export interface ServerUpdateRelease {
+  html_url: string;
+  notes: string;
+  notes_truncated: boolean;
+  published_at: string | null;
+  verified: boolean;
+  version: string;
+}
+
+export interface ServerUpdateRequest {
+  version: string;
+}
+
+export interface ServerUpdateStatus {
+  available: ServerUpdateRelease | null;
+  blocked_reason: string | null;
+  can_request: boolean;
+  check_error: string | null;
+  checked_at: string | null;
+  enabled: boolean;
+  history: ServerUpdateJob[];
+  host_version: string | null;
+  installed_version: string;
+  job: ServerUpdateJob | null;
+  update_available: boolean;
+  updater_heartbeat_at: string | null;
+  updater_installed: boolean;
+}
+
 export interface SessionInfo {
   expires_at: string;
   mfa_setup_required?: boolean;
@@ -3526,6 +3571,8 @@ export interface OperationResponses {
   "GET /api/admin/v1/stream": string;
   "GET /api/admin/v1/system/health": SystemHealth;
   "POST /api/admin/v1/system/instances/{instance}/retire": ServerInstance;
+  "GET /api/admin/v1/system/update": ServerUpdateStatus;
+  "POST /api/admin/v1/system/update": ServerUpdateJob;
   "GET /api/admin/v1/targets": AdminTarget[];
   "POST /api/admin/v1/targets": AdminTarget;
   "POST /api/admin/v1/targets/merge": AdminTarget;
@@ -3705,6 +3752,7 @@ export interface OperationBodies {
   "POST /api/admin/v1/scheduler/resume": EmergencyResume;
   "PATCH /api/admin/v1/settings": Record<string, unknown>;
   "PATCH /api/admin/v1/storage/retention": RetentionPatch;
+  "POST /api/admin/v1/system/update": ServerUpdateRequest;
   "POST /api/admin/v1/targets": TargetInput;
   "POST /api/admin/v1/targets/merge": TargetMerge;
   "PATCH /api/admin/v1/targets/{id}": TargetInput;
@@ -3909,6 +3957,8 @@ export interface OperationQueries {
   "GET /api/admin/v1/stream": "events";
   "GET /api/admin/v1/system/health": never;
   "POST /api/admin/v1/system/instances/{instance}/retire": never;
+  "GET /api/admin/v1/system/update": never;
+  "POST /api/admin/v1/system/update": never;
   "GET /api/admin/v1/targets": "anchor" | "asn" | "category" | "country" | "cursor" | "enabled" | "limit" | "protocol" | "provider" | "q" | "scope" | "sort" | "source" | "status" | "tag";
   "POST /api/admin/v1/targets": never;
   "POST /api/admin/v1/targets/merge": never;

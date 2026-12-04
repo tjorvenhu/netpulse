@@ -79,6 +79,9 @@ type Deps struct {
 	// ChannelTester sends the test message of a notification channel
 	// (POST /notifications/channels/{id}/test). nil: that route answers 503.
 	ChannelTester ChannelTester
+	// Updater is the host updater (GET and POST /system/update). nil: the
+	// feature is reported as disabled.
+	Updater UpdateSource
 
 	// OnPlanChange is called after a committed change to plans, targets,
 	// the blocklist, jobs or campaigns, so the scheduler plans again now
@@ -91,6 +94,16 @@ type Deps struct {
 // notify engine.
 type ChannelTester interface {
 	SendTest(ctx context.Context, id uuid.UUID) error
+}
+
+// UpdateSource reads the state of the host updater and writes update
+// requests for it. Request calls audit before it writes the request and
+// writes nothing when audit fails; Withdraw removes a request whose
+// transaction did not commit. Implemented by internal/updater.
+type UpdateSource interface {
+	Status(ctx context.Context) (contract.ServerUpdateStatus, error)
+	Request(ctx context.Context, version string, audit func(job contract.ServerUpdateJob) error) (contract.ServerUpdateJob, error)
+	Withdraw(id string)
 }
 
 // Simulator computes what a measurement plan would cause before it is
