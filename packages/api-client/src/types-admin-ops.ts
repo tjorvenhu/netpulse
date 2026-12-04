@@ -38,7 +38,6 @@ export type {
   Delivery,
   ExternalStatusEvent,
   IDLabel,
-  IDName,
   IncidentCreate,
   IncidentEventCreate,
   IncidentPatch,
@@ -88,6 +87,7 @@ export type {
 export type {
   ChannelConfig,
   CreatedAPIKey,
+  IDName,
   IncidentAnalysis,
   IncidentEntity,
   IncidentExternalStatus,

@@ -23,12 +23,32 @@ export type {
   Export as AccountExport,
   MFADisableRequest,
   MFAEnabledResponse,
+  MFAStatus,
+  MyInvitation,
+  Organization,
+  OrganizationDetail,
+  OrganizationInvitation,
+  OrganizationMember,
+  OrganizationNode,
+  OrganizationToken,
+  OrganizationTokenCreated,
+  Passkey,
+  PasskeyOptions,
+  PasskeyRegistered,
+  PublicOrganization,
   RecoveryCodesResponse,
   RegisterRequest,
   SessionView,
   StatusResponse,
   TOTPSetup,
 } from './types-public';
+export type {
+  AdminOrganization,
+  AdminOrganizationDetail,
+  AdminOrganizationMember,
+  AdminOrganizationNode,
+} from './types-admin';
+export * from './webauthn';
 export * from './client';
 export * from './client-admin-ops';
 export * from './errors';
