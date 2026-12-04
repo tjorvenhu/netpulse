@@ -27,6 +27,7 @@ import (
 	"github.com/tjorvenhu/netpulse/agent/internal/engine"
 	"github.com/tjorvenhu/netpulse/agent/internal/limits"
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/all"
+	"github.com/tjorvenhu/netpulse/agent/internal/privs"
 	"github.com/tjorvenhu/netpulse/agent/internal/state"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -49,6 +50,9 @@ type app struct {
 	environ []string
 	// knobs shorten the timing in tests. Zero in the real binary.
 	knobs engine.TestKnobs
+
+	netRawRaised bool
+	netRawErr    error
 }
 
 type invocation struct {
@@ -59,7 +63,9 @@ type invocation struct {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := (&app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ()}).main(ctx, os.Args[1:])
+	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ()}
+	a.netRawRaised, a.netRawErr = privs.RaiseNetRaw()
+	code := a.main(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
 }
@@ -228,6 +234,12 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 		"controller", cfg.Controller.String(), "state_dir", cfg.StateDir, "config_file", cfg.File,
 		"profile", string(cfg.Profile), "max_concurrent", local.MaxConcurrent, "max_rps", local.MaxRequestsPerSec,
 		"key_fingerprint", eng.Identity().Fingerprint())
+	switch {
+	case a.netRawErr != nil:
+		log.Warn("CAP_NET_RAW is permitted but could not be made effective, raw ICMP sockets stay unavailable", "error", a.netRawErr.Error())
+	case a.netRawRaised:
+		log.Info("CAP_NET_RAW made effective for raw ICMP sockets")
+	}
 	if cfg.AllowInsecureController && cfg.Controller.Scheme == "http" {
 		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. For local tests only.")
 	}

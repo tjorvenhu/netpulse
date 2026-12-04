@@ -1,0 +1,83 @@
+# NetPulse measurement agent, systemd unit.
+#
+# Install (as root):
+#
+#   useradd --system --user-group --home-dir /var/lib/netpulse --shell /usr/sbin/nologin netpulse
+#   install -m 0755 netpulse-agent /usr/local/bin/netpulse-agent
+#   install -d -m 0750 -o root -g netpulse /etc/netpulse
+#   install -m 0640 -o root -g netpulse agent.conf /etc/netpulse/agent.conf
+#   install -m 0644 netpulse-agent.service /etc/systemd/system/netpulse-agent.service
+#   systemctl daemon-reload
+#   systemctl enable --now netpulse-agent
+#
+# /etc/netpulse/agent.conf holds NETPULSE_* lines (see agent/README.md). The
+# agent reads the file itself, so it is not named here.
+#
+# Check before the first start:
+#
+#   sudo -u netpulse /usr/local/bin/netpulse-agent selftest
+
+[Unit]
+Description=NetPulse measurement agent
+Documentation=https://github.com/tjorvenhu/netpulse/tree/main/agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=netpulse
+Group=netpulse
+ExecStart=/usr/local/bin/netpulse-agent run
+# Exit status 2 is a configuration error: restarting does not fix it.
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=2
+TimeoutStopSec=30
+
+# The only privilege: raw ICMP sockets. Remove both lines to run without any;
+# ping then uses unprivileged datagram sockets where
+# net.ipv4.ping_group_range allows the netpulse group.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+
+# File system: everything read-only except the state directory.
+# StateDirectory creates /var/lib/netpulse for the service user. If
+# NETPULSE_STATE_DIR points elsewhere, change both lines.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+StateDirectory=netpulse
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/netpulse
+UMask=0077
+
+# Kernel and process surface.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# The agent speaks IPv4 and IPv6 and nothing else.
+RestrictAddressFamilies=AF_INET AF_INET6
+
+# Resource limits. They fit the profiles minimal and balanced with room to
+# spare; raise MemoryMax and CPUQuota for high_performance and anchor.
+MemoryHigh=192M
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=256
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

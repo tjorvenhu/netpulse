@@ -170,11 +170,16 @@ func checkCapabilities(local limits.Local, caps protocol.Capabilities, unavailab
 		case !allowed:
 			rep.add(name, checkInfo, "available, switched off by "+config.Prefix+"ALLOWED_TYPES")
 		case t == protocol.TypePing:
-			method := "unprivileged datagram sockets"
-			if caps.ICMPRaw {
-				method = "raw sockets"
+			switch {
+			case caps.ICMPRaw && caps.ICMPDatagram:
+				rep.add(name, checkOK, "unprivileged datagram sockets and raw sockets")
+			case caps.ICMPRaw:
+				rep.add(name, checkOK, "raw sockets")
+			case caps.Missing["icmp_raw"] != "":
+				rep.add(name, checkOK, "unprivileged datagram sockets; raw sockets: "+caps.Missing["icmp_raw"])
+			default:
+				rep.add(name, checkOK, "unprivileged datagram sockets")
 			}
-			rep.add(name, checkOK, method)
 		default:
 			rep.add(name, checkOK, "")
 		}

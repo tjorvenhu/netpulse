@@ -1,0 +1,10 @@
+# Used instead of a .dockerignore at the context root when building with
+# -f agent/Dockerfile. The image needs the two Go modules and nothing else.
+*
+!agent/
+!protocol/
+agent/packaging/
+agent/README.md
+**/*.exe
+**/*.test
+**/*.out
