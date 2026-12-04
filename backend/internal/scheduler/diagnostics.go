@@ -23,7 +23,7 @@ const (
 	DiagnosticDefaultDuration = 600  // seconds
 	DiagnosticMaxDuration     = 1800 // seconds
 	DiagnosticDefaultRepeat   = 3
-	DiagnosticMaxRepeat       = 10
+	DiagnosticMaxRepeat       = protocol.MaxJobRepeat
 	DiagnosticMaxTypes        = 3
 	// DiagnosticMaxCampaigns bounds how often the same incident may diagnose
 	// the same target with the same measurement type.
@@ -61,7 +61,7 @@ type DiagnosticRequest struct {
 	AffectedASNs      []int64  `json:"affected_asns,omitempty"`
 	MaxNodes          int      `json:"max_nodes,omitempty"`    // default 8, cap 20
 	DurationSec       int      `json:"duration_sec,omitempty"` // default 600, cap 1800
-	Repeat            int      `json:"repeat,omitempty"`       // runs per node, default 3, cap 10
+	Repeat            int      `json:"repeat,omitempty"`       // runs per node, default 3, cap protocol.MaxJobRepeat
 	CreatedBy         string   `json:"created_by,omitempty"`   // user ID, empty for the intelligence engine
 }
 

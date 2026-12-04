@@ -23,7 +23,7 @@ import (
 const DefaultPlanValidity = 2 * time.Hour
 
 // maxPlanJobs bounds the one-off jobs delivered in one plan.
-const maxPlanJobs = 200
+const maxPlanJobs = protocol.MaxPlanJobs
 
 var knownTypes = func() map[string]bool {
 	m := map[string]bool{}
@@ -168,6 +168,19 @@ func (t planTarget) target(mtype string, ipVersion int16, params []byte, assigne
 	return out
 }
 
+// jobRepeatGap is the pause between the runs of a job: the shortest interval
+// a task of the type may have. The agent raises a shorter gap to the same
+// value, older agents took 1 second.
+func jobRepeatGap(mtype string, repeat int) int {
+	if repeat <= 1 {
+		return 0
+	}
+	if mtype == string(protocol.TypeTraceroute) {
+		return protocol.MinTracerouteInterval
+	}
+	return protocol.MinTaskIntervalSec
+}
+
 func rawParams(b []byte) json.RawMessage {
 	trimmed := bytes.TrimSpace(b)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("{}")) || bytes.Equal(trimmed, []byte("null")) {
@@ -278,8 +291,9 @@ func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 			Target: t.target(mtype, ipVersion, params, port), Params: rawParams(params),
 			NotBefore: notBefore, NotAfter: notAfter,
 			TimeoutMs: clampInt(timeout, 100, protocol.MaxTaskTimeoutMs), Priority: clampInt(priority, 0, 100),
-			Repeat: repeat, MaxRetries: retries,
+			Repeat: clampInt(repeat, 1, protocol.MaxJobRepeat), MaxRetries: clampInt(retries, 0, protocol.MaxJobRetries),
 		}
+		job.RepeatGapSec = jobRepeatGap(mtype, job.Repeat)
 		if campaign != nil {
 			job.CampaignID = campaign.String()
 		}

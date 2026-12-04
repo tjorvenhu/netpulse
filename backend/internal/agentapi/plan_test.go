@@ -231,6 +231,15 @@ func TestJobLeaseAndResults(t *testing.T) {
 	if again := mustPlan(t, agent); len(again.Jobs) != 1 {
 		t.Fatalf("leased job not delivered again: %+v", again.Jobs)
 	}
+	if j := plan.Jobs[0]; j.Repeat != 1 || j.RepeatGapSec != 0 {
+		t.Fatalf("single run job: repeat %d gap %d", j.Repeat, j.RepeatGapSec)
+	}
+	// Repeated runs are as far apart as a task's, and a row beyond the
+	// protocol bounds goes out clamped instead of being refused by the agent.
+	e.exec(`UPDATE measurement_jobs SET repeat = 9, max_retries = 7 WHERE id = $1`, job)
+	if j := mustPlan(t, agent).Jobs[0]; j.Repeat != protocol.MaxJobRepeat || j.MaxRetries != protocol.MaxJobRetries || j.RepeatGapSec != protocol.MinTaskIntervalSec {
+		t.Fatalf("repeated job: repeat %d retries %d gap %d", j.Repeat, j.MaxRetries, j.RepeatGapSec)
+	}
 
 	results := []protocol.Result{jobResult(job), jobResult(expired), jobResult(foreign)}
 	ack, err = agent.Upload(ctx, results)
@@ -247,8 +256,17 @@ func TestJobLeaseAndResults(t *testing.T) {
 	var status string
 	var received int
 	e.scan(`SELECT status, results_received FROM measurement_jobs WHERE id = $1`, []any{job}, &status, &received)
-	if status != "completed" || received != 1 {
-		t.Fatalf("job after its result: status=%s results=%d", status, received)
+	if status != "leased" || received != 1 {
+		t.Fatalf("job after its first of 5 runs: status=%s results=%d", status, received)
+	}
+	// The job completes with the runs the plan asked for, not the 9 of its row.
+	more := []protocol.Result{jobResult(job), jobResult(job), jobResult(job), jobResult(job)}
+	if ack, err := agent.Upload(ctx, more); err != nil || ack.Accepted != 4 {
+		t.Fatalf("further runs: %+v, %v", ack, err)
+	}
+	e.scan(`SELECT status, results_received FROM measurement_jobs WHERE id = $1`, []any{job}, &status, &received)
+	if status != "completed" || received != 5 {
+		t.Fatalf("job after its results: status=%s results=%d", status, received)
 	}
 	if after := mustPlan(t, agent); len(after.Jobs) != 0 {
 		t.Fatalf("completed job still in the plan: %+v", after.Jobs)

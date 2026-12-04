@@ -169,3 +169,8 @@ The shapes are in `protocol/`. These are additive: an older agent ignores or tol
 - `DNSParams.random_prefix` runs only for query names in a zone the node operator listed in
   `NETPULSE_DNS_REFERENCE_ZONES`, otherwise the result is `blocked_by_policy`. The controller
   accepts it only for names in its reference zones, an anchor target is no longer enough.
+- `Job.repeat_gap_sec` is sent by the controller for jobs with more than one run: the shortest
+  task interval of the type (`MinTaskIntervalSec`, `MinTracerouteInterval` for traceroute).
+  Shared bounds are new constants in `protocol/`: `MaxPlanJobs` (200), `MaxJobRepeat` (5),
+  `MaxJobRetries` (2). The agent refuses plans and jobs beyond them and raises a shorter gap to
+  the task interval.

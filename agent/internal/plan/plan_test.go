@@ -122,7 +122,8 @@ func TestVerify(t *testing.T) {
 		{"expires before issued", mod(func(p *protocol.Plan) { p.ExpiresAt = p.IssuedAt.Add(-time.Second) }), pinned, time.Time{}, ErrMalformed},
 		{"501 tasks", mod(func(p *protocol.Plan) { p.Tasks = many(protocol.MaxPlanTasks + 1) }), pinned, time.Time{}, ErrTooManyTasks},
 		{"500 tasks", mod(func(p *protocol.Plan) { p.Tasks = many(protocol.MaxPlanTasks) }), pinned, time.Time{}, nil},
-		{"501 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanTasks+1) }), pinned, time.Time{}, ErrTooManyTasks},
+		{"201 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanJobs+1) }), pinned, time.Time{}, ErrTooManyTasks},
+		{"200 jobs", mod(func(p *protocol.Plan) { p.Jobs = make([]protocol.Job, protocol.MaxPlanJobs) }), pinned, time.Time{}, nil},
 		{"oversized blocklist", mod(func(p *protocol.Plan) { p.Blocklist = make([]string, MaxBlocklistEntries+1) }), pinned, time.Time{}, ErrMalformed},
 	}
 	for _, tc := range tests {
@@ -370,7 +371,7 @@ func TestCheckJobs(t *testing.T) {
 				if len(jobs) != 2 || len(rejected) != 0 {
 					t.Fatalf("jobs=%d rejected=%+v", len(jobs), rejected)
 				}
-				if jobs[0].Repeat < 1 || jobs[0].TimeoutMs == 0 || (jobs[0].Repeat > 1 && jobs[0].RepeatGapSec < 1) {
+				if jobs[0].Repeat < 1 || jobs[0].TimeoutMs == 0 || (jobs[0].Repeat > 1 && jobs[0].RepeatGapSec < protocol.MinTaskIntervalSec) {
 					t.Errorf("job not normalized: %+v", jobs[0])
 				}
 				return
@@ -380,6 +381,30 @@ func TestCheckJobs(t *testing.T) {
 			}
 		})
 	}
+	// A job repeats no faster than a task may run, and the controller's
+	// bounds are the agent's: 100 runs a second apart are not a job.
+	if MaxJobRepeat > 5 || MaxJobRetries > 2 {
+		t.Errorf("job bounds repeat %d, retries %d: wider than the controller's 5 and 2", MaxJobRepeat, MaxJobRetries)
+	}
+	for _, tc := range []struct {
+		typ       protocol.MeasurementType
+		repeat    int
+		gap, want int
+	}{
+		{protocol.TypeTCP, 5, 0, protocol.MinTaskIntervalSec},
+		{protocol.TypeTCP, 5, 1, protocol.MinTaskIntervalSec},
+		{protocol.TypeTCP, 3, protocol.MinTaskIntervalSec + 7, protocol.MinTaskIntervalSec + 7},
+		{protocol.TypeTraceroute, 2, protocol.MinTaskIntervalSec, protocol.MinTracerouteInterval},
+		{protocol.TypeTCP, 1, 0, 0}, // a single run has no gap
+	} {
+		j := good
+		j.Type, j.Repeat, j.RepeatGapSec = tc.typ, tc.repeat, tc.gap
+		_, jobs, rejected := checker(protocol.LocalLimits{}).Check(&protocol.Plan{Jobs: []protocol.Job{j}})
+		if len(jobs) != 1 || len(rejected) != 0 || jobs[0].RepeatGapSec != tc.want {
+			t.Errorf("%s repeat %d gap %d: jobs=%+v rejected=%+v, want gap %d", tc.typ, tc.repeat, tc.gap, jobs, rejected, tc.want)
+		}
+	}
+
 	// A task and a job may share an ID: they live in different namespaces.
 	task := protocol.Task{ID: "j", Type: protocol.TypeTCP, ConfigVersion: 1, IntervalSec: 60, Target: good.Target}
 	tasks, jobs, rejected := checker(protocol.LocalLimits{}).Check(&protocol.Plan{Tasks: []protocol.Task{task}, Jobs: []protocol.Job{good}})

@@ -55,6 +55,14 @@ const (
 	MaxResultsPerBatch = 2000
 	// MaxPlanTasks bounds the recurring tasks in one plan.
 	MaxPlanTasks = 500
+	// MaxPlanJobs bounds the one-off jobs in one plan.
+	MaxPlanJobs = 200
+	// MaxJobRepeat bounds Job.Repeat, MaxJobRetries Job.MaxRetries. The
+	// runs of a job after the first are at least MinTaskIntervalSec apart
+	// (MinTracerouteInterval for traceroute), whatever Job.RepeatGapSec
+	// says: a job is not a way around the task interval.
+	MaxJobRepeat  = 5
+	MaxJobRetries = 2
 	// MaxPlanValidity is the longest a plan may stay valid without a
 	// successful refresh. After ExpiresAt the agent stops measuring.
 	MaxPlanValidity = 6 * time.Hour

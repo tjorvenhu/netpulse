@@ -41,9 +41,9 @@ const (
 
 	maxIDLen        = 128
 	maxIntervalSec  = 30 * 24 * 3600
-	MaxJobRepeat    = 100
+	MaxJobRepeat    = protocol.MaxJobRepeat
 	MaxJobRepeatGap = 3600
-	MaxJobRetries   = 5
+	MaxJobRetries   = protocol.MaxJobRetries
 )
 
 // At is the time a plan is judged at.
@@ -129,7 +129,7 @@ func Verify(sp *protocol.SignedPlan, keys []protocol.ControllerKey, nodeID strin
 		return nil, ErrFromFuture
 	case p.IssuedAt.Before(notBefore):
 		return nil, ErrRollback
-	case len(p.Tasks) > protocol.MaxPlanTasks || len(p.Jobs) > protocol.MaxPlanTasks:
+	case len(p.Tasks) > protocol.MaxPlanTasks || len(p.Jobs) > protocol.MaxPlanJobs:
 		return nil, ErrTooManyTasks
 	case len(p.Blocklist) > MaxBlocklistEntries:
 		return nil, fmt.Errorf("%w: blocklist of %d entries", ErrMalformed, len(p.Blocklist))
@@ -283,8 +283,15 @@ func (c *Checker) Check(p *protocol.Plan) (tasks []protocol.Task, jobs []protoco
 		if j.Repeat == 0 {
 			j.Repeat = 1
 		}
-		if j.Repeat > 1 && j.RepeatGapSec == 0 {
-			j.RepeatGapSec = 1
+		// The runs of a job are as far apart as those of a task at least.
+		// A shorter gap is raised, not refused: controllers before this
+		// rule sent none.
+		gapFloor := minInterval
+		if j.Type == protocol.TypeTraceroute && c.MinIntervalSec == 0 {
+			gapFloor = protocol.MinTracerouteInterval
+		}
+		if j.Repeat > 1 && j.RepeatGapSec < gapFloor {
+			j.RepeatGapSec = gapFloor
 		}
 		jobs = append(jobs, j)
 	}

@@ -258,15 +258,17 @@ func checkJob(jobs map[uuid.UUID]jobInfo, res *protocol.Result) (uuid.UUID, stri
 }
 
 // recordJobResults counts accepted results on their jobs and completes a job
-// once all its runs arrived. Best effort: the results are already safe.
+// once all its runs arrived. Best effort: the results are already safe. The
+// runs are counted against the repeat the plan carried, which is bounded by
+// protocol.MaxJobRepeat.
 func (a *API) recordJobResults(ctx context.Context, counts map[uuid.UUID]int, now time.Time) {
 	for id, n := range counts {
 		if _, err := a.d.Pool.Exec(ctx, `
 			UPDATE measurement_jobs
 			SET results_received = results_received + $2,
-			    status = CASE WHEN status = 'leased' AND results_received + $2 >= repeat THEN 'completed' ELSE status END,
-			    completed_at = CASE WHEN status = 'leased' AND results_received + $2 >= repeat THEN $3 ELSE completed_at END
-			WHERE id = $1`, id, n, now); err != nil {
+			    status = CASE WHEN status = 'leased' AND results_received + $2 >= LEAST(repeat, $4) THEN 'completed' ELSE status END,
+			    completed_at = CASE WHEN status = 'leased' AND results_received + $2 >= LEAST(repeat, $4) THEN $3 ELSE completed_at END
+			WHERE id = $1`, id, n, now, protocol.MaxJobRepeat); err != nil {
 			a.logger.WarnContext(ctx, "job progress not recorded", "error", err)
 		}
 	}
