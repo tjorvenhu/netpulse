@@ -177,7 +177,7 @@ func DefaultOptions() Options {
 		AggMaxTuples:      500_000,
 
 		StateMaxPrefixes: 50_000,
-		StateMaxRoutes:   1_000_000,
+		StateMaxRoutes:   500_000,
 		Warmup:           10 * time.Minute,
 		ReconnectWarmup:  2 * time.Minute,
 		Seed:             true,
