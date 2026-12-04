@@ -213,7 +213,7 @@ func TestSavedViewsInExportAndDeletion(t *testing.T) {
 		t.Fatalf("export: %v", export["website_saved_views"])
 	}
 
-	a.must(204, "DELETE", "/me", map[string]any{"password": testPassword})
+	a.must(200, "DELETE", "/me", map[string]any{"password": testPassword, "immediately": true})
 	if n := e.count(`SELECT count(*) FROM user_saved_views WHERE user_id = $1`, aliceID); n != 0 {
 		t.Fatalf("views of the deleted account: %d", n)
 	}
