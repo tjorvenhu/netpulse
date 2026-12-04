@@ -364,9 +364,10 @@ describe('records and documents', () => {
     expect(registrations.data.every((row) => row.status === 'pending')).toBe(true);
 
     const overview = (await client.admin.overview()).data;
-    const storage = (await client.admin.document('storage')).data;
-    expect(overview.storage.clickhouse_bytes).toBe(storage.clickhouse_bytes);
-    const pipeline = (await client.admin.document('pipeline')).data;
+    const storage = (await client.admin.storage.get()).data;
+    expect(overview.storage.clickhouse_bytes).toBe(storage.clickhouse.bytes_on_disk);
+    expect(overview.storage.postgres_bytes).toBe(storage.postgres.database_bytes);
+    const pipeline = (await client.admin.pipeline()).data;
     expect(overview.pipeline.ingest_lag_sec).toBe(pipeline.ingest_lag_sec);
     const failing = overview.feeds.filter((feed) => feed.health !== 'ok');
     expect(failing).toHaveLength(1);

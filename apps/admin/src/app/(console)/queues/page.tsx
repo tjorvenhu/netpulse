@@ -1,6 +1,22 @@
-import { routePage } from '@/components/records/RoutePage';
+import { settle } from '@netpulse/api-client';
 
-const page = routePage('queues');
+import { QueuesView } from '@/components/platform/QueuesView';
+import { Forbidden, routeAllowed } from '@/components/records/guard';
+import { getApi } from '@/lib/api';
+import { titled } from '@/lib/metadata';
+import { findRoute } from '@/routes';
 
-export const generateMetadata = page.generateMetadata;
-export default page.Page;
+const route = findRoute('queues');
+
+export const generateMetadata = titled('routes.queues.title');
+
+export default async function QueuesPage() {
+  if (!(await routeAllowed(route))) return <Forbidden permission={route.permission ?? ''} />;
+  const api = await getApi();
+  const first = await settle(api.admin.queues());
+  return (
+    <div className="np-page np-stack">
+      <QueuesView initial={first.ok ? first.envelope : undefined} problem={first.ok ? null : first.problem} />
+    </div>
+  );
+}
