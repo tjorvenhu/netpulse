@@ -89,6 +89,20 @@ This is the recommended layout. Agents get their own host, so that it can move t
 address later without touching the website, and so that the admin API is not reachable through
 it.
 
+Two additions to the agent host that depend on work in progress:
+
+- `docs/api/contract.md` lists `GET /install.sh` and `GET /install/manifest.json` as "also
+  served on the agent host". These routes did not exist when this was written. Once the
+  installer workstream delivers them, add both paths to the rule of the agent host and send
+  them to the service that implements them.
+- The agent puts a link into the User-Agent of its HTTP measurements. Its default is
+  `<NETPULSE_AGENT_URL>/about/measurements`, built from the controller address it was
+  configured with. The page lives on the public website. With a separate agent host, either
+  redirect `/about/measurements` on the agent host to
+  `<NETPULSE_PUBLIC_URL>/about/measurements`, or have the installer set `NETPULSE_INFO_URL` in
+  the agent configuration. Otherwise the link that explains the traffic to the people who
+  receive it leads nowhere.
+
 ### One host
 
 | Host | Variables | Proxy rule |

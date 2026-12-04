@@ -16,9 +16,11 @@ them.
 
 - HTTP requests carry a User-Agent of the form
   `NetPulse-Agent/<version> (+https://<site>/about/measurements)`. The link leads to a page that
-  explains the project and names the contact for opt-out. The brand name and the site are
-  settings of the installation, so the exact string differs per installation. The path of the
-  page is set by the website and may differ from this example.
+  explains the project and names the contact for opt-out. The site is a setting of the
+  installation, so the exact string differs per installation. The agent builds the link from
+  the address of its controller and the path `/about/measurements`, unless its operator set
+  another link (`NETPULSE_INFO_URL`). Installations with a separate host for agents must make
+  that path lead to the page (`../operations/deployment.md`).
 - The requests come from many different networks, because the agents run on contributors'
   machines. There is no fixed list of source addresses, and the platform does not publish the
   addresses of its nodes.

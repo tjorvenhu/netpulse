@@ -230,7 +230,8 @@ They have not been tested with the agent binary, which did not exist when this w
 |---|---|---|
 | DNS, HTTP, TCP, TLS, NTP, QUIC | works | works |
 | Ping | works through unprivileged ICMP sockets if the sysctl `net.ipv4.ping_group_range` includes the agent's group. The kernel default is `1 0`, which allows nobody. The same sysctl covers ICMPv6. Reported as `icmp_datagram` | works through raw sockets, reported as `icmp_raw` |
-| Traceroute (ICMP, UDP, TCP) | not available. Reading the ICMP answers of routers needs a raw socket | works |
+| Traceroute over UDP and TCP (Linux) | works. Probes go out on ordinary sockets with a limited hop limit, and the ICMP errors of the routers are read from the socket error queue (`IP_RECVERR`). No packet is crafted | works |
+| Traceroute over ICMP | works under the same condition as ping (`net.ipv4.ping_group_range`) | works through raw sockets |
 
 The agent finds out what works and reports it (`protocol.Capabilities`, with the reason for each
 missing capability in `missing`). The scheduler only assigns what a node can run. A node without
