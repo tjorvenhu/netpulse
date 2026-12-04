@@ -4,7 +4,7 @@ import { CountryIndex, type World } from "../core/countries";
 import { countryIndexOf } from "../core/entities";
 import { EARTH_RADIUS_KM, RAD, clamp, vec3ToLatLon, type LatLon } from "../core/geo";
 import { pickScene, type Projector } from "../core/picking";
-import { countryFill, fillColor } from "../core/scales";
+import { countryFill, fillAlpha, fillColor } from "../core/scales";
 import { buildScene, entityKey, markColor, SHAPE, type Scene, type SceneMark } from "../core/scene";
 import { subsolarPoint } from "../core/sun";
 import { mixColor, stateColor, toCss, type GlobeTheme, type Rgba } from "../core/theme";
@@ -762,7 +762,7 @@ export class Map2DRenderer implements RendererAdapter, Projector {
         if (!path) return;
         const fill = countryFill(country.code ? records.get(country.code) : undefined, key);
         const color = fillColor(theme, fill);
-        if (color) ctx.fillStyle = toCss(color, fill.kind === "state" ? 0.5 : 0.66);
+        if (color) ctx.fillStyle = toCss(color, fillAlpha(fill));
         else if (pattern) ctx.fillStyle = pattern;
         else return;
         ctx.fill(path);

@@ -82,6 +82,15 @@ export function fillColor(theme: GlobeTheme, fill: CountryFill): Rgba | null {
   return null;
 }
 
+/**
+ * Opacity of a country fill. The state scale covers most of the world in
+ * "operational", so that state stays quiet and the problems stand out.
+ */
+export function fillAlpha(fill: CountryFill): number {
+  if (fill.kind === "state") return fill.state === "operational" ? 0.34 : 0.6;
+  return 0.66;
+}
+
 /** Ring radius used when an incident has no radius of its own. */
 export const DEFAULT_INCIDENT_RADIUS_KM: Record<Severity, number> = {
   informational: 150,

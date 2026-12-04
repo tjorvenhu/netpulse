@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cellState, clusterCells, clusterGridForAltitude, CLUSTER_LEVELS } from "../src/core/cluster";
 import { InstanceTable } from "../src/core/instanceTable";
-import { CHOROPLETH_SCALES, classIndex, countryFill, fillColor, nodeRadiusPx } from "../src/core/scales";
+import { CHOROPLETH_SCALES, classIndex, countryFill, fillAlpha, fillColor, nodeRadiusPx } from "../src/core/scales";
 import { arcHeight, buildScene, openIncidents, rankLinks } from "../src/core/scene";
 import { FALLBACK_THEME, parseColor } from "../src/core/theme";
 import { DEFAULT_LAYERS, type GlobeLayers, type ObservedState } from "../src/types";
@@ -310,6 +310,11 @@ describe("choropleth", () => {
     expect(fillColor(FALLBACK_THEME, countryFill({ ...base, state: "operational" }, "health"))).toBe(FALLBACK_THEME.ok);
     expect(fillColor(FALLBACK_THEME, countryFill({ ...base, state: "degraded" }, "health"))).toBe(FALLBACK_THEME.warn);
     expect(fillColor(FALLBACK_THEME, countryFill({ ...base, state: "outage" }, "health"))).toBe(FALLBACK_THEME.crit);
+  });
+
+  it("keeps operational countries quieter than problems", () => {
+    expect(fillAlpha({ kind: "state", state: "operational" })).toBeLessThan(fillAlpha({ kind: "state", state: "degraded" }));
+    expect(fillAlpha({ kind: "state", state: "outage" })).toBe(fillAlpha({ kind: "state", state: "degraded" }));
   });
 
   it("sizes node discs by the square root of the node count", () => {

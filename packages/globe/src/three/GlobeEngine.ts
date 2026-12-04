@@ -6,7 +6,7 @@ import { DEG, RAD, clamp, latLonToVec3, vec3ToLatLon, type LatLon } from "../cor
 import { OrbitState } from "../core/orbit";
 import { pickScene, type Projector } from "../core/picking";
 import { pickQuality, type DeviceCapabilities, type QualityProfile, type TextureTier } from "../core/quality";
-import { countryFill, fillColor } from "../core/scales";
+import { countryFill, fillAlpha, fillColor } from "../core/scales";
 import { buildScene, type Scene } from "../core/scene";
 import { subsolarPoint } from "../core/sun";
 import { withAlpha, type GlobeTheme } from "../core/theme";
@@ -741,8 +741,7 @@ export class GlobeEngine implements RendererAdapter, Projector {
           if (records.size === 0) return null;
           const fill = countryFill(code ? records.get(code) : undefined, key);
           const color = fillColor(theme, fill);
-          // The state scale covers most of the world in one color, so it is kept quieter than the classed scales.
-          return color ? { color: withAlpha(color, fill.kind === "state" ? 0.5 : 0.66), hatch: false } : { color: null, hatch: true };
+          return color ? { color: withAlpha(color, fillAlpha(fill)), hatch: false } : { color: null, hatch: true };
         }
         const severity = code ? tinted.get(code) : undefined;
         return severity ? { color: withAlpha(theme.severity[severity], 0.1), hatch: false } : null;
