@@ -525,7 +525,7 @@ HB="${HB:-127.0.0.1:8080}"; WB="${WB:-127.0.0.1:3000}"; AB="${AB:-127.0.0.1:3001
 
 step "Reverse proxy" "Reverse Proxy"
 msg "Point the three DNS names at the proxy and route them like this (TLS ends at the proxy):" "Die drei DNS-Namen auf den Proxy zeigen lassen und so weiterleiten (TLS endet am Proxy):"
-printf '\n  %-34s %-44s -> http://%s\n' "$PUB" "/api/v1/..." "$HB"
+printf '\n  %-34s %-44s -> http://%s\n' "$PUB" "/api/v1/... /install/..." "$HB"
 printf '  %-34s %-44s -> http://%s\n' "" "$(msg "everything else" "alles andere")" "$WB"
 printf '  %-34s %-44s -> http://%s\n' "$ADM" "/api/..." "$HB"
 printf '  %-34s %-44s -> http://%s\n' "" "$(msg "everything else" "alles andere")" "$AB"
