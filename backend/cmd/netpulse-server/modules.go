@@ -156,6 +156,14 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		resolver     geoip.Resolver         = geo
 		locationCode nodes.LocationCodeFunc = naming.LocationCode
 	)
+	if a.cfg.GeoIPFixedFile != "" {
+		fixed, err := geoip.LoadFixed(a.cfg.GeoIPFixedFile)
+		if err != nil {
+			return nil, err
+		}
+		resolver = geoip.Layered{First: fixed, Then: geo}
+		a.logger.Warn("fixed location table in use: it is asked before the databases", "file", a.cfg.GeoIPFixedFile)
+	}
 
 	if a.cfg.Has(config.RoleAPI) {
 		api, err := agentapi.New(ctx, agentapi.Deps{

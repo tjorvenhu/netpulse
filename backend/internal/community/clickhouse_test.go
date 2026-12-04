@@ -110,11 +110,15 @@ func TestDashboardNumbersMatchRollup(t *testing.T) {
 	d := w.node(nodeSpec{Country: "FR", City: "Lyon", ASN: 3216, Age: 10 * day})
 	silent := w.node(nodeSpec{Owner: bob, Country: "KG", City: "Osh", ASN: 8449, Age: 10 * day})
 
+	// b reported in an hour before the 24 hour window (the rollup is hourly),
+	// on yesterday's date where the time of day allows it, so its numbers
+	// count for yesterday's history and not for the 24 hour figures.
+	bAt := now.Add(-24 * time.Hour).Truncate(time.Hour).Add(-time.Hour)
 	targets := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	batches := []measurementBatch{
 		{Node: a, At: now.Add(-2 * time.Hour), Rows: 300, OK: 285, Sent: 100, Recv: 50},
 		{Node: a, At: now.Add(-72 * time.Hour), Rows: 200, OK: 190, Sent: 10},
-		{Node: b, At: now.Add(-30 * time.Hour), Rows: 100, OK: 100, Sent: 1, Recv: 1},
+		{Node: b, At: bAt, Rows: 100, OK: 100, Sent: 1, Recv: 1},
 		{Node: c, At: now.Add(-2 * time.Hour), Rows: 400, OK: 400, Sent: 7},
 		{Node: d, At: now.Add(-2 * time.Hour), Rows: 100, OK: 100, Sent: 7},
 	}
@@ -129,6 +133,14 @@ func TestDashboardNumbersMatchRollup(t *testing.T) {
 	hbB, lateB := insertHeartbeats(t, ch, b, start, now, never, never, 10)
 	insertHeartbeats(t, ch, c, start, now, never, never, 0)
 	insertHeartbeats(t, ch, d, start, now, never, never, 0)
+
+	// A run of the day before left a row for yesterday. The recomputation
+	// updates the measured columns of an existing row only, it does not
+	// invent the node counts of a day it did not see.
+	if _, err := w.pool.Exec(context.Background(), `INSERT INTO contributor_stats_daily (user_id, day) VALUES ($1::uuid, $2)`,
+		alice, today.AddDate(0, 0, -1)); err != nil {
+		t.Fatal(err)
+	}
 
 	w.recompute()
 	if st := w.svc.Status(); !st.ClickHouse || st.LastError != "" {
