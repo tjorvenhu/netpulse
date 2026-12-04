@@ -28,4 +28,21 @@ export const charts = {
   binLabel: '{from} to {to}: {count}',
   cellLabel: '{row}, {column}: {value}',
   more: '{count} more',
+  /** Names of the series the APIs send, by series key. A key not listed keeps the label of the API. */
+  series: {
+    availability: 'Successful measurements',
+    p50: 'Median latency',
+    p95: '95th percentile latency',
+    loss: 'Packet loss',
+    measurements: 'Measurements',
+    nodes: 'Reporting nodes',
+    announcements: 'Announcements per minute',
+    withdrawals: 'Withdrawals per minute',
+    cpu_percent: 'CPU',
+    memory_rss_mb: 'Memory (RSS)',
+    queue_results: 'Results waiting on the node',
+    traffic_bytes_day: 'Traffic of the day',
+    clock_offset_ms: 'Clock offset',
+    heartbeat_gap_ms: 'Longest heartbeat gap',
+  },
 };

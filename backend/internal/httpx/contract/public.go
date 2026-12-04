@@ -55,6 +55,27 @@ type OverviewObserved struct {
 	Basis           string  `json:"basis"`
 	ActiveIncidents int     `json:"active_incidents"`
 	HighestSeverity *string `json:"highest_severity"`
+	// BasisCode and Reporting carry what Basis says, so that a client can
+	// phrase it in its own language. Basis stays the English sentence.
+	BasisCode string            `json:"basis_code"`
+	Reporting ObservedReporting `json:"reporting"`
+}
+
+// Basis codes of OverviewObserved.
+const (
+	BasisPlatformNotOperational = "platform_not_operational"
+	BasisNoMeasurements         = "no_measurements"
+	BasisInsufficientCoverage   = "insufficient_coverage"
+	BasisNoIncidents            = "no_incidents"
+	BasisOpenIncidents          = "open_incidents"
+)
+
+// ObservedReporting is how much reported in the window behind the state.
+type ObservedReporting struct {
+	Nodes     int `json:"nodes"`
+	Networks  int `json:"networks"`
+	Countries int `json:"countries"`
+	WindowMin int `json:"window_min"`
 }
 
 type OverviewStats struct {

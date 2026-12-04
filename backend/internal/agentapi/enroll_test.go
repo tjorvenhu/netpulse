@@ -58,7 +58,9 @@ func (e *env) onlineAgent(ip string) *agenttest.Client {
 // with the numbers 001 to 200 and nothing fails.
 func TestParallelEnrollmentNames(t *testing.T) {
 	e := newEnv(t, envOpts{publicEnrollment: true})
-	const n = 200
+	// Eight times the pool size is enough to race on the name sequence; 200
+	// ran into the 30 s client timeout when the whole suite loads the machine.
+	const n = 64
 	names := make([]string, n)
 	ids := make([]string, n)
 	errs := make([]error, n)

@@ -370,6 +370,13 @@ export interface MissingNetworkType {
   network_type: string;
 }
 
+export interface ObservedReporting {
+  countries: number;
+  networks: number;
+  nodes: number;
+  window_min: number;
+}
+
 export interface OverrepresentedASN {
   asn: number;
   name: string;
@@ -384,7 +391,9 @@ export interface OverviewChange {
 export interface OverviewObserved {
   active_incidents: number;
   basis: string;
+  basis_code: string;
   highest_severity: string | null;
+  reporting: ObservedReporting;
   state: string;
 }
 

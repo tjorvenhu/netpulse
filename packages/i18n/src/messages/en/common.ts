@@ -41,4 +41,6 @@ export const common = {
   language: 'Language',
   utc: 'UTC',
   localTime: 'Local time',
+  /** Short labels of the time ranges of the API. */
+  range: { '1h': '1 h', '6h': '6 h', '24h': '24 h', '7d': '7 d', '30d': '30 d', '90d': '90 d' },
 };

@@ -148,6 +148,13 @@ export interface SiteMeta {
 // Public: overview (GET /api/v1/overview)
 // ---------------------------------------------------------------------------
 
+export type ObservedBasisCode =
+  | 'platform_not_operational'
+  | 'no_measurements'
+  | 'insufficient_coverage'
+  | 'no_incidents'
+  | 'open_incidents';
+
 export interface Overview {
   /**
    * State of the platform itself. When this is not "operational" the UI shows
@@ -157,10 +164,14 @@ export interface Overview {
   /** State of the observed Internet, derived from open incidents and coverage. Not a score. */
   observed: {
     state: ObservedState;
-    /** Plain statement of what the state is based on. */
+    /** Plain statement of what the state is based on, in English. */
     basis: string;
     active_incidents: number;
     highest_severity: Severity | null;
+    /** Which statement `basis` is. With `reporting` a client phrases it in its own language. */
+    basis_code: ObservedBasisCode;
+    /** How much reported in the window behind the state. */
+    reporting: { nodes: number; networks: number; countries: number; window_min: number };
   };
   stats: {
     nodes_online: number;

@@ -77,7 +77,7 @@ export function MetricPanel({
             size="sm"
             value={range}
             onChange={setRange}
-            options={ranges.map((id) => ({ id, label: id }))}
+            options={ranges.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           />
         </div>
       }

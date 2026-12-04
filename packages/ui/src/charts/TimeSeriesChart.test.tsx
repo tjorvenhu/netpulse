@@ -50,7 +50,7 @@ function points(values: (number | null)[]): Series['points'] {
 }
 
 const latency: Series = { key: 'latency', label: 'Latency', unit: 'ms', points: points([12, 13, null, 14]) };
-const loss: Series = { key: 'loss', label: 'Loss', unit: 'percent', points: points([null, null, null, null]) };
+const loss: Series = { key: 'drops', label: 'Loss', unit: 'percent', points: points([null, null, null, null]) };
 const queries: Series = { key: 'queries', label: 'Queries', unit: 'count', points: points([5, 6, 7, 8]) };
 
 const annotations: TimeseriesResponse['annotations'] = [
@@ -143,6 +143,18 @@ describe('TimeSeriesChart', () => {
     expect(onTimeZoneChange).toHaveBeenCalledWith('local');
     expect(local).toHaveAttribute('aria-pressed', 'true');
     expect(utc).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('names a series the API knows in the language of the page and keeps the label of any other', () => {
+    const p50: Series = { key: 'p50', label: 'Median latency', unit: 'ms', points: points([12, 13, 14, 15]) };
+    render(
+      <I18nProvider locale="de">
+        <TimeSeriesChart aria-label="Latenz" series={[p50, queries]} />
+      </I18nProvider>,
+    );
+    const summary = document.getElementById(screen.getByRole('img', { name: 'Latenz' }).getAttribute('aria-describedby') ?? '');
+    expect(summary).toHaveTextContent('Latenz (Median)');
+    expect(summary).toHaveTextContent('Queries');
   });
 
   it('says "no data" when no series holds a value', async () => {

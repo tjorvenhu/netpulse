@@ -43,4 +43,5 @@ export const common: Shape<typeof en> = {
   language: 'Sprache',
   utc: 'UTC',
   localTime: 'Ortszeit',
+  range: { '1h': '1 h', '6h': '6 h', '24h': '24 h', '7d': '7 T', '30d': '30 T', '90d': '90 T' },
 };

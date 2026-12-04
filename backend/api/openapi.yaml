@@ -5623,6 +5623,22 @@ components:
         - channel
         - installed
       type: object
+    ObservedReporting:
+      properties:
+        countries:
+          type: integer
+        networks:
+          type: integer
+        nodes:
+          type: integer
+        window_min:
+          type: integer
+      required:
+        - countries
+        - networks
+        - nodes
+        - window_min
+      type: object
     OverrepresentedASN:
       properties:
         asn:
@@ -5679,16 +5695,22 @@ components:
           type: integer
         basis:
           type: string
+        basis_code:
+          type: string
         highest_severity:
           type:
             - string
             - "null"
+        reporting:
+          $ref: '#/components/schemas/ObservedReporting'
         state:
           type: string
       required:
         - active_incidents
         - basis
+        - basis_code
         - highest_severity
+        - reporting
         - state
       type: object
     OverviewPlatform:

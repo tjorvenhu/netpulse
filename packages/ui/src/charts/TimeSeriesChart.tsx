@@ -108,7 +108,7 @@ function sameHover(a: PlotHover | null, b: PlotHover | null): boolean {
  * and before the first effect the frame and a skeleton are rendered.
  */
 export function TimeSeriesChart({
-  series,
+  series: given,
   annotations,
   'aria-label': ariaLabel,
   height = 240,
@@ -129,6 +129,14 @@ export function TimeSeriesChart({
   const t = useSharedT();
   const formatters = useFormatters();
   const summaryId = useId();
+  const series = useMemo(
+    () =>
+      given.map((s) => {
+        const label = t.dynamic(`charts.series.${s.key}`, undefined, s.label);
+        return label === s.label ? s : { ...s, label };
+      }),
+    [given, t],
+  );
 
   const [innerZone, setInnerZone] = useState<ChartTimeZone>(defaultTimeZone);
   const zone = timeZone ?? innerZone;

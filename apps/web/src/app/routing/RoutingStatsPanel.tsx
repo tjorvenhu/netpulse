@@ -38,7 +38,7 @@ export function RoutingStatsPanel({ initial }: { initial: Envelope<TimeseriesRes
             size="sm"
             value={range}
             onChange={setRange}
-            options={RANGES.map((id) => ({ id, label: id }))}
+            options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           />
         </div>
       }

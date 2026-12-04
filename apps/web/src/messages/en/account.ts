@@ -202,7 +202,7 @@ export const account = {
     lastHeartbeat: 'Last heartbeat',
     registered: 'Registered',
     version: 'Agent version',
-    updateAvailable: 'Version {version} is available. The agent does not update itself: run the install script again, or pull the new container image.',
+    updateAvailable: 'Version {version} is available. An agent on Linux under systemd with automatic updates installs it itself. Otherwise run the install script again, or pull the new container image.',
     profile: 'Resource profile',
     types: 'Measurement types',
     missing: 'Not available',

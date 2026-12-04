@@ -47,7 +47,7 @@ export function SeriesTab({ scope }: { scope: Scope }) {
             size="sm"
             value={range}
             onChange={setRange}
-            options={RANGES.map((id) => ({ id, label: id }))}
+            options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           />
         </div>
       </div>

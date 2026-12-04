@@ -151,7 +151,7 @@ export function RoutingTable({ initial, asn, initialRange }: RoutingTableProps) 
             size="sm"
             value={range}
             onChange={setRange}
-            options={ROUTING_RANGES.map((id) => ({ id, label: id }))}
+            options={ROUTING_RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           />
           {asn !== null ? (
             <Button variant="ghost" size="sm" onPress={() => router.push(pathname)}>

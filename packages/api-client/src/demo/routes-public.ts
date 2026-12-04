@@ -111,15 +111,20 @@ function platformStatus(world: World): PlatformStatus {
     const rank = SEVERITY_RANK[top.summary.severity];
     state = rank >= SEVERITY_RANK.critical ? 'outage' : rank >= SEVERITY_RANK.moderate ? 'degraded' : 'operational';
   }
-  const coverage = `${derived.online} nodes in ${derived.asnsOnline} networks and ${derived.countriesCovered} countries report.`;
+  const reporting = { nodes: derived.online, networks: derived.asnsOnline, countries: derived.countriesCovered, window_min: 15 };
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Same sentences as observedState in the server.
+  const based = `${plural(reporting.nodes, 'node', 'nodes')} in ${plural(reporting.networks, 'network', 'networks')} and ${plural(reporting.countries, 'country', 'countries')} reported in the last ${reporting.window_min} minutes.`;
   const basis = top
-    ? `${open.length} ${open.length === 1 ? 'incident is' : 'incidents are'} open. First by severity: ${top.text.summary.split('. ')[0]}. ${coverage}`
-    : `No incident is open. ${coverage}`;
+    ? `${plural(open.length, 'open incident', 'open incidents')}, highest severity ${top.summary.severity}. ${based}`
+    : `No open incidents. ${based}`;
   return {
     platform: { state: 'operational', message: null },
     observed: {
       state,
       basis,
+      basis_code: top ? 'open_incidents' : 'no_incidents',
+      reporting,
       active_incidents: open.length,
       highest_severity: top?.summary.severity ?? null,
     },

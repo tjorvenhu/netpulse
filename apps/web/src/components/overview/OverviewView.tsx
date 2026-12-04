@@ -33,6 +33,7 @@ import {
 } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
+import { observedBasis } from '@/lib/observed';
 import { windowStart } from '@/lib/replay';
 
 import { AvailabilityPanel } from './AvailabilityPanel';
@@ -314,7 +315,7 @@ function StateBlock({ overview }: { overview: Overview }) {
       ) : observed.state === 'unknown' ? (
         <p className={styles.stateHint}>{t('overview.state.unknown')}</p>
       ) : null}
-      <p className={styles.basis}>{observed.basis}</p>
+      <p className={styles.basis}>{observedBasis(t, observed)}</p>
       <p className={styles.stateFacts}>
         <span>{t('overview.state.activeIncidents', { count: observed.active_incidents })}</span>
         {observed.highest_severity ? (

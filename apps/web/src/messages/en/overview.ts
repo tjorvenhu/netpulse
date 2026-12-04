@@ -8,6 +8,15 @@ export const overview = {
     insufficient:
       'Too few nodes report to describe the state. Numbers below cover only the networks that report.',
     unknown: 'The state is unknown. No recent measurements were received.',
+    basisText: {
+      platformNotOperational: 'The platform is not fully operational, so no statement about the Internet is made.',
+      noMeasurements: 'No measurements were made in the last {minutes} minutes.',
+      reported:
+        '{nodes, plural, one {# node} other {# nodes}} in {networks, plural, one {# network} other {# networks}} and {countries, plural, one {# country} other {# countries}} reported in the last {minutes} minutes.',
+      tooLittle: 'That is too little for a statement about the Internet.',
+      noIncidents: 'No open incidents.',
+      openIncidents: '{count, plural, one {# open incident} other {# open incidents}}, highest severity: {severity}.',
+    },
   },
   platform: {
     title: 'Platform notice',

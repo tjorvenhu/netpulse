@@ -184,8 +184,19 @@ func TestRollupQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(series) < 8 {
-		t.Fatalf("time series has %d points", len(series))
+	// The fixture measures every 5 minutes from now-30s backwards, every
+	// third sample of a dual-stack node over IPv6, and all nodes of AS3320
+	// and AS3215 are dual-stack. Whether the oldest bucket of the hour
+	// still starts after from depends on the second the test runs.
+	want := 0
+	for i := 0; i < 36; i++ {
+		b := now.Add(-30*time.Second - time.Duration(i)*5*time.Minute).Truncate(5 * time.Minute)
+		if i%3 != 0 && !b.Before(from) && b.Before(now) {
+			want++
+		}
+	}
+	if len(series) != want {
+		t.Fatalf("time series has %d points, want %d", len(series), want)
 	}
 	for i, r := range series {
 		if r.Type != "dns" || r.Time.IsZero() || (i > 0 && r.Time.Before(series[i-1].Time)) || r.Time.Before(from.Add(-5*time.Minute)) {

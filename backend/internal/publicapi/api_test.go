@@ -263,7 +263,8 @@ func testPlatformVersusObserved(t *testing.T, e *env) {
 	}
 	// Two open public incidents (major, minor). The internal one is not counted.
 	if st.Observed.State != contract.StateDegraded || st.Observed.ActiveIncidents != 2 || st.Observed.HighestSeverity == nil ||
-		*st.Observed.HighestSeverity != "major" || !strings.Contains(st.Observed.Basis, "2 open incidents") {
+		*st.Observed.HighestSeverity != "major" || !strings.Contains(st.Observed.Basis, "2 open incidents") ||
+		st.Observed.BasisCode != contract.BasisOpenIncidents || st.Observed.Reporting.Nodes == 0 || st.Observed.Reporting.WindowMin != 15 {
 		t.Errorf("observed = %+v", st.Observed)
 	}
 	if meta.Freshness == nil || meta.Coverage == nil {
@@ -277,7 +278,7 @@ func testPlatformVersusObserved(t *testing.T, e *env) {
 	if st.Platform.State != contract.StateOutage || st.Platform.Message == nil {
 		t.Errorf("platform with stale ingest = %+v, want outage with a message", st.Platform)
 	}
-	if st.Observed.State != contract.StateUnknown || !strings.Contains(st.Observed.Basis, "platform") {
+	if st.Observed.State != contract.StateUnknown || !strings.Contains(st.Observed.Basis, "platform") || st.Observed.BasisCode != contract.BasisPlatformNotOperational {
 		t.Errorf("observed with stale ingest = %+v, want unknown because of the platform", st.Observed)
 	}
 	if meta.Freshness == nil || meta.Freshness.State != contract.FreshStale {

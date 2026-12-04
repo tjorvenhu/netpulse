@@ -8,6 +8,15 @@ export const overview = {
     insufficient:
       'Zu wenige Knoten melden, um den Zustand zu beschreiben. Die Zahlen unten gelten nur für die Netze, die melden.',
     unknown: 'Der Zustand ist unbekannt. Es sind keine aktuellen Messungen eingegangen.',
+    basisText: {
+      platformNotOperational: 'Die Plattform arbeitet nicht vollständig. Deshalb gibt es keine Aussage über das Internet.',
+      noMeasurements: 'In den letzten {minutes} Minuten gab es keine Messungen.',
+      reported:
+        '{nodes, plural, one {# Knoten} other {# Knoten}} in {networks, plural, one {# Netz} other {# Netzen}} und {countries, plural, one {# Land} other {# Ländern}} haben in den letzten {minutes} Minuten gemeldet.',
+      tooLittle: 'Das reicht nicht für eine Aussage über das Internet.',
+      noIncidents: 'Keine offenen Störungen.',
+      openIncidents: '{count, plural, one {# offene Störung} other {# offene Störungen}}, höchster Schweregrad: {severity}.',
+    },
   },
   platform: {
     title: 'Hinweis zur Plattform',
