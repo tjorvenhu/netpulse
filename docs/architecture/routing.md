@@ -417,6 +417,17 @@ with every watchlist refresh.
 `bgp_visibility_loss` and `bgp_instability` are new values of `anomalies.kind` (the column is
 free text; the comment in migration 0001 does not list them).
 
+Every `summary` also exists as a key with params (`Notable.SummaryText`, package `loctext`,
+built in `texts.go` and next to each `Sprintf`). It is stored as `summary_text` in
+`routing_notable.details` and in the anomaly `details`, and served as `summary_text` of
+`RoutingEventSummary`. The keys are `routing.origin_change`, `routing.rpki_invalid`,
+`routing.leak_suspected`, `routing.visibility_lost`, `routing.visibility_recovered`,
+`routing.instability`, `routing.mass_withdrawal_rate` and `routing.mass_withdrawal_origin`, with
+`routing.rpki`, `common.asn` and `common.duration.*` as nested texts. The closing summaries
+("Closed: ...") have no key and stay English. `testdata/texts.golden.json` holds the summaries
+of the detector tests with their keys (`go test ./internal/routing -update`);
+`packages/i18n/src/texts.test.ts` checks the English templates against them.
+
 **Origin change.** A watched prefix or a more specific is announced with an origin that is not
 expected. Expected are the `expected_origins` of the watchlist entry; if there are none, the
 origins seen in the snapshot, during warm-up, or first. Reported when at least 5 peers on at least
