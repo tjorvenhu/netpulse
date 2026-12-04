@@ -96,7 +96,7 @@ file.
 | `NETPULSE_THROUGHPUT_MB_DAY` | 100, profile `anchor` 2048 | Daily budget of throughput tests in MiB (UTC day), at most 20480. Counted apart from the traffic budget and on top of it. |
 | `NETPULSE_THROUGHPUT_MAX_TEST_MB` | 25 | Most MiB one throughput test moves, at most 200. |
 | `NETPULSE_THROUGHPUT_HOSTS` | the plan's list | Throughput endpoints this node may test against: host names, or suffixes with a leading dot (`.netpulse.example`), comma separated. Narrows the signed list of the plan, never widens it. |
-| `NETPULSE_METERED` | `auto` | `auto`, `0` or `1`. `1` refuses every throughput test. `auto` detects mobile and tethered links on Linux and refuses where it cannot tell (containers, other systems). `0` declares the network unmetered where detection cannot tell. A link detected as mobile is refused even with `0`. |
+| `NETPULSE_METERED` | `auto` | `auto`, `0` or `1`. `1` refuses every throughput test. `auto` detects mobile and tethered links on Linux, and on Windows also connections Windows marks as metered; it refuses where it cannot tell (containers, macOS). `0` declares the network unmetered where detection cannot tell. A link detected as mobile is refused even with `0`. |
 | `NETPULSE_PUBLIC_VISIBILITY` | `aggregate` | `aggregate` or `hidden`. Reported to the controller. |
 | `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
 | `NETPULSE_ALLOW_LOOPBACK` | `0` | `1` lets `NETPULSE_ALLOW_PRIVATE_CIDRS` include loopback addresses, the host itself. For tests only. |
@@ -180,8 +180,9 @@ What the agent enforces, whatever the plan says:
 - Metered networks: never on a link the agent detects as mobile or tethered (Linux: default
   route over a device of type `wwan`, interfaces named `wwan*`, `wwp*`, `rmnet*` or `ccmni*`,
   RNDIS, CDC, QMI and iPhone tethering drivers), never when the controller classifies the network as mobile, never
-  with `NETPULSE_METERED=1`. In a container or on Windows and macOS the agent cannot tell and
-  refuses unless `NETPULSE_METERED=0`.
+  with `NETPULSE_METERED=1`. Windows: default route over a mobile broadband, PPP or USB tethering
+  adapter, or a connection Windows marks as metered (Settings, Network, "Metered connection").
+  In a container or on macOS the agent cannot tell and refuses unless `NETPULSE_METERED=0`.
 
 A refused test produces a result with the error class `local_limit` and moves no data.
 `netpulse-agent status` shows the bytes and tests of the current day, the budget and a running

@@ -108,7 +108,7 @@ var Keys = []Key{
 	{Name: "THROUGHPUT_MB_DAY", Help: "daily budget of throughput tests in MiB (default 100, anchor profile 2048, at most 20480)"},
 	{Name: "THROUGHPUT_MAX_TEST_MB", Help: "most MiB one throughput test moves (default 25, at most 200)"},
 	{Name: "THROUGHPUT_HOSTS", Help: "throughput endpoints this node may test against, host names or suffixes such as .example.org, comma separated (default: those the plan lists)"},
-	{Name: "METERED", Help: "auto (default), 0 or 1: whether this network is metered; auto detects mobile links on Linux and refuses where it cannot tell"},
+	{Name: "METERED", Help: "auto (default), 0 or 1: whether this network is metered; auto detects mobile links on Linux and metered connections on Windows and refuses where it cannot tell"},
 	{Name: "PUBLIC_VISIBILITY", Help: "aggregate (default) or hidden"},
 	{Name: "ALLOW_PRIVATE_CIDRS", Help: "CIDRs exempt from the address policy, for private measurement networks and tests"},
 	{Name: "ALLOW_LOOPBACK", Help: "let ALLOW_PRIVATE_CIDRS open loopback addresses, the host itself; for tests only (0/1)"},

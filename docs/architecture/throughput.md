@@ -177,12 +177,13 @@ error, TLS error, HTTP status, endpoint busy) doubles the wait before the next t
 
 | Value | Meaning |
 |---|---|
-| `auto` (default) | detect. On Linux outside a container the agent looks at the interfaces that carry the default routes (`/proc/net/route`, `/proc/net/ipv6_route`) and treats a link as mobile when `/sys/class/net/<if>/uevent` says `DEVTYPE=wwan`, the name starts with `wwan`, `rmnet`, `ccmni` or `wwp`, or the driver is one of the USB tethering and modem drivers (`rndis_host`, `ipheth`, `cdc_ncm`, `cdc_mbim`, `qmi_wwan`, `huawei_cdc_ncm`, `cdc_ether`, `option`, `sierra_net`). Elsewhere (Windows, macOS, a container) the agent cannot tell and refuses |
+| `auto` (default) | detect. On Linux outside a container the agent looks at the interfaces that carry the default routes (`/proc/net/route`, `/proc/net/ipv6_route`) and treats a link as mobile when `/sys/class/net/<if>/uevent` says `DEVTYPE=wwan`, the name starts with `wwan`, `rmnet`, `ccmni` or `wwp`, or the driver is one of the USB tethering and modem drivers (`rndis_host`, `ipheth`, `cdc_ncm`, `cdc_mbim`, `qmi_wwan`, `huawei_cdc_ncm`, `cdc_ether`, `option`, `sierra_net`). On Windows the agent reads the adapter of the default route (IP helper `GetBestInterfaceEx`, `GetAdaptersAddresses`): mobile broadband (`IF_TYPE_WWANPP`, `IF_TYPE_WWANPP2`), PPP and the USB tethering adapters `Remote NDIS` and `Apple Mobile Device Ethernet` count as mobile. Otherwise the connection cost of the Network List Manager (`INetworkCostManager::GetCost`) decides: fixed or variable cost, roaming, over or near the data limit count as metered, an unrestricted cost as not metered, no cost as unknown. Elsewhere (macOS, a container) the agent cannot tell and refuses |
 | `0`, `no` | the operator states that the network is not metered. The agent still refuses if it detects a mobile link or the plan says `MOB` |
 | `1`, `yes` | the network is metered: never test |
 
-Phone hotspots over Wi-Fi are not detectable without the network manager. The README says so and
-asks operators on such links not to enable throughput.
+Phone hotspots over Wi-Fi are not detectable on Linux without the network manager. The README says
+so and asks operators on such links not to enable throughput. On Windows they are covered when
+Windows marks the Wi-Fi network as metered (phones announce it, or the user sets it).
 
 ### Result
 
@@ -244,8 +245,10 @@ rule, with a quarter of a group's nodes counted as testing nodes.
 
 ## What is not done
 
-- No detection of metered links on Windows and macOS. The agent refuses there unless the operator
-  sets `NETPULSE_METERED=0`.
+- No detection of metered links on macOS (it needs cgo for `NWPathMonitor`). The agent refuses there
+  unless the operator sets `NETPULSE_METERED=0`. The Windows detection is tested with recorded
+  values and on one Windows 11 machine with a wired, unmetered link, not on a metered or mobile one
+  and not under the service account.
 - No congestion-aware measurement (BBR probing, latency under load). The number is the goodput of
   one to four HTTPS streams over a few seconds.
 - With `NETPULSE_SHARED_STATE=nats` the requests per address count for all throughput processes.

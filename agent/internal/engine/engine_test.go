@@ -1188,10 +1188,12 @@ func TestControllerChangeEnrollsAgainWithTheSameKey(t *testing.T) {
 	if n := second.Node(id2); n.PublicKey != key {
 		t.Fatal("the agent enrolled at the new controller with another key")
 	}
-	st := b.eng.Snapshot()
-	if st.Controller != second.URL || len(st.ControllerKeys) != 1 || st.ControllerKeys[0].PublicKey != second.PublicKey() {
-		t.Errorf("state = controller %s, keys %+v", st.Controller, st.ControllerKeys)
-	}
+	// The controller records the node before the agent has stored the
+	// controller keys of the enrollment response.
+	waitFor(t, "the keys of the new controller in the state", func() bool {
+		st := b.eng.Snapshot()
+		return st.Controller == second.URL && len(st.ControllerKeys) == 1 && st.ControllerKeys[0].PublicKey == second.PublicKey()
+	})
 	if !strings.Contains(b.logs.String(), "the controller changed") {
 		t.Error("the change of controller is not in the log")
 	}

@@ -6,8 +6,12 @@
 // The detection reads files only, without privileges and without external
 // tools: the default routes from /proc/net/route and /proc/net/ipv6_route,
 // and per interface /sys/class/net/<if>/uevent and the uevent of its device.
-// It exists on Linux outside containers. Everywhere else the answer is
-// "unknown".
+// It exists on Linux outside containers.
+//
+// On Windows the agent reads the adapter of the default route (IP helper API)
+// and the connection cost of the Network List Manager, which also covers
+// links the user or Windows marked as metered (ClassifyWindows). Everywhere
+// else the answer is "unknown".
 package netclass
 
 import (
