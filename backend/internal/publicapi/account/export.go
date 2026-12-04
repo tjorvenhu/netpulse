@@ -17,7 +17,6 @@ import (
 const (
 	exportPerHour      = 6
 	exportMaxAuditRows = 1000
-	exportMaxRows      = 1000
 )
 
 // Export is everything stored about an account, for its owner. It never
@@ -199,7 +198,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 		o.ID = oid.String()
 		return
 	}, `SELECT o.id, o.slug::text, o.name, m.role, m.created_at FROM organization_members m
-		JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = $1 ORDER BY m.created_at, o.id LIMIT $2`, uid, exportMaxRows)
+		JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = $1 ORDER BY m.created_at, o.id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err
 	}
@@ -210,7 +209,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 		k.ID = kid.String()
 		return
 	}, `SELECT id, name, transports, created_at, last_used_at FROM webauthn_credentials
-		WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, exportMaxRows)
+		WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err
 	}
@@ -221,7 +220,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 		s.ID, s.Current = sid.String(), sid == id.SessionID
 		return
 	}, `SELECT id, scope, mfa_verified, host(ip), user_agent, created_at, last_seen_at, expires_at, revoked_at FROM sessions
-		WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, uid, exportMaxRows)
+		WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err
 	}
@@ -243,7 +242,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 			public_visibility, tags, country::text, region_name, city, latitude, longitude, network_type, asn, as_name, isp,
 			host(ipv4), host(ipv6), agent_version, agent_os, agent_arch, agent_channel, agent_auto_update, profile, paused,
 			paused_reason, registered_at, approved_at, last_heartbeat_at, last_result_at, retired_at
-		FROM nodes WHERE owner_user_id = $1 ORDER BY registered_at, id LIMIT $2`, uid, exportMaxRows)
+		FROM nodes WHERE owner_user_id = $1 ORDER BY registered_at, id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err
 	}
@@ -260,7 +259,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 		err = row.Scan(&vid, &v.Scope, &v.Name, &v.Query, &v.Shared, &v.CreatedAt)
 		v.ID = vid.String()
 		return
-	}, `SELECT id, scope, name, query, shared, created_at FROM saved_views WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, exportMaxRows)
+	}, `SELECT id, scope, name, query, shared, created_at FROM saved_views WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
 		return err
 	}

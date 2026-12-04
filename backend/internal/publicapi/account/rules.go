@@ -232,7 +232,7 @@ func scanRule(row pgx.Row) (Rule, error) {
 
 func rulesOf(ctx context.Context, q auth.Querier, userID uuid.UUID) ([]Rule, error) {
 	rows, err := q.Query(ctx, `SELECT `+ruleColumns+` FROM notification_rules
-		WHERE owner_user_id = $1 ORDER BY created_at, id LIMIT $2`, userID, maxRulesPerUser)
+		WHERE owner_user_id = $1 ORDER BY created_at, id LIMIT $2`, userID, maxOwnedRows)
 	if err != nil {
 		return nil, fmt.Errorf("account: list rules: %w", err)
 	}

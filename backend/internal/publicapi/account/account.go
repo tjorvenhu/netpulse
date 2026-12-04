@@ -52,6 +52,10 @@ const (
 	tagReports = "Reports"
 
 	maxNameLen = 80
+	// maxOwnedRows bounds every list of rows one account owns. The per-user
+	// caps (keys, channels, rules) are far below it; it only guards against
+	// rows that reached the tables another way.
+	maxOwnedRows = 1000
 )
 
 // New returns the handlers.

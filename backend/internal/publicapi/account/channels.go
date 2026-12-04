@@ -111,7 +111,7 @@ func (a *API) scanChannel(row pgx.Row) (Channel, error) {
 
 func (a *API) channelsOf(ctx context.Context, q auth.Querier, userID uuid.UUID) ([]Channel, error) {
 	rows, err := q.Query(ctx, `SELECT `+channelColumns+` FROM notification_channels
-		WHERE owner_user_id = $1 ORDER BY created_at, id LIMIT $2`, userID, maxChannelsPerUser)
+		WHERE owner_user_id = $1 ORDER BY created_at, id LIMIT $2`, userID, maxOwnedRows)
 	if err != nil {
 		return nil, fmt.Errorf("account: list channels: %w", err)
 	}
