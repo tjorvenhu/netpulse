@@ -19,6 +19,7 @@ import type {
   LeaderboardEntry,
   LeaderboardPeriod,
   NeedLevel,
+  ProfileExposure,
   PublicContributor,
 } from '../types-community';
 import { achievementProgress, achievementRules, orderAwards, publicContext } from './achievements';
@@ -39,6 +40,7 @@ import { bodyObject, conflict, invalid, notFound, param, problem, stringField, v
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoContributor, World } from './model';
 import { nameProblem } from './names';
+import { isMember, operators } from './privacy';
 import { emptyLive, nextId, touch } from './world';
 import { DAY, iso, MINUTE, rngFor, round } from './rng';
 import { dailySeries } from './timeseries';
@@ -602,7 +604,30 @@ export function dashboard(ctx: Ctx): Reply<ContributorDashboard> {
         return entry ? [{ need: withPledge(ctx, entry), created_at: pledge.created_at, status: pledge.status }] : [];
       }),
       history,
+      exposure: exposure(world, me),
     },
+  };
+}
+
+/** Countries and networks of the public nodes of a contributor in which nobody else runs a community node. */
+function exposure(world: World, contributor: DemoContributor): ProfileExposure {
+  const operatorOf = operators(world);
+  const own = ownNodes(world, contributor).filter(
+    (node) => node.status !== 'retired' && node.status !== 'revoked' && !isHiddenNode(world, node.id),
+  );
+  const mine = new Set(own.map((node) => operatorOf.get(node.id)));
+  const others = new Set<string>();
+  for (const node of world.nodes) {
+    if (node.ownership === 'platform' || !isMember(node) || mine.has(operatorOf.get(node.id))) continue;
+    if (node.country) others.add(`c:${node.country}`);
+    if (node.asn !== null) others.add(`a:${node.asn}`);
+  }
+  const { countries, asns } = places(own);
+  return {
+    countries: countries.filter((code) => !others.has(`c:${code}`)),
+    networks: asns
+      .filter((asn) => !others.has(`a:${asn}`))
+      .map((asn) => ({ asn, name: world.networkByAsn.get(asn)?.name ?? `AS${asn}` })),
   };
 }
 

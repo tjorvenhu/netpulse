@@ -16,6 +16,7 @@ import type {
 import type { Continent } from './geo';
 import { isOpen, SEVERITY_RANK } from './incidents';
 import type { World } from './model';
+import { asnKey, countryAsnKey, countryKey, Gate, isMember, operators, passes, regionKey } from './privacy';
 import { noise, rngFor, round } from './rng';
 
 export interface CountryCount {
@@ -50,6 +51,10 @@ export interface Derived {
   countries: CountrySummary[];
   networks: NetworkSummary[];
   coverage: CoverageSummary;
+  /** The minimum group over countries, networks and regions (./privacy). */
+  gate: Gate;
+  /** Groups the breakdowns above leave out or mark as suppressed. */
+  withheld: { cells: number; countries: number; networks: number };
 }
 
 const BASE_LATENCY: Record<Continent, number> = { EU: 24, NA: 31, AS: 58, SA: 64, AF: 96, OC: 49 };
@@ -85,10 +90,16 @@ interface CellDraft {
   online: number;
   ipv6: number;
   types: Partial<Record<NetworkType, number>>;
+  community: number;
+  operators: Set<string>;
 }
 
-function addToCell(cell: CellDraft, online: boolean, ipv6: boolean, type: NetworkType): void {
+function addToCell(cell: CellDraft, online: boolean, ipv6: boolean, type: NetworkType, operator: string | null): void {
   cell.nodes += 1;
+  if (operator !== null) {
+    cell.community += 1;
+    cell.operators.add(operator);
+  }
   if (online) cell.online += 1;
   if (online && ipv6) cell.ipv6 += 1;
   cell.types[type] = (cell.types[type] ?? 0) + 1;
@@ -105,6 +116,8 @@ export function derive(world: World): Derived {
   const grid = new Map<string, CellDraft>();
   const asnsOnline = new Set<number>();
   const hidden = world.community?.nodeSettings;
+  const operatorOf = operators(world);
+  const gate = new Gate();
   let platform = 0;
   let community = 0;
   let communityOnline = 0;
@@ -123,6 +136,16 @@ export function derive(world: World): Derived {
       if (online) communityOnline += 1;
     }
     if (node.role === 'anchor') anchors += 1;
+    const operator = operatorOf.get(node.id) ?? `n:${node.id}`;
+    if (isMember(node)) {
+      const own = node.ownership === 'platform';
+      if (node.country) {
+        gate.add(countryKey(node.country), operator, own);
+        if (node.region_code) gate.add(regionKey(node.country, node.region_code), operator, own);
+        if (node.asn !== null) gate.add(countryAsnKey(node.country, node.asn), operator, own);
+      }
+      if (node.asn !== null) gate.add(asnKey(node.asn), operator, own);
+    }
     if (node.status === 'revoked' || node.status === 'retired') continue;
     versions.set(node.agent_version, (versions.get(node.agent_version) ?? 0) + 1);
     if (online) {
@@ -159,6 +182,8 @@ export function derive(world: World): Derived {
     }
     if (node.latitude === null || node.longitude === null) continue;
     if (hidden?.get(node.id)?.public_visibility === 'hidden') continue;
+    // Like the server: a node that is not a member of its groups is in no cell.
+    if (!isMember(node)) continue;
     const latIndex = Math.floor(node.latitude / 2);
     const lonIndex = Math.floor(node.longitude / 2);
     const key = `g-${latIndex}-${lonIndex}`;
@@ -171,15 +196,18 @@ export function derive(world: World): Derived {
       online: 0,
       ipv6: 0,
       types: {},
+      community: 0,
+      operators: new Set<string>(),
     };
-    addToCell(cell, online, node.has_ipv6, node.network_type);
+    addToCell(cell, online, node.has_ipv6, node.network_type, node.ownership === 'platform' ? null : operator);
     grid.set(key, cell);
   }
 
-  // A cell with fewer than three nodes would single them out. It is published at country level.
+  // A cell with fewer than three nodes, or with community nodes of fewer than three operators,
+  // would single them out. It is published at country level, if the country passes.
   const merged = new Map<string, CellDraft>();
   for (const cell of grid.values()) {
-    if (cell.nodes >= 3) {
+    if (cell.nodes >= 3 && passes(gate.k, cell.community, cell.operators.size)) {
       merged.set(cell.id, cell);
       continue;
     }
@@ -194,10 +222,14 @@ export function derive(world: World): Derived {
       online: 0,
       ipv6: 0,
       types: {},
+      community: 0,
+      operators: new Set<string>(),
     };
     target.nodes += cell.nodes;
     target.online += cell.online;
     target.ipv6 += cell.ipv6;
+    target.community += cell.community;
+    for (const operator of cell.operators) target.operators.add(operator);
     for (const [type, count] of Object.entries(cell.types) as [NetworkType, number][]) {
       target.types[type] = (target.types[type] ?? 0) + count;
     }
@@ -205,6 +237,14 @@ export function derive(world: World): Derived {
   }
   const continentOf = (code: string | null): Continent =>
     world.countries.find((entry) => entry.code === code)?.continent ?? 'EU';
+  let cellsWithheld = 0;
+  for (const [key, cell] of merged) {
+    const country = cell.country === null || gate.allows(countryKey(cell.country));
+    if (key.startsWith('c-') && (!country || !passes(gate.k, cell.community, cell.operators.size))) {
+      merged.delete(key);
+      cellsWithheld += 1;
+    }
+  }
   const cells: ProbeCell[] = [...merged.values()]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((cell) => {
@@ -242,6 +282,23 @@ export function derive(world: World): Derived {
     const asns = count?.asnsOnline.size ?? 0;
     const level = coverageLevel(online, asns);
     const incidents = incidentsPerCountry.get(country.code);
+    if (count && !gate.allows(countryKey(country.code))) {
+      return {
+        code: country.code,
+        state: 'insufficient_data' as const,
+        nodes_online: 0,
+        asns: 0,
+        median_latency_ms: null,
+        loss_pct: null,
+        ipv6_node_share: null,
+        incidents: incidents?.count ?? 0,
+        suppressed: true,
+        name: country.name,
+        continent: country.continent,
+        networks: 0,
+        coverage_level: 'insufficient' as const,
+      };
+    }
     const measured = level !== 'insufficient';
     let state: ObservedState = 'insufficient_data';
     if (measured) state = incidents && incidents.rank >= SEVERITY_RANK.major ? 'degraded' : 'operational';
@@ -267,6 +324,22 @@ export function derive(world: World): Derived {
     const count = perAsn.get(network.asn) ?? { nodes: 0, online: 0 };
     const rng = rngFor(world.seed, 'network-state', network.asn);
     const base = BASE_LATENCY[continentOf(network.country)];
+    if (count.nodes > 0 && !gate.allows(asnKey(network.asn))) {
+      return {
+        asn: network.asn,
+        name: network.name,
+        org_name: network.org_name,
+        country: network.country,
+        network_type: network.network_type,
+        nodes_online: 0,
+        state: 'insufficient_data' as const,
+        median_latency_ms: null,
+        loss_pct: null,
+        prefixes_v4: network.prefixes_v4,
+        prefixes_v6: network.prefixes_v6,
+        suppressed: true,
+      };
+    }
     let state: ObservedState = 'operational';
     if (network.asn === outageAsn) state = 'outage';
     else if (count.online === 0) state = 'unknown';
@@ -319,6 +392,12 @@ export function derive(world: World): Derived {
       asns: asnsOnline.size,
       countries: countriesCovered,
       level: coverageLevel(status.online, asnsOnline.size),
+    },
+    gate,
+    withheld: {
+      cells: cellsWithheld,
+      countries: countries.filter((country) => country.suppressed).length,
+      networks: networks.filter((network) => network.suppressed).length,
     },
   };
   cache.set(world, derived);

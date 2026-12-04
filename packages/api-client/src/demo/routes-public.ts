@@ -36,6 +36,7 @@ import { invalid, notFound, param, type Ctx, type Reply } from './http';
 import { findIncident, incidentDetail, isOpen, routingEvents, SEVERITY_RANK, withdrawalOf } from './incidents';
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoIncident, DemoTarget, World } from './model';
+import { countryAsnKey, privacyMeta, regionKey } from './privacy';
 import { DAY, iso, noise, rngFor, round } from './rng';
 import {
   buildTimeseries,
@@ -294,7 +295,7 @@ function bgpEvents(events: RoutingEventSummary[]): GlobeBgpEvent[] {
 }
 
 function countryStates(world: World): CountryState[] {
-  return derive(world).countries.map((country) => ({
+  return derive(world).countries.filter((country) => !country.suppressed).map((country) => ({
     code: country.code,
     state: country.state,
     nodes_online: country.nodes_online,
@@ -322,11 +323,21 @@ function globeData(world: World, at: number, incidents: DemoIncident[], layers: 
   };
 }
 
+/** How many groups the globe leaves out: cells and countries below the minimum group. */
+function globeWithheld(world: World, layers: string[] | null): number {
+  const { withheld } = derive(world);
+  const wanted = (layer: string) => layers === null || layers.includes(layer);
+  return (wanted('nodes') ? withheld.cells : 0) + (wanted('countries') ? withheld.countries : 0);
+}
+
 export function globe(ctx: Ctx): Reply<GlobeData> {
   const layers = ctx.query.list('layers');
   const unknown = layers?.find((layer) => !LAYERS.includes(layer));
   if (unknown) throw invalid('layers', `"${unknown}" is not a layer. Use ${LAYERS.join(', ')}.`);
-  return { data: globeData(ctx.world, ctx.now, openIncidents(ctx.world), layers), meta: aggregateMeta(ctx) };
+  return {
+    data: globeData(ctx.world, ctx.now, openIncidents(ctx.world), layers),
+    meta: { ...aggregateMeta(ctx), ...privacyMeta(globeWithheld(ctx.world, layers)) },
+  };
 }
 
 export function replay(ctx: Ctx): Reply<Replay> {
@@ -351,12 +362,13 @@ export function replay(ctx: Ctx): Reply<Replay> {
     meta: {
       freshness: { newest_data_at: iso(at), lag_sec: lag, state: lag > 300 ? 'stale' : 'live' },
       coverage: derive(ctx.world).coverage,
+      ...privacyMeta(globeWithheld(ctx.world, null)),
     },
   };
 }
 
 export function probes(ctx: Ctx): Reply<ProbeCell[]> {
-  return { data: probeCells(ctx.world, ctx.now), meta: aggregateMeta(ctx) };
+  return { data: probeCells(ctx.world, ctx.now), meta: { ...aggregateMeta(ctx), ...privacyMeta(derive(ctx.world).withheld.cells) } };
 }
 
 export function anchors(ctx: Ctx): Reply<GlobePoint[]> {
@@ -635,10 +647,11 @@ export const publicTarget = (ctx: Ctx): Reply<TargetDetail> => targetReply(ctx, 
 
 /** Every country at once, most nodes online first, like the server. Not paginated. */
 export function countries(ctx: Ctx): Reply<CountrySummary[]> {
-  const data = [...derive(ctx.world).countries].sort(
-    (a, b) => b.nodes_online - a.nodes_online || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
-  );
-  return { data, meta: aggregateMeta(ctx) };
+  const derived = derive(ctx.world);
+  const data = derived.countries
+    .filter((country) => !country.suppressed)
+    .sort((a, b) => b.nodes_online - a.nodes_online || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  return { data, meta: { ...aggregateMeta(ctx), ...privacyMeta(derived.withheld.countries) } };
 }
 
 export function country(ctx: Ctx): Reply<CountryDetail> {
@@ -648,6 +661,26 @@ export function country(ctx: Ctx): Reply<CountryDetail> {
   const summary = derived.countries.find((entry) => entry.code === code);
   const geo = countryByCode(code);
   if (!summary || !geo) throw notFound('There is no country with this code.');
+  const related = world.incidents.filter(
+    (entry) => entry.summary.affected_countries.includes(code) && entry.summary.status !== 'false_positive',
+  );
+  const incidents = {
+    incidents_open: related.filter(isOpen).map((entry) => entry.summary),
+    incidents_recent: related
+      .filter((entry) => !isOpen(entry))
+      .slice(0, 10)
+      .map((entry) => entry.summary),
+  };
+  if (summary.suppressed) {
+    // A group below the minimum: the page names the country and nothing about its nodes.
+    return {
+      data: { ...summary, regions: [], providers: [], dns: [], ...incidents },
+      meta: {
+        ...aggregateMeta(ctx, { nodes_reporting: 0, asns: 0, countries: 0, level: 'insufficient' }),
+        ...privacyMeta(1),
+      },
+    };
+  }
 
   const perRegion = new Map<string, number>();
   for (const node of world.nodes) {
@@ -655,9 +688,23 @@ export function country(ctx: Ctx): Reply<CountryDetail> {
       perRegion.set(node.region_code, (perRegion.get(node.region_code) ?? 0) + 1);
     }
   }
+  let withheld = 0;
   const networks = derived.networks
     .filter((network) => network.country === code)
+    .filter((network) => {
+      const shown = !network.suppressed && derived.gate.allows(countryAsnKey(code, network.asn));
+      if (!shown) withheld += 1;
+      return shown;
+    })
     .sort((a, b) => b.nodes_online - a.nodes_online || a.asn - b.asn);
+  const regions = geo.locations.flatMap((location) => {
+    const region = `${code}-${location.code}`;
+    if (!derived.gate.allows(regionKey(code, region))) {
+      withheld += 1;
+      return [];
+    }
+    return [{ code: region, name: location.city, nodes_online: perRegion.get(region) ?? 0 }];
+  });
   const measured = summary.coverage_level !== 'insufficient';
   const resolvers = publicTargets(world)
     .filter((target) => target.admin.category === 'dns_resolver')
@@ -680,17 +727,10 @@ export function country(ctx: Ctx): Reply<CountryDetail> {
         measurements: nodes * 1440,
       };
     });
-  const related = world.incidents.filter(
-    (entry) => entry.summary.affected_countries.includes(code) && entry.summary.status !== 'false_positive',
-  );
   return {
     data: {
       ...summary,
-      regions: geo.locations.map((location) => ({
-        code: `${code}-${location.code}`,
-        name: location.city,
-        nodes_online: perRegion.get(`${code}-${location.code}`) ?? 0,
-      })),
+      regions,
       providers: networks.slice(0, 12).map((network) => ({
         asn: network.asn,
         name: network.name,
@@ -700,18 +740,17 @@ export function country(ctx: Ctx): Reply<CountryDetail> {
         loss_pct: network.loss_pct,
       })),
       dns: resolvers,
-      incidents_open: related.filter(isOpen).map((entry) => entry.summary),
-      incidents_recent: related
-        .filter((entry) => !isOpen(entry))
-        .slice(0, 10)
-        .map((entry) => entry.summary),
+      ...incidents,
     },
-    meta: aggregateMeta(ctx, {
-      nodes_reporting: summary.nodes_online,
-      asns: summary.asns,
-      countries: summary.nodes_online > 0 ? 1 : 0,
-      level: summary.coverage_level,
-    }),
+    meta: {
+      ...aggregateMeta(ctx, {
+        nodes_reporting: summary.nodes_online,
+        asns: summary.asns,
+        countries: summary.nodes_online > 0 ? 1 : 0,
+        level: summary.coverage_level,
+      }),
+      ...privacyMeta(withheld),
+    },
   };
 }
 
@@ -726,7 +765,11 @@ export const NETWORK_LIST: ListSpec<NetworkSummary> = {
 };
 
 export function networks(ctx: Ctx): Reply<NetworkSummary[]> {
-  return { ...listReply(derive(ctx.world).networks, ctx.query, NETWORK_LIST), meta: aggregateMeta(ctx) };
+  const derived = derive(ctx.world);
+  return {
+    ...listReply(derived.networks, ctx.query, NETWORK_LIST),
+    meta: { ...aggregateMeta(ctx), ...privacyMeta(derived.withheld.networks) },
+  };
 }
 
 export function network(ctx: Ctx): Reply<NetworkDetail> {
@@ -766,7 +809,9 @@ export function network(ctx: Ctx): Reply<NetworkDetail> {
       website: info.website,
       rir: info.rir,
       peeringdb_url: info.real ? `https://www.peeringdb.com/asn/${asn}` : null,
-      by_ip_version: [
+      by_ip_version: summary.suppressed
+        ? []
+        : [
         {
           ip_version: 4 as const,
           median_latency_ms: summary.median_latency_ms,
@@ -786,12 +831,15 @@ export function network(ctx: Ctx): Reply<NetworkDetail> {
         .map((entry) => entry.summary),
       related_entities: nearby.map((target) => ({ kind: 'ixp', name: target.admin.name, href: `/targets/${target.admin.slug}` })),
     },
-    meta: aggregateMeta(ctx, {
-      nodes_reporting: summary.nodes_online,
-      asns: summary.nodes_online > 0 ? 1 : 0,
-      countries: summary.nodes_online > 0 ? 1 : 0,
-      level: summary.nodes_online >= 10 ? 'limited' : 'insufficient',
-    }),
+    meta: {
+      ...aggregateMeta(ctx, {
+        nodes_reporting: summary.nodes_online,
+        asns: summary.nodes_online > 0 ? 1 : 0,
+        countries: summary.nodes_online > 0 ? 1 : 0,
+        level: summary.nodes_online >= 10 ? 'limited' : 'insufficient',
+      }),
+      ...privacyMeta(summary.suppressed ? 1 : 0),
+    },
   };
 }
 

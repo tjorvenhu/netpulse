@@ -156,6 +156,16 @@ export interface ContributorDashboard {
   suggestions: CoverageNeed[];
   pledges: { need: CoverageNeed; created_at: string; status: "open" | "fulfilled" | "withdrawn" | "expired" }[];
   history: Series[];                     // measurements per day, uptime per day, score per day
+  /**
+   * Countries and networks of the own public nodes in which the user is the only operator of
+   * community nodes. A public list of countries or networks would tie those nodes to the profile.
+   */
+  exposure?: ProfileExposure;
+}
+
+export interface ProfileExposure {
+  countries: string[];
+  networks: { asn: number; name: string }[];
 }
 
 /** A node as its owner sees it. Contains data that is never public. */

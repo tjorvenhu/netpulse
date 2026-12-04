@@ -809,6 +809,9 @@ type dashboardJSON struct {
 	Suggestions  []needJSON            `json:"suggestions"`
 	Pledges      []pledgeJSON          `json:"pledges"`
 	History      []series              `json:"history"`
+	// Exposure names the groups in which the contributor is the only
+	// operator: the website warns before the profile lists them.
+	Exposure *exposureJSON `json:"exposure"`
 }
 
 func (s *Service) handleDashboard(w http.ResponseWriter, r *http.Request, u User) {
@@ -828,6 +831,9 @@ func (s *Service) dashboard(ctx context.Context, userID string) (*dashboardJSON,
 	}
 	d := &dashboardJSON{}
 	if d.Profile, err = s.loadProfile(ctx, s.pool, userID, st, false); err != nil {
+		return nil, err
+	}
+	if d.Exposure, err = s.exposure(ctx, userID); err != nil {
 		return nil, err
 	}
 	if d.Nodes, err = s.ownNodes(ctx, userID, ""); err != nil {
