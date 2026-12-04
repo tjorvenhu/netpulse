@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,6 +58,8 @@ type setup struct {
 	update  engine.UpdateOptions
 	// runErr receives the error of Run instead of failing the test.
 	runErr chan error
+	// http is the client for the controller, nil for the default.
+	http *http.Client
 }
 
 // names resolve to loopback in these tests; the Guard exempts 127.0.0.0/8.
@@ -99,7 +102,7 @@ func startAgent(t *testing.T, ctl *testcontroller.Controller, dir string, s setu
 	eng, err := engine.New(engine.Options{
 		Config: cfg, Version: version, Commit: "test",
 		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Test:   knobs, Update: s.update,
+		Test:   knobs, Update: s.update, HTTP: s.http,
 	})
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)

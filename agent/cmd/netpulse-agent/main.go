@@ -293,7 +293,8 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 		log.Warn("the state directory with the node key is open to other accounts", "state_dir", cfg.StateDir, "accounts", who)
 	}
 	if cfg.AllowInsecureController && cfg.Controller.Scheme == "http" {
-		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. For local tests only.")
+		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. " +
+			"For local tests, and for the built-in node of the server stack, whose network joins it to the server alone.")
 	}
 	err = eng.Run(ctx)
 	if cerr := eng.Close(); cerr != nil {

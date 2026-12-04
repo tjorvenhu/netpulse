@@ -82,7 +82,8 @@ func (k Key) Env() string { return Prefix + k.Name }
 // Keys lists every configuration key.
 var Keys = []Key{
 	{Name: "CONTROLLER", Help: "controller base URL (https)"},
-	{Name: "ALLOW_INSECURE_CONTROLLER", Help: "accept an http controller URL, for local tests only (0/1)"},
+	{Name: "ALLOW_INSECURE_CONTROLLER", Help: "accept an http controller URL: for local tests and the node built into the server stack (0/1)"},
+	{Name: "CONTROLLER_AUDIENCE", Help: "public URL or host of the controller signed into enrollment proofs, when the agent reaches it under another address (default: host of the controller URL)"},
 	{Name: "ENROLLMENT_TOKEN", Help: "binds the node to an organization or private infrastructure", Secret: true},
 	{Name: "ENROLLMENT_TOKEN_FILE", Help: "file holding the enrollment token instead; the agent deletes it after the first enrollment, a missing file means no token"},
 	{Name: "STATE_DIR", Help: "directory for the node key, state, plan cache and result queue"},
@@ -156,6 +157,11 @@ type Config struct {
 	// EnrollmentTokenFile is the file the token was read from, empty if
 	// it came from NETPULSE_ENROLLMENT_TOKEN.
 	EnrollmentTokenFile string
+
+	// ControllerAudience replaces the host of Controller in the enrollment
+	// and key rotation proofs (NETPULSE_CONTROLLER_AUDIENCE). Empty: the
+	// host of Controller.
+	ControllerAudience string
 
 	// MaxClockOffset bounds the offset to the controller's clock. Zero
 	// selects the agent's default.
@@ -343,6 +349,13 @@ func Load(in Input) (*Config, error) {
 			return fail("CONTROLLER", err)
 		}
 		c.Controller = u
+	}
+	if raw := strings.TrimSpace(values["CONTROLLER_AUDIENCE"]); raw != "" {
+		aud, err := parseAudience(raw)
+		if err != nil {
+			return fail("CONTROLLER_AUDIENCE", err)
+		}
+		c.ControllerAudience = aud
 	}
 	c.EnrollmentToken = strings.TrimSpace(values["ENROLLMENT_TOKEN"])
 	if len(c.EnrollmentToken) > 512 {
@@ -580,8 +593,36 @@ func (c *Config) RequireController() error {
 
 // Audience returns the controller host as it is signed into the enrollment
 // proof: lower case, with the port only if it is not the scheme's default.
+// NETPULSE_CONTROLLER_AUDIENCE replaces it.
 func (c *Config) Audience() string {
-	u := c.Controller
+	if c.ControllerAudience != "" {
+		return c.ControllerAudience
+	}
+	return urlAudience(c.Controller)
+}
+
+// parseAudience reads NETPULSE_CONTROLLER_AUDIENCE: a URL such as
+// https://agents.example.org (the controller's NETPULSE_AGENT_URL) or a host
+// with an optional port. A bare host is taken as https.
+func parseAudience(raw string) (string, error) {
+	s := raw
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	switch {
+	case err != nil:
+		return "", errors.New("not a URL or host")
+	case u.Scheme != "https" && u.Scheme != "http":
+		return "", fmt.Errorf("unsupported scheme %q", u.Scheme)
+	case u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "":
+		return "", errors.New("must be a URL without path, query or credentials, or a host with an optional port")
+	}
+	u.Host = strings.ToLower(u.Host)
+	return urlAudience(u), nil
+}
+
+func urlAudience(u *url.URL) string {
 	if u == nil {
 		return ""
 	}

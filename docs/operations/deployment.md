@@ -314,6 +314,62 @@ The development file `infrastructure/docker/compose.dev.yml` is something else: 
 the stores, on fixed host ports with fixed development passwords. Never use it for a public
 installation.
 
+## Built-in node
+
+The stack contains a measurement node: the compose service `agent`, image
+`NETPULSE_AGENT_IMAGE` (the install script sets the published `netpulse-agent` of the same
+version). It measures from the server host from the first start on, so a new installation has
+data before the first external node is enrolled.
+
+How it is wired:
+
+- It talks to the server over the compose network `localnode`, which only `server` and `agent`
+  join, at `http://server:8081`. That is a second listener of the server
+  (`NETPULSE_AGENT_INTERNAL_LISTEN`, set to `:8081` by the compose file). It serves the agent API
+  and nothing else, has no host port and does not pass through the reverse proxy.
+- It signs its requests for the public agent host (`NETPULSE_CONTROLLER_AUDIENCE` set to
+  `NETPULSE_AGENT_URL`), the same audience as every other agent. The server keeps one audience.
+- It enrolls with `NETPULSE_LOCAL_NODE_TOKEN`. The server keeps only the hash, as the token
+  "Built-in node" (ownership platform, approved at once, not an anchor, tag `built-in`). That
+  token is accepted on the internal listener only and admits one active node at a time.
+- Its location and network come from the public address of the host. The server asks RIPEstat
+  (`whats-my-ip`) and keeps the answer for six hours, or takes `NETPULSE_AGENT_INTERNAL_PUBLIC_IP`.
+  The address and exact coordinates are never published, as for every node.
+- The container runs read only as user 65532, with all capabilities dropped except `NET_RAW`,
+  256 MB of memory and half a CPU. Its identity lives in the volume `agentdata`.
+
+The install script generates the token, starts the service and prints the name the node
+enrolled under. Without the script, generate the token yourself:
+
+```bash
+echo "NETPULSE_LOCAL_NODE_TOKEN=$(openssl rand -hex 32)" >> .env
+```
+
+| Task | What to do |
+|---|---|
+| Switch it off | `NETPULSE_LOCAL_NODE=0` in `.env`, then `netpulse up -d`. The container is removed; the node goes offline in the operations center. Retire it there if it should not come back. |
+| Switch it on again | Remove the line or set `1`, then `netpulse up -d`. |
+| Measurement profile | `NETPULSE_LOCAL_NODE_PROFILE` (default `balanced`). |
+| Token revoked in the operations center | It stays revoked, also across restarts. For a new one remove `NETPULSE_LOCAL_NODE_TOKEN` from `.env` and run the install script again: the server revokes the old token and stores the new one. |
+| Node retired or revoked in the operations center | The agent stays idle with that identity. For a new node: `netpulse rm -sf agent`, `docker volume rm netpulse_agentdata`, `netpulse up -d`. |
+| Volume `agentdata` lost | The agent creates a new key and is refused with 409 while the old node is active. Retire the old node in the operations center; the agent enrolls on its next attempt. |
+
+Limits:
+
+- The location is that of the address the host uses to reach RIPEstat. On a host with several
+  uplinks, or behind NAT with a different exit for other traffic, set
+  `NETPULSE_AGENT_INTERNAL_PUBLIC_IP`. With `NETPULSE_RIPESTAT_MODE=off` and no fixed address
+  the node has no location and is named `XX-UNK-UNK-…`.
+- On a new installation the node often enrolls before the location databases are downloaded.
+  The server looks up its location again every five minutes until it is known. The name
+  (`XX-UNK-UNK-…`) follows after the usual rename delay of six hours.
+- The compose network has IPv4 only, so the node measures over IPv4.
+- The agent logs once after enrolling that the enrollment token is no longer needed. For the
+  built-in node ignore it: the token stays in `.env` so the node can enroll again after a lost
+  volume.
+- It shares the host with the controller. An outage of the host takes both away, so it is not
+  an anchor and says nothing about reachability of the host from outside.
+
 ## Reverse proxy
 
 Requirements, whatever the proxy:

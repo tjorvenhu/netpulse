@@ -26,16 +26,21 @@ func (a *API) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *authNod
 	ctx := r.Context()
 
 	// GeoIP may be a network call, so it happens before the transaction and
-	// only when this connection comes from an address not seen before.
+	// only when this connection comes from an address not seen before. A
+	// node on the internal listener without a country is looked up again
+	// now and then: it enrolls before the location databases of a new
+	// installation are loaded, and its address does not change.
 	var obs *nodes.Observation
-	if ip := n.ClientIP; ip.IsValid() {
+	if ip := a.observedIP(ctx, n.ClientIP, n.Internal); ip.IsValid() {
 		known := n.IPv6
 		if ip.Is4() {
 			known = n.IPv4
 		}
-		if known == nil || *known != ip {
+		changed := known == nil || *known != ip
+		recheck := !changed && n.Internal && !n.Located && a.recheckDue(n.ID, now)
+		if changed || recheck {
 			info, found := a.lookup(ctx, ip)
-			obs = &nodes.Observation{IP: ip, Info: info, Found: found}
+			obs = &nodes.Observation{IP: ip, Info: info, Found: found, Recheck: recheck}
 		}
 	}
 

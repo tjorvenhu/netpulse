@@ -357,6 +357,7 @@ the server side.
 | Public API | `/api/v1` | `publicapi`, `community` | none, API key, or session for `/me` |
 | Admin API | `/api/admin/v1` | `adminapi`, `community` | session with scope `admin`, role, MFA |
 | Probes | `/healthz`, `/readyz`, `/metrics` | `observability` | none for the first two, restricted for `/metrics` (see `../operations/monitoring.md`) |
+| Agent API, internal listener | `/agent/v1` on `NETPULSE_AGENT_INTERNAL_LISTEN` | `agentapi` (`InternalHandler`) | as the agent API. Only for the built-in node of the compose stack: never published, no other routes, `X-Forwarded-For` ignored, the only place that accepts its token (`../operations/deployment.md`, "Built-in node") |
 
 ## Enrollment sequence
 

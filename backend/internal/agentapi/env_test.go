@@ -81,6 +81,10 @@ type envOpts struct {
 	backpressure     int
 	releaseKeys      []ed25519.PublicKey // with keys, releases are offered (no cache)
 	throughputKey    []byte              // signs throughput tokens
+	// internalEgress is Deps.InternalEgress: the public address of the host
+	// for nodes on the internal listener.
+	internalEgress func(context.Context) (netip.Addr, bool)
+	geo            geoip.Resolver // nil: testGeo()
 }
 
 type env struct {
@@ -205,9 +209,14 @@ func newEnv(t *testing.T, o envOpts) *env {
 	if len(o.releaseKeys) > 0 {
 		rel = releases.New(releases.Deps{Keys: o.releaseKeys, Events: b, Clock: e.clock, Logger: logger, CacheTTL: -1})
 	}
+	var geo geoip.Resolver = testGeo()
+	if o.geo != nil {
+		geo = o.geo
+	}
 	e.api, err = agentapi.New(ctx, agentapi.Deps{
 		Pool: pool, ClickHouse: ch, Results: results, Events: b, Settings: e.settings, Sealer: sealer,
-		GeoIP: testGeo(), Location: testLocationCode, Clock: e.clock, Logger: logger, Releases: rel,
+		GeoIP: geo, Location: testLocationCode, Clock: e.clock, Logger: logger, Releases: rel,
+		InternalEgress: o.internalEgress,
 		Config: agentapi.Config{
 			Audience: testAudience, PublicURL: testPublicURL, TrustedProxies: trusted,
 			PublicEnrollment: o.publicEnrollment, Limits: limits, RenameDebounce: o.debounce, BackpressurePending: o.backpressure,

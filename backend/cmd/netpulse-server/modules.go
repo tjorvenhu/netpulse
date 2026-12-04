@@ -24,6 +24,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/installer"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/loop"
+	"github.com/tjorvenhu/netpulse/backend/internal/localnode"
 	"github.com/tjorvenhu/netpulse/backend/internal/naming"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
@@ -213,6 +214,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			Pool: a.pool, ClickHouse: a.ch, Results: a.bus, Events: a.bus, Settings: a.settings, Sealer: a.sealer,
 			GeoIP: resolver, Location: locationCode, Clock: a.clock, Logger: a.logger.With("module", "agentapi"),
 			Metrics: a.metrics, Health: a.health, Releases: rel, Nonces: nonces, Limiter: limiter,
+			InternalEgress: a.localNodeEgress().Addr,
 			Config: agentapi.Config{
 				Audience:         a.cfg.AgentAudience(),
 				PublicURL:        a.cfg.PublicURL.String(),
@@ -233,6 +235,10 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			return nil, err
 		}
 		mods = append(mods, module{name: "agentapi", mount: api.Mount, run: api.Run})
+		if a.cfg.AgentInternalListen != "" {
+			a.agentInternal = api.InternalHandler()
+		}
+		a.ensureLocalNodeToken(ctx)
 
 		inst, err := installer.New(installer.Config{
 			Brand: a.cfg.BrandName, PublicURL: a.cfg.PublicURL.String(),
@@ -510,5 +516,42 @@ func (c loopCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(loopSkippedDesc, prometheus.CounterValue, float64(s.SkippedLocked), s.Name)
 		ch <- prometheus.MustNewConstMetric(loopDurationDesc, prometheus.GaugeValue, s.LastDuration.Seconds(), s.Name)
 		ch <- prometheus.MustNewConstMetric(loopItemsDesc, prometheus.GaugeValue, float64(s.Items), s.Name)
+	}
+}
+
+// localNodeEgress finds the public address of this host for the built-in
+// node: the one the operator set, else from RIPEstat unless the operator
+// switched RIPEstat off.
+func (a *app) localNodeEgress() *localnode.Egress {
+	cfg := localnode.EgressConfig{
+		Fixed: a.cfg.AgentInternalPublicIP, URL: localnode.DefaultEgressURL, SourceApp: a.cfg.GeoIP.RIPEstatSourceApp,
+		Now: a.clock.Now, Logger: a.logger.With("module", "localnode"),
+	}
+	if a.cfg.GeoIP.RIPEstatMode == geoip.RoutingOff {
+		cfg.URL = ""
+	}
+	return localnode.NewEgress(cfg)
+}
+
+// ensureLocalNodeToken stores the enrollment token of the built-in node
+// (NETPULSE_LOCAL_NODE_TOKEN). A failure is logged and does not stop the
+// server: the node is an addition, the server works without it.
+func (a *app) ensureLocalNodeToken(ctx context.Context) {
+	if a.cfg.LocalNodeToken == "" {
+		return
+	}
+	log := a.logger.With("module", "localnode")
+	if a.cfg.AgentInternalListen == "" {
+		log.Warn("NETPULSE_LOCAL_NODE_TOKEN is set, but NETPULSE_AGENT_INTERNAL_LISTEN is not: the token is accepted on the internal agent listener only")
+	}
+	state, id, err := localnode.EnsureToken(ctx, a.pool, a.cfg.LocalNodeToken, a.clock.Now())
+	switch {
+	case err != nil:
+		log.Error("enrollment token of the built-in node not stored: the node cannot enroll", "error", err.Error())
+	case state == localnode.TokenRevoked:
+		log.Warn("the enrollment token of the built-in node is revoked: a node it enrolled keeps running, a new one cannot enroll. "+
+			"To enroll one again, remove NETPULSE_LOCAL_NODE_TOKEN from .env and run install-server.sh", "token_id", id.String())
+	default:
+		log.Info("enrollment token of the built-in node ready", "token_id", id.String(), "state", string(state))
 	}
 }

@@ -16,7 +16,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -44,9 +43,13 @@ type authNode struct {
 	TrustLevel    string
 	IPv4, IPv6    *netip.Addr
 	ClockOffsetMs *int64
+	// Located: the node has a country.
+	Located bool
 
 	// Of this request.
-	ClientIP    netip.Addr
+	ClientIP netip.Addr
+	// Internal: the request came in on the internal listener.
+	Internal    bool
 	TimestampMs int64
 	Nonce       string
 	Protocol    int
@@ -158,7 +161,7 @@ func (a *API) signed(next signedHandler) http.HandlerFunc {
 			a.bodyError(w, err)
 			return
 		}
-		n.ClientIP = platform.ClientIP(r, a.cfg.TrustedProxies)
+		n.ClientIP, n.Internal = a.clientIP(r), isInternal(r)
 		n.TimestampMs = ts
 		n.Nonce = nonce
 		n.Protocol = version
@@ -242,7 +245,7 @@ const maxReplacedKeys = 2
 // recently replaced ones. A nil node means the ID is unknown.
 func (a *API) loadNode(ctx context.Context, id uuid.UUID) (*authNode, []identityKey, error) {
 	rows, err := a.d.Pool.Query(ctx, `
-		SELECT n.name, n.status, n.trust_level, n.ipv4, n.ipv6, n.clock_offset_ms, i.id, i.public_key, i.replaced
+		SELECT n.name, n.status, n.trust_level, n.ipv4, n.ipv6, n.clock_offset_ms, n.country IS NOT NULL, i.id, i.public_key, i.replaced
 		FROM nodes n
 		LEFT JOIN LATERAL (
 			SELECT id, public_key, false AS replaced FROM node_identities
@@ -264,7 +267,7 @@ func (a *API) loadNode(ctx context.Context, id uuid.UUID) (*authNode, []identity
 		var identityID *uuid.UUID
 		var pub []byte
 		var replaced *bool
-		if err := rows.Scan(&node.Name, &node.Status, &node.TrustLevel, &node.IPv4, &node.IPv6, &node.ClockOffsetMs, &identityID, &pub, &replaced); err != nil {
+		if err := rows.Scan(&node.Name, &node.Status, &node.TrustLevel, &node.IPv4, &node.IPv6, &node.ClockOffsetMs, &node.Located, &identityID, &pub, &replaced); err != nil {
 			return nil, nil, err
 		}
 		if n == nil {
