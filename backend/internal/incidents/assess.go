@@ -282,6 +282,8 @@ func Assess(g Group, wc WorldContext, cfg Config, now time.Time) Assessment {
 	}
 	if ct.Cap > 0 && conf > ct.Cap {
 		conf = ct.Cap
+	} else {
+		ct.Cap, ct.CapReason = 0, ""
 	}
 	as.Confidence = round2(clamp01(conf))
 

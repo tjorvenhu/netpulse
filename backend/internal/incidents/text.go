@@ -634,6 +634,12 @@ func Hypotheses(g Group, a Assessment, wc WorldContext, cfg Config) []Hypothesis
 		} else {
 			add("limited_to_country", fmt.Sprintf("The pattern is limited to nodes in %s, which suggests a regional problem.", label))
 		}
+	case g.Rule == RuleGlobal && a.ASNsObserving > 0 && 2*a.ASNsAffected >= a.ASNsObserving:
+		add("seen_from_many_networks", fmt.Sprintf("The problem is seen from %s in %s and affects %s, which suggests a widespread problem rather than a problem at a single service.",
+			plural(a.ASNsAffected, "independent network", "independent networks"), plural(a.CountriesAffected, "country", "countries"), label))
+	case g.Rule == RuleGlobal && a.ASNsObserving > 0:
+		add("partial", fmt.Sprintf("Only %d of %d observing networks see the failures of %s, which suggests a regional problem rather than a global one.",
+			a.ASNsAffected, a.ASNsObserving, label))
 	case a.ASNsObserving > 0 && 2*a.ASNsAffected >= a.ASNsObserving:
 		add("seen_from_many_networks", fmt.Sprintf("The problem is seen from %s in %s, which suggests a problem at %s or close to it rather than in the access networks.",
 			plural(a.ASNsAffected, "independent network", "independent networks"), plural(a.CountriesAffected, "country", "countries"), label))
