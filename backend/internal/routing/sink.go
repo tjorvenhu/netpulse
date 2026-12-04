@@ -435,11 +435,13 @@ func (s *notableSink) insertNotable(ctx context.Context, n *Notable) error {
 }
 
 // loadOpenFindings returns the open anomalies of this package, so that a new
-// process can close what an earlier one reported.
+// process can close what an earlier one reported. The intelligence engine
+// writes anomalies of the same kinds for monitored networks; those carry
+// details.family and are not this package's to close.
 func loadOpenFindings(ctx context.Context, pg *pgxpool.Pool) ([]OpenFinding, error) {
 	rows, err := pg.Query(ctx, `
 		SELECT fingerprint, detected_at FROM anomalies
-		 WHERE status = 'open' AND kind = ANY($1) ORDER BY detected_at`, routingAnomalyKinds)
+		 WHERE status = 'open' AND kind = ANY($1) AND NOT details ? 'family' ORDER BY detected_at`, routingAnomalyKinds)
 	if err != nil {
 		return nil, err
 	}
