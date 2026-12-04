@@ -784,6 +784,8 @@ export class GlobeEngine implements RendererAdapter, Projector {
     try {
       // First paint: the small tier of everything, in parallel.
       const worldLow = loadWorld(assetUrl(this.assetBaseUrl, "countries-110m.json"), signal).then((world) => this.setWorld(world, false));
+      // If the textures fail first, worldLow is never awaited below; its error is reported through the textures.
+      worldLow.catch(() => undefined);
       const [day, night, aux] = await Promise.all([texture("day", "2k"), texture("night", "2k"), texture("aux", "2k")]);
       if (this.disposed) return;
       this.earth.setTextures(day, night, aux);
