@@ -78,9 +78,13 @@ Uploads are idempotent by result ID. Three layers keep a result from being store
 1. Inside one batch, a repeated result ID is counted as a duplicate and dropped.
 2. JetStream refuses a message whose ID it has seen within the duplicate window of the stream
    (`NETPULSE_INGEST_DEDUP_WINDOW`, default 10 minutes). This covers the normal case: the
-   acknowledgement of an upload got lost and the agent sends the batch again.
-3. The worker remembers the result IDs it stored during the last 10 to 20 minutes and skips a
-   message that is delivered again after its rows were written but its acknowledgement got lost.
+   acknowledgement of an upload got lost and the agent sends the batch again. The message ID is
+   `<node id>/<result id>` (`bus.ResultMsgID`): the result ID is chosen by the node, and the
+   window spans all nodes, so a node must not be able to suppress another node's result by
+   sending its ID first.
+3. The worker remembers the results it stored during the last 10 to 20 minutes, by node and
+   result ID, and skips a message that is delivered again after its rows were written but its
+   acknowledgement got lost.
 
 Limits, stated plainly:
 
@@ -92,6 +96,12 @@ Limits, stated plainly:
   stored twice. The window for this is the time between the insert and the acknowledgement of one
   batch.
 - `measurements` is a plain MergeTree table. There is no deduplication at read time.
+- The message ID got the node prefix in December 2026. A batch uploaded by a server before that
+  update and sent again by the agent after it carries a new message ID, and the worker's memory
+  starts empty after the restart. Such a batch is stored twice. This is a one-time effect of
+  the update, limited to batches whose acknowledgement was lost in the minutes before it.
+- Two nodes may send results with the same result ID. Both are stored. `result_id` in
+  ClickHouse is therefore unique per node, not across nodes.
 
 Inserts write traceroute details first and the measurement rows last. The rollups are fed by the
 measurement rows, so a retry after a failure in between can repeat a detail row but never counts

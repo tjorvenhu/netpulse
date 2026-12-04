@@ -205,10 +205,15 @@ func TestClampDateTime(t *testing.T) {
 func TestRecentIDs(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	s := newRecentIDs(10 * time.Minute)
-	a, b := [16]byte{1}, [16]byte{2}
+	nodeA, nodeB := [16]byte{9}, [16]byte{8}
+	a, b := resultKey{nodeA, [16]byte{1}}, resultKey{nodeA, [16]byte{2}}
 	s.add(a, now)
 	if !s.has(a) || s.has(b) {
 		t.Fatal("membership wrong after add")
+	}
+	// The same result ID from another node is another result.
+	if s.has(resultKey{nodeB, a.result}) {
+		t.Fatal("a result ID of one node hides the same ID of another")
 	}
 	s.rotate(now.Add(5 * time.Minute))
 	s.add(b, now.Add(5*time.Minute))

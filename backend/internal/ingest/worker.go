@@ -340,7 +340,7 @@ func (w *Worker) process(ctx context.Context, msgs []jetstream.Msg) {
 				continue
 			}
 			for _, r := range it.rows {
-				w.seen.add(r.resultID, now)
+				w.seen.add(resultKey{r.nodeID, r.resultID}, now)
 				w.touch(r.nodeID, r.receivedAt)
 				w.sample(r, now)
 				stored++
@@ -427,11 +427,11 @@ func (w *Worker) buildRow(ctx context.Context, env *bus.ResultEnvelope, res *pro
 	if r.resultID, err = uuid.Parse(res.ID); err != nil {
 		return nil, fmt.Errorf("result id: %w", err)
 	}
-	if w.seen.has(r.resultID) {
-		return nil, nil
-	}
 	if r.nodeID, err = uuid.Parse(env.NodeID); err != nil {
 		return nil, fmt.Errorf("node id: %w", err)
+	}
+	if w.seen.has(resultKey{r.nodeID, r.resultID}) {
+		return nil, nil
 	}
 	if r.targetID, err = uuid.Parse(res.Target); err != nil {
 		return nil, fmt.Errorf("target id: %w", err)
@@ -647,16 +647,20 @@ func (w *Worker) healthCheck(context.Context) health.Status {
 type recentIDs struct {
 	span time.Duration
 	mu   sync.Mutex
-	cur  map[uuid.UUID]struct{}
-	prev map[uuid.UUID]struct{}
+	cur  map[resultKey]struct{}
+	prev map[resultKey]struct{}
 	at   time.Time
 }
 
+// resultKey names a result by its node: the result ID is chosen by the
+// node, so another node may send the same one.
+type resultKey struct{ node, result uuid.UUID }
+
 func newRecentIDs(span time.Duration) *recentIDs {
-	return &recentIDs{span: span, cur: map[uuid.UUID]struct{}{}, prev: map[uuid.UUID]struct{}{}}
+	return &recentIDs{span: span, cur: map[resultKey]struct{}{}, prev: map[resultKey]struct{}{}}
 }
 
-func (s *recentIDs) has(id uuid.UUID) bool {
+func (s *recentIDs) has(id resultKey) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.cur[id]; ok {
@@ -666,7 +670,7 @@ func (s *recentIDs) has(id uuid.UUID) bool {
 	return ok
 }
 
-func (s *recentIDs) add(id uuid.UUID, now time.Time) {
+func (s *recentIDs) add(id resultKey, now time.Time) {
 	s.mu.Lock()
 	if s.at.IsZero() {
 		s.at = now
@@ -678,7 +682,7 @@ func (s *recentIDs) add(id uuid.UUID, now time.Time) {
 func (s *recentIDs) rotate(now time.Time) {
 	s.mu.Lock()
 	if now.Sub(s.at) >= s.span {
-		s.prev, s.cur, s.at = s.cur, map[uuid.UUID]struct{}{}, now
+		s.prev, s.cur, s.at = s.cur, map[resultKey]struct{}{}, now
 	}
 	s.mu.Unlock()
 }
