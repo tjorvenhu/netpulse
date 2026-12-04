@@ -35,6 +35,27 @@ export const ADMIN_PERMISSIONS: readonly string[] = [
   'system.read',
 ];
 
+/**
+ * Permissions of the operations area that the demo administrator holds as well, after the role
+ * matrix of the server (backend/internal/auth/rbac.go). The emergency stop reset is not one of
+ * them: it belongs to super administrators.
+ */
+export const OPS_PERMISSIONS: readonly string[] = [
+  'measurements.read',
+  'coverage.read',
+  'enrollment.read',
+  'groups.write',
+  'targets.write',
+  'blocklist.write',
+  'scheduler.run',
+  'scheduler.emergency_stop',
+  'jobs.write',
+  'campaigns.write',
+  'discovery.sync',
+  'policies.write',
+  'enrollment.write',
+];
+
 const WEB_PERMISSIONS: readonly string[] = ['me.read', 'me.write', 'nodes.own'];
 
 function cookieHeader(options: DemoOptions): string {
@@ -85,7 +106,7 @@ function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): 
       mfa_enabled: admin,
     },
     mfa_verified: mfaVerified,
-    permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
+    permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS, ...OPS_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
     expires_at: iso(ctx.now + 8 * HOUR),
   };
 }

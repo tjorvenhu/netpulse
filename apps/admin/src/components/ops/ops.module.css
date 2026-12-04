@@ -1,0 +1,58 @@
+/* Shared layout of the operations pages: forms, field grids, action rows. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-4);
+}
+
+/* Two fields side by side on wide screens, one column on phones. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--np-space-4);
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+}
+
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1);
+}
+
+.hint {
+  margin: 0;
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}
+
+/* A row of key figures above a table. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--np-space-4);
+}
+
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -8,6 +8,9 @@ import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
+import { OPS_NODES_ROUTES } from './ops-nodes';
+import { OPS_PLANNING_ROUTES } from './ops-planning';
+import { OPS_TARGETS_ROUTES } from './ops-targets';
 import { DEFAULT_SEED, iso } from './rng';
 import * as admin from './routes-admin';
 import * as community from './routes-community';
@@ -155,6 +158,12 @@ route('PATCH', `${ADMIN}/community/settings`, community.updateAdminSettings);
 route('GET', `${ADMIN}/community/needs`, community.adminNeeds);
 route('POST', `${ADMIN}/community/recompute`, community.recompute);
 route('GET', `${ADMIN}/community/stats`, community.communityStats);
+
+// Admin API: operations and measurement planning (ops-*.ts). Before the generic lists, which
+// serve some of the same paths with untyped rows.
+for (const [method, path, handler] of [...OPS_NODES_ROUTES, ...OPS_PLANNING_ROUTES, ...OPS_TARGETS_ROUTES]) {
+  route(method, `${ADMIN}${path}`, handler);
+}
 
 // Admin API: lists and documents without a typed shape in the contract (records.ts).
 for (const resource of RECORD_RESOURCES) route('GET', `${ADMIN}/${resource}`, records(resource));

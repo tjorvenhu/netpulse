@@ -26,6 +26,7 @@ import type {
   TrustLevel,
 } from '../types';
 import type { BulkNodeResult, SavedView, SavedViewState, SearchResult } from '../types-additions';
+import type { NodeActionResult, SchedulerRunStarted, TargetValidation } from '../types-ops';
 import { derive } from './aggregates';
 import { ADMIN_PAGES, AGENT_VERSIONS } from './catalog';
 import { DEMO_LOGIN_EMAIL } from './contract';
@@ -56,6 +57,7 @@ import {
   overviewStats,
 } from './routes-public';
 import { nodeMetrics, parseRange } from './timeseries';
+import { queueDiagnosticJob } from './ops-planning';
 import { buildLive, emptyLive, isReporting, nextId, touch } from './world';
 
 const MEASUREMENT_TYPES: readonly MeasurementType[] = [
@@ -402,7 +404,7 @@ function requiredReason(body: Record<string, unknown>): string {
 
 const ALWAYS_ALLOWED = new Set(['rename', 'set_tags']);
 
-function applyAction(world: World, found: Found, body: Record<string, unknown>, now: number): AdminNode {
+function applyAction(world: World, found: Found, body: Record<string, unknown>, now: number): NodeActionResult {
   const { node } = found;
   const action = stringField(body, 'action');
   if ((node.status === 'revoked' || node.status === 'retired') && !ALWAYS_ALLOWED.has(action)) {
@@ -429,12 +431,15 @@ function applyAction(world: World, found: Found, body: Record<string, unknown>, 
       break;
     }
     case 'pause': {
-      const reason = requiredReason(body);
+      if (node.paused) throw conflict('The node is already paused.');
+      const reason = stringField(body, 'reason');
+      if (reason.length > 200) throw invalid('reason', 'The reason has more than 200 characters.');
       node.paused = true;
-      addEvent(world, node, now, 'paused', 'info', `Measurements paused: ${reason}`);
+      addEvent(world, node, now, 'paused', 'info', reason === '' ? 'Measurements paused.' : `Measurements paused: ${reason}`);
       break;
     }
     case 'resume':
+      if (!node.paused) throw conflict('The node is not paused.');
       node.paused = false;
       addEvent(world, node, now, 'resumed', 'info', 'Measurements resumed.');
       break;
@@ -532,47 +537,63 @@ function applyAction(world: World, found: Found, body: Record<string, unknown>, 
       if (!target) throw invalid('target_id', 'There is no target with this id.');
       if (target.admin.status !== 'approved') throw conflict('Only approved targets can be measured.');
       if (node.live.measurements_per_min === null) throw conflict('The node does not measure at the moment.');
+      const job = queueDiagnosticJob(world, now, node, target.admin, type);
       addEvent(world, node, now, 'diagnostic_queued', 'info', `Diagnostic ${type} to ${target.admin.name} queued.`, {
         measurement_type: type,
         target_id: target.admin.id,
+        job_id: job.id,
       });
-      break;
+      touch(world);
+      return { node, job_id: job.id };
     }
     default:
       throw invalid('action', action === '' ? 'An action is required.' : `The action "${action}" is not known.`);
   }
   touch(world);
-  return node;
+  return { node, job_id: null };
 }
 
-export function nodeAction(ctx: Ctx): Reply<AdminNode> {
+export function nodeAction(ctx: Ctx): Reply<NodeActionResult> {
   return { data: applyAction(ctx.world, findNode(ctx), bodyObject(ctx), ctx.now) };
 }
 
+/** Actions that work on one node at a time, as in the API. */
+const SINGLE_ONLY = new Set(['rename', 'set_location', 'diagnostic']);
+
+/** All nodes or none, like the transaction of the API: a node that cannot take the action fails the request. */
 export function nodesBulk(ctx: Ctx): Reply<BulkNodeResult> {
+  const { world } = ctx;
   const body = bodyObject(ctx);
-  if (!Array.isArray(body.ids) || body.ids.length === 0) throw invalid('ids', 'Select at least one node.');
-  const ids = [...new Set(strings(body.ids))];
-  if (ids.length > 1000) throw invalid('ids', 'A bulk action takes at most 1000 nodes.');
-  if (!isRecord(body.action)) throw invalid('action', 'An action is required.');
-  const result: BulkNodeResult = { succeeded: [], failed: [] };
-  for (const id of ids) {
-    const found = lookupNode(ctx.world, id);
-    if (!found) {
-      result.failed.push({ id, code: 'not_found', detail: 'There is no node with this id.' });
-      continue;
-    }
-    try {
-      applyAction(ctx.world, found, body.action, ctx.now);
-      result.succeeded.push(id);
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      // A request that is wrong for every node is a problem of the request, not of the node.
-      if (error.problem.code === 'validation') throw error;
-      result.failed.push({ id, code: error.problem.code, detail: error.problem.detail ?? error.problem.title });
-    }
+  if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > 500) {
+    throw invalid('ids', 'A bulk action takes 1 to 500 nodes.');
   }
-  return { data: result };
+  const ids = [...new Set(strings(body.ids))];
+  if (!isRecord(body.action)) throw invalid('action', 'An action is required.');
+  const action = stringField(body.action, 'action');
+  if (SINGLE_ONLY.has(action)) throw invalid('action.action', `The action ${action} works on one node at a time.`);
+  const found = ids.map((id) => {
+    const entry = lookupNode(world, id);
+    if (!entry) throw notFound(`There is no node with the id ${id}.`);
+    return entry;
+  });
+  const before = found.map((entry) => ({ node: structuredClone(entry.node), events: world.nodeEvents.get(entry.node.id)?.slice() }));
+  try {
+    for (const entry of found) applyAction(world, entry, body.action, ctx.now);
+  } catch (error) {
+    found.forEach((entry, index) => {
+      const saved = before[index];
+      if (!saved) return;
+      Object.assign(entry.node, saved.node);
+      if (saved.events) world.nodeEvents.set(entry.node.id, saved.events);
+      else world.nodeEvents.delete(entry.node.id);
+    });
+    touch(world);
+    if (error instanceof ApiError && error.problem.code === 'conflict') {
+      throw conflict(`${error.problem.detail ?? error.problem.title} No node was changed.`);
+    }
+    throw error;
+  }
+  return { data: { action: action as BulkNodeResult['action'], applied: found.length, node_ids: found.map((entry) => entry.node.id) } };
 }
 
 // ---------------------------------------------------------------------------
@@ -1095,28 +1116,39 @@ export function scheduler(ctx: Ctx): Reply<SchedulerStatus> {
   };
 }
 
-export function schedulerRun(ctx: Ctx): Reply<undefined> {
+export function schedulerRun(ctx: Ctx): Reply<SchedulerRunStarted> {
   const state = ctx.world.scheduler;
   if (state.emergency_stop) throw conflict('The emergency stop is active. Resume the scheduler first.');
   state.manual.unshift(ctx.now);
   state.manual.length = Math.min(state.manual.length, 12);
-  return { data: undefined };
+  return { data: { run_id: `run-m${ctx.now}` } };
 }
 
-export function schedulerStop(ctx: Ctx): Reply<undefined> {
+/** The reason of the last emergency stop, kept for the audit trail of the demo. */
+export const emergencyReasons = new WeakMap<World, string>();
+
+export function schedulerStop(ctx: Ctx): Reply<SchedulerStatus> {
+  const reason = stringField(bodyObject(ctx), 'reason');
+  if (reason.length < 3 || reason.length > 200) {
+    throw validation([{ field: 'reason', message: 'must have 3 to 200 characters' }], 'An emergency stop needs a reason.');
+  }
   const state = ctx.world.scheduler;
+  // A second stop is not refused: it reaches nodes that enrolled since.
   if (!state.emergency_stop) {
     state.emergency_stop = true;
     state.stopped_at = ctx.now;
   }
-  return { data: undefined };
+  emergencyReasons.set(ctx.world, reason);
+  return scheduler(ctx);
 }
 
-export function schedulerResume(ctx: Ctx): Reply<undefined> {
+export function schedulerResume(ctx: Ctx): Reply<SchedulerStatus> {
   const state = ctx.world.scheduler;
+  if (!state.emergency_stop) throw conflict('The emergency stop is not active.');
   state.emergency_stop = false;
   state.stopped_at = null;
-  return { data: undefined };
+  emergencyReasons.delete(ctx.world);
+  return scheduler(ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -1170,37 +1202,78 @@ export function target(ctx: Ctx): Reply<AdminTarget> {
   return { data: findTarget(ctx).admin };
 }
 
+/** The review actions of the API: the status each one sets and the statuses it may start from. */
+const REVIEW_ACTIONS: Record<string, { status: AdminTarget['status']; from: AdminTarget['status'][]; needsNote: boolean }> = {
+  approve: { status: 'approved', from: ['pending_review', 'rejected', 'disabled'], needsNote: false },
+  reject: { status: 'rejected', from: ['pending_review'], needsNote: true },
+  disable: { status: 'disabled', from: ['pending_review', 'approved'], needsNote: true },
+  opt_out: { status: 'opted_out', from: ['pending_review', 'approved', 'rejected', 'disabled'], needsNote: true },
+};
+
+export const APPROVAL_BASES = ['public_service', 'operator_documented', 'own_infrastructure', 'explicit_permission', 'community_submitted'];
+
+/** Reviews written in this session, newest first, for the history of a target. */
+export const targetReviews = new WeakMap<World, Map<string, { at: string; action: string; note: string; details: Record<string, unknown> }[]>>();
+
+export function recordReview(world: World, targetId: string, at: number, action: string, note: string, details: Record<string, unknown>): void {
+  let byTarget = targetReviews.get(world);
+  if (!byTarget) {
+    byTarget = new Map();
+    targetReviews.set(world, byTarget);
+  }
+  const list = byTarget.get(targetId) ?? [];
+  list.unshift({ at: iso(at), action, note, details });
+  byTarget.set(targetId, list);
+}
+
 export function reviewTarget(ctx: Ctx): Reply<AdminTarget> {
   const found = findTarget(ctx);
   const body = bodyObject(ctx);
-  const { action } = body;
+  const action = stringField(body, 'action');
   const note = stringField(body, 'note');
-  if (action !== 'approve' && action !== 'reject') throw invalid('action', 'The action is approve or reject.');
-  if (note === '') {
-    throw invalid('note', action === 'approve' ? 'Name the basis of the approval.' : 'Name the reason of the rejection.');
+  const basis = stringField(body, 'approval_basis');
+  const act = REVIEW_ACTIONS[action];
+  if (!act) throw invalid('action', 'must be one of: approve, reject, disable, opt_out');
+  if (act.needsNote && note.length < 3) throw invalid('note', 'must have 3 to 500 characters');
+  if (note.length > 500) throw invalid('note', 'must have 3 to 500 characters');
+  if (basis !== '' && (action !== 'approve' || !APPROVAL_BASES.includes(basis))) {
+    throw invalid('approval_basis', `is set with an approval and must be one of: ${APPROVAL_BASES.join(', ')}`);
   }
   const { admin } = found;
-  if (admin.status !== 'pending_review') throw conflict('The target does not wait for review.');
-  const approved = action === 'approve';
-  admin.status = approved ? 'approved' : 'rejected';
-  admin.enabled = approved;
-  admin.approval_basis = approved ? note : '';
-  admin.approval_note = note;
+  if (!act.from.includes(admin.status)) {
+    throw conflict(`A target with the status ${admin.status} cannot take the action ${action}.`);
+  }
+  const details: Record<string, unknown> = { status: { from: admin.status, to: act.status } };
+  if (action === 'approve') {
+    const next = basis || admin.approval_basis;
+    if (next === '') throw invalid('approval_basis', 'is required to approve this target');
+    if (admin.is_anchor && next !== 'own_infrastructure') throw invalid('approval_basis', 'must be own_infrastructure for an anchor');
+    if (next !== admin.approval_basis) details.approval_basis = { from: admin.approval_basis, to: next };
+    admin.approval_basis = next;
+    admin.enabled = true;
+    // An approved target has no results until the next scheduler run assigns nodes.
+    found.state = 'insufficient_data';
+  }
+  admin.status = act.status;
   admin.updated_at = iso(ctx.now);
-  // An approved target has no results until the next scheduler run assigns nodes.
-  if (approved) found.state = 'insufficient_data';
+  recordReview(ctx.world, admin.id, ctx.now, act.status, note, details);
   for (const entry of ctx.world.plans) entry.live = planLive(ctx.world, entry);
   return { data: admin };
 }
 
-export function validateTarget(ctx: Ctx): Reply<AdminTarget> {
+export function validateTarget(ctx: Ctx): Reply<TargetValidation> {
   const { admin } = findTarget(ctx);
-  if (admin.status === 'opted_out') throw conflict('The operator opted out. The target is not contacted.');
-  admin.last_validated_at = iso(ctx.now);
-  admin.validation_status = 'ok';
-  admin.validation_detail = '';
+  const result: TargetValidation = { checked_at: iso(ctx.now), status: 'ok', detail: '' };
+  if (admin.status === 'opted_out') {
+    result.status = 'failing';
+    result.detail = 'The target is covered by an opt-out.';
+  }
+  admin.last_validated_at = result.checked_at;
+  admin.validation_status = result.status as AdminTarget['validation_status'];
+  admin.validation_detail = result.detail;
   admin.updated_at = iso(ctx.now);
-  return { data: admin };
+  recordReview(ctx.world, admin.id, ctx.now, 'validated', result.detail, { validation_status: result.status });
+  return { data: result };
 }
 
 // ---------------------------------------------------------------------------

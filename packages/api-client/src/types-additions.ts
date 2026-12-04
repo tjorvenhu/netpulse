@@ -42,9 +42,14 @@ export interface BulkNodeRequest {
   action: NodeAction;
 }
 
+/**
+ * The action applied to all nodes or to none: the server runs it in one transaction and answers
+ * with a problem when one node cannot take it.
+ */
 export interface BulkNodeResult {
-  succeeded: string[];
-  failed: { id: string; code: string; detail: string }[];
+  action: NodeAction['action'];
+  applied: number;
+  node_ids: string[];
 }
 
 /** GET /api/admin/v1/search?q= */

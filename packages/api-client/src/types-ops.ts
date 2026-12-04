@@ -1,0 +1,58 @@
+/**
+ * Shapes of the admin endpoints for operations and measurement planning: node groups, policies,
+ * enrollment, registrations, regions, networks, plans, jobs, campaigns, assignments, targets,
+ * providers, the blocklist and discovery.
+ *
+ * They come from types-admin.ts, which is generated from the Go handlers and therefore says what
+ * the server sends. This file only picks the ones the operations center uses, so that the names
+ * do not clash with the hand-written contract in types.ts.
+ */
+
+export type {
+  AdminapiNetworkSummary as AdminNetworkSummary,
+  Assignment,
+  AssignmentReason,
+  BlocklistEffect,
+  BlocklistEntry,
+  BlocklistInput,
+  BlocklistResult,
+  Campaign,
+  CampaignInput,
+  CampaignLive,
+  DiscoveryRun,
+  DiscoverySource,
+  DiscoverySyncStarted,
+  EmergencyResume,
+  EmergencyStop,
+  EnrollmentToken,
+  EnrollmentTokenCreated,
+  EnrollmentTokenInput,
+  Entity,
+  Job,
+  JobCreate,
+  NodeActionResult,
+  NodeGroup,
+  NodeGroupInput,
+  NodeGroupPatch,
+  NodeGroupPreview,
+  NodeGroupPreviewNode,
+  NodePolicy,
+  NodePolicyInput,
+  NodePolicyPatch,
+  NodeSelector,
+  PendingAccount,
+  PendingNode,
+  PlanInput,
+  Provider,
+  ProviderInput,
+  RegionSummary,
+  Registrations,
+  SchedulerRunStarted,
+  TargetHistoryEntry,
+  TargetInput,
+  TargetMerge,
+  TargetNode,
+  TargetReview,
+  TargetSelector,
+  TargetValidation,
+} from './types-admin';

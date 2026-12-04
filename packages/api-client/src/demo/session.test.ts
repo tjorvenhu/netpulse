@@ -9,6 +9,7 @@ import {
   DEMO_WEB_COOKIE,
 } from './index';
 import { createJar, demoClient } from './testkit';
+import { OPS_PERMISSIONS } from './session';
 
 const SEED = 41;
 
@@ -100,7 +101,9 @@ describe('admin session', () => {
       'audit.read',
       'releases.read',
       'system.read',
+      ...OPS_PERMISSIONS,
     ]);
+    expect(session.permissions).not.toContain('scheduler.emergency_reset');
     expect(session.permissions).not.toContain('settings.write');
     expect(session.permissions).not.toContain('users.write');
     expect(Date.parse(session.expires_at)).toBeGreaterThan(Date.parse('2026-12-04T10:30:00Z'));

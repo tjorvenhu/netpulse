@@ -29,6 +29,7 @@ export const routes = {
   targets: { title: 'Target Registry', description: 'Every target with approval, limits and live load.' },
   discovery: { title: 'Discovery', description: 'Runs that import candidate targets from external registries.' },
   pending: { title: 'Pending Review', description: 'Candidate targets that wait for a decision.' },
+  blocklist: { title: 'Blocklist', description: 'Networks, hosts and domains the platform never measures.' },
   providers: { title: 'Providers', description: 'Operators of targets: clouds, CDNs, resolvers.' },
   categories: { title: 'Categories', description: 'The fixed categories a target can have.' },
   incidents: { title: 'Incidents', description: 'Incidents opened by the correlation engine or by operators.' },

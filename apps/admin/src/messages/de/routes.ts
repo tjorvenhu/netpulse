@@ -28,6 +28,7 @@ export const routes = {
   targets: { title: 'Zielregister', description: 'Jedes Ziel mit Freigabe, Grenzen und aktueller Last.' },
   discovery: { title: 'Erkennung', description: 'Läufe, die Zielkandidaten aus externen Registern einlesen.' },
   pending: { title: 'Offene Prüfungen', description: 'Zielkandidaten, die auf eine Entscheidung warten.' },
+  blocklist: { title: 'Sperrliste', description: 'Netze, Hosts und Domains, die die Plattform nie misst.' },
   providers: { title: 'Anbieter', description: 'Betreiber von Zielen: Clouds, CDNs, Resolver.' },
   categories: { title: 'Kategorien', description: 'Die festen Kategorien, die ein Ziel haben kann.' },
   incidents: { title: 'Störungen', description: 'Störungen, die die Korrelation oder ein Betreiber eröffnet hat.' },
