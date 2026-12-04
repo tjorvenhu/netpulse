@@ -2,9 +2,26 @@
 
 import { useMemo } from 'react';
 
-import type { MeasurementRow, NodeAssignment, NodeCommand, NodeEvent } from '@netpulse/api-client';
+import type {
+  MeasurementRow,
+  NodeAssignment,
+  NodeAssignmentListParams,
+  NodeCommand,
+  NodeEvent,
+  NodeEventListParams,
+} from '@netpulse/api-client';
 import { useListTable, useQuery } from '@netpulse/api-client/react';
-import { DataTable, ErrorState, Link, Section, StatusMark, Tag, TimeAgo, Value, type DataTableColumn } from '@netpulse/ui';
+import {
+  DataTable,
+  ErrorState,
+  Link,
+  Section,
+  StatusMark,
+  Tag,
+  TimeAgo,
+  Value,
+  type DataTableColumn,
+} from '@netpulse/ui';
 
 import styles from '@/components/ops/ops.module.css';
 import { useT } from '@/i18n/client';
@@ -23,13 +40,21 @@ function Outcome({ success, ok, failed }: { success: boolean; ok: string; failed
 
 export function NodeAssignments({ id }: { id: string }) {
   const t = useT();
-  const { table } = useListTable(`admin/nodes/${id}/assignments`, (client, request, signal) =>
-    client.admin.nodes.assignments(id, request, { signal }),
+  const { table } = useListTable(
+    `admin/nodes/${id}/assignments`,
+    (client, request, signal) =>
+      client.admin.nodes.assignments(
+        id,
+        { ...request, sort: request.sort as NodeAssignmentListParams['sort'] },
+        { signal },
+      ),
+    { defaultSort: { id: 'target', desc: false } },
   );
   const columns = useMemo<DataTableColumn<NodeAssignment>[]>(
     () => [
       {
         id: 'target',
+        sortable: true,
         header: t('opsNodes.detail.assignments.target'),
         accessor: (row) => row.target.name,
         cell: (row) => (
@@ -41,20 +66,31 @@ export function NodeAssignments({ id }: { id: string }) {
       },
       {
         id: 'plan',
+        sortable: true,
         header: t('opsNodes.detail.assignments.plan'),
         accessor: (row) => row.plan.name,
         width: 200,
       },
-      { id: 'type', header: t('opsNodes.detail.assignments.type'), accessor: (row) => row.measurement_type, mono: true, width: 100 },
+      {
+        id: 'type',
+        sortable: true,
+        header: t('opsNodes.detail.assignments.type'),
+        accessor: (row) => row.measurement_type,
+        mono: true,
+        width: 100,
+      },
       {
         id: 'ip',
         header: t('opsNodes.detail.assignments.ipVersion'),
         accessor: (row) => row.ip_version,
-        cell: (row) => (row.ip_version === 0 ? t('opsNodes.detail.assignments.anyIp') : `IPv${row.ip_version}`),
+        cell: (row) =>
+          row.ip_version === 0 ? t('opsNodes.detail.assignments.anyIp') : `IPv${row.ip_version}`,
         width: 80,
       },
       {
         id: 'interval',
+        sortable: true,
+        sortKey: 'interval_sec',
         header: t('opsNodes.detail.assignments.interval'),
         accessor: (row) => row.interval_sec,
         cell: (row) => <Value value={row.interval_sec} unit="duration" />,
@@ -70,6 +106,7 @@ export function NodeAssignments({ id }: { id: string }) {
       },
       {
         id: 'priority',
+        sortable: true,
         header: t('opsNodes.detail.assignments.priority'),
         accessor: (row) => row.priority,
         cell: (row) => <Value value={row.priority} unit="integer" />,
@@ -78,6 +115,7 @@ export function NodeAssignments({ id }: { id: string }) {
       },
       {
         id: 'score',
+        sortable: true,
         header: t('opsNodes.detail.assignments.score'),
         accessor: (row) => row.score,
         cell: (row) => <Value value={row.score} unit="decimal" />,
@@ -115,7 +153,9 @@ export function NodeAssignments({ id }: { id: string }) {
         id: 'reasons',
         header: t('opsNodes.detail.assignments.reasons'),
         accessor: (row) => row.reasons.map((reason) => reason.text).join(' '),
-        cell: (row) => <span className={styles.quiet}>{row.reasons.map((reason) => reason.text).join(' ')}</span>,
+        cell: (row) => (
+          <span className={styles.quiet}>{row.reasons.map((reason) => reason.text).join(' ')}</span>
+        ),
         width: 320,
       },
     ],
@@ -157,7 +197,13 @@ export function NodeMeasurements({ id }: { id: string }) {
         ),
         width: 220,
       },
-      { id: 'type', header: t('opsNodes.detail.measurements.type'), accessor: (row) => row.type, mono: true, width: 100 },
+      {
+        id: 'type',
+        header: t('opsNodes.detail.measurements.type'),
+        accessor: (row) => row.type,
+        mono: true,
+        width: 100,
+      },
       {
         id: 'ip',
         header: t('opsNodes.detail.measurements.ipVersion'),
@@ -182,7 +228,14 @@ export function NodeMeasurements({ id }: { id: string }) {
         id: 'error_class',
         header: t('opsNodes.detail.measurements.errorClass'),
         accessor: (row) => row.error_class,
-        cell: (row) => (row.error_class ? <Tag size="sm" mono>{row.error_class}</Tag> : <span className={styles.quiet}>{t('common.none')}</span>),
+        cell: (row) =>
+          row.error_class ? (
+            <Tag size="sm" mono>
+              {row.error_class}
+            </Tag>
+          ) : (
+            <span className={styles.quiet}>{t('common.none')}</span>
+          ),
         width: 160,
       },
       {
@@ -215,7 +268,14 @@ export function NodeMeasurements({ id }: { id: string }) {
   );
 }
 
-const COMMAND_TYPES = ['pause', 'resume', 'emergency_stop', 'refresh_plan', 'report_capabilities', 'revoked'] as const;
+const COMMAND_TYPES = [
+  'pause',
+  'resume',
+  'emergency_stop',
+  'refresh_plan',
+  'report_capabilities',
+  'revoked',
+] as const;
 
 function isKnownCommand(type: string): type is (typeof COMMAND_TYPES)[number] {
   return (COMMAND_TYPES as readonly string[]).includes(type);
@@ -232,23 +292,38 @@ export function NodeCommands({ id, version }: { id: string; version: number }) {
         id: 'type',
         header: t('opsNodes.detail.commands.type'),
         accessor: (row) => row.type,
-        cell: (row) => (isKnownCommand(row.type) ? t(`opsNodes.detail.commands.types.${row.type}`) : <span className="np-mono">{row.type}</span>),
+        cell: (row) =>
+          isKnownCommand(row.type) ? (
+            t(`opsNodes.detail.commands.types.${row.type}`)
+          ) : (
+            <span className="np-mono">{row.type}</span>
+          ),
         width: 200,
       },
       {
         id: 'reason',
         header: t('opsNodes.detail.commands.reason'),
         accessor: (row) => row.reason,
-        cell: (row) => (row.reason ? row.reason : <span className={styles.quiet}>{t('common.none')}</span>),
+        cell: (row) =>
+          row.reason ? row.reason : <span className={styles.quiet}>{t('common.none')}</span>,
         width: 360,
       },
-      { id: 'id', header: t('opsNodes.detail.commands.id'), accessor: (row) => row.id, mono: true, width: 320 },
+      {
+        id: 'id',
+        header: t('opsNodes.detail.commands.id'),
+        accessor: (row) => row.id,
+        mono: true,
+        width: 320,
+      },
     ],
     [t],
   );
   if (error && !data) return <ErrorState problem={error.problem} />;
   return (
-    <Section title={t('opsNodes.detail.commands.label')} description={t('opsNodes.detail.commands.text')}>
+    <Section
+      title={t('opsNodes.detail.commands.label')}
+      description={t('opsNodes.detail.commands.text')}
+    >
       <DataTable
         rows={data ?? []}
         loading={data === undefined}
@@ -262,19 +337,34 @@ export function NodeCommands({ id, version }: { id: string; version: number }) {
   );
 }
 
-const EVENT_STATE ={ info: 'operational', warning: 'degraded', critical: 'outage' } as const;
+const EVENT_STATE = { info: 'operational', warning: 'degraded', critical: 'outage' } as const;
 
 export function NodeEvents({ id, version }: { id: string; version: number }) {
   const t = useT();
   // The version changes after an action, so the list is fetched again and shows the new event.
-  const { table } = useListTable(`admin/nodes/${id}/events?v=${version}`, (client, request, signal) =>
-    client.admin.nodes.events(id, request, { signal }),
+  const { table } = useListTable(
+    `admin/nodes/${id}/events?v=${version}`,
+    (client, request, signal) =>
+      client.admin.nodes.events(
+        id,
+        { ...request, sort: request.sort as NodeEventListParams['sort'] },
+        { signal },
+      ),
+    { defaultSort: { id: 'at', desc: true } },
   );
   const columns = useMemo<DataTableColumn<NodeEvent>[]>(
     () => [
-      { id: 'at', header: t('opsNodes.detail.events.at'), accessor: (row) => row.at, cell: (row) => <TimeAgo at={row.at} />, width: 150 },
+      {
+        id: 'at',
+        sortable: true,
+        header: t('opsNodes.detail.events.at'),
+        accessor: (row) => row.at,
+        cell: (row) => <TimeAgo at={row.at} />,
+        width: 150,
+      },
       {
         id: 'severity',
+        sortable: true,
         header: t('opsNodes.detail.events.severity'),
         accessor: (row) => row.severity,
         cell: (row) => (
@@ -285,13 +375,26 @@ export function NodeEvents({ id, version }: { id: string; version: number }) {
         ),
         width: 120,
       },
-      { id: 'kind', header: t('opsNodes.detail.events.kind'), accessor: (row) => row.kind, mono: true, width: 170 },
-      { id: 'message', header: t('opsNodes.detail.events.message'), accessor: (row) => row.message, width: 420 },
+      {
+        id: 'kind',
+        sortable: true,
+        header: t('opsNodes.detail.events.kind'),
+        accessor: (row) => row.kind,
+        mono: true,
+        width: 170,
+      },
+      {
+        id: 'message',
+        header: t('opsNodes.detail.events.message'),
+        accessor: (row) => row.message,
+        width: 420,
+      },
       {
         id: 'actor',
         header: t('opsNodes.detail.events.actor'),
         accessor: (row) => row.actor,
-        cell: (row) => row.actor ?? <span className={styles.quiet}>{t('opsNodes.detail.events.system')}</span>,
+        cell: (row) =>
+          row.actor ?? <span className={styles.quiet}>{t('opsNodes.detail.events.system')}</span>,
         width: 180,
       },
     ],

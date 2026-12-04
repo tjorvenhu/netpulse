@@ -66,9 +66,11 @@ func (a *API) mountCoverage(rt *httpx.Router) {
 	route(rt, "GET", "/coverage", auth.PermCoverageRead, a.coverage, httpx.Doc{Summary: "Coverage report with score, totals and gaps",
 		Tag: tagCoverage, Response: contract.CoverageReport{}, Needs: "Coverage"})
 	route(rt, "GET", "/regions", auth.PermCoverageRead, a.regions, httpx.Doc{Summary: "Nodes per country, region or city with status counts",
-		Tag: tagCoverage, Query: []string{"level", "country", "limit", "cursor"}, Response: []RegionSummary{}})
+		Tag: tagCoverage, Query: []string{"level", "country", "sort", "limit", "cursor"}, Sort: regionSorts.Values(), SortDefault: regionSorts.Default,
+		Response: []RegionSummary{}})
 	route(rt, "GET", "/networks", auth.PermCoverageRead, a.networks, httpx.Doc{Summary: "Nodes per autonomous system with status counts, largest first",
-		Tag: tagCoverage, Query: []string{"country", "limit", "cursor"}, Response: []NetworkSummary{}})
+		Tag: tagCoverage, Query: []string{"country", "sort", "limit", "cursor"}, Sort: networkSorts.Values(), SortDefault: networkSorts.Default,
+		Response: []NetworkSummary{}})
 }
 
 func (a *API) coverage(w http.ResponseWriter, r *http.Request) error {
@@ -187,7 +189,7 @@ func (a *API) coverageFacts(ctx context.Context, pool *pgxpool.Pool) (contract.C
 func statusCounts() string {
 	sql := ""
 	for _, s := range nodeStatuses {
-		sql += `, count(*) FILTER (WHERE n.status = '` + s + `')`
+		sql += `, count(*) FILTER (WHERE n.status = '` + s + `') AS status_` + s
 	}
 	return sql
 }
@@ -214,6 +216,38 @@ var regionLevels = map[string]struct{ region, city string }{
 	"city":    {`n.region_code`, `n.city`},
 }
 
+// regionSorts are the orders of GET /regions. They apply to the grouped
+// rows (alias s). The place key joins country, region and city with a
+// separator below every printable character and compares bytewise, so it
+// orders like the three columns one after the other.
+var regionSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"country":    {Expr: "s.country", Kind: httpx.KeyText},
+		"nodes":      {Expr: "s.nodes", Kind: httpx.KeyInt},
+		"asns":       {Expr: "s.asns", Kind: httpx.KeyInt},
+		"ipv6_nodes": {Expr: "s.ipv6_nodes", Kind: httpx.KeyInt},
+	},
+	Default: "country",
+	ID:      `(s.country || chr(1) || s.region || chr(1) || s.city) COLLATE "C"`,
+	IDKind:  httpx.KeyText,
+}
+
+// networkSorts are the orders of GET /networks over the grouped rows. The
+// tie-breaker is the negated AS number, so that the default (largest first)
+// lists networks of equal size by ascending number, as it always did.
+var networkSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"asn":        {Expr: "s.asn", Kind: httpx.KeyInt},
+		"name":       {Expr: "s.name", Kind: httpx.KeyText},
+		"nodes":      {Expr: "s.nodes", Kind: httpx.KeyInt},
+		"countries":  {Expr: "s.countries", Kind: httpx.KeyInt},
+		"ipv6_nodes": {Expr: "s.ipv6_nodes", Kind: httpx.KeyInt},
+	},
+	Default: "-nodes",
+	ID:      "(-s.asn)",
+	IDKind:  httpx.KeyInt,
+}
+
 func (a *API) regions(w http.ResponseWriter, r *http.Request) error {
 	pool, err := a.pool()
 	if err != nil {
@@ -222,6 +256,7 @@ func (a *API) regions(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	level, countries := q.Enum("level", "country", "country", "region", "city"), q.Countries("country")
+	k := q.Keyset(regionSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -230,53 +265,57 @@ func (a *API) regions(w http.ResponseWriter, r *http.Request) error {
 	if len(countries) > 0 {
 		c.add("n.country = ANY(?::bpchar[])", countries)
 	}
+	inner := `SELECT COALESCE(n.country::text, '') AS country, ` + cols.region + ` AS region, ` + cols.city + ` AS city,
+			max(n.continent::text) AS continent, max(n.region_name) AS region_name, count(*) AS nodes, count(DISTINCT n.asn) AS asns,
+			count(*) FILTER (WHERE n.has_ipv6) AS ipv6_nodes, (array_agg(n.name ORDER BY n.name))[1:` + strconv.Itoa(summaryNodeNames) + `] AS node_names` +
+		statusCounts() + ` FROM nodes n` + c.where() + ` GROUP BY 1, 2, 3`
+	outer := &conds{args: c.args}
 	if cursor != "" {
-		var cl, cc, cr, ct string
-		if err := httpx.DecodeCursor(cursor, &cl, &cc, &cr, &ct); err != nil {
+		var cl, rest string
+		if err := httpx.DecodeCursor(cursor, &cl, &rest); err != nil {
 			return err
 		}
 		if cl != level {
 			return httpx.Validation("The cursor belongs to another level.", httpx.Field("cursor", "must be a next_cursor value of the same level"))
 		}
-		c.add(`(COALESCE(n.country::text, ''), `+cols.region+`, `+cols.city+`) > (?, ?, ?)`, cc, cr, ct)
+		if err := k.After(rest, outer.add); err != nil {
+			return err
+		}
 	}
-	rows, err := pool.Query(r.Context(), `SELECT COALESCE(n.country::text, '') AS country, `+cols.region+` AS region, `+cols.city+` AS city,
-			max(n.continent::text), max(n.region_name), count(*), count(DISTINCT n.asn), count(*) FILTER (WHERE n.has_ipv6),
-			(array_agg(n.name ORDER BY n.name))[1:`+strconv.Itoa(summaryNodeNames)+`]`+statusCounts()+`
-		FROM nodes n`+c.where()+` GROUP BY 1, 2, 3 ORDER BY 1, 2, 3 LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT s.*, `+regionSorts.ID+`, `+k.Expr()+` FROM (`+inner+`) s`+outer.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+outer.arg(limit+1), outer.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := make([]RegionSummary, 0, limit)
-	next := ""
+	var keys []any
+	var ids []string
 	for rows.Next() {
 		row := RegionSummary{Level: level}
-		var country string
+		var country, id string
 		var regionName *string
 		counts := make([]int, len(nodeStatuses))
-		if err := rows.Scan(scanTargets(counts, &country, &row.RegionCode, &row.City, &row.Continent, &regionName, &row.Nodes, &row.ASNs, &row.IPv6Nodes, &row.NodeNames)...); err != nil {
+		key := k.NewKey()
+		dest := append([]any{&country, &row.RegionCode, &row.City, &row.Continent, &regionName, &row.Nodes, &row.ASNs, &row.IPv6Nodes, &row.NodeNames},
+			scanTargets(counts)...)
+		if err := rows.Scan(append(dest, &id, key)...); err != nil {
 			return err
-		}
-		if len(out) == limit {
-			last := out[limit-1]
-			lastCountry := ""
-			if last.Country != nil {
-				lastCountry = *last.Country
-			}
-			next = httpx.EncodeCursor(level, lastCountry, last.RegionCode, last.City)
-			break
 		}
 		row.Country = contract.SNE(country)
 		if level != "country" && regionName != nil {
 			row.RegionName = *regionName
 		}
 		row.Status = statusMap(counts)
-		out = append(out, row)
+		out, keys, ids = append(out, row), append(keys, key), append(ids, id)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = httpx.EncodeCursor(level, k.Cursor(keys[limit-1], ids[limit-1]))
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -289,6 +328,7 @@ func (a *API) networks(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	countries := q.Countries("country")
+	k := q.Keyset(networkSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -297,39 +337,45 @@ func (a *API) networks(w http.ResponseWriter, r *http.Request) error {
 	if len(countries) > 0 {
 		c.add("n.country = ANY(?::bpchar[])", countries)
 	}
-	having := ""
+	inner := `SELECT n.asn AS asn, max(n.as_name) AS name, count(*) AS nodes, count(DISTINCT n.country) AS countries,
+			count(*) FILTER (WHERE n.has_ipv6) AS ipv6_nodes, (array_agg(n.name ORDER BY n.name))[1:` + strconv.Itoa(summaryNodeNames) + `] AS node_names` +
+		statusCounts() + ` FROM nodes n` + c.where() + ` GROUP BY n.asn`
+	outer := &conds{args: c.args}
 	if cursor != "" {
-		var nodes, asn int64
-		if err := httpx.DecodeCursor(cursor, &nodes, &asn); err != nil {
+		if err := k.After(cursor, outer.add); err != nil {
 			return err
 		}
-		having = ` HAVING (count(*), -n.asn) < (` + c.arg(nodes) + `, ` + c.arg(-asn) + `)`
 	}
-	rows, err := pool.Query(r.Context(), `SELECT n.asn, max(n.as_name), count(*), count(DISTINCT n.country), count(*) FILTER (WHERE n.has_ipv6),
-			(array_agg(n.name ORDER BY n.name))[1:`+strconv.Itoa(summaryNodeNames)+`]`+statusCounts()+`
-		FROM nodes n`+c.where()+` GROUP BY n.asn`+having+` ORDER BY count(*) DESC, n.asn LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT s.*, `+k.Expr()+` FROM (`+inner+`) s`+outer.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+outer.arg(limit+1), outer.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := make([]NetworkSummary, 0, limit)
-	next := ""
+	var keys []any
 	for rows.Next() {
 		var row NetworkSummary
+		var name *string
 		counts := make([]int, len(nodeStatuses))
-		if err := rows.Scan(scanTargets(counts, &row.ASN, &row.Name, &row.Nodes, &row.Countries, &row.IPv6Nodes, &row.NodeNames)...); err != nil {
+		key := k.NewKey()
+		dest := append([]any{&row.ASN, &name, &row.Nodes, &row.Countries, &row.IPv6Nodes, &row.NodeNames}, scanTargets(counts)...)
+		if err := rows.Scan(append(dest, key)...); err != nil {
 			return err
 		}
-		if len(out) == limit {
-			next = httpx.EncodeCursor(out[limit-1].Nodes, out[limit-1].ASN)
-			break
+		if name != nil {
+			row.Name = *name
 		}
 		row.Status = statusMap(counts)
-		out = append(out, row)
+		out, keys = append(out, row), append(keys, key)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], -out[limit-1].ASN)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

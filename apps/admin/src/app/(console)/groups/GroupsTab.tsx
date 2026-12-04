@@ -3,7 +3,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { AdminNode, Envelope, NodeGroup } from '@netpulse/api-client';
+import type { AdminNode, Envelope, GroupListParams, NodeGroup } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
   AsnLabel,
@@ -44,12 +44,19 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
   const canWrite = useCan('groups.write');
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<Record<string, string[]>>({});
-  const params = useMemo(() => ({ q: q || undefined, kind: filters.kind as ('static' | 'dynamic')[] | undefined }), [q, filters]);
+  const params = useMemo(
+    () => ({ q: q || undefined, kind: filters.kind as ('static' | 'dynamic')[] | undefined }),
+    [q, filters],
+  );
 
   const { table, list } = useListTable(
     'admin/node-groups',
-    (client, request, signal) => client.admin.groups.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.groups.list(
+        { ...params, ...request, sort: request.sort as GroupListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: { id: 'slug', desc: false } },
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(openId);
@@ -67,22 +74,38 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
     () => [
       {
         id: 'name',
+        sortable: true,
         header: t('opsNodes.groups.name'),
         accessor: (row) => row.name,
         cell: (row) => <span>{row.name}</span>,
         hideable: false,
         width: 240,
       },
-      { id: 'slug', header: t('opsNodes.groups.slug'), accessor: (row) => row.slug, mono: true, width: 180 },
+      {
+        id: 'slug',
+        sortable: true,
+        header: t('opsNodes.groups.slug'),
+        accessor: (row) => row.slug,
+        mono: true,
+        width: 180,
+      },
       {
         id: 'kind',
+        sortable: true,
         header: t('opsNodes.groups.kind'),
         accessor: (row) => row.kind,
-        cell: (row) => <Tag size="sm">{row.kind === 'static' ? t('opsNodes.groups.kinds.static') : t('opsNodes.groups.kinds.dynamic')}</Tag>,
+        cell: (row) => (
+          <Tag size="sm">
+            {row.kind === 'static'
+              ? t('opsNodes.groups.kinds.static')
+              : t('opsNodes.groups.kinds.dynamic')}
+          </Tag>
+        ),
         width: 120,
       },
       {
         id: 'members',
+        sortable: true,
         header: t('opsNodes.groups.members'),
         accessor: (row) => row.members,
         cell: (row) => <Value value={row.members} unit="integer" />,
@@ -91,6 +114,7 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
       },
       {
         id: 'policies',
+        sortable: true,
         header: t('opsNodes.groups.policies'),
         accessor: (row) => row.policies,
         cell: (row) => <Value value={row.policies} unit="integer" />,
@@ -99,6 +123,7 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
       },
       {
         id: 'updated_at',
+        sortable: true,
         header: t('opsNodes.groups.updated'),
         accessor: (row) => row.updated_at,
         cell: (row) => <TimeAgo at={row.updated_at} />,
@@ -144,13 +169,20 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
         }
         toolbarEnd={
           canWrite ? (
-            <Button size="sm" variant="primary" iconStart={<Plus />} onPress={() => setForm({ group: null, key: Date.now() })}>
+            <Button
+              size="sm"
+              variant="primary"
+              iconStart={<Plus />}
+              onPress={() => setForm({ group: null, key: Date.now() })}
+            >
               {t('opsNodes.groups.create')}
             </Button>
           ) : null
         }
         emptyTitle={t('opsNodes.groups.emptyTitle')}
-        emptyDescription={filtered ? t('opsNodes.groups.emptyFiltered') : t('opsNodes.groups.emptyText')}
+        emptyDescription={
+          filtered ? t('opsNodes.groups.emptyFiltered') : t('opsNodes.groups.emptyText')
+        }
       />
 
       <Drawer
@@ -167,7 +199,11 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
               <Button variant="ghost" iconStart={<Trash2 />} onPress={() => setDeleting(selected)}>
                 {t('opsNodes.groups.delete')}
               </Button>
-              <Button variant="primary" iconStart={<Pencil />} onPress={() => setForm({ group: selected, key: Date.now() })}>
+              <Button
+                variant="primary"
+                iconStart={<Pencil />}
+                onPress={() => setForm({ group: selected, key: Date.now() })}
+              >
                 {t('opsNodes.groups.edit')}
               </Button>
             </>
@@ -215,8 +251,9 @@ export function GroupsTab({ initial, openId }: GroupsTabProps) {
 
 function GroupDetail({ group }: { group: NodeGroup }) {
   const t = useT();
-  const { table } = useListTable(`admin/node-groups/${group.id}/members?u=${group.updated_at}`, (client, request, signal) =>
-    client.admin.groups.members(group.id, request, { signal }),
+  const { table } = useListTable(
+    `admin/node-groups/${group.id}/members?u=${group.updated_at}`,
+    (client, request, signal) => client.admin.groups.members(group.id, request, { signal }),
   );
   const columns = useMemo<DataTableColumn<AdminNode>[]>(
     () => [
@@ -264,7 +301,9 @@ function GroupDetail({ group }: { group: NodeGroup }) {
           {
             id: 'description',
             term: t('opsNodes.groups.description'),
-            value: group.description || <span className={styles.quiet}>{t('opsNodes.groups.noDescription')}</span>,
+            value: group.description || (
+              <span className={styles.quiet}>{t('opsNodes.groups.noDescription')}</span>
+            ),
           },
           {
             id: 'kind',
@@ -273,9 +312,21 @@ function GroupDetail({ group }: { group: NodeGroup }) {
               `opsNodes.groups.kindHints.${group.kind === 'static' ? 'static' : 'dynamic'}`,
             )}`,
           },
-          { id: 'members', term: t('opsNodes.groups.members'), value: <Value value={group.members} unit="integer" /> },
-          { id: 'policies', term: t('opsNodes.groups.policies'), value: <Value value={group.policies} unit="integer" /> },
-          { id: 'updated', term: t('opsNodes.groups.updated'), value: <TimeAgo at={group.updated_at} /> },
+          {
+            id: 'members',
+            term: t('opsNodes.groups.members'),
+            value: <Value value={group.members} unit="integer" />,
+          },
+          {
+            id: 'policies',
+            term: t('opsNodes.groups.policies'),
+            value: <Value value={group.policies} unit="integer" />,
+          },
+          {
+            id: 'updated',
+            term: t('opsNodes.groups.updated'),
+            value: <TimeAgo at={group.updated_at} />,
+          },
         ]}
       />
       {group.kind === 'dynamic' ? (

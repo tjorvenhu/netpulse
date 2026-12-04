@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { Envelope, RegionSummary } from '@netpulse/api-client';
+import type { Envelope, RegionListParams, RegionSummary } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
@@ -41,14 +41,24 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
 
   const { table, list } = useListTable(
     'admin/regions',
-    (client, request, signal) => client.admin.regions({ ...params, limit: request.limit, cursor: request.cursor ?? undefined }, { signal }),
-    { initial, params, pageSize: 100 },
+    (client, request, signal) =>
+      client.admin.regions(
+        {
+          ...params,
+          limit: request.limit,
+          cursor: request.cursor ?? undefined,
+          sort: request.sort as RegionListParams['sort'],
+        },
+        { signal },
+      ),
+    { initial, params, pageSize: 100, defaultSort: { id: 'country', desc: false } },
   );
 
   const columns = useMemo<DataTableColumn<RegionSummary>[]>(() => {
     const out: DataTableColumn<RegionSummary>[] = [
       {
         id: 'country',
+        sortable: true,
         header: t('opsNodes.regions.country'),
         accessor: (row) => row.country,
         cell: (row) => <CountryLabel code={row.country} />,
@@ -64,7 +74,10 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
         cell: (row) =>
           row.region_name || row.region_code ? (
             <span>
-              {row.region_name || row.region_code} {row.region_name && row.region_code ? <span className="np-mono">({row.region_code})</span> : null}
+              {row.region_name || row.region_code}{' '}
+              {row.region_name && row.region_code ? (
+                <span className="np-mono">({row.region_code})</span>
+              ) : null}
             </span>
           ) : (
             <NoData />
@@ -84,6 +97,7 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
     out.push(
       {
         id: 'nodes',
+        sortable: true,
         header: t('opsNodes.regions.nodes'),
         accessor: (row) => row.nodes,
         cell: (row) =>
@@ -106,6 +120,7 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
       },
       {
         id: 'asns',
+        sortable: true,
         header: t('opsNodes.regions.networks'),
         accessor: (row) => row.asns,
         cell: (row) => <Value value={row.asns} unit="integer" />,
@@ -114,6 +129,8 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
       },
       {
         id: 'ipv6',
+        sortable: true,
+        sortKey: 'ipv6_nodes',
         header: t('opsNodes.regions.ipv6'),
         accessor: (row) => row.ipv6_nodes,
         cell: (row) => <Value value={row.ipv6_nodes} unit="integer" />,
@@ -169,7 +186,10 @@ export function RegionsView({ initial, countries }: RegionsViewProps) {
               size="sm"
               value={level}
               onChange={setLevel}
-              options={LEVELS.map((entry) => ({ id: entry, label: t(`opsNodes.regions.levels.${entry}`) }))}
+              options={LEVELS.map((entry) => ({
+                id: entry,
+                label: t(`opsNodes.regions.levels.${entry}`),
+              }))}
             />
           </FilterBar>
         }

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/core"
@@ -25,13 +24,45 @@ var eventSeverities = []string{"info", "warning", "critical"}
 
 func (a *API) mountNodeResources(rt *httpx.Router) {
 	route(rt, "GET", "/nodes/{id}/events", auth.PermNodesRead, a.nodeEvents, httpx.Doc{Summary: "Events of a node, newest first",
-		Tag: tagNodes, Query: []string{"kind", "severity", "limit", "cursor"}, Response: []contract.NodeEvent{}})
+		Tag: tagNodes, Query: []string{"kind", "severity", "sort", "limit", "cursor"}, Sort: nodeEventSorts.Values(), SortDefault: nodeEventSorts.Default,
+		Response: []contract.NodeEvent{}})
 	route(rt, "GET", "/nodes/{id}/assignments", auth.PermNodesRead, a.nodeAssignments, httpx.Doc{Summary: "Scheduler assignments of a node with reasons and last result",
-		Tag: tagNodes, Query: []string{"active", "limit", "cursor"}, Response: []contract.NodeAssignment{}})
+		Tag: tagNodes, Query: []string{"active", "sort", "limit", "cursor"}, Sort: nodeAssignmentSorts.Values(), SortDefault: nodeAssignmentSorts.Default,
+		Response: []contract.NodeAssignment{}})
 	route(rt, "GET", "/nodes/{id}/measurements", auth.PermNodesRead, a.nodeMeasurements, httpx.Doc{Summary: "Raw results of a node, newest first",
 		Tag: tagNodes, Query: []string{"range", "from", "to", "type", "success", "target", "limit", "cursor"}, Response: []contract.MeasurementRow{}})
 	route(rt, "GET", "/nodes/{id}/metrics", auth.PermNodesRead, a.nodeMetrics, httpx.Doc{Summary: "Heartbeat metrics of a node as time series",
 		Tag: tagNodes, Query: []string{"range", "from", "to"}, Response: contract.TimeseriesResponse{}})
+}
+
+// nodeEventSorts are the orders of GET /nodes/{id}/events. Severity sorts
+// by weight (info, warning, critical), not alphabetically.
+var nodeEventSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"at":       {Expr: "e.at", Kind: httpx.KeyTime},
+		"kind":     {Expr: "e.kind", Kind: httpx.KeyText},
+		"severity": {Expr: "CASE e.severity WHEN 'info' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END", Kind: httpx.KeyInt},
+	},
+	Default: "-at",
+	ID:      "e.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+// nodeAssignmentSorts are the orders of GET /nodes/{id}/assignments.
+var nodeAssignmentSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"target":       {Expr: "t.name", Kind: httpx.KeyText},
+		"plan":         {Expr: "p.name", Kind: httpx.KeyText},
+		"type":         {Expr: "a.measurement_type", Kind: httpx.KeyText},
+		"interval_sec": {Expr: "a.interval_sec", Kind: httpx.KeyInt},
+		"priority":     {Expr: "a.priority", Kind: httpx.KeyInt},
+		"score":        {Expr: "a.score::float8", Kind: httpx.KeyFloat},
+		"distance_km":  {Expr: "a.distance_km", Kind: httpx.KeyInt, Nullable: true},
+		"created_at":   {Expr: "a.created_at", Kind: httpx.KeyTime},
+	},
+	Default: "target",
+	ID:      "a.id",
+	IDKind:  httpx.KeyUUID,
 }
 
 // requireNode answers 404 for a node that does not exist, so that an empty
@@ -59,6 +90,7 @@ func (a *API) nodeEvents(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	kinds, severities := q.Strings("kind"), q.Enums("severity", eventSeverities...)
+	k := q.Keyset(nodeEventSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -75,40 +107,41 @@ func (a *API) nodeEvents(w http.ResponseWriter, r *http.Request) error {
 		c.add("e.severity = ANY(?)", severities)
 	}
 	if cursor != "" {
-		var at, last string
-		if err := httpx.DecodeCursor(cursor, &at, &last); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(e.at, e.id) < (?::timestamptz, ?::uuid)", at, last)
 	}
 	rows, err := pool.Query(r.Context(), `SELECT e.id, e.at, e.kind, e.severity, e.message, e.details,
-			CASE WHEN u.id IS NULL THEN NULL WHEN u.display_name <> '' THEN u.display_name ELSE u.email::text END
+			CASE WHEN u.id IS NULL THEN NULL WHEN u.display_name <> '' THEN u.display_name ELSE u.email::text END, `+k.Expr()+`
 		FROM node_events e LEFT JOIN users u ON u.id = e.actor_user_id`+c.where()+`
-		ORDER BY e.at DESC, e.id DESC LIMIT `+c.arg(limit+1), c.args...)
+		ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	out := make([]contract.NodeEvent, 0, limit)
-	var (
-		ev      contract.NodeEvent
-		evID    uuid.UUID
-		at      time.Time
-		next    string
-		lastAt  time.Time
-		lastRow uuid.UUID
-	)
-	if _, err := pgx.ForEachRow(rows, []any{&evID, &at, &ev.Kind, &ev.Severity, &ev.Message, &ev.Details, &ev.Actor}, func() error {
-		if len(out) == limit {
-			next = httpx.EncodeCursor(lastAt.UTC().Format(cursorTime), lastRow.String())
-			return nil
+	var keys []any
+	var ids []uuid.UUID
+	for rows.Next() {
+		var (
+			ev   contract.NodeEvent
+			evID uuid.UUID
+			at   time.Time
+		)
+		key := k.NewKey()
+		if err := rows.Scan(&evID, &at, &ev.Kind, &ev.Severity, &ev.Message, &ev.Details, &ev.Actor, key); err != nil {
+			return err
 		}
 		ev.ID, ev.At = evID.String(), contract.T(at)
-		out = append(out, ev)
-		lastAt, lastRow = at, evID
-		ev = contract.NodeEvent{}
-		return nil
-	}); err != nil {
+		out, keys, ids = append(out, ev), append(keys, key), append(ids, evID)
+	}
+	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], ids[limit-1])
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }
@@ -121,6 +154,7 @@ func (a *API) nodeAssignments(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	active := q.Bool("active")
+	k := q.Keyset(nodeAssignmentSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -136,43 +170,48 @@ func (a *API) nodeAssignments(w http.ResponseWriter, r *http.Request) error {
 		c.add("NOT a.active")
 	}
 	if cursor != "" {
-		var last string
-		if err := httpx.DecodeCursor(cursor, &last); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("a.id > ?::uuid", last)
 	}
 	rows, err := pool.Query(r.Context(), `SELECT a.id, t.id::text, t.name, t.host, t.category, p.id::text, p.name, a.measurement_type, a.ip_version,
-			a.interval_sec, a.bucket, a.priority, a.distance_km, a.score, a.reasons
+			a.interval_sec, a.bucket, a.priority, a.distance_km, a.score, a.reasons, `+k.Expr()+`
 		FROM measurement_assignments a JOIN targets t ON t.id = a.target_id JOIN measurement_plans p ON p.id = a.plan_id`+c.where()+`
-		ORDER BY a.id LIMIT `+c.arg(limit+1), c.args...)
+		ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	out := make([]contract.NodeAssignment, 0, limit)
-	var (
-		as      contract.NodeAssignment
-		asID    uuid.UUID
-		score   float32
-		reasons []byte
-		next    string
-	)
-	if _, err := pgx.ForEachRow(rows, []any{&asID, &as.Target.ID, &as.Target.Name, &as.Target.Host, &as.Target.Category, &as.Plan.ID, &as.Plan.Name,
-		&as.MeasurementType, &as.IPVersion, &as.IntervalSec, &as.Bucket, &as.Priority, &as.DistanceKm, &score, &reasons}, func() error {
-		if len(out) == limit {
-			next = httpx.EncodeCursor(out[limit-1].ID)
-			return nil
+	var keys []any
+	var ids []uuid.UUID
+	for rows.Next() {
+		var (
+			as      contract.NodeAssignment
+			asID    uuid.UUID
+			score   float32
+			reasons []byte
+		)
+		key := k.NewKey()
+		if err := rows.Scan(&asID, &as.Target.ID, &as.Target.Name, &as.Target.Host, &as.Target.Category, &as.Plan.ID, &as.Plan.Name,
+			&as.MeasurementType, &as.IPVersion, &as.IntervalSec, &as.Bucket, &as.Priority, &as.DistanceKm, &score, &reasons, key); err != nil {
+			return err
 		}
 		as.ID, as.Score = asID.String(), round3(float64(score))
 		as.Reasons = []contract.AssignmentReason{}
 		if err := json.Unmarshal(reasons, &as.Reasons); err != nil || as.Reasons == nil {
 			as.Reasons = []contract.AssignmentReason{}
 		}
-		out = append(out, as)
-		as = contract.NodeAssignment{}
-		return nil
-	}); err != nil {
+		out, keys, ids = append(out, as), append(keys, key), append(ids, asID)
+	}
+	if err := rows.Err(); err != nil {
 		return err
+	}
+	rows.Close()
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], ids[limit-1])
 	}
 	a.lastResults(r.Context(), id, out)
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))

@@ -89,7 +89,8 @@ type NodeGroupPreviewNode struct {
 
 func (a *API) mountGroups(rt *httpx.Router) {
 	route(rt, "GET", "/node-groups", auth.PermNodesRead, a.listGroups, httpx.Doc{Summary: "List node groups by slug",
-		Tag: tagGroups, Query: []string{"q", "kind", "limit", "cursor"}, Response: []NodeGroup{}})
+		Tag: tagGroups, Query: []string{"q", "kind", "sort", "limit", "cursor"}, Sort: groupSorts.Values(), SortDefault: groupSorts.Default,
+		Response: []NodeGroup{}})
 	route(rt, "POST", "/node-groups", auth.PermGroupsWrite, a.createGroup, httpx.Doc{Summary: "Create a node group. A dynamic group is filled from its rules at once",
 		Tag: tagGroups, Body: NodeGroupInput{}, Response: NodeGroup{}, Status: http.StatusCreated})
 	route(rt, "POST", "/node-groups/preview", auth.PermGroupsWrite, a.previewGroup, httpx.Doc{Summary: "Count and sample the nodes a rule tree matches, without storing anything",
@@ -109,19 +110,40 @@ func (a *API) mountGroups(rt *httpx.Router) {
 		Tag: tagGroups, Query: append(members, "sort", "limit", "cursor"), Sort: nodeSortValues, SortDefault: nodeSortDefault, Response: []contract.AdminNode{}})
 }
 
-const groupSelect = `SELECT g.id, g.slug::text, g.name, g.description, g.kind, g.rules,
-		(SELECT count(*) FROM node_group_members m WHERE m.group_id = g.id),
-		(SELECT count(*) FROM node_policies p WHERE p.group_id = g.id), g.created_at, g.updated_at
-	FROM node_groups g`
+const (
+	groupMembersExpr  = `(SELECT count(*) FROM node_group_members m WHERE m.group_id = g.id)`
+	groupPoliciesExpr = `(SELECT count(*) FROM node_policies p WHERE p.group_id = g.id)`
+)
 
-func scanGroup(row pgx.Row) (NodeGroup, error) {
+const groupCols = `SELECT g.id, g.slug::text, g.name, g.description, g.kind, g.rules, ` + groupMembersExpr + `, ` + groupPoliciesExpr + `, g.created_at, g.updated_at`
+
+const groupSelect = groupCols + ` FROM node_groups g`
+
+// groupSorts are the orders of GET /node-groups. The slug is unique: it is
+// its own tie-breaker in practice, the ID keeps the cursor exact.
+var groupSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"slug":       {Expr: "g.slug::text", Kind: httpx.KeyText},
+		"name":       {Expr: "g.name", Kind: httpx.KeyText},
+		"kind":       {Expr: "g.kind", Kind: httpx.KeyText},
+		"members":    {Expr: groupMembersExpr, Kind: httpx.KeyInt},
+		"policies":   {Expr: groupPoliciesExpr, Kind: httpx.KeyInt},
+		"created_at": {Expr: "g.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "g.updated_at", Kind: httpx.KeyTime},
+	},
+	Default: "slug",
+	ID:      "g.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+func scanGroup(row pgx.Row, extra ...any) (NodeGroup, error) {
 	var (
 		g                NodeGroup
 		id               uuid.UUID
 		raw              []byte
 		created, updated time.Time
 	)
-	if err := row.Scan(&id, &g.Slug, &g.Name, &g.Description, &g.Kind, &raw, &g.Members, &g.Policies, &created, &updated); err != nil {
+	if err := row.Scan(append([]any{&id, &g.Slug, &g.Name, &g.Description, &g.Kind, &raw, &g.Members, &g.Policies, &created, &updated}, extra...)...); err != nil {
 		return g, err
 	}
 	g.ID, g.CreatedAt, g.UpdatedAt = id.String(), contract.T(created), contract.T(updated)
@@ -187,44 +209,44 @@ func (a *API) listGroups(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	term, kinds := q.String("q"), q.Enums("kind", groupKinds...)
+	k := q.Keyset(groupSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
 	c := &conds{}
 	if term != "" {
-		c.add(`(g.name ILIKE ? ESCAPE '\' OR g.slug::text ILIKE ? ESCAPE '\')`, like(term), like(term))
+		c.add(`(g.name ILIKE ? ESCAPE '' OR g.slug::text ILIKE ? ESCAPE '')`, like(term), like(term))
 	}
 	if len(kinds) > 0 {
 		c.add("g.kind = ANY(?)", kinds)
 	}
 	if cursor != "" {
-		var last string
-		if err := httpx.DecodeCursor(cursor, &last); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("g.slug > ?::citext", last)
 	}
-	rows, err := pool.Query(r.Context(), groupSelect+c.where()+` ORDER BY g.slug LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), groupCols+", "+k.Expr()+` FROM node_groups g`+c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := make([]NodeGroup, 0, limit)
-	next := ""
+	var keys []any
 	for rows.Next() {
-		g, err := scanGroup(rows)
+		key := k.NewKey()
+		g, err := scanGroup(rows, key)
 		if err != nil {
 			return err
 		}
-		if len(out) == limit {
-			next = httpx.EncodeCursor(out[limit-1].Slug)
-			break
-		}
-		out = append(out, g)
+		out, keys = append(out, g), append(keys, key)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], uuid.MustParse(out[limit-1].ID))
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

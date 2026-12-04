@@ -69,7 +69,8 @@ type NodePolicyPatch struct {
 
 func (a *API) mountPolicies(rt *httpx.Router) {
 	route(rt, "GET", "/policies", auth.PermNodesRead, a.listPolicies, httpx.Doc{Summary: "List node policies, highest priority first",
-		Tag: tagPolicies, Query: []string{"q", "group", "enabled", "limit", "cursor"}, Response: []NodePolicy{}})
+		Tag: tagPolicies, Query: []string{"q", "group", "enabled", "sort", "limit", "cursor"}, Sort: policySorts.Values(), SortDefault: policySorts.Default,
+		Response: []NodePolicy{}})
 	route(rt, "POST", "/policies", auth.PermPoliciesWrite, a.createPolicy, httpx.Doc{Summary: "Create a node policy",
 		Tag: tagPolicies, Body: NodePolicyInput{}, Response: NodePolicy{}, Status: http.StatusCreated})
 	route(rt, "GET", "/policies/{id}", auth.PermNodesRead, a.getPolicy, httpx.Doc{Summary: "One node policy", Tag: tagPolicies, Response: NodePolicy{}})
@@ -79,10 +80,29 @@ func (a *API) mountPolicies(rt *httpx.Router) {
 		Tag: tagPolicies, Status: http.StatusNoContent})
 }
 
-const policySelect = `SELECT p.id, p.name, p.description, g.id, g.name, p.priority, p.enabled, p.settings,
+const policyCols = `SELECT p.id, p.name, p.description, g.id, g.name, p.priority, p.enabled, p.settings,
 		CASE WHEN p.group_id IS NULL THEN (SELECT count(*) FROM nodes WHERE status NOT IN ('revoked', 'retired'))
-			ELSE (SELECT count(*) FROM node_group_members m WHERE m.group_id = p.group_id) END, p.created_at, p.updated_at
-	FROM node_policies p LEFT JOIN node_groups g ON g.id = p.group_id`
+			ELSE (SELECT count(*) FROM node_group_members m WHERE m.group_id = p.group_id) END, p.created_at, p.updated_at`
+
+const policyFrom = ` FROM node_policies p LEFT JOIN node_groups g ON g.id = p.group_id`
+
+const policySelect = policyCols + policyFrom
+
+// policySorts are the orders of GET /policies. A policy without a group
+// applies to all nodes and has no group name: it comes last.
+var policySorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"priority":   {Expr: "p.priority", Kind: httpx.KeyInt},
+		"name":       {Expr: "p.name", Kind: httpx.KeyText},
+		"group":      {Expr: "g.name", Kind: httpx.KeyText, Nullable: true},
+		"enabled":    {Expr: "p.enabled", Kind: httpx.KeyBool},
+		"created_at": {Expr: "p.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "p.updated_at", Kind: httpx.KeyTime},
+	},
+	Default: "-priority",
+	ID:      "p.id",
+	IDKind:  httpx.KeyUUID,
+}
 
 type policyRow struct {
 	NodePolicy
@@ -90,13 +110,13 @@ type policyRow struct {
 	group *uuid.UUID
 }
 
-func scanPolicy(row pgx.Row) (policyRow, error) {
+func scanPolicy(row pgx.Row, extra ...any) (policyRow, error) {
 	var (
 		p                policyRow
 		groupName        *string
 		created, updated time.Time
 	)
-	if err := row.Scan(&p.id, &p.Name, &p.Description, &p.group, &groupName, &p.Priority, &p.Enabled, &p.Settings, &p.Nodes, &created, &updated); err != nil {
+	if err := row.Scan(append([]any{&p.id, &p.Name, &p.Description, &p.group, &groupName, &p.Priority, &p.Enabled, &p.Settings, &p.Nodes, &created, &updated}, extra...)...); err != nil {
 		return p, err
 	}
 	p.ID, p.CreatedAt, p.UpdatedAt = p.id.String(), contract.T(created), contract.T(updated)
@@ -212,12 +232,13 @@ func (a *API) listPolicies(w http.ResponseWriter, r *http.Request) error {
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	term, group, enabled := q.String("q"), q.UUID("group"), q.Bool("enabled")
+	k := q.Keyset(policySorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
 	c := &conds{}
 	if term != "" {
-		c.add(`p.name ILIKE ? ESCAPE '\'`, like(term))
+		c.add(`p.name ILIKE ? ESCAPE ''`, like(term))
 	}
 	if group != nil {
 		c.add("p.group_id = ?", *group)
@@ -226,34 +247,35 @@ func (a *API) listPolicies(w http.ResponseWriter, r *http.Request) error {
 		c.add("p.enabled = ?", *enabled)
 	}
 	if cursor != "" {
-		var priority int
-		var last string
-		if err := httpx.DecodeCursor(cursor, &priority, &last); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(p.priority, p.id) < (?, ?::uuid)", priority, last)
 	}
-	rows, err := pool.Query(r.Context(), policySelect+c.where()+` ORDER BY p.priority DESC, p.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), policyCols+", "+k.Expr()+policyFrom+c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := make([]NodePolicy, 0, limit)
-	next := ""
+	var (
+		keys []any
+		ids  []uuid.UUID
+	)
 	for rows.Next() {
-		p, err := scanPolicy(rows)
+		key := k.NewKey()
+		p, err := scanPolicy(rows, key)
 		if err != nil {
 			return err
 		}
-		if len(out) == limit {
-			next = httpx.EncodeCursor(out[limit-1].Priority, out[limit-1].ID)
-			break
-		}
-		out = append(out, p.NodePolicy)
+		out, keys, ids = append(out, p.NodePolicy), append(keys, key), append(ids, p.id)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], ids[limit-1])
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

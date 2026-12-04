@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { AdminNetworkSummary, Envelope } from '@netpulse/api-client';
+import type { AdminNetworkSummary, Envelope, NetworkListParams } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
@@ -35,14 +35,24 @@ export function NetworksView({ initial, countries }: NetworksViewProps) {
 
   const { table, list } = useListTable(
     'admin/networks',
-    (client, request, signal) => client.admin.networks({ ...params, limit: request.limit, cursor: request.cursor ?? undefined }, { signal }),
-    { initial, params, pageSize: 100 },
+    (client, request, signal) =>
+      client.admin.networks(
+        {
+          ...params,
+          limit: request.limit,
+          cursor: request.cursor ?? undefined,
+          sort: request.sort as NetworkListParams['sort'],
+        },
+        { signal },
+      ),
+    { initial, params, pageSize: 100, defaultSort: { id: 'nodes', desc: true } },
   );
 
   const columns = useMemo<DataTableColumn<AdminNetworkSummary>[]>(
     () => [
       {
         id: 'asn',
+        sortable: true,
         header: t('opsNodes.networks.network'),
         accessor: (row) => row.asn,
         cell: (row) => <AsnLabel asn={row.asn} name={row.name} />,
@@ -51,6 +61,7 @@ export function NetworksView({ initial, countries }: NetworksViewProps) {
       },
       {
         id: 'nodes',
+        sortable: true,
         header: t('opsNodes.networks.nodes'),
         accessor: (row) => row.nodes,
         cell: (row) => (
@@ -70,6 +81,7 @@ export function NetworksView({ initial, countries }: NetworksViewProps) {
       },
       {
         id: 'countries',
+        sortable: true,
         header: t('opsNodes.networks.countries'),
         accessor: (row) => row.countries,
         cell: (row) => <Value value={row.countries} unit="integer" />,
@@ -78,6 +90,8 @@ export function NetworksView({ initial, countries }: NetworksViewProps) {
       },
       {
         id: 'ipv6',
+        sortable: true,
+        sortKey: 'ipv6_nodes',
         header: t('opsNodes.networks.ipv6'),
         accessor: (row) => row.ipv6_nodes,
         cell: (row) => <Value value={row.ipv6_nodes} unit="integer" />,
