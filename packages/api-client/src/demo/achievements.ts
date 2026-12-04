@@ -511,7 +511,9 @@ function measure(input: EvaluationInput): Map<string, Measured> {
   const counted = [...input.counted].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const node of counted) {
     const since = facts.validatedAt.get(node.id);
-    if (since === undefined) continue;
+    // A node counts once it has been validated for the minimum age, counted from the day its
+    // owner joined.
+    if (since === undefined || since + minNodeAge > now) continue;
     const days = (now - since) / DAY;
     if (days > (long?.value ?? 0)) {
       long = {
