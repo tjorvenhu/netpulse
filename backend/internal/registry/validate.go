@@ -20,7 +20,7 @@ var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 var continents = []string{"AF", "AN", "AS", "EU", "NA", "OC", "SA"}
 
 // statusAPIKinds are the formats of internal/discovery (discovery.StatusAPIKinds).
-var statusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "betterstack", "status_io", "google_cloud", "aws_health_rss", "azure_rss", "rss", "atom", "custom"}
+var statusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "betterstack", "status_io", "google_cloud", "aws_health_rss", "azure_rss", "rss", "atom", "cachet", "cachet_v3", "custom"}
 
 const (
 	maxNameLen = 200

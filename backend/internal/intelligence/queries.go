@@ -640,6 +640,50 @@ func (e *Engine) loadExternalEvents(ctx context.Context, now time.Time, cfg Conf
 	return out, rows.Err()
 }
 
+// loadExternalSignals reads the signals of external observatories that are
+// ongoing, or ended within the grace period. Only enabled sources count, and
+// an ongoing signal only while its source synced successfully within
+// external_max_age_sec: a source that stopped working cannot end its rows.
+func (e *Engine) loadExternalSignals(ctx context.Context, now time.Time, cfg Config) ([]anomaly.ExternalSignal, error) {
+	endedAfter, successAfter := signalWindow(cfg, now)
+	limit := cfg.ExternalSignalMax
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := e.pool.Query(ctx, `
+		SELECT s.id::text, s.source_id, src.name, s.external_id, s.signal_type, s.scope_type, s.scope_code, s.scope_name,
+			COALESCE(s.country, ''), COALESCE(s.asn, 0), s.title, s.status, s.cause, s.outage_type, s.datasource, s.score,
+			s.started_at, s.ended_at, s.url, s.license, s.attribution
+		FROM external_signals s JOIN external_sources src ON src.id = s.source_id
+		WHERE src.enabled AND s.started_at <= $1
+			AND ((s.ended_at IS NULL AND src.last_success_at >= $2) OR s.ended_at >= $3)
+		ORDER BY s.started_at DESC, s.id LIMIT $4`, now, successAfter, endedAfter, limit)
+	if err != nil {
+		return nil, fmt.Errorf("intelligence: load external signals: %w", err)
+	}
+	defer rows.Close()
+	var out []anomaly.ExternalSignal
+	for rows.Next() {
+		var x anomaly.ExternalSignal
+		var asn int64
+		if err := rows.Scan(&x.SignalID, &x.SourceID, &x.SourceName, &x.ExternalID, &x.SignalType, &x.ScopeType, &x.ScopeCode,
+			&x.ScopeName, &x.Country, &asn, &x.Title, &x.Status, &x.Cause, &x.OutageType, &x.Datasource, &x.Score,
+			&x.StartedAt, &x.EndedAt, &x.URL, &x.License, &x.Attribution); err != nil {
+			return nil, fmt.Errorf("intelligence: scan external signals: %w", err)
+		}
+		if asn > 0 && asn <= math.MaxUint32 {
+			x.ASN = uint32(asn)
+		}
+		x.StartedAt = x.StartedAt.UTC()
+		if x.EndedAt != nil {
+			t := x.EndedAt.UTC()
+			x.EndedAt = &t
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
 // loadOpenAnomalies reads the open anomalies this engine owns. Rows without
 // details.family come from other writers (the routing observatory) and keep
 // their own life cycle: this engine has no signal for them and would close

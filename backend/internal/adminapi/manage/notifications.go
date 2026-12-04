@@ -128,7 +128,7 @@ var (
 	digests = []string{"immediate", "hourly", "daily"}
 	// Event names are owned by the notifier ("incident.created"). The API
 	// checks their form, not a list it cannot know.
-	eventRegexp   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}\.[a-z][a-z0-9_]{0,30}$`)
+	eventRegexp   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}(\.[a-z][a-z0-9_]{0,30}){1,2}$`)
 	countryRegexp = regexp.MustCompile(`^[A-Z]{2}$`)
 )
 

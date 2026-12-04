@@ -41,6 +41,7 @@ The three steps only share the database, so any of them can fail or be repeated 
 | `agent.release` | `agent_releases` row with status `available` | platform channels: all. Users: channel `stable` |
 | `report.created` | new `abuse_reports` row (opt-out, abuse, data removal, other report from `POST /api/v1/reports`) | platform channels only |
 | `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline`, an opened anomaly of kind `measurement_infrastructure`, the mass demotion stop of the trust engine and a failing server component (see "Platform problems") | platform channels only |
+| `platform.problem.resolved` | the same way as `platform.problem`, from a server component that works again and the close of the `measurement_infrastructure` anomaly (see "Platform problems") | platform channels only |
 
 There is no event for a measurement. A failed measurement can only reach a channel as part of an incident, and the
 correlator opens incidents from several independent observations. A node that recovers from `degraded` produces no
@@ -78,7 +79,7 @@ above. An adapter for the message bus maps them to its own subject names (`np.ev
 
 For every event type that has a table, a received event is only a signal to poll now. The data always comes from the
 database, so a lost, repeated or forged bus message cannot cause a wrong or double notification. Only `platform.problem`
-is taken from the event itself. Producers inside the process can call `Engine.Publish` instead.
+and `platform.problem.resolved` are taken from the event itself. Producers inside the process can call `Engine.Publish` instead.
 
 ### Platform problems
 
@@ -103,10 +104,21 @@ channel gets it once.
   from PostgreSQL) produce one event when their reports start within the same hour. A process that restarts during a
   failure announces it again only when the hour has changed. The title names the component, so the cooldown of a rule
   applies per component.
-- **Recovery.** When a component that was announced reports `ok` or `degraded` again, the health board sends
-  `action = recovered` on the same subject. The engine has no event type for the end of a platform problem, so the bus
-  adapter does not turn it into a message. Adding one is a change of this package (an event type such as
-  `platform.recovered` and its templates); the producer side is in place.
+- **Recovery.** The end of a problem is the event `platform.problem.resolved`. Its ID is the ID of the problem with
+  `platform.problem.resolved` in place of `platform.problem`, and it carries the severity of the problem, so a rule with
+  `min_severity` gets both or neither. A rule chooses it like any other event: a filter with only `platform.problem` does
+  not get the end. Two sources send it:
+
+  | Source | Bus subject | ID | Severity |
+  | --- | --- | --- | --- |
+  | Server component works again: the health board sends `action = recovered` when a component that was announced reports `ok` or `degraded` | `np.events.platform.component` | `platform.problem.resolved:component:<component>:<hour the failure began>` | `major` |
+  | Anomaly `platform_health` closed (`action = closed`) | `np.events.anomaly` | `platform.problem.resolved:anomaly:<anomaly id>` | the severity of the anomaly |
+
+  With several processes the first one that reports a component working again ends the problem; the message names
+  that process. A `platform_health` anomaly closed with `close_reason = no_data` is announced as closed because its data
+  ended, not as a recovery. A mass offline and a mass demotion stop are single alarms without an end signal. A mass
+  offline also opens the `platform_health` anomaly (reason `mass_offline`, `intelligence.md`), and the close of that
+  anomaly is the end that is sent.
 - **Not covered.** A process that stops reporting altogether is shown as `unknown` in the operations center but not
   announced: nobody is left in that process to notice, and the other processes do not judge a report that went stale.
 

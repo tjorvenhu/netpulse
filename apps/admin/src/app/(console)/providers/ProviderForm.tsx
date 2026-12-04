@@ -35,6 +35,8 @@ export const STATUS_API_KINDS = [
   'azure_rss',
   'rss',
   'atom',
+  'cachet',
+  'cachet_v3',
   'custom',
 ] as const;
 

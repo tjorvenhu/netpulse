@@ -11,6 +11,7 @@ import type {
   IncidentDetail,
   IncidentEvent,
   IncidentEvidence,
+  IncidentExternalSignal,
   IncidentStatus,
   IncidentSummary,
   RoutingEventSummary,
@@ -831,6 +832,31 @@ export function incidentDetail(world: World, incident: DemoIncident, now: number
           },
         ]
       : [];
+  // Demo data: an outage signal as IODA would report it for the network of the ISP outage.
+  const network = world.outage.network;
+  const signals: IncidentExternalSignal[] =
+    incident.kind === 'isp_outage'
+      ? [
+          {
+            source: 'IODA (Internet Outage Detection and Analysis)',
+            source_id: 'ioda',
+            signal_type: 'outage',
+            scope_type: 'asn',
+            scope_name: network.name,
+            country: network.country,
+            asn: network.asn,
+            title: '',
+            status: '',
+            started_at: iso(startMs + 4 * MINUTE),
+            ended_at: incident.endMs ? iso(incident.endMs) : null,
+            // The network is invented, so there is no page at the source to link to.
+            url: '',
+            license: 'No published terms. API responses state: Copyright Georgia Tech Research Corporation, All Rights Reserved',
+            license_url: 'https://ioda.inetintel.cc.gatech.edu/',
+            attribution: 'Outage signals from IODA, Georgia Tech Internet Intelligence Lab (https://ioda.inetintel.cc.gatech.edu/)',
+          },
+        ]
+      : [];
   return {
     ...summary,
     summary: text.summary,
@@ -850,6 +876,7 @@ export function incidentDetail(world: World, incident: DemoIncident, now: number
     entities,
     charts: charts(incident, now),
     external_status: external,
+    external_signals: signals,
   };
 }
 

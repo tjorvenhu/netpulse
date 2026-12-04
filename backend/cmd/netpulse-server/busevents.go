@@ -21,7 +21,9 @@ import (
 // reads those facts from the database. platform.problem has no table, so a
 // mass offline of nodes, the platform_health anomaly of the detectors, the
 // mass demotion stop of the trust engine and a failing server component
-// become complete events here.
+// become complete events here, and so do their ends: a component that works
+// again and the close of the platform_health anomaly become
+// platform.problem.resolved.
 type busEvents struct{ bus *bus.Bus }
 
 func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Event, error) {
@@ -72,8 +74,10 @@ func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Ev
 // problem with the time it started; the ID holds the hour of that time, so
 // processes that report the same failure produce the same event.
 //
-// The notification engine has no event for the end of a platform problem,
-// so the recovery of a component is not sent.
+// The end of a problem has the type platform.problem.resolved and the ID of
+// the problem with that type as prefix. A mass offline and a mass demotion
+// stop are single alarms without an end signal: the platform_health anomaly
+// covers the nodes that are still offline and ends with its close.
 func platformProblem(m bus.Message) (notify.Event, bool) {
 	switch {
 	case m.Subject == trust.SubjectMassStop:
@@ -95,7 +99,13 @@ func platformProblem(m bus.Message) (notify.Event, bool) {
 		}, true
 	case m.Subject == healthboard.SubjectComponent:
 		var v healthboard.ComponentEvent
-		if err := json.Unmarshal(m.Data, &v); err != nil || v.Action != healthboard.ComponentFailing || v.Component == "" || v.Since.IsZero() {
+		if err := json.Unmarshal(m.Data, &v); err != nil || v.Component == "" || v.Since.IsZero() {
+			return notify.Event{}, false
+		}
+		if v.Action == healthboard.ComponentRecovered {
+			return componentRecovered(v), true
+		}
+		if v.Action != healthboard.ComponentFailing {
 			return notify.Event{}, false
 		}
 		detail := "Its health check fails."
@@ -135,12 +145,18 @@ func platformProblem(m bus.Message) (notify.Event, bool) {
 		}, true
 	case strings.HasPrefix(m.Subject, intelligence.SubjectAnomaly):
 		var v intelligence.AnomalyEvent
-		if err := json.Unmarshal(m.Data, &v); err != nil || v.Kind != anomaly.KindMeasurementInfrastructure || v.Action != "opened" {
+		if err := json.Unmarshal(m.Data, &v); err != nil || v.Kind != anomaly.KindMeasurementInfrastructure {
 			return notify.Event{}, false
 		}
 		severity := v.Severity
 		if severity == "" {
 			severity = "minor"
+		}
+		if v.Action == "closed" {
+			return platformAnomalyClosed(v, severity)
+		}
+		if v.Action != "opened" {
+			return notify.Event{}, false
 		}
 		return notify.Event{
 			ID:   "platform.problem:anomaly:" + v.ID.String(),
@@ -155,4 +171,58 @@ func platformProblem(m bus.Message) (notify.Event, bool) {
 		}, true
 	}
 	return notify.Event{}, false
+}
+
+// componentRecovered is the end of a component failure. It carries the ID of
+// the failure, so it pairs with the problem that was sent, and the severity
+// of the problem, so a rule with a minimum severity gets both or neither.
+// With several processes the first one that reports the component working
+// again ends the problem; the detail names that process.
+func componentRecovered(v healthboard.ComponentEvent) notify.Event {
+	state := v.State
+	if state == "" {
+		state = "ok"
+	}
+	detail := "Its health check reports " + state + " again."
+	if v.Instance != "" {
+		detail += " Process " + v.Instance + "."
+	}
+	at := v.At
+	if at.IsZero() {
+		at = v.Since
+	}
+	return notify.Event{
+		ID:   fmt.Sprintf("%s:component:%s:%d", notify.EventPlatformResolved, v.Component, v.Since.UTC().Truncate(time.Hour).Unix()),
+		Type: notify.EventPlatformResolved,
+		At:   at,
+		Problem: &notify.Problem{
+			Title:    "Server component " + v.Component + " works again",
+			Detail:   detail,
+			Severity: "major",
+			Category: anomaly.KindMeasurementInfrastructure,
+		},
+	}
+}
+
+// platformAnomalyClosed is the end of the platform_health anomaly. A close
+// because data ended is said as such, not as a recovery.
+func platformAnomalyClosed(v intelligence.AnomalyEvent, severity string) (notify.Event, bool) {
+	if v.ClosedAt == nil || v.ClosedAt.IsZero() {
+		return notify.Event{}, false
+	}
+	detail := "The checks that opened it are within bounds again. Detectors open and close Internet anomalies again."
+	if v.CloseReason == anomaly.CloseNoData {
+		detail = "The anomaly was closed because its data ended, not because the platform was seen to recover. Detectors open and close Internet anomalies again."
+	}
+	return notify.Event{
+		ID:   notify.EventPlatformResolved + ":anomaly:" + v.ID.String(),
+		Type: notify.EventPlatformResolved,
+		At:   *v.ClosedAt,
+		Problem: &notify.Problem{
+			Title:    "The measurement platform works normally again",
+			Detail:   detail,
+			Severity: severity,
+			Category: anomaly.KindMeasurementInfrastructure,
+		},
+	}, true
 }

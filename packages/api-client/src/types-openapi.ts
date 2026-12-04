@@ -114,6 +114,7 @@ export interface AdminIncidentDetail {
   detected_at: string;
   entities: IncidentEntity[];
   evidence: AdminIncidentEvidence[];
+  external_signals: AdminIncidentSignal[];
   external_status: IncidentExternalStatus[];
   id: string;
   impact: string;
@@ -158,6 +159,25 @@ export interface AdminIncidentEvidence {
   kind: string;
   summary: string;
   weight: number;
+}
+
+export interface AdminIncidentSignal {
+  asn: number | null;
+  attribution: string;
+  country: string | null;
+  ended_at: string | null;
+  license: string;
+  license_url: string;
+  public: boolean;
+  scope_name: string;
+  scope_type: string;
+  signal_type: string;
+  source: string;
+  source_id: string;
+  started_at: string;
+  status: string;
+  title: string;
+  url: string;
 }
 
 export interface AdminIncidentsSummary {
@@ -1287,6 +1307,7 @@ export interface IncidentDetail {
   detected_at: string;
   entities: IncidentEntity[];
   evidence: IncidentEvidence[];
+  external_signals: IncidentExternalSignal[];
   external_status: IncidentExternalStatus[];
   id: string;
   impact: string;
@@ -1335,6 +1356,24 @@ export interface IncidentEvidence {
   id: string;
   kind: string;
   summary: string;
+}
+
+export interface IncidentExternalSignal {
+  asn: number | null;
+  attribution: string;
+  country: string | null;
+  ended_at: string | null;
+  license: string;
+  license_url: string;
+  scope_name: string;
+  scope_type: string;
+  signal_type: string;
+  source: string;
+  source_id: string;
+  started_at: string;
+  status: string;
+  title: string;
+  url: string;
 }
 
 export interface IncidentExternalStatus {

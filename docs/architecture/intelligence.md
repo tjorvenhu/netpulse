@@ -19,6 +19,7 @@ Input:
 | `routing_notable` | ClickHouse | notable routing events |
 | `nodes`, `targets`, `providers`, `autonomous_systems`, `routing_watchlist` | PostgreSQL | context of a pass |
 | `external_status_events` | PostgreSQL | unresolved status page events |
+| `external_signals`, `external_sources` | PostgreSQL | outage signals of external observatories (IODA, Cloudflare Radar) |
 | `incidents` | PostgreSQL | time ranges of confirmed incidents, left out of the baselines |
 | `system_settings` | PostgreSQL | `intelligence.*` settings |
 
@@ -201,6 +202,7 @@ All rates are over the evaluation window. Defaults in parentheses.
 | Path change burst | `path_change` | `target`, `asn` (observer) | per node, target and IP version: a pair is changed when the window (`path_change_window_sec`, 900 s) shows an AS path hash not seen in the `path_change_baseline_days` (7) before. Switching between known paths (ECMP) is no change, a pair without history is not judged. Burst: at least `path_change_min_pairs` (5) changed pairs and `path_change_min_share` (0.3) of the observed pairs. A target burst needs changed pairs from at least 2 ASNs, an ASN burst at least 2 targets. Evaluated every `path_change_interval_sec` (300 s), the result is reused in between. Rule `path_change_burst` |
 | Routing event | `bgp_origin_change`, `bgp_mass_withdrawal`, `bgp_leak_suspected`, `rpki_invalid`, `bgp_event` | `prefix`, dimension `ref` = routing kind | rows of `routing_notable` from the last `routing_lookback_sec` (1800 s, at most 5000 rows) whose origin or previous origin is the ASN of a monitored target or of a node, or whose prefix overlaps the watchlist or a node prefix. Folded by kind and prefix. Rule `notable_routing_event_on_monitored_network` |
 | Status page event | `external_status` | `provider`, dimension `ref` = external id | unresolved events updated within `external_max_age_sec` (7 days) whose start is unknown or not in the future. Rule `unresolved_status_page_event` |
+| External observatory signal | `external_signal` | `asn` when the signal names a network, else `country` (source scope `country` or `region`), dimension `ref` = `external_signals.id` | rows of enabled sources that started and are ongoing (only while the source synced successfully within `external_max_age_sec`) or ended within `external_signal_grace_sec` (1800 s), newest first, at most `external_signal_max` (2000). Kept only when the network hosts a monitored target or a node, or the country has nodes. Signals for an origin, the world or an unknown scope are dropped. `details.external_signal` copies source, scope, times, link, license and attribution. Rule `external_observatory_signal` |
 | Coverage drop | `coverage_drop` | `target`, `country`, `asn` | expected volume (baseline volume per minute times window minutes) at least `coverage_min_expected` (20) and observed volume below `volume_collapse_ratio` (0.25) of it. All other signals of the series are then insufficient data (`volume_collapsed`). Rule `volume_collapse` |
 | Platform | `measurement_infrastructure` | `global`, id `platform` | see Missing data. Rule `platform_health` |
 
@@ -381,7 +383,7 @@ recovered nor as stale.
 
 | Step | Rule |
 |---|---|
-| open | a signal must fire for `open_min_duration_sec` (50 s, two passes at the default cadence) before a row is written. The pending timer is kept in memory of the process and dropped when the signal is missing in a pass. Routing, status page and platform anomalies open at once |
+| open | a signal must fire for `open_min_duration_sec` (50 s, two passes at the default cadence) before a row is written. The pending timer is kept in memory of the process and dropped when the signal is missing in a pass. Routing, status page, external signal and platform anomalies open at once |
 | update | while firing, the row gets the new window, values, severity, independence counts and details. `details.hysteresis.passes` counts the passes |
 | recover | an open anomaly without a candidate needs state `ok` for `recovery_sec` (180 s) without a break. `insufficient_data` or `paused` resets the timer. The start is stored in `details.hysteresis.clear_since` |
 | stale | `insufficient_data` (not `paused`) for `stale_close_sec` since `last_firing_at` |
@@ -409,7 +411,7 @@ Close reasons (`details.close_reason`):
 | category | `informational` |
 | `node_failure` | `minor` for a trusted node, else `informational`. Single node pattern: `informational` |
 | `node_dropout` | `minor` |
-| `path_change`, routing kinds, `external_status`, `coverage_drop` | `informational` |
+| `path_change`, routing kinds, `external_status`, `external_signal`, `coverage_drop` | `informational` |
 | `measurement_infrastructure` | `minor` |
 
 All thresholds of this table are settings. Severity can rise and fall while an anomaly is open.
@@ -439,7 +441,7 @@ are `NULL`.
 | `onset_at`, `last_bad_at` | start and last bad minute |
 | `cumulative` | total and failed measurements from the onset to the last bad minute, each minute once |
 | `peak` | the worst window while open (failure families: failed share, then affected nodes. Other families: highest p50) |
-| `latency`, `routing`, `external`, `path`, `dropout`, `platform` | the numbers of that family |
+| `latency`, `routing`, `external`, `external_signal`, `path`, `dropout`, `platform` | the numbers of that family (`external` for status page events, `external_signal` for signals of external observatories) |
 | `hysteresis` | `last_state` (`firing`, `ok`, `insufficient_data`, `paused`), `last_firing_at`, `clear_since`, `passes` |
 | `close_reason` | see Hysteresis |
 | `scope_label` | target name, "AS3320 Deutsche Telekom AG", provider name, node name |
@@ -593,4 +595,6 @@ every baseline rebuild. Keys ending in `_sec` are seconds.
 | `platform_mass_offline_window_sec` | 600 | status changes to offline within this time count for mass offline |
 | `platform_min_volume_ratio` | 0.5 | share of the expected global volume below which the detectors pause |
 | `routing_lookback_sec` | 1800 | notable routing events of this age are kept as open anomalies |
-| `external_max_age_sec` | 604800 | unresolved status page events older than this are ignored (7 days) |
+| `external_max_age_sec` | 604800 | unresolved status page events older than this are ignored (7 days). An ongoing external signal counts only while its source synced successfully within this time |
+| `external_signal_grace_sec` | 1800 | ended signals of external observatories are kept this long, so they can still support an incident they overlapped |
+| `external_signal_max` | 2000 | external signals read per pass at most, newest first |

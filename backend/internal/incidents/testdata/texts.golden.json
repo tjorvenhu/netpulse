@@ -528,6 +528,19 @@
     }
   },
   {
+    "en": "Cloudflare Radar reports a traffic anomaly for AS13335 since 11:40 UTC.",
+    "text": {
+      "key": "incident.observation.external_signal",
+      "params": {
+        "as_of": "2026-11-18T12:05:00Z",
+        "label": "AS13335",
+        "name": "Cloudflare Radar",
+        "since": "2026-11-18T11:40:00Z",
+        "type": "traffic_anomaly"
+      }
+    }
+  },
+  {
     "en": "Comparable targets work from the affected area, which points at the target rather than at the access networks.",
     "text": {
       "key": "incident.diagnosis.alternatives_ok",
@@ -2392,6 +2405,32 @@
             "type": "http"
           }
         }
+      }
+    }
+  },
+  {
+    "en": "IODA reported an outage for DE between 11:40 and 12:10 UTC.",
+    "text": {
+      "key": "incident.observation.external_signal_ended",
+      "params": {
+        "from": "2026-11-18T11:40:00Z",
+        "label": "DE",
+        "name": "IODA",
+        "to": "2026-11-18T12:10:00Z",
+        "type": "outage"
+      }
+    }
+  },
+  {
+    "en": "IODA reports an outage for AS3320 Deutsche Telekom AG since 11:40 UTC.",
+    "text": {
+      "key": "incident.observation.external_signal",
+      "params": {
+        "as_of": "2026-11-18T12:05:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "name": "IODA",
+        "since": "2026-11-18T11:40:00Z",
+        "type": "outage"
       }
     }
   },

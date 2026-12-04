@@ -36,6 +36,7 @@ func TestFilterMatchingMatrix(t *testing.T) {
 	node := nodeEvent(EventNodeOffline, nil, "community")
 	release := Event{Type: EventAgentRelease, Release: &Release{Version: "1.4.0", Channel: "stable"}}
 	problem := Event{Type: EventPlatformProblem, Problem: &Problem{Title: "Ingest queue is growing", Severity: "major"}}
+	resolved := Event{Type: EventPlatformResolved, Problem: &Problem{Title: "Ingest queue is normal again", Severity: "major"}}
 	routing := Event{Type: EventRoutingAnomaly, Problem: &Problem{Title: "bgp_origin_change", Category: "bgp_origin_change", Severity: "moderate", ASNs: []int64{64500}}}
 
 	cases := []struct {
@@ -58,6 +59,9 @@ func TestFilterMatchingMatrix(t *testing.T) {
 		{"severity does not restrict releases", `{"min_severity":"critical"}`, release, true},
 		{"severity restricts platform problems", `{"min_severity":"critical"}`, problem, false},
 		{"severity lets a major platform problem through", `{"min_severity":"major"}`, problem, true},
+		{"the end of a problem is its own event", `{"events":["platform.problem"]}`, resolved, false},
+		{"the end of a problem chosen", `{"events":["platform.problem","platform.problem.resolved"]}`, resolved, true},
+		{"severity applies to the end of a problem", `{"min_severity":"critical"}`, resolved, false},
 		{"category match", `{"categories":["cdn_degradation","isp_outage"]}`, created, true},
 		{"category mismatch", `{"categories":["isp_outage"]}`, created, false},
 		{"category does not restrict node events", `{"categories":["isp_outage"]}`, node, true},
@@ -130,6 +134,8 @@ func TestOwnershipBoundary(t *testing.T) {
 		{"user does not see the node of another user", nodeEvent(EventNodeOffline, &alice, "community"), &bob, false},
 		{"user does not see a platform node", nodeEvent(EventNodeOffline, nil, "platform"), &bob, false},
 		{"user does not see platform problems", Event{Type: EventPlatformProblem, Problem: &Problem{Title: "x"}}, &alice, false},
+		{"user does not see the end of platform problems", Event{Type: EventPlatformResolved, Problem: &Problem{Title: "x"}}, &alice, false},
+		{"platform sees the end of platform problems", Event{Type: EventPlatformResolved, Problem: &Problem{Title: "x"}}, nil, true},
 		{"user does not see routing anomalies", Event{Type: EventRoutingAnomaly, Problem: &Problem{Title: "x"}}, &alice, false},
 		{"platform sees routing anomalies", Event{Type: EventRoutingAnomaly, Problem: &Problem{Title: "x"}}, nil, true},
 		{"user sees a stable release", Event{Type: EventAgentRelease, Release: &Release{Version: "1", Channel: "stable"}}, &alice, true},

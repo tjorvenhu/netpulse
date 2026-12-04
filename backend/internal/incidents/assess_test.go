@@ -53,6 +53,12 @@ func TestAssessConfidenceTerms(t *testing.T) {
 			ConfidenceTerms{Perspectives: 0.6*0.4 + 0.2/3 + 0.2*0.2, Effect: 0.3, Duration: 0.25, Corroboration: 0.5, Quality: 0.75}, 0.40},
 		{"status page event", []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, narrow...), external},
 			ConfidenceTerms{Perspectives: 0.6*0.4 + 0.2/3 + 0.2*0.2, Effect: 0.3, Duration: 0.25, Corroboration: 0.5, Quality: 0.75}, 0.40},
+		// A signal of an external observatory for the network of the target
+		// counts like a status page event, once for both.
+		{"external observatory signal", []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, narrow...), externalSignal("", 19281)},
+			ConfidenceTerms{Perspectives: 0.6*0.4 + 0.2/3 + 0.2*0.2, Effect: 0.3, Duration: 0.25, Corroboration: 0.5, Quality: 0.75}, 0.40},
+		{"status page event and signal count once", []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, narrow...), external, externalSignal("", 19281)},
+			ConfidenceTerms{Perspectives: 0.6*0.4 + 0.2/3 + 0.2*0.2, Effect: 0.3, Duration: 0.25, Corroboration: 0.5, Quality: 0.75}, 0.40},
 		{"path change burst", []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, narrow...), path},
 			ConfidenceTerms{Perspectives: 0.6*0.4 + 0.2/3 + 0.2*0.2, Effect: 0.3, Duration: 0.25, Corroboration: 0.3, Quality: 0.75}, 0.38},
 		{"routing event and path change burst", []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, narrow...), routing, path},

@@ -176,6 +176,8 @@ function IncidentBody({
         <External incident={incident} />
       </div>
 
+      <Signals incident={incident} />
+
       {canWrite ? (
         <>
           <StatusDialog key={`status-${round}`} {...dialogProps('status')} />
@@ -527,6 +529,60 @@ function External({ incident }: { incident: AdminIncidentDetail }) {
               </span>
             </li>
           ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** Signals of other observatories linked as evidence, with the attribution and license of their source. */
+function Signals({ incident }: { incident: AdminIncidentDetail }) {
+  const t = useT();
+  const fmt = useFormatters();
+  const signals = incident.external_signals ?? [];
+  return (
+    <Section title={t('intel.incident.signals')} count={signals.length}>
+      {signals.length === 0 ? (
+        <EmptyState compact title={t('intel.incident.signalsEmpty')} />
+      ) : (
+        <ul className={styles.list}>
+          {signals.map((signal) => {
+            const scope =
+              signal.asn !== null
+                ? `AS${signal.asn}${signal.scope_name ? ` ${signal.scope_name}` : ''}`
+                : signal.scope_name || signal.country || signal.scope_type;
+            return (
+              <li key={`${signal.source_id}:${signal.started_at}:${scope}`} className={styles.item}>
+                <span className={styles.inline}>
+                  <strong>{signal.source}</strong>
+                  <span>
+                    {t(
+                      signal.signal_type === 'traffic_anomaly'
+                        ? 'intel.incident.signalType.traffic_anomaly'
+                        : 'intel.incident.signalType.outage',
+                    )}
+                    , {scope}
+                  </span>
+                  {signal.status ? <Tag size="sm">{signal.status}</Tag> : null}
+                  {signal.public ? null : <Tag size="sm">{t('intel.incident.signalInternal')}</Tag>}
+                  <span className={styles.quiet}>
+                    {signal.ended_at
+                      ? t('intel.incident.signalRange', { from: fmt.dateTime(signal.started_at), to: fmt.dateTime(signal.ended_at) })
+                      : t('intel.incident.signalSince', { time: fmt.dateTime(signal.started_at) })}
+                  </span>
+                  {signal.url ? (
+                    <Link href={signal.url} target="_blank" rel="noreferrer" aria-label={t('intel.incident.signalOpen', { source: signal.source })}>
+                      <ExternalLink aria-hidden size={14} />
+                    </Link>
+                  ) : null}
+                </span>
+                <span className={styles.quiet}>
+                  {signal.attribution}
+                  {signal.license ? ` ${t('intel.incident.signalLicense', { license: signal.license })}` : null}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Section>

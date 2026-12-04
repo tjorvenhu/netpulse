@@ -1,0 +1,128 @@
+{
+ "meta": {
+  "pagination": {
+   "total": 1497,
+   "count": 3,
+   "per_page": 3,
+   "current_page": 1,
+   "total_pages": 499,
+   "links": {
+    "next_page": "https://status.ix.br/api/v1/incidents?sort=id&order=desc&per_page=3&page=2",
+    "previous_page": null
+   }
+  }
+ },
+ "data": [
+  {
+   "id": 2366,
+   "user_id": 42,
+   "component_id": 0,
+   "name": "Indisponibilidade de PIX - Fibras ópticas / PIX unavailability - Optic fibers",
+   "status": 4,
+   "visible": 1,
+   "stickied": false,
+   "notifications": false,
+   "message": "",
+   "occurred_at": "2026-11-26 04:08:42",
+   "created_at": "2026-11-26 04:08:42",
+   "updated_at": "2026-11-26 17:44:48",
+   "deleted_at": null,
+   "is_resolved": true,
+   "meta": [],
+   "updates": [
+    {
+     "id": 39,
+     "incident_id": 2366,
+     "status": 4,
+     "message": "",
+     "user_id": 5,
+     "created_at": "2026-11-26 17:44:48",
+     "updated_at": "2026-11-26 17:44:48",
+     "human_status": "Resolvido",
+     "permalink": "https://status.ix.br/incidents/2366#update-39"
+    }
+   ],
+   "human_status": "Resolvido",
+   "latest_update_id": 39,
+   "latest_status": 4,
+   "latest_human_status": "Resolvido",
+   "latest_icon": "icon ion-checkmark greens",
+   "permalink": "https://status.ix.br/incidents/2366",
+   "duration": 708666
+  },
+  {
+   "id": 2365,
+   "user_id": 18,
+   "component_id": 4,
+   "name": "Indisponibilidade na matriz de comutação / Unavailability in the peering fabric",
+   "status": 4,
+   "visible": 1,
+   "stickied": false,
+   "notifications": false,
+   "message": "",
+   "occurred_at": "2026-11-25 03:25:00",
+   "created_at": "2026-11-25 17:14:22",
+   "updated_at": "2026-11-26 03:42:21",
+   "deleted_at": null,
+   "is_resolved": true,
+   "meta": [],
+   "updates": [
+    {
+     "id": 38,
+     "incident_id": 2365,
+     "status": 4,
+     "message": "",
+     "user_id": 42,
+     "created_at": "2026-11-26 03:42:21",
+     "updated_at": "2026-11-26 03:42:21",
+     "human_status": "Resolvido",
+     "permalink": "https://status.ix.br/incidents/2365#update-38"
+    }
+   ],
+   "human_status": "Resolvido",
+   "latest_update_id": 38,
+   "latest_status": 4,
+   "latest_human_status": "Resolvido",
+   "latest_icon": "icon ion-checkmark greens",
+   "permalink": "https://status.ix.br/incidents/2365",
+   "duration": 747926
+  },
+  {
+   "id": 2364,
+   "user_id": 5,
+   "component_id": 30,
+   "name": "Indisponibilidade de PIX - falha elétrica / PIX unavailability - electrical failure",
+   "status": 4,
+   "visible": 1,
+   "stickied": false,
+   "notifications": false,
+   "message": "",
+   "occurred_at": "2026-11-22 18:45:00",
+   "created_at": "2026-11-23 07:41:56",
+   "updated_at": "2026-11-23 07:43:23",
+   "deleted_at": null,
+   "is_resolved": true,
+   "meta": [],
+   "updates": [
+    {
+     "id": 37,
+     "incident_id": 2364,
+     "status": 4,
+     "message": "",
+     "user_id": 5,
+     "created_at": "2026-11-23 07:43:23",
+     "updated_at": "2026-11-23 07:43:23",
+     "human_status": "Resolvido",
+     "permalink": "https://status.ix.br/incidents/2364#update-37"
+    }
+   ],
+   "human_status": "Resolvido",
+   "latest_update_id": 37,
+   "latest_status": 4,
+   "latest_human_status": "Resolvido",
+   "latest_icon": "icon ion-checkmark greens",
+   "permalink": "https://status.ix.br/incidents/2364",
+   "duration": 955072
+  }
+ ]
+}

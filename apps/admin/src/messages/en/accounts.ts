@@ -367,6 +367,7 @@ export const accounts = {
         node_online: 'Node back online',
         node_quarantined: 'Node quarantined',
         platform_problem: 'Platform problem',
+        platform_problem_resolved: 'Platform problem resolved',
         routing_anomaly: 'Routing anomaly',
         agent_release: 'New agent release',
         report_created: 'New report (opt-out, abuse, data removal)',

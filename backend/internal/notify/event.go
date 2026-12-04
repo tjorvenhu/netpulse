@@ -20,6 +20,9 @@ const (
 	EventNodeOnline       = "node.online"
 	EventNodeQuarantined  = "node.quarantined"
 	EventPlatformProblem  = "platform.problem"
+	// EventPlatformResolved is the end of a platform problem that was
+	// announced: a component works again, the platform_health anomaly closed.
+	EventPlatformResolved = "platform.problem.resolved"
 	EventRoutingAnomaly   = "routing.anomaly"
 	EventAgentRelease     = "agent.release"
 	EventReportCreated    = "report.created" // opt-out, abuse or data removal report
@@ -28,7 +31,7 @@ const (
 // EventTypes lists every event type the engine knows.
 func EventTypes() []string {
 	return []string{EventIncidentCreated, EventIncidentUpdated, EventIncidentResolved, EventNodeOffline, EventNodeOnline,
-		EventNodeQuarantined, EventPlatformProblem, EventRoutingAnomaly, EventAgentRelease, EventReportCreated}
+		EventNodeQuarantined, EventPlatformProblem, EventPlatformResolved, EventRoutingAnomaly, EventAgentRelease, EventReportCreated}
 }
 
 func knownEvent(t string) bool {
@@ -41,16 +44,19 @@ func knownEvent(t string) bool {
 }
 
 // polled reports whether the poller produces this type from the database.
-// platform.problem has no table: it only arrives through Publish or an
-// EventSource.
-func polled(t string) bool { return knownEvent(t) && t != EventPlatformProblem }
+// platform.problem and platform.problem.resolved have no table: they only
+// arrive through Publish or an EventSource.
+func polled(t string) bool {
+	return knownEvent(t) && t != EventPlatformProblem && t != EventPlatformResolved
+}
 
 // EventSource is the optional fast path, for example a subscription on the
 // message bus. Subjects are the event types of this package; an adapter maps
 // them to its own subject names. For event types that have a table
-// (everything but platform.problem) the engine uses a received event only as
-// a signal to poll at once, so the adapter may send them with nothing but
-// Type set. A platform.problem event must be complete.
+// (everything but the platform events) the engine uses a received event only
+// as a signal to poll at once, so the adapter may send them with nothing but
+// Type set. A platform.problem or platform.problem.resolved event must be
+// complete.
 type EventSource interface {
 	Subscribe(ctx context.Context, subjects ...string) (<-chan Event, error)
 }
@@ -68,7 +74,7 @@ type Event struct {
 	Incident *Incident
 	Changes  []Change // incident.updated
 	Node     *Node
-	Problem  *Problem // platform.problem, routing.anomaly
+	Problem  *Problem // platform.problem, platform.problem.resolved, routing.anomaly
 	Release  *Release // agent.release
 	Report   *Report  // report.created
 }
@@ -119,8 +125,8 @@ type Node struct {
 	OwnerUserID *uuid.UUID
 }
 
-// Problem is a platform problem or a routing anomaly. It is only ever shown
-// to platform channels.
+// Problem is a platform problem, its end, or a routing anomaly. It is only
+// ever shown to platform channels.
 type Problem struct {
 	Title     string
 	Detail    string
@@ -194,7 +200,7 @@ func (e Event) validate() error {
 		ok = e.Incident != nil && e.Node == nil && e.Problem == nil && e.Release == nil && e.Report == nil
 	case EventNodeOffline, EventNodeOnline, EventNodeQuarantined:
 		ok = e.Node != nil && e.Incident == nil && e.Problem == nil && e.Release == nil && e.Report == nil
-	case EventPlatformProblem, EventRoutingAnomaly:
+	case EventPlatformProblem, EventPlatformResolved, EventRoutingAnomaly:
 		ok = e.Problem != nil && strings.TrimSpace(e.Problem.Title) != "" && e.Incident == nil && e.Node == nil && e.Release == nil && e.Report == nil
 	case EventAgentRelease:
 		ok = e.Release != nil && e.Release.Version != "" && e.Incident == nil && e.Node == nil && e.Problem == nil && e.Report == nil

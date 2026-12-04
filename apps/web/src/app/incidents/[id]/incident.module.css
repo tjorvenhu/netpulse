@@ -69,6 +69,26 @@
   font-size: var(--np-text-sm);
 }
 
+.signals {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signals li {
+  display: grid;
+  gap: var(--np-space-1);
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-sm);
+}
+
+.attribution {
+  color: var(--np-text-3);
+  font-size: var(--np-text-xs);
+}
+
 .evidence {
   display: flex;
   flex-wrap: wrap;

@@ -265,6 +265,7 @@ function detail(ctx: Ctx, incident: DemoIncident): AdminIncidentDetail {
     entities: base.entities,
     evidence,
     external_status: manual ? [] : base.external_status,
+    external_signals: manual ? [] : (base.external_signals ?? []).map((signal) => ({ ...signal, public: true })),
     timeline,
   };
 }

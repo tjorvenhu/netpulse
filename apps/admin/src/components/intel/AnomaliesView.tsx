@@ -43,6 +43,7 @@ const KINDS = [
   'ipv6_divergence',
   'ipv4_divergence',
   'external_status',
+  'external_signal',
   'success_rate_drop',
   'node_failure',
   'coverage_drop',

@@ -42,7 +42,7 @@ var (
 	ApprovalBases  = []string{"public_service", "operator_documented", "own_infrastructure", "explicit_permission"}
 	Buckets        = []string{"regional", "global_reference", "supra_regional", "diagnostic", "node_to_node"}
 	Continents     = []string{"AF", "AN", "AS", "EU", "NA", "OC", "SA"}
-	StatusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "betterstack", "status_io", "google_cloud", "aws_health_rss", "azure_rss", "rss", "atom", "custom"}
+	StatusAPIKinds = []string{"", "statuspage_io", "incident_io", "instatus", "betterstack", "status_io", "google_cloud", "aws_health_rss", "azure_rss", "rss", "atom", "cachet", "cachet_v3", "custom"}
 	TrustLevels    = []string{"", "pending", "reduced", "trusted"}
 )
 

@@ -1,0 +1,175 @@
+{
+ "data": [
+  {
+   "id": "3",
+   "type": "incidents",
+   "attributes": {
+    "id": 3,
+    "guid": "f01c674d-8a6e-4ea6-9a1a-f328d59671ef",
+    "name": "Documentation Search Unavailable",
+    "message": "",
+    "visible": 1,
+    "stickied": false,
+    "notifications": 0,
+    "status": {
+     "human": "Investigating",
+     "value": 1
+    },
+    "occurred": {
+     "human": "31 minutes ago",
+     "string": "2026-12-04 11:28:24"
+    },
+    "published": {
+     "human": "29 minutes ago",
+     "string": "2026-12-04 11:30:24"
+    },
+    "created": {
+     "human": "31 minutes ago",
+     "string": "2026-12-04 11:28:24"
+    },
+    "updated": {
+     "human": "31 minutes ago",
+     "string": "2026-12-04 11:28:24"
+    }
+   },
+   "relationships": {
+    "components": {
+     "data": [
+      {
+       "type": "components",
+       "id": "2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "2",
+   "type": "incidents",
+   "attributes": {
+    "id": 2,
+    "guid": "5dc61200-ea36-4396-9594-d98f882f538a",
+    "name": "Documentation Performance Degradation",
+    "message": "",
+    "visible": 1,
+    "stickied": false,
+    "notifications": 0,
+    "status": {
+     "human": "Fixed",
+     "value": 4
+    },
+    "occurred": {
+     "human": "59 minutes ago",
+     "string": "2026-12-04 11:00:24"
+    },
+    "published": {
+     "human": "29 minutes ago",
+     "string": "2026-12-04 11:30:24"
+    },
+    "created": {
+     "human": "59 minutes ago",
+     "string": "2026-12-04 11:00:24"
+    },
+    "updated": {
+     "human": "59 minutes ago",
+     "string": "2026-12-04 11:00:24"
+    }
+   },
+   "relationships": {
+    "components": {
+     "data": [
+      {
+       "type": "components",
+       "id": "2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1",
+   "type": "incidents",
+   "attributes": {
+    "id": 1,
+    "guid": "5285ec24-4373-454b-a982-3c485e19e7e5",
+    "name": "DNS Provider Outage",
+    "message": "",
+    "visible": 1,
+    "stickied": false,
+    "notifications": 0,
+    "status": {
+     "human": "Fixed",
+     "value": 4
+    },
+    "occurred": {
+     "human": "1 day ago",
+     "string": "2026-12-03 11:30:24"
+    },
+    "published": {
+     "human": "29 minutes ago",
+     "string": "2026-12-04 11:30:24"
+    },
+    "created": {
+     "human": "1 day ago",
+     "string": "2026-12-03 11:30:24"
+    },
+    "updated": {
+     "human": "1 day ago",
+     "string": "2026-12-03 11:30:24"
+    }
+   },
+   "relationships": {
+    "components": {
+     "data": []
+    }
+   }
+  }
+ ],
+ "links": {
+  "first": "https://v3.cachethq.io/api/incidents?page=1"
+ },
+ "meta": {
+  "current_page": 1,
+  "current_page_url": "https://v3.cachethq.io/api/incidents?page=1",
+  "from": 1,
+  "path": "https://v3.cachethq.io/api/incidents",
+  "per_page": 3,
+  "to": 3
+ },
+ "included": [
+  {
+   "id": "2",
+   "type": "components",
+   "attributes": {
+    "id": 2,
+    "name": "Cachet Documentation",
+    "description": "The Cachet docs, powered by Mintlify.",
+    "link": "https://cachethq.io/docs",
+    "order": null,
+    "status": {
+     "human": "Operational",
+     "value": 1
+    },
+    "latest_status": {
+     "human": "Partial outage",
+     "value": 3
+    },
+    "enabled": true,
+    "created": {
+     "human": "2 months ago",
+     "string": "2026-09-05 00:00:00"
+    },
+    "updated": {
+     "human": "29 minutes ago",
+     "string": "2026-12-04 11:30:23"
+    },
+    "pivot": {
+     "component_status": {
+      "human": "Partial outage",
+      "value": 3
+     }
+    }
+   }
+  }
+ ]
+}

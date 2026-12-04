@@ -204,7 +204,11 @@ func New(deps Deps) (*Service, error) {
 		}, log, risCallbacks{onMessage: s.onMessage, onConnect: s.onConnect})
 	}
 	if !isOff(opt.RouteViewsURL) && len(opt.RouteViewsCollectors) > 0 {
-		s.rv = newRouteViews(opt, deps.FetchPolicy, userAgent, log, clock)
+		var positions routeViewsPositions
+		if deps.Postgres != nil {
+			positions = pgRouteViewsPositions{pool: deps.Postgres}
+		}
+		s.rv = newRouteViews(opt, deps.FetchPolicy, positions, userAgent, log, clock)
 	}
 	if !isOff(opt.RIPEstatURL) {
 		s.stat = newRIPEstat(opt.RIPEstatURL, opt.RISClient, userAgent, httpClient)

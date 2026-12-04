@@ -56,6 +56,7 @@ const EVENTS = [
   'node.online',
   'node.quarantined',
   'platform.problem',
+  'platform.problem.resolved',
   'routing.anomaly',
   'agent.release',
   'report.created',
@@ -90,7 +91,7 @@ function kindLabel(t: Translate, kind: string): string {
 function eventLabel(t: Translate, event: string): string {
   if (event === 'channel.test') return t('accounts.notifications.deliveries.testEvent');
   return t.dynamic(
-    `accounts.notifications.rules.event.${event.replace('.', '_')}`,
+    `accounts.notifications.rules.event.${event.replaceAll('.', '_')}`,
     undefined,
     event,
   );

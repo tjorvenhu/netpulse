@@ -640,6 +640,9 @@ func observationFor(a anomaly.Anomaly, wc WorldContext) (string, *ltext) {
 		return routingObservation(d.Routing)
 
 	case anomaly.FamilyExternal:
+		if sig := d.ExternalSignal; sig != nil {
+			return signalObservation(sig, lp, a.WindowEnd)
+		}
 		e := d.External
 		if e == nil {
 			return fmt.Sprintf("%s reports a problem on its status page.", label), loctext.New("incident.observation.external_unknown", loctext.P{"label": lp.loc})
@@ -824,6 +827,29 @@ func errorClassLine(list []anomaly.Anomaly) (string, *ltext) {
 		return s, nil
 	}
 	return s, loctext.New("incident.observation.error_classes", loctext.P{"classes": locs})
+}
+
+// signalObservation says what an external observatory reported, with its
+// name. The attribution its license requires is shown next to the incident,
+// not in the sentence.
+func signalObservation(sig *anomaly.ExternalSignal, lp phrase, ref time.Time) (string, *ltext) {
+	name := sig.SourceName
+	if name == "" {
+		name = sig.SourceID
+	}
+	noun := "an outage"
+	if sig.SignalType == "traffic_anomaly" {
+		noun = "a traffic anomaly"
+	}
+	p := loctext.P{"name": name, "type": sig.SignalType, "label": lp.loc}
+	if sig.EndedAt != nil {
+		p["from"], p["to"] = loctext.Time(sig.StartedAt), loctext.Time(*sig.EndedAt)
+		return fmt.Sprintf("%s reported %s for %s %s.", name, noun, lp.en, between(sig.StartedAt, *sig.EndedAt)),
+			loctext.New("incident.observation.external_signal_ended", p)
+	}
+	p["since"], p["as_of"] = loctext.Time(sig.StartedAt), loctext.Time(ref)
+	return fmt.Sprintf("%s reports %s for %s %s.", name, noun, lp.en, since(sig.StartedAt, ref)),
+		loctext.New("incident.observation.external_signal", p)
 }
 
 // Observations lists the measured facts of a group, one per linked anomaly.

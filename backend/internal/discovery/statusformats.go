@@ -35,6 +35,10 @@ import (
 // Like the Statuspage connector, the text of updates is not stored: it belongs
 // to the page owner. Title, status, impact, times and the link are, plus the
 // format and the requested URL in raw.
+//
+// Times without an offset (Cachet) are read in the zone named by "#tz=<IANA
+// zone>" on the configured URL. Without it they are not used: the start is
+// then the first observation and the end the time the end was seen.
 
 // Values of providers.status_api_kind.
 const (
@@ -48,13 +52,15 @@ const (
 	KindAzureRSS    = "azure_rss"
 	KindRSS         = "rss"
 	KindAtom        = "atom"
+	KindCachet      = "cachet"    // Cachet 2.x, API v1
+	KindCachetV3    = "cachet_v3" // Cachet 3.x
 	// KindCustom marks a page without a machine-readable format. It is skipped.
 	KindCustom = "custom"
 )
 
 // StatusAPIKinds are the values of providers.status_api_kind, "" included.
 var StatusAPIKinds = []string{"", KindStatuspage, KindIncidentIO, KindInstatus, KindBetterStack, KindStatusIO,
-	KindGoogleCloud, KindAWSHealth, KindAzureRSS, KindRSS, KindAtom, KindCustom}
+	KindGoogleCloud, KindAWSHealth, KindAzureRSS, KindRSS, KindAtom, KindCachet, KindCachetV3, KindCustom}
 
 // statusIncident is one incident in the common form.
 type statusIncident struct {
@@ -81,6 +87,9 @@ type formatInput struct {
 	base   string // scheme://host[/path] of the configured URL
 	now    time.Time
 	maxAge time.Duration // feeds: items older than this are ignored
+	// loc is the zone of times published without an offset, from "#tz=<IANA
+	// zone>" on the configured URL. Nil: such times are not used.
+	loc *time.Location
 }
 
 var statusFormats = map[string]statusFormat{
@@ -93,6 +102,8 @@ var statusFormats = map[string]statusFormat{
 	KindAzureRSS:    {requestURL: asIsURL, accept: "application/rss+xml, application/xml, text/xml", parse: parseAzureRSS},
 	KindRSS:         {requestURL: asIsURL, accept: "application/rss+xml, application/xml, text/xml", parse: parseGenericRSS},
 	KindAtom:        {requestURL: asIsURL, accept: "application/atom+xml, application/xml, text/xml", parse: parseGenericAtom},
+	KindCachet:      {requestURL: queryURL(suffixURL("/api/v1/incidents", "/api/v1"), "sort=id&order=desc&per_page=50"), accept: "application/json", parse: parseCachet},
+	KindCachetV3:    {requestURL: queryURL(suffixURL("/api/incidents", "/api/"), "sort=-id&per_page=50&include=components"), accept: "application/json", parse: parseCachetV3},
 }
 
 func httpURL(raw string) (*url.URL, error) {
@@ -120,6 +131,35 @@ func suffixURL(doc string, strip ...string) func(string) (string, error) {
 		}
 		return u.Scheme + "://" + u.Host + strings.TrimRight(p, "/") + doc, nil
 	}
+}
+
+// queryURL appends a fixed query to the URL that next returns.
+func queryURL(next func(string) (string, error), query string) func(string) (string, error) {
+	return func(raw string) (string, error) {
+		u, err := next(raw)
+		if err != nil {
+			return "", err
+		}
+		return u + "?" + query, nil
+	}
+}
+
+// formatZone reads the zone of times without an offset from the fragment of
+// the configured URL ("#tz=America/Sao_Paulo"). The fragment is never sent.
+func formatZone(raw string) (*time.Location, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Fragment == "" {
+		return nil, nil
+	}
+	q, err := url.ParseQuery(u.Fragment)
+	if err != nil || q.Get("tz") == "" {
+		return nil, nil
+	}
+	loc, err := time.LoadLocation(q.Get("tz"))
+	if err != nil {
+		return nil, fmt.Errorf("discovery: status url zone %q: %w", q.Get("tz"), err)
+	}
+	return loc, nil
 }
 
 func asIsURL(raw string) (string, error) {
@@ -446,6 +486,210 @@ func parseGoogleCloud(body []byte, p formatInput) ([]statusIncident, error) {
 	return out, nil
 }
 
+// --- Cachet ------------------------------------------------------------------
+
+// cachetInt is a Cachet status number. Cachet 2 on MySQL may send it as a
+// string; null stays unset.
+type cachetInt struct {
+	V   int
+	Set bool
+}
+
+func (c *cachetInt) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(strings.TrimSpace(string(b)), `"`)
+	if s == "null" || s == "" {
+		*c = cachetInt{}
+		return nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return fmt.Errorf("cachet status %s: %w", b, err)
+	}
+	*c = cachetInt{V: n, Set: true}
+	return nil
+}
+
+// Incident states of Cachet, the same numbers in 2.x and 3.x. 0 is
+// "scheduled" (maintenance) in 2.x and "reported" in 3.x.
+var cachetStates = map[int]string{1: "investigating", 2: "identified", 3: "watching", 4: "fixed"}
+
+const cachetFixed = 4
+
+// cachetTime reads a Cachet time. Cachet publishes "2026-11-26 04:08:42" in
+// the time zone of the installation without saying which one, so such a
+// time is used only when the zone is configured (formatInput.loc).
+func cachetTime(s string, loc *time.Location) *time.Time {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return timePtr(t)
+	}
+	if loc == nil {
+		return nil
+	}
+	if t, err := time.ParseInLocation(time.DateTime, s, loc); err == nil {
+		return timePtr(t)
+	}
+	return nil
+}
+
+// cachetIncident maps the common fields of both API versions.
+func cachetIncident(id, name string, state cachetInt, started, updated *time.Time, link string) statusIncident {
+	inc := statusIncident{ID: id, Title: name, URL: link, StartedAt: started, UpdatedAt: updated, Status: "reported"}
+	if state.Set {
+		inc.Status = cachetStates[state.V]
+		if inc.Status == "" {
+			inc.Status = strconv.Itoa(state.V)
+		}
+	}
+	if state.Set && state.V == cachetFixed {
+		inc.Resolved, inc.ResolvedAt = true, updated
+	}
+	return inc
+}
+
+// parseCachet reads the incident list of Cachet 2.x
+// (<page>/api/v1/incidents?sort=id&order=desc, the newest 50). The state is
+// latest_status (the newest update), else status. State 0 is scheduled
+// maintenance and is ignored. Components are only ids there and are left out.
+func parseCachet(body []byte, p formatInput) ([]statusIncident, error) {
+	var doc struct {
+		Meta *json.RawMessage `json:"meta"`
+		Data *[]struct {
+			ID           json.Number     `json:"id"`
+			Name         string          `json:"name"`
+			Status       cachetInt       `json:"status"`
+			LatestStatus cachetInt       `json:"latest_status"`
+			OccurredAt   string          `json:"occurred_at"`
+			CreatedAt    string          `json:"created_at"`
+			UpdatedAt    string          `json:"updated_at"`
+			Permalink    string          `json:"permalink"`
+			Attributes   json.RawMessage `json:"attributes"`
+			Updates      []struct {
+				CreatedAt string `json:"created_at"`
+			} `json:"updates"`
+		} `json:"data"`
+	}
+	if err := decodeJSON(body, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Data == nil || doc.Meta == nil {
+		return nil, malformed("cachet response without data and meta")
+	}
+	var out []statusIncident
+	for _, i := range *doc.Data {
+		if i.Attributes != nil {
+			return nil, malformed("a Cachet 3 response, the kind is %s", KindCachetV3)
+		}
+		state := i.Status
+		if i.LatestStatus.Set {
+			state = i.LatestStatus
+		}
+		if !state.Set || state.V == 0 {
+			continue
+		}
+		started := cachetTime(i.OccurredAt, p.loc)
+		if started == nil {
+			started = cachetTime(i.CreatedAt, p.loc)
+		}
+		updated := cachetTime(i.UpdatedAt, p.loc)
+		for _, u := range i.Updates {
+			if t := cachetTime(u.CreatedAt, p.loc); t != nil && (updated == nil || t.After(*updated)) {
+				updated = t
+			}
+		}
+		link := i.Permalink
+		if link == "" && i.ID != "" {
+			link = p.base + "/incidents/" + url.PathEscape(i.ID.String())
+		}
+		out = append(out, cachetIncident(i.ID.String(), i.Name, state, started, updated, link))
+	}
+	return out, nil
+}
+
+// parseCachetV3 reads the incident list of Cachet 3.x (JSON:API,
+// <page>/api/incidents?sort=-id&include=components, the newest 50). The
+// state is attributes.status.value, null counts as reported. The link is
+// <page>/incidents/<guid>, assuming Cachet runs at the root of the host.
+func parseCachetV3(body []byte, p formatInput) ([]statusIncident, error) {
+	type ref struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	type stamp struct {
+		String string `json:"string"`
+	}
+	var doc struct {
+		Data *[]struct {
+			ID         string `json:"id"`
+			Type       string `json:"type"`
+			Attributes *struct {
+				GUID   string `json:"guid"`
+				Name   string `json:"name"`
+				Status *struct {
+					Value cachetInt `json:"value"`
+				} `json:"status"`
+				Occurred stamp `json:"occurred"`
+				Created  stamp `json:"created"`
+				Updated  stamp `json:"updated"`
+			} `json:"attributes"`
+			Relationships struct {
+				Components struct {
+					Data []ref `json:"data"`
+				} `json:"components"`
+			} `json:"relationships"`
+		} `json:"data"`
+		Included []struct {
+			ID         string `json:"id"`
+			Type       string `json:"type"`
+			Attributes struct {
+				Name string `json:"name"`
+			} `json:"attributes"`
+		} `json:"included"`
+	}
+	if err := decodeJSON(body, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Data == nil {
+		return nil, malformed("cachet 3 response without data")
+	}
+	components := map[string]string{}
+	for _, c := range doc.Included {
+		if c.Type == "components" {
+			components[c.ID] = c.Attributes.Name
+		}
+	}
+	var out []statusIncident
+	for _, i := range *doc.Data {
+		a := i.Attributes
+		if i.Type != "incidents" || a == nil {
+			return nil, malformed("cachet 3 data entry of type %q without attributes", i.Type)
+		}
+		var state cachetInt
+		if a.Status != nil {
+			state = a.Status.Value
+		}
+		started := cachetTime(a.Occurred.String, p.loc)
+		if started == nil {
+			started = cachetTime(a.Created.String, p.loc)
+		}
+		link := ""
+		if a.GUID != "" {
+			link = p.base + "/incidents/" + url.PathEscape(a.GUID)
+		}
+		inc := cachetIncident(i.ID, a.Name, state, started, cachetTime(a.Updated.String, p.loc), link)
+		for _, r := range i.Relationships.Components.Data {
+			if n := components[r.ID]; n != "" && len(inc.Components) < 20 {
+				inc.Components = append(inc.Components, n)
+			}
+		}
+		out = append(out, inc)
+	}
+	return out, nil
+}
+
 // --- RSS and Atom --------------------------------------------------------------
 
 type feedItem struct {
@@ -745,6 +989,10 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 	if err != nil {
 		return false, err
 	}
+	loc, err := formatZone(p.url)
+	if err != nil {
+		return false, err
+	}
 	resp, err := sc.HTTP.Get(ctx, Request{URL: reqURL, MaxBytes: 16 << 20, Header: acceptHeader(f.accept)})
 	if err != nil {
 		return false, err
@@ -759,7 +1007,7 @@ func (StatusPages) syncFormat(ctx context.Context, sc *SyncContext, stats *SyncS
 		return false, fmt.Errorf("discovery: read %s: %w", redact(reqURL), err)
 	}
 	now := sc.Now().UTC()
-	incidents, err := f.parse(body, formatInput{base: pageBase(reqURL), now: now, maxAge: maxAge})
+	incidents, err := f.parse(body, formatInput{base: pageBase(reqURL), now: now, maxAge: maxAge, loc: loc})
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", redact(reqURL), err)
 	}

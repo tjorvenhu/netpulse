@@ -271,6 +271,13 @@ func TestCorrelateCorroboration(t *testing.T) {
 		{"path changes to a target", pathChange(anomaly.ScopeTarget, quad9.String(), 8, 20), []string{kQuad9}},
 		{"path changes from an observer network", pathChange(anomaly.ScopeASN, "3320", 8, 20), []string{kASN}},
 		{"path changes from another network", pathChange(anomaly.ScopeASN, "3209", 8, 20), nil},
+		{"external signal for an observer network", externalSignal("", 3320), []string{kASN}},
+		{"external signal for an observer country", externalSignal("DE", 0), []string{"country:DE"}},
+		{"external signal for the network of a target", externalSignal("", 19281), []string{kQuad9}},
+		{"external signal for a network without a group", externalSignal("", 64999), nil},
+		{"external signal for another country", externalSignal("FR", 0), nil},
+		{"external signal that ended before the group began", externalSignal("DE", 0, signalEnded(at(-1))), nil},
+		{"external signal that ended after the group began", externalSignal("DE", 0, signalEnded(at(6))), []string{"country:DE"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -295,12 +302,28 @@ func TestCorrelateCorroboration(t *testing.T) {
 		})
 	}
 
+	t.Run("external signal for a network of the affected nodes", func(t *testing.T) {
+		list := []anomaly.Anomaly{f.targetDown("quad9-dns", "dns", minor, inASNs(3320, 3209)), observerCountry("DE", minor, inASNs(3209)),
+			externalSignal("", 3209)}
+		groups := Correlate(list, f.wc, nil, DefaultConfig())
+		var got []string
+		for _, g := range groups {
+			if len(g.Corroborating) > 0 {
+				got = append(got, f.slugs(g.Key))
+			}
+		}
+		if !reflect.DeepEqual(got, []string{"country:DE", kQuad9}) {
+			t.Errorf("attached to %v", got)
+		}
+	})
+
 	t.Run("corroborating anomalies never open an incident", func(t *testing.T) {
 		groups := Correlate([]anomaly.Anomaly{
 			statusPage("quad9", "Quad9", "Resolver issues", "investigating", ""),
 			routingEvent(anomaly.KindBGPOriginChange, "192.0.2.0/24", 19281, 64999),
 			pathChange(anomaly.ScopeTarget, quad9.String(), 8, 20),
-		}, f.wc, []OpenKey{{Key: "provider:quad9"}, {Key: KeyGlobal}, {Key: "asn:3320"}}, DefaultConfig())
+			externalSignal("DE", 0), externalSignal("", 3320),
+		}, f.wc, []OpenKey{{Key: "provider:quad9"}, {Key: KeyGlobal}, {Key: "asn:3320"}, {Key: "country:DE"}}, DefaultConfig())
 		if len(groups) != 0 {
 			t.Errorf("groups: %v", f.describeAll(groups))
 		}

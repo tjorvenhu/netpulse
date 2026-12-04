@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
@@ -188,6 +189,36 @@ func publicEvidenceData(raw []byte) contract.Object {
 	return contract.ObjectOf(out)
 }
 
+// signalShown is true for an evidence row e whose external signal may be
+// shown publicly: the signal still exists, its source is enabled, and it
+// carries the attribution its terms require. Switching a source off hides
+// its signals and the evidence that names them.
+const signalShown = `EXISTS (SELECT 1 FROM external_signals s JOIN external_sources src ON src.id = s.source_id
+	WHERE s.id::text = e.data->>'signal_id' AND src.enabled AND s.attribution <> '')`
+
+// incidentSignals lists the external signals linked to an incident as
+// evidence, each with source, license and attribution.
+func incidentSignals(ctx context.Context, pool *pgxpool.Pool, incidentID string) ([]contract.IncidentExternalSignal, error) {
+	rows, err := pool.Query(ctx, `SELECT src.name, s.source_id, s.signal_type, s.scope_type, s.scope_name, s.country, s.asn, s.title,
+			s.status, s.started_at, s.ended_at, s.url, s.license, src.license_url, s.attribution
+		FROM external_signals s JOIN external_sources src ON src.id = s.source_id
+		WHERE src.enabled AND s.attribution <> '' AND s.id::text IN (
+			SELECT e.data->>'signal_id' FROM incident_evidence e WHERE e.incident_id = $1::uuid AND e.data ? 'signal_id')
+		ORDER BY s.started_at, s.id LIMIT 20`, incidentID)
+	if err != nil {
+		return nil, fmt.Errorf("publicapi: incident external signals: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (contract.IncidentExternalSignal, error) {
+		var x contract.IncidentExternalSignal
+		return x, row.Scan(&x.Source, &x.SourceID, &x.SignalType, &x.ScopeType, &x.ScopeName, &x.Country, &x.ASN, &x.Title,
+			&x.Status, &x.StartedAt, &x.EndedAt, &x.URL, &x.License, &x.LicenseURL, &x.Attribution)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("publicapi: incident external signals: %w", err)
+	}
+	return out, nil
+}
+
 func (a *API) incidentDetail(ctx context.Context, r *http.Request) (httpx.Result, error) {
 	if err := a.needPool(); err != nil {
 		return httpx.Result{}, err
@@ -227,8 +258,9 @@ func (a *API) incidentDetail(ctx context.Context, r *http.Request) (httpx.Result
 		return httpx.Result{}, fmt.Errorf("publicapi: incident timeline: %w", err)
 	}
 
-	rows, err = a.d.Pool.Query(ctx, `SELECT id::text, at, kind, classification, summary, data FROM incident_evidence
-		WHERE incident_id = $1 AND kind = ANY($2) ORDER BY at, id LIMIT 200`, d.ID, evidenceKinds)
+	rows, err = a.d.Pool.Query(ctx, `SELECT id::text, at, kind, classification, summary, data FROM incident_evidence e
+		WHERE incident_id = $1 AND kind = ANY($2) AND (coalesce(data->>'anomaly_kind', '') <> 'external_signal' OR `+signalShown+`)
+		ORDER BY at, id LIMIT 200`, d.ID, evidenceKinds)
 	if err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: incident evidence: %w", err)
 	}
@@ -276,6 +308,11 @@ func (a *API) incidentDetail(ctx context.Context, r *http.Request) (httpx.Result
 	})
 	if err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: incident external status: %w", err)
+	}
+
+	d.ExternalSignals, err = incidentSignals(ctx, a.d.Pool, d.ID)
+	if err != nil {
+		return httpx.Result{}, err
 	}
 
 	m := a.meta(now)

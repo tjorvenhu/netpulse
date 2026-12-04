@@ -47,8 +47,8 @@ type Provider struct {
 	// StatusPageURL is the official human-readable status page.
 	StatusPageURL string `yaml:"status_page_url,omitempty" json:"status_page_url"`
 	// StatusAPIURL is a public machine-readable status feed, if the operator
-	// documents one. StatusAPIKind names its format: statuspage_io, instatus,
-	// custom.
+	// documents one. StatusAPIKind names its format, one of StatusAPIKinds in
+	// check.go.
 	StatusAPIURL  string `yaml:"status_api_url,omitempty" json:"status_api_url"`
 	StatusAPIKind string `yaml:"status_api_kind,omitempty" json:"status_api_kind"`
 	Country       string `yaml:"country,omitempty" json:"country"`
