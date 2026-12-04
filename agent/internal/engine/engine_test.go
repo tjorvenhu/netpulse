@@ -52,6 +52,11 @@ type agent struct {
 type setup struct {
 	flags map[string]string
 	knobs func(*engine.TestKnobs)
+	// version of the agent build, default 0.0.0-test.
+	version string
+	update  engine.UpdateOptions
+	// runErr receives the error of Run instead of failing the test.
+	runErr chan error
 }
 
 // names resolve to loopback in these tests; the Guard exempts 127.0.0.0/8.
@@ -87,10 +92,14 @@ func startAgent(t *testing.T, ctl *testcontroller.Controller, dir string, s setu
 	if s.knobs != nil {
 		s.knobs(&knobs)
 	}
+	version := s.version
+	if version == "" {
+		version = "0.0.0-test"
+	}
 	eng, err := engine.New(engine.Options{
-		Config: cfg, Version: "0.0.0-test", Commit: "test",
+		Config: cfg, Version: version, Commit: "test",
 		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Test:   knobs,
+		Test:   knobs, Update: s.update,
 	})
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
@@ -99,7 +108,10 @@ func startAgent(t *testing.T, ctl *testcontroller.Controller, dir string, s setu
 	a := &agent{t: t, eng: eng, cancel: cancel, done: make(chan struct{}), logs: logs}
 	go func() {
 		defer close(a.done)
-		if err := eng.Run(ctx); err != nil {
+		err := eng.Run(ctx)
+		if s.runErr != nil {
+			s.runErr <- err
+		} else if err != nil {
 			t.Errorf("Run: %v", err)
 		}
 	}()

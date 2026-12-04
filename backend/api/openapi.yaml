@@ -6462,6 +6462,8 @@ components:
           type: string
         rollouts:
           type: integer
+        signature_status:
+          type: string
         status:
           type: string
         version:
@@ -6477,6 +6479,7 @@ components:
         - notes
         - released_at
         - rollouts
+        - signature_status
         - status
         - version
       type: object
@@ -6484,9 +6487,16 @@ components:
       properties:
         arch:
           type: string
+        key_id:
+          type: string
+        manifest:
+          contentEncoding: base64
+          type: string
         os:
           type: string
         sha256:
+          type: string
+        signature:
           type: string
         size:
           type: integer
@@ -6849,6 +6859,8 @@ components:
           type:
             - string
             - "null"
+        group_missing:
+          type: boolean
         group_name:
           type:
             - string
@@ -6880,6 +6892,7 @@ components:
         - created_by
         - finished_at
         - group_id
+        - group_missing
         - group_name
         - id
         - max_failure_pct
@@ -14988,7 +15001,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Change the share of a rollout, start, pause, resume, complete or abort it
+      summary: Change the share of a rollout, start, pause, resume, complete or abort it (status)
       tags:
         - Releases
       x-auth: permission

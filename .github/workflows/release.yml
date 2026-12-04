@@ -4,9 +4,16 @@ name: Release
 # agent, website and operations center to the GitHub container registry (the
 # two applications without demo mode), static agent binaries with SHA-256
 # checksums, an SBOM per artifact and keyless Sigstore signatures for images
-# and the checksum file. Agents update only from releases an operator has
-# registered and signed in the Operations Center; this workflow does not
-# roll anything out.
+# and the checksum file.
+#
+# The agent binaries are also signed with the Ed25519 release key: the secret
+# NETPULSE_RELEASE_SIGNING_KEY (base64 of the 32 byte seed, see
+# docs/operations/deployment.md). Its public key, and those in the repository
+# variable NETPULSE_RELEASE_KEYS_EXTRA (comma separated, for a key rotation),
+# are built into the agent. release-manifest.json is the signed list of the
+# builds and the body for POST /api/admin/v1/releases. Agents update only
+# from releases an operator has registered in the Operations Center; this
+# workflow does not roll anything out.
 
 on:
   push:
@@ -20,28 +27,68 @@ permissions:
 jobs:
   binaries:
     runs-on: ubuntu-24.04
+    # The release signing key is a secret of this environment. Required
+    # reviewers on it decide who may let a build be signed.
+    environment: release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.x"
           cache-dependency-path: agent/go.sum
+      - name: Release keys
+        id: keys
+        env:
+          GOWORK: "off"
+          NETPULSE_RELEASE_SIGNING_KEY: ${{ secrets.NETPULSE_RELEASE_SIGNING_KEY }}
+          EXTRA_KEYS: ${{ vars.NETPULSE_RELEASE_KEYS_EXTRA }}
+        run: |
+          if [ -z "$NETPULSE_RELEASE_SIGNING_KEY" ]; then
+            echo "::error::The secret NETPULSE_RELEASE_SIGNING_KEY is not set. Agents refuse unsigned builds; see docs/operations/deployment.md, section Release key."
+            exit 1
+          fi
+          pub="$(cd protocol && go run ./cmd/netpulse-release pubkey)"
+          keys="$pub"
+          if [ -n "$EXTRA_KEYS" ]; then
+            keys="$keys,$EXTRA_KEYS"
+          fi
+          case "$keys" in *[!A-Za-z0-9+/=,]*) echo "::error::NETPULSE_RELEASE_KEYS_EXTRA must be base64 public keys, comma separated"; exit 1 ;; esac
+          echo "signing=$pub" >> "$GITHUB_OUTPUT"
+          echo "keys=$keys" >> "$GITHUB_OUTPUT"
       - name: Build agent binaries
         env:
           CGO_ENABLED: "0"
           GOWORK: "off"
           VERSION: ${{ github.ref_name }}
+          RELEASE_KEYS: ${{ steps.keys.outputs.keys }}
+          # Where the agent may download a release from: GitHub release
+          # assets redirect to one of the two content hosts.
+          UPDATE_HOSTS: github.com,release-assets.githubusercontent.com,objects.githubusercontent.com
         run: |
           mkdir -p dist
           commit="$(git rev-parse --short HEAD)"
           for target in linux/amd64 linux/arm64 linux/arm; do
             os="${target%/*}"; arch="${target#*/}"
             (cd agent && GOOS="$os" GOARCH="$arch" go build -trimpath \
-              -ldflags "-s -w -X main.version=${VERSION#v} -X main.commit=${commit}" \
+              -ldflags "-s -w -X main.version=${VERSION#v} -X main.commit=${commit} -X main.releaseKeys=${RELEASE_KEYS} -X main.updateHosts=${UPDATE_HOSTS}" \
               -o "../dist/netpulse-agent-${os}-${arch}" ./cmd/netpulse-agent)
           done
           cp agent/packaging/netpulse-agent.service dist/
-          (cd dist && sha256sum netpulse-agent-* netpulse-agent.service > SHA256SUMS)
+      - name: Sign the agent builds with the release key
+        env:
+          GOWORK: "off"
+          NETPULSE_RELEASE_SIGNING_KEY: ${{ secrets.NETPULSE_RELEASE_SIGNING_KEY }}
+          VERSION: ${{ github.ref_name }}
+          SIGNING_KEY: ${{ steps.keys.outputs.signing }}
+          URL_BASE: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}
+        run: |
+          commit="$(git rev-parse --short HEAD)"
+          cd protocol
+          go run ./cmd/netpulse-release sign -version "${VERSION#v}" -commit "$commit" -url-base "$URL_BASE" \
+            -out ../dist/release-manifest.json ../dist/netpulse-agent-*-*
+          go run ./cmd/netpulse-release verify -keys "$SIGNING_KEY" -dir ../dist ../dist/release-manifest.json
+      - name: Checksums
+        run: (cd dist && sha256sum netpulse-agent-* netpulse-agent.service release-manifest.json > SHA256SUMS)
       - uses: anchore/sbom-action@v0
         with:
           path: agent

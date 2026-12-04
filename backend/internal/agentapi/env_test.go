@@ -3,6 +3,7 @@ package agentapi_test
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"io"
 	"log/slog"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/ingest"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
@@ -77,6 +79,7 @@ type envOpts struct {
 	ingestConfig     ingest.Config
 	debounce         time.Duration
 	backpressure     int
+	releaseKeys      []ed25519.PublicKey // with keys, releases are offered (no cache)
 }
 
 type env struct {
@@ -197,9 +200,13 @@ func newEnv(t *testing.T, o envOpts) *env {
 	if o.results != nil {
 		results = o.results(b)
 	}
+	var rel *releases.Service
+	if len(o.releaseKeys) > 0 {
+		rel = releases.New(releases.Deps{Keys: o.releaseKeys, Events: b, Clock: e.clock, Logger: logger, CacheTTL: -1})
+	}
 	e.api, err = agentapi.New(ctx, agentapi.Deps{
 		Pool: pool, ClickHouse: ch, Results: results, Events: b, Settings: e.settings, Sealer: sealer,
-		GeoIP: testGeo(), Location: testLocationCode, Clock: e.clock, Logger: logger,
+		GeoIP: testGeo(), Location: testLocationCode, Clock: e.clock, Logger: logger, Releases: rel,
 		Config: agentapi.Config{
 			Audience: testAudience, PublicURL: testPublicURL, TrustedProxies: trusted,
 			PublicEnrollment: o.publicEnrollment, Limits: limits, RenameDebounce: o.debounce, BackpressurePending: o.backpressure,

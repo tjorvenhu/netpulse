@@ -17,15 +17,15 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 const (
 	tagReleases = "Releases"
 
-	maxArtifacts     = 32
-	maxArtifactBytes = 1 << 31
-	maxNotesLen      = 20000
+	maxArtifacts = 32
+	maxNotesLen  = 20000
 	// An Ed25519 signature has 64 bytes.
 	signatureBytes = 64
 )
@@ -50,7 +50,10 @@ var (
 )
 
 // ReleaseManifest is the manifest column of agent_releases: the artifacts of
-// a release in the form the agent protocol hands them to an agent.
+// a release in the form the agent protocol hands them to an agent. Each
+// artifact carries its signed manifest (base64), the Ed25519 signature of the
+// release key over it (base64) and the key ID, as `netpulse-release sign`
+// prints them.
 type ReleaseManifest struct {
 	Artifacts []protocol.ReleaseArtifact `json:"artifacts"`
 }
@@ -64,11 +67,16 @@ type Release struct {
 	ReleasedAt  contract.Time   `json:"released_at"`
 	Notes       string          `json:"notes"`
 	Manifest    contract.Object `json:"manifest"`
-	// ManifestSignature is the Ed25519 signature of the release key over the
-	// manifest, base64. It is public: agents verify it.
-	ManifestSignature string        `json:"manifest_signature"`
-	Status            string        `json:"status"`
-	CreatedAt         contract.Time `json:"created_at"`
+	// ManifestSignature is deprecated and no longer read by anything: each
+	// artifact carries its own signature (manifest.artifacts[].signature).
+	ManifestSignature string `json:"manifest_signature"`
+	// SignatureStatus is verified when every artifact verifies with a
+	// configured release key; unsigned, invalid, no_key (NETPULSE_RELEASE_KEY
+	// is not set) or no_artifacts otherwise. Only verified releases are
+	// offered to agents.
+	SignatureStatus string        `json:"signature_status"`
+	Status          string        `json:"status"`
+	CreatedAt       contract.Time `json:"created_at"`
 	// Rollouts counts the rollouts of this release in any status.
 	Rollouts int `json:"rollouts"`
 	// Nodes counts the nodes whose agent last reported this version.
@@ -85,9 +93,11 @@ type ReleaseCreate struct {
 	ReleasedAt  *contract.Time `json:"released_at"`
 	Notes       string         `json:"notes"`
 	// Manifest lists the artifacts: os, arch, an https url, the SHA-256 of
-	// the file as 64 hexadecimal characters, and its size in bytes.
+	// the file as 64 hexadecimal characters, its size in bytes, and the
+	// signed manifest, signature and key_id from `netpulse-release sign`.
+	// With a release key configured every signature must verify.
 	Manifest *ReleaseManifest `json:"manifest"`
-	// ManifestSignature is required with artifacts: base64 of 64 bytes.
+	// ManifestSignature is deprecated and optional: base64 of 64 bytes.
 	ManifestSignature string `json:"manifest_signature"`
 }
 
@@ -110,16 +120,26 @@ type Rollout struct {
 	ReleaseVersion string `json:"release_version"`
 	ReleaseChannel string `json:"release_channel"`
 	// GroupID is null for a rollout to all nodes.
-	GroupID       *string         `json:"group_id"`
-	GroupName     *string         `json:"group_name"`
-	Status        string          `json:"status"`
-	Percent       int             `json:"percent"`
-	MaxFailurePct int             `json:"max_failure_pct"`
-	StartedAt     *contract.Time  `json:"started_at"`
-	FinishedAt    *contract.Time  `json:"finished_at"`
-	Stats         contract.Object `json:"stats"`
-	CreatedBy     *string         `json:"created_by"`
-	CreatedAt     contract.Time   `json:"created_at"`
+	GroupID   *string `json:"group_id"`
+	GroupName *string `json:"group_name"`
+	// GroupMissing is true when the rollout was for a group that has been
+	// deleted since: it reaches no node.
+	GroupMissing  bool           `json:"group_missing"`
+	Status        string         `json:"status"`
+	Percent       int            `json:"percent"`
+	MaxFailurePct int            `json:"max_failure_pct"`
+	StartedAt     *contract.Time `json:"started_at"`
+	FinishedAt    *contract.Time `json:"finished_at"`
+	// Stats are written by the controller from the agents' update reports:
+	// nodes (that fetched the release), fetched (no report yet), staged,
+	// updated, failed, finished (updated + failed), failure_pct (failed of
+	// finished in percent, null while none finished), errors (failed nodes
+	// by reason class), updated_at, and auto_paused {at, failed, finished,
+	// failure_pct, max_failure_pct} once the controller paused the rollout.
+	// Empty until the first node fetched the release.
+	Stats     contract.Object `json:"stats"`
+	CreatedBy *string         `json:"created_by"`
+	CreatedAt contract.Time   `json:"created_at"`
 }
 
 // RolloutCreate is the body of POST /rollouts.
@@ -129,8 +149,10 @@ type RolloutCreate struct {
 	GroupID *string `json:"group_id"`
 	// Percent of the nodes that get the release, 0 to 100. Default 0.
 	Percent *int `json:"percent"`
-	// MaxFailurePct is the share of failed updates at which the rollout is
-	// aborted, 0 to 100. Default 10.
+	// MaxFailurePct: when the share of failed among finished updates passes
+	// it, the controller pauses the rollout (after at least 5 finished
+	// updates, or at once when the share cannot fall below it any more).
+	// 0 to 100, default 10; 0 pauses at the first failure, 100 never.
 	MaxFailurePct *int `json:"max_failure_pct"`
 	// Status is draft (default) or running.
 	Status string `json:"status"`
@@ -161,7 +183,7 @@ func (a *API) mountReleases(rt *httpx.Router) {
 	route(rt, "POST", "/rollouts", auth.PermReleasesWrite, a.createRollout, httpx.Doc{Summary: "Create a rollout of a release", Tag: tagReleases,
 		Body: RolloutCreate{}, Response: Rollout{}, Status: 201})
 	route(rt, "GET", "/rollouts/{id}", auth.PermReleasesRead, a.getRollout, httpx.Doc{Summary: "Rollout", Tag: tagReleases, Response: Rollout{}})
-	route(rt, "PATCH", "/rollouts/{id}", auth.PermReleasesWrite, a.patchRollout, httpx.Doc{Summary: "Change the share of a rollout, start, pause, resume, complete or abort it",
+	route(rt, "PATCH", "/rollouts/{id}", auth.PermReleasesWrite, a.patchRollout, httpx.Doc{Summary: "Change the share of a rollout, start, pause, resume, complete or abort it (status)",
 		Tag: tagReleases, Body: RolloutPatch{}, Response: Rollout{}})
 	route(rt, "DELETE", "/rollouts/{id}", auth.PermReleasesWrite, a.deleteRollout, httpx.Doc{Summary: "Delete a rollout that is not running or paused",
 		Tag: tagReleases, Status: 204})
@@ -176,13 +198,16 @@ const releaseSelect = `SELECT r.id::text, r.version, r.channel, r.min_protocol, 
 	(SELECT count(*) FROM nodes n WHERE n.agent_version = r.version)::int
 	FROM agent_releases r`
 
-func scanRelease(row pgx.Row) (Release, error) {
+func (a *API) scanRelease(row pgx.Row) (Release, error) {
 	var x Release
 	err := row.Scan(&x.ID, &x.Version, &x.Channel, &x.MinProtocol, &x.ReleasedAt, &x.Notes, &x.Manifest, &x.ManifestSignature, &x.Status, &x.CreatedAt,
 		&x.Rollouts, &x.Nodes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, httpx.NotFound("Release")
 	}
+	var m ReleaseManifest
+	_ = json.Unmarshal(mustObject(x.Manifest), &m)
+	x.SignatureStatus = releases.SignatureStatus(x.Version, m.Artifacts, a.d.Options.ReleaseKeys)
 	return x, err
 }
 
@@ -196,9 +221,9 @@ func mustObject(o contract.Object) []byte {
 	return b
 }
 
-// cleanManifest validates the artifacts and returns the manifest in the
-// form it is stored.
-func cleanManifest(in *ReleaseManifest, fields *[]contract.ProblemField) []byte {
+// cleanManifest validates the artifacts of version and returns the manifest
+// in the form it is stored.
+func (a *API) cleanManifest(version string, in *ReleaseManifest, fields *[]contract.ProblemField) []byte {
 	out := ReleaseManifest{Artifacts: []protocol.ReleaseArtifact{}}
 	if in == nil {
 		b, _ := json.Marshal(out)
@@ -211,6 +236,7 @@ func cleanManifest(in *ReleaseManifest, fields *[]contract.ProblemField) []byte 
 	seen := map[string]bool{}
 	for i, art := range in.Artifacts {
 		at := "manifest.artifacts[" + strconv.Itoa(i) + "]."
+		before := len(*fields)
 		if !platform.MatchString(art.OS) {
 			fieldErr(fields, at+"os", "must be an operating system name such as linux")
 		}
@@ -229,8 +255,13 @@ func cleanManifest(in *ReleaseManifest, fields *[]contract.ProblemField) []byte 
 		if !sha256re.MatchString(art.SHA256) {
 			fieldErr(fields, at+"sha256", "must be the SHA-256 of the file as 64 hexadecimal characters")
 		}
-		if art.Size < 1 || art.Size > maxArtifactBytes {
-			fieldErr(fields, at+"size", "must be the size of the file in bytes, at most "+strconv.Itoa(maxArtifactBytes))
+		if art.Size < 1 || art.Size > protocol.MaxReleaseBytes {
+			fieldErr(fields, at+"size", "must be the size of the file in bytes, at most "+strconv.Itoa(protocol.MaxReleaseBytes))
+		}
+		art.Signature = strings.TrimSpace(art.Signature)
+		art.KeyID = strings.ToLower(strings.TrimSpace(art.KeyID))
+		if len(*fields) == before {
+			a.checkArtifactSignature(version, art, at, fields)
 		}
 		out.Artifacts = append(out.Artifacts, art)
 	}
@@ -238,18 +269,39 @@ func cleanManifest(in *ReleaseManifest, fields *[]contract.ProblemField) []byte 
 	return b
 }
 
-func artifactCount(manifest []byte) int {
-	var m ReleaseManifest
-	_ = json.Unmarshal(manifest, &m)
-	return len(m.Artifacts)
+// checkArtifactSignature checks the signed manifest of one artifact: that it
+// describes the artifact, and with release keys configured that it verifies.
+func (a *API) checkArtifactSignature(version string, art protocol.ReleaseArtifact, at string, fields *[]contract.ProblemField) {
+	if len(art.Manifest) == 0 {
+		fieldErr(fields, at+"manifest", "is required: the manifest signed with the release key, base64, as netpulse-release sign prints it. Agents refuse an unsigned build")
+		return
+	}
+	if raw, err := base64.StdEncoding.DecodeString(art.Signature); err != nil || len(raw) != signatureBytes {
+		fieldErr(fields, at+"signature", "must be an Ed25519 signature: 64 bytes in base64 with padding")
+		return
+	}
+	if len(art.KeyID) > 64 || strings.Trim(art.KeyID, "0123456789abcdef") != "" {
+		fieldErr(fields, at+"key_id", "must be the key ID of the release key in hexadecimal")
+		return
+	}
+	if !semver.MatchString(version) {
+		return
+	}
+	if _, err := protocol.CheckReleaseManifest(version, art); err != nil {
+		fieldErr(fields, at+"manifest", "does not describe this artifact: version, os, arch, sha256 and size must be the signed ones")
+		return
+	}
+	if keys := a.d.Options.ReleaseKeys; len(keys) > 0 {
+		if _, err := protocol.VerifyReleaseArtifact(version, art, keys); err != nil {
+			fieldErr(fields, at+"signature", "does not verify with a release key of this installation (NETPULSE_RELEASE_KEY)")
+		}
+	}
 }
 
-// checkSignature validates the signature against the manifest it belongs to.
-func checkSignature(sig string, manifest []byte, fields *[]contract.ProblemField) {
+// checkSignature validates the deprecated release-wide signature: optional,
+// and when given, 64 bytes in base64.
+func checkSignature(sig string, fields *[]contract.ProblemField) {
 	if sig == "" {
-		if artifactCount(manifest) > 0 {
-			fieldErr(fields, "manifest_signature", "is required for a release with artifacts: agents refuse an unsigned manifest")
-		}
 		return
 	}
 	if raw, err := base64.StdEncoding.DecodeString(sig); err != nil || len(raw) != signatureBytes {
@@ -302,7 +354,7 @@ func (a *API) listReleases(w http.ResponseWriter, r *http.Request) error {
 	defer rows.Close()
 	out := []Release{}
 	for rows.Next() {
-		x, err := scanRelease(rows)
+		x, err := a.scanRelease(rows)
 		if err != nil {
 			return err
 		}
@@ -328,7 +380,7 @@ func (a *API) getRelease(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	x, err := scanRelease(pool.QueryRow(r.Context(), releaseSelect+` WHERE r.id = $1`, id))
+	x, err := a.scanRelease(pool.QueryRow(r.Context(), releaseSelect+` WHERE r.id = $1`, id))
 	if err != nil {
 		return err
 	}
@@ -368,9 +420,9 @@ func (a *API) createRelease(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		fieldErr(&fields, "notes", "must have at most "+strconv.Itoa(maxNotesLen)+" characters")
 	}
-	manifest := cleanManifest(in.Manifest, &fields)
+	manifest := a.cleanManifest(version, in.Manifest, &fields)
 	signature := strings.TrimSpace(in.ManifestSignature)
-	checkSignature(signature, manifest, &fields)
+	checkSignature(signature, &fields)
 	if len(fields) > 0 {
 		return httpx.Validation("The release is not valid.", fields...)
 	}
@@ -387,7 +439,7 @@ func (a *API) createRelease(w http.ResponseWriter, r *http.Request) error {
 		if tag.RowsAffected() == 0 {
 			return httpx.Conflict("A release with the version " + version + " exists already.")
 		}
-		if out, err = scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id)); err != nil {
+		if out, err = a.scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id)); err != nil {
 			return err
 		}
 		return auth.AuditRequest(ctx, tx, r, "release.create", "agent_release", out.ID, out.audit())
@@ -416,12 +468,11 @@ func (a *API) patchRelease(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM agent_releases WHERE id = $1 FOR UPDATE`, id); err != nil {
 			return err
 		}
-		old, err := scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id))
+		old, err := a.scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id))
 		if err != nil {
 			return err
 		}
 		x := old
-		manifest := mustObject(old.Manifest)
 		var fields []contract.ProblemField
 		if in.Channel != nil {
 			if x.Channel = *in.Channel; !oneOf(x.Channel, releaseChannels) {
@@ -446,15 +497,13 @@ func (a *API) patchRelease(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if in.Manifest != nil {
-			if manifest = cleanManifest(in.Manifest, &fields); manifest != nil {
+			if manifest := a.cleanManifest(x.Version, in.Manifest, &fields); manifest != nil {
 				x.Manifest = contract.Object(manifest)
 			}
 		}
 		if in.ManifestSignature != nil {
 			x.ManifestSignature = strings.TrimSpace(*in.ManifestSignature)
-		}
-		if in.Manifest != nil || in.ManifestSignature != nil {
-			checkSignature(x.ManifestSignature, manifest, &fields)
+			checkSignature(x.ManifestSignature, &fields)
 		}
 		if len(fields) > 0 {
 			return httpx.Validation("The release was not changed.", fields...)
@@ -489,7 +538,7 @@ func (a *API) patchRelease(w http.ResponseWriter, r *http.Request) error {
 			}
 			diff["rollouts_aborted"] = tag.RowsAffected()
 		}
-		if out, err = scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id)); err != nil {
+		if out, err = a.scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id)); err != nil {
 			return err
 		}
 		return auth.AuditRequest(ctx, tx, r, "release.update", "agent_release", out.ID, diff)
@@ -516,7 +565,7 @@ func (a *API) deleteRelease(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM agent_releases WHERE id = $1 FOR UPDATE`, id); err != nil {
 			return err
 		}
-		old, err := scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id))
+		old, err := a.scanRelease(tx.QueryRow(ctx, releaseSelect+` WHERE r.id = $1`, id))
 		if err != nil {
 			return err
 		}
@@ -538,13 +587,13 @@ func (a *API) deleteRelease(w http.ResponseWriter, r *http.Request) error {
 // Rollouts
 // ---------------------------------------------------------------------------
 
-const rolloutSelect = `SELECT o.id::text, o.release_id::text, r.version, r.channel, o.group_id::text, g.name, o.status, o.percent, o.max_failure_pct,
+const rolloutSelect = `SELECT o.id::text, o.release_id::text, r.version, r.channel, o.group_id::text, g.name, o.group_scoped AND o.group_id IS NULL, o.status, o.percent, o.max_failure_pct,
 	o.started_at, o.finished_at, o.stats, o.created_by::text, o.created_at
 	FROM agent_rollouts o JOIN agent_releases r ON r.id = o.release_id LEFT JOIN node_groups g ON g.id = o.group_id`
 
 func scanRollout(row pgx.Row) (Rollout, error) {
 	var x Rollout
-	err := row.Scan(&x.ID, &x.ReleaseID, &x.ReleaseVersion, &x.ReleaseChannel, &x.GroupID, &x.GroupName, &x.Status, &x.Percent, &x.MaxFailurePct,
+	err := row.Scan(&x.ID, &x.ReleaseID, &x.ReleaseVersion, &x.ReleaseChannel, &x.GroupID, &x.GroupName, &x.GroupMissing, &x.Status, &x.Percent, &x.MaxFailurePct,
 		&x.StartedAt, &x.FinishedAt, &x.Stats, &x.CreatedBy, &x.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, httpx.NotFound("Rollout")
@@ -703,8 +752,8 @@ func (a *API) createRollout(w http.ResponseWriter, r *http.Request) error {
 		if in.Status == "running" {
 			startedAt = &now
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO agent_rollouts (id, release_id, group_id, status, percent, max_failure_pct, started_at, created_by, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, releaseID, groupID, in.Status, percent, maxFailure, startedAt, actor.UserID, now)
+		_, err := tx.Exec(ctx, `INSERT INTO agent_rollouts (id, release_id, group_id, group_scoped, status, percent, max_failure_pct, started_at, created_by, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, releaseID, groupID, groupID != nil, in.Status, percent, maxFailure, startedAt, actor.UserID, now)
 		if pgCode(err) == pgForeignKeyViolation {
 			return httpx.Validation("The rollout is not valid.", httpx.Field("group_id", "must be the ID of a node group"))
 		}

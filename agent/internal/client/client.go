@@ -43,6 +43,7 @@ const (
 	CodeInvalid      = "invalid"
 	CodeUnknownNode  = "unknown_node"
 	CodeUnavailable  = "unavailable"
+	CodeNoRelease    = "no_release"
 )
 
 // maxResponseBytes bounds what the agent reads from the controller. The
@@ -387,6 +388,17 @@ func (c *Client) FetchControllerKeys(ctx context.Context) (*protocol.ControllerK
 		return nil, err
 	}
 	c.d.Clock.Observe(out.ServerTime, sent, received)
+	return &out, nil
+}
+
+// FetchRelease asks the controller for the release offered to this node. A
+// controller without one answers 404 with the code CodeNoRelease. The caller
+// verifies the release against its own release keys.
+func (c *Client) FetchRelease(ctx context.Context) (*protocol.ReleaseInfo, error) {
+	var out protocol.ReleaseInfo
+	if _, _, err := c.do(ctx, call{method: http.MethodGet, path: protocol.PathRelease, signed: true}, &out); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/healthboard"
 	"github.com/tjorvenhu/netpulse/backend/internal/registry"
+	"github.com/tjorvenhu/netpulse/backend/internal/releases"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
 	"github.com/tjorvenhu/netpulse/backend/internal/trust"
@@ -190,10 +191,14 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	}
 
 	if a.cfg.Has(config.RoleAPI) {
+		if len(a.cfg.ReleaseKeys) == 0 {
+			a.logger.Info("no release key configured (NETPULSE_RELEASE_KEY): agent releases are not offered")
+		}
+		rel := releases.New(releases.Deps{Keys: a.cfg.ReleaseKeys, Events: a.bus, Clock: a.clock, Logger: a.logger.With("module", "releases")})
 		api, err := agentapi.New(ctx, agentapi.Deps{
 			Pool: a.pool, ClickHouse: a.ch, Results: a.bus, Events: a.bus, Settings: a.settings, Sealer: a.sealer,
 			GeoIP: resolver, Location: locationCode, Clock: a.clock, Logger: a.logger.With("module", "agentapi"),
-			Metrics: a.metrics, Health: a.health,
+			Metrics: a.metrics, Health: a.health, Releases: rel,
 			Config: agentapi.Config{
 				Audience:         a.cfg.AgentAudience(),
 				PublicURL:        a.cfg.PublicURL.String(),
@@ -216,7 +221,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 
 		inst, err := installer.New(installer.Config{
 			Brand: a.cfg.BrandName, PublicURL: a.cfg.PublicURL.String(),
-			AgentURL: a.cfg.AgentURL.String(), APIURL: a.cfg.APIURL.String(),
+			AgentURL: a.cfg.AgentURL.String(), APIURL: a.cfg.APIURL.String(), ReleaseKeys: a.cfg.ReleaseKeys,
 		}, installer.Deps{Pool: a.pool, Logger: a.logger.With("module", "installer")})
 		if err != nil {
 			return nil, err

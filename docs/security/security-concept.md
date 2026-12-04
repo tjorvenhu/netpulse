@@ -110,7 +110,7 @@ Rules:
 |---|---|---|---|---|
 | Node identity and request signatures | Ed25519 | one pair per node | private: agent state directory, mode 0600. Public: `node_identities` | by re-enrollment |
 | Plan signatures | Ed25519 | controller keys | `controller_keys`, private key sealed | runbook below |
-| Release signatures | Ed25519 | release key | private: offline, not on any server. Public: compiled into the agent | with an agent release |
+| Release signatures | Ed25519 | release key | private: the GitHub Actions secret `NETPULSE_RELEASE_SIGNING_KEY` of the environment `release`, on no NetPulse server. Public: built into the agent, and `NETPULSE_RELEASE_KEY` on server and agent | runbook below |
 | Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | planned tooling, phase 4 |
 | Bearer secrets (sessions, API keys, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
 | Passwords | argon2id | none | `users.password_hash` | on password change |
@@ -126,6 +126,13 @@ Notes:
 - `NETPULSE_SECRET_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`). Each use
   derives its own key, so sealing and session handling never share key material.
 - The server has no key that can sign a release. It distributes manifests it cannot forge.
+  Release manifests are signed under their own prefix, `NP1-RELEASE`.
+- The release key is not kept offline. It is a secret of the release workflow, so that a tag
+  builds and signs a release without a manual step. Whoever can run that workflow with the
+  secret can sign: repository administrators, and anyone who takes over their accounts or an
+  action used in that job. Required reviewers on the environment `release` and protected tags
+  narrow this down (`../operations/deployment.md`). It is the main residual risk of the update
+  design (`threat-model.md`, B7-1).
 
 ### Rotation procedures
 
@@ -205,15 +212,39 @@ second factors and notification channels are set up again.
 
 #### Release key
 
-1. Generate the new key pair on the offline machine, with two people present.
-2. Build an agent release that contains both public keys, signed with the old key.
-3. Roll it out completely.
-4. From the next release on, sign with the new key.
-5. Remove the old public key from the agent one release later.
+Agents trust the release keys built into them and those in `NETPULSE_RELEASE_KEY` of their
+`agent.conf`. The installed binary checks every staged release before it starts it, with its own
+keys. A planned rotation therefore goes through one release that knows both keys:
 
-If the old key is compromised, step 2 cannot be trusted by the nodes either. Then every operator
-has to install the next release by hand from a source they verify independently. This is the
-worst case of the whole design (`threat-model.md`, residual risk 1).
+1. Generate the new key (`netpulse-release keygen`, `../operations/deployment.md`).
+2. Add its public key to the repository variable `NETPULSE_RELEASE_KEYS_EXTRA` and add it to
+   `NETPULSE_RELEASE_KEY` of the server, next to the old one. Publish a release: it is signed
+   with the old key and contains both public keys.
+3. Roll it out completely and wait until the nodes confirmed it (rollout statistics).
+4. Replace the secret `NETPULSE_RELEASE_SIGNING_KEY` with the new key. Move the old public key
+   into `NETPULSE_RELEASE_KEYS_EXTRA`. From now on releases are signed with the new key.
+5. A node whose installed binary only knows the old key still updates: it starts the confirmed
+   bridge release from step 2, which checks the new release with the new key and hands over to
+   it (`agent/internal/update`, `Prepare`). This needs that release to stay the node's previous
+   confirmed slot. A node that skipped it, or that was installed again from an old binary, does
+   not take releases signed with the new key: it reports `verify` and keeps running. Its
+   operator installs the current binary again, or adds the new key to `NETPULSE_RELEASE_KEY` in
+   `/etc/netpulse/agent.conf`.
+6. Remove the old public key from `NETPULSE_RELEASE_KEYS_EXTRA` and from the server a few
+   releases later.
+
+If the old key is compromised, a release signed with it cannot be trusted by the nodes either.
+Then:
+
+1. Remove the old public key from `NETPULSE_RELEASE_KEY` of the server at once. The controller
+   no longer offers anything signed with it, and the admin API refuses such releases.
+2. Pause or abort every running rollout and withdraw the releases signed after the suspected
+   time of the leak.
+3. Generate a new key, set it as the secret, and publish a release signed with it alone.
+4. Agents still accept the old key, because it is built into them. Every operator has to install
+   the new release by hand from a source they verify independently, or put only the new key
+   into `NETPULSE_RELEASE_KEY` and reinstall. This is the worst case of the whole design
+   (`threat-model.md`, residual risk 1).
 
 ## Agent hardening
 
@@ -318,6 +349,46 @@ a private address, and whether it filters raw ICMP sockets was not verified.
 
 If the operator leaves out the capability lines, the agent runs without raw sockets and reports
 that.
+
+The unit that ships with the agent (`agent/packaging/netpulse-agent.service`, also written by the
+install script) uses a fixed user `netpulse` instead of `DynamicUser=yes` and adds two lines for
+updates: `SuccessExitStatus=3` and `RestartForceExitStatus=3`. Exit status 3 means a new release
+was staged and the agent wants to be started again (next section).
+
+### Agent updates
+
+The only way new code reaches a node. The agent installs a release itself only when all of this
+holds: `NETPULSE_AUTO_UPDATE=1`, Linux, not in a container, started by systemd, a release
+version (not a development build), and at least one release key. Otherwise it logs once per
+version that a newer release exists and why it does not install it. Windows and macOS only
+announce. Container nodes pull the new image.
+
+1. The heartbeat response names the release (`HeartbeatResponse.Update`, no URLs). The controller
+   offers only releases whose artifacts verify with its release keys, to nodes in the share of a
+   running rollout (deterministic by node and rollout ID), on a fitting channel and platform,
+   and only versions newer than the node runs.
+2. The agent fetches `GET /agent/v1/release`: the artifact for its platform with the signed
+   manifest. Before any download it checks: signature with its own release keys (never a
+   controller key), version, platform, size limit (256 MiB), no downgrade unless
+   `NETPULSE_ALLOW_DOWNGRADE=1`, HTTPS, host on the list (`NETPULSE_UPDATE_HOSTS`).
+3. The download goes to the state directory, is limited to the signed size, and checked against
+   the signed SHA-256. Then `fsync`, rename to `update/netpulse-agent-<version>`, `fsync` of the
+   directory, and `update/status.json` records it. The installed binary in `/usr/local/bin` is
+   never replaced: the service cannot write there, and it stays the fallback.
+4. The agent exits with status 3. systemd starts the installed binary. It checks the staged
+   file again (signature with its own keys, SHA-256, size), counts the start and replaces itself
+   with it (`execve`, same process, same unit, same sandbox). No shell, no other program.
+5. The new version confirms itself with the first heartbeat the controller accepts and reports
+   `updated`. Without confirmation it exits after 10 minutes. After two unconfirmed starts the
+   installed binary drops it, goes back to the previous confirmed release or to itself, and
+   reports `rolled_back`. That version is not tried again on this node.
+6. The controller counts the reports per rollout. When the share of failed updates passes
+   `max_failure_pct`, it pauses the rollout, writes the audit entry `rollout.auto_pause` and
+   publishes `np.events.rollout.paused`.
+
+Because the installed binary checks the staged file before every start, a process with the
+rights of the service user can delete or change it, but cannot make the node run a binary that
+the release key did not sign.
 
 ### Containers
 
@@ -556,9 +627,12 @@ The full process is in `abuse-and-opt-out.md`. In short:
 
 Use when: a release breaks nodes, misreports, or has a security bug.
 
-1. An administrator aborts running rollouts of that release (`agent_rollouts.status = 'aborted'`)
-   and sets the release to `withdrawn` (`/api/admin/v1/releases`).
-2. The controller stops offering it. Nodes that have not updated stay where they are.
+1. An administrator sets the release to `withdrawn` (`PATCH /api/admin/v1/releases/{id}` with
+   `status: withdrawn`). This aborts its running and paused rollouts in the same step. A rollout
+   that fails too often has already been paused by the controller.
+2. The controller stops offering it within 15 seconds (the offer cache). Nodes that have not
+   updated stay where they are. A node that has downloaded it but not started it yet still
+   starts it.
 3. Nodes that already run it: they are not downgraded. Publish a fixed release with a higher
    version and roll it out, starting with the affected nodes.
 4. If the release is harmful, pause the affected nodes meanwhile (bulk action `pause` filtered

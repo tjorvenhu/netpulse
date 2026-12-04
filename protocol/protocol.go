@@ -319,6 +319,11 @@ type HeartbeatRequest struct {
 	State string `json:"state"`
 	// AckedCommands lists command IDs the agent has applied.
 	AckedCommands []string `json:"acked_commands,omitempty"`
+
+	// Update is the outcome of the agent's latest self-update attempt. It is
+	// sent until a newer attempt replaces it. Absent on agents that never
+	// tried one.
+	Update *UpdateReport `json:"update,omitempty"`
 }
 
 // NodeMetrics is the resource report of the agent process, not of the host.
@@ -355,7 +360,9 @@ type HeartbeatResponse struct {
 
 	Commands []Command `json:"commands,omitempty"`
 
-	// Update is set when a newer release is available on the agent's channel.
+	// Update is set when a newer release is offered to this node. It carries
+	// version, channel, minimum protocol and release time, not the artifacts:
+	// an agent that installs updates fetches them from PathRelease.
 	Update *ReleaseInfo `json:"update,omitempty"`
 }
 
@@ -717,9 +724,10 @@ type QUICResult struct {
 // Releases
 // ---------------------------------------------------------------------------
 
-// ReleaseInfo describes an agent release. The agent verifies Signature (an
-// Ed25519 signature by the release key compiled into the agent, not by the
-// controller key) over the manifest before it touches a binary.
+// ReleaseInfo describes an agent release. It is the body of PathRelease, with
+// the artifact for the node's platform. The agent verifies the signature of
+// that artifact (ReleaseArtifact.Signature, made by the release key compiled
+// into the agent, never by a controller key) before it touches a binary.
 type ReleaseInfo struct {
 	Version     string            `json:"version"`
 	Channel     string            `json:"channel"`
@@ -737,6 +745,15 @@ type ReleaseArtifact struct {
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`
 	Size   int64  `json:"size"`
+
+	// Manifest is the exact byte sequence of the ReleaseManifest the release
+	// key signed for this build (JSON, base64 in transit). Signature is the
+	// Ed25519 signature over ReleaseSigningMessage(Manifest), base64. KeyID
+	// names the release key (KeyFingerprint of its public key). The URL is
+	// not signed: the agent checks it against its own list of hosts.
+	Manifest  []byte `json:"manifest,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	KeyID     string `json:"key_id,omitempty"`
 }
 
 // ErrorResponse is the body of every non-2xx agent API response.

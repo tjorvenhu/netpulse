@@ -90,6 +90,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		Options: adminapi.Options{
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, TrustedProxies: proxies,
 			SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
+			ReleaseKeys: a.cfg.ReleaseKeys,
 		},
 		Health: healthSource{a.board.Components},
 		OnPlanChange: func(reason string) {

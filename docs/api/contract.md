@@ -149,3 +149,42 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
   `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
+
+### Agent releases and rollouts
+
+Added with the agent self-update. All changes are additive in shape; the validation of release
+artifacts became stricter.
+
+- Agent API: `GET /agent/v1/release` returns `protocol.ReleaseInfo` with one artifact, the one for
+  the node's platform as its last heartbeat described it, or 404 `no_release`. The artifact
+  carries `manifest` (the signed `protocol.ReleaseManifest`, base64), `signature` and `key_id`.
+  `HeartbeatResponse.update` names the offered release without artifacts.
+  `HeartbeatRequest.update` (`protocol.UpdateReport`) reports `staged`, `updated`, `failed` or
+  `rolled_back` with a reason class. A release is offered only from a running rollout of an
+  available release, to nodes on a fitting channel (stable takes stable, beta takes stable and
+  beta, canary takes all), with an artifact for their platform that verifies with
+  `NETPULSE_RELEASE_KEY`, inside the rollout's share (SHA-256 of rollout and node ID, 10000
+  buckets), and only when the release is newer than the node's version. Without a release key on
+  the server nothing is offered.
+- Admin `Release`: new field `signature_status` (`verified`, `unsigned`, `invalid`, `no_key`,
+  `no_artifacts`). `ReleaseArtifact` has the optional fields `manifest`, `signature`, `key_id`.
+  `POST /releases` and `PATCH /releases/{id}` require them for every artifact; with a release
+  key configured the signature must verify, and the signed manifest must match version, os,
+  arch, sha256 and size of the artifact (400 with the field `manifest.artifacts[i].manifest`,
+  `.signature` or `.key_id`). The output of `netpulse-release sign` (`release-manifest.json` of
+  a GitHub release) is a valid body once a channel is added. `manifest_signature` is optional
+  and no longer used.
+- Admin `Rollout`: new field `group_missing`: the rollout was for a group that was deleted since
+  and reaches no node. `stats` is written by the controller: `nodes`, `fetched`, `staged`,
+  `updated`, `failed`, `finished`, `failure_pct` (null while none finished), `errors` (reason
+  class to count), `updated_at`, and `auto_paused` (`at`, `failed`, `finished`, `failure_pct`,
+  `max_failure_pct`) once the controller paused it.
+- `max_failure_pct` pauses a running rollout (`running` to `paused`, audit action
+  `rollout.auto_pause`, actor `system`, event `np.events.rollout.paused`) when the failed share
+  of finished updates passes it, after 5 finished updates or as soon as the share cannot fall
+  below the limit. Pause, resume, complete and abort stay `PATCH /rollouts/{id}` with `status`.
+  Withdrawing a release (`PATCH /releases/{id}`, `status: withdrawn`) aborts its running and
+  paused rollouts.
+- `GET /install/manifest.json`: with a release key configured only artifacts that verify are
+  listed. `?format=text` adds the lines `manifest=`, `signature=` and `key_id=` when the artifact
+  is signed.

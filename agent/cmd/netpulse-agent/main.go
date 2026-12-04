@@ -29,6 +29,7 @@ import (
 	_ "github.com/tjorvenhu/netpulse/agent/internal/modules/all"
 	"github.com/tjorvenhu/netpulse/agent/internal/privs"
 	"github.com/tjorvenhu/netpulse/agent/internal/state"
+	"github.com/tjorvenhu/netpulse/agent/internal/update"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -50,6 +51,10 @@ type app struct {
 	environ []string
 	// knobs shorten the timing in tests. Zero in the real binary.
 	knobs engine.TestKnobs
+	// argv are the arguments of the process, handed to a staged release.
+	argv []string
+	// exec replaces the process with a staged release (update.Exec).
+	exec func(path string, args, env []string) error
 
 	netRawRaised bool
 	netRawErr    error
@@ -63,7 +68,7 @@ type invocation struct {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ()}
+	a := &app{stdout: os.Stdout, stderr: os.Stderr, environ: os.Environ(), argv: os.Args[1:], exec: update.Exec}
 	a.knobs = buildKnobs(a.environ)
 	a.netRawRaised, a.netRawErr = privs.RaiseNetRaw()
 	code := a.main(ctx, os.Args[1:])
@@ -184,10 +189,16 @@ func (a *app) printJSON(v any) int {
 }
 
 func (a *app) version(inv *invocation) int {
+	keys, _ := protocol.ParseReleaseKeys(releaseKeys)
+	keyIDs := make([]string, 0, len(keys))
+	for _, k := range keys {
+		keyIDs = append(keyIDs, protocol.KeyFingerprint(k))
+	}
 	if inv.json {
 		return a.printJSON(map[string]any{
 			"version": version, "commit": commit, "protocol": protocol.Version,
 			"go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH,
+			"release_keys": keyIDs,
 		})
 	}
 	line := "netpulse-agent " + version
@@ -212,12 +223,12 @@ func (a *app) logger(cfg *config.Config) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(a.stderr, opts))
 }
 
-func (a *app) openEngine(cfg *config.Config, log *slog.Logger) (*engine.Engine, int) {
+func (a *app) openEngine(cfg *config.Config, log *slog.Logger, upd engine.UpdateOptions) (*engine.Engine, int) {
 	if err := cfg.RequireController(); err != nil {
 		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
 		return nil, exitUsage
 	}
-	eng, err := engine.New(engine.Options{Config: cfg, Version: version, Commit: commit, Logger: log, Test: a.knobs})
+	eng, err := engine.New(engine.Options{Config: cfg, Version: version, Commit: commit, Logger: log, Test: a.knobs, Update: upd})
 	if errors.Is(err, state.ErrLocked) {
 		fmt.Fprintf(a.stderr, "netpulse-agent: the state directory %s is in use: another agent process is running on it\n", cfg.StateDir)
 		return nil, exitFailure
@@ -231,7 +242,20 @@ func (a *app) openEngine(cfg *config.Config, log *slog.Logger) (*engine.Engine, 
 
 func (a *app) run(ctx context.Context, cfg *config.Config) int {
 	log := a.logger(cfg)
-	eng, code := a.openEngine(cfg, log)
+	if err := cfg.RequireController(); err != nil {
+		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
+		return exitUsage
+	}
+	keys, err := releaseKeyset(cfg)
+	if err != nil {
+		log.Error("a release key built into this binary is broken", "error", err.Error())
+	}
+	reason := a.updateReason(cfg, keys)
+	if reason == "" {
+		a.handOver(cfg, keys, a.argv, log)
+	}
+	upd := a.updateOptions(cfg, keys, reason, log)
+	eng, code := a.openEngine(cfg, log, upd)
 	if eng == nil {
 		return code
 	}
@@ -240,7 +264,7 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 		"go", runtime.Version(), "os", runtime.GOOS, "arch", runtime.GOARCH,
 		"controller", cfg.Controller.String(), "state_dir", cfg.StateDir, "config_file", cfg.File,
 		"profile", string(cfg.Profile), "max_concurrent", local.MaxConcurrent, "max_rps", local.MaxRequestsPerSec,
-		"key_fingerprint", eng.Identity().Fingerprint())
+		"key_fingerprint", eng.Identity().Fingerprint(), "auto_update", reason == "", "running_release_slot", upd.RunningSlot)
 	switch {
 	case a.netRawErr != nil:
 		log.Warn("CAP_NET_RAW is permitted but could not be made effective, raw ICMP sockets stay unavailable", "error", a.netRawErr.Error())
@@ -250,9 +274,13 @@ func (a *app) run(ctx context.Context, cfg *config.Config) int {
 	if cfg.AllowInsecureController && cfg.Controller.Scheme == "http" {
 		log.Warn("the controller is reached without TLS: the enrollment token and every plan travel in the clear. For local tests only.")
 	}
-	err := eng.Run(ctx)
+	err = eng.Run(ctx)
 	if cerr := eng.Close(); cerr != nil {
 		log.Error("closing the state directory", "error", cerr.Error())
+	}
+	if errors.Is(err, engine.ErrRestart) {
+		log.Info("netpulse-agent stopped to start the staged release", "exit_status", update.ExitRestart)
+		return update.ExitRestart
 	}
 	if err != nil {
 		log.Error("netpulse-agent stopped", "error", err.Error())
@@ -274,7 +302,7 @@ type enrollReport struct {
 }
 
 func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation) int {
-	eng, code := a.openEngine(cfg, a.logger(cfg))
+	eng, code := a.openEngine(cfg, a.logger(cfg), engine.UpdateOptions{})
 	if eng == nil {
 		return code
 	}

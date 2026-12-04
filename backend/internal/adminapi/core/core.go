@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"crypto/ed25519"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -39,6 +40,10 @@ type Options struct {
 	Version   string
 	Commit    string
 	StartedAt time.Time
+	// ReleaseKeys are the release keys (NETPULSE_RELEASE_KEY). Release
+	// artifacts must verify with one of them; without keys only their form
+	// is checked and signature_status is no_key.
+	ReleaseKeys []ed25519.PublicKey
 }
 
 // Deps are the dependencies of the admin API. Pool, CH and Auth are needed
