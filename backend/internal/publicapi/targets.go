@@ -19,8 +19,8 @@ import (
 
 // targetPublic is the condition every target query of the public API
 // carries (alias t). Targets that point at an anchor are left out: their
-// host is the address of a node.
-const targetPublic = `t.status = 'approved' AND t.enabled AND t.merged_into IS NULL AND t.category NOT IN ('test', 'anchor')
+// host is the address of a node. Throughput endpoints are anchors as well.
+const targetPublic = `t.status = 'approved' AND t.enabled AND t.merged_into IS NULL AND t.category NOT IN ('test', 'anchor', 'throughput')
 	AND NOT t.is_anchor AND t.anchor_node_id IS NULL`
 
 var (
