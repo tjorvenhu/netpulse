@@ -52,33 +52,63 @@ export default async function CountryPage({ params }: Props) {
   const country = result.envelope.data;
   const { meta } = result.envelope;
   const name = fmt.countryName(country.code);
+  const withheld = meta.privacy && meta.privacy.suppressed > 0 ? meta.privacy : null;
+
+  const header = (
+    <PageHeader
+      title={name}
+      description={t('countries.detailDescription')}
+      demo={meta.demo}
+      actions={
+        <>
+          <Link href={`/explore?country=${country.code}`} variant="quiet">
+            {t('countries.toExplore')}
+          </Link>
+          <Link href="/countries" variant="quiet">
+            {t('countries.back')}
+          </Link>
+        </>
+      }
+      meta={
+        <span className={styles.headerMeta}>
+          <span className="np-mono">{country.code}</span>
+          <StatusText state={country.state} />
+          <Tag>{t(`state.coverage.${country.coverage_level}`)}</Tag>
+          <span>{t(`data.continents.${continentKey(country.continent)}`)}</span>
+          <Freshness freshness={meta.freshness} />
+        </span>
+      }
+    />
+  );
+  const incidents = (
+    <>
+      <Section title={t('countries.openIncidents')} count={country.incidents_open.length}>
+        <IncidentRows incidents={country.incidents_open} emptyTitle={t('countries.noOpenIncidents')} />
+      </Section>
+      <Section title={t('countries.recentIncidents')} count={country.incidents_recent.length}>
+        <IncidentRows incidents={country.incidents_recent} emptyTitle={t('countries.noRecentIncidents')} />
+      </Section>
+    </>
+  );
+
+  if (country.suppressed) {
+    // A group below the minimum: no figure about its nodes, not even a zero.
+    return (
+      <div className="np-page np-stack">
+        {header}
+        <p className={styles.prose}>{t('countries.suppressed')}</p>
+        {incidents}
+      </div>
+    );
+  }
 
   return (
     <div className="np-page np-stack">
-      <PageHeader
-        title={name}
-        description={t('countries.detailDescription')}
-        demo={meta.demo}
-        actions={
-          <>
-            <Link href={`/explore?country=${country.code}`} variant="quiet">
-              {t('countries.toExplore')}
-            </Link>
-            <Link href="/countries" variant="quiet">
-              {t('countries.back')}
-            </Link>
-          </>
-        }
-        meta={
-          <span className={styles.headerMeta}>
-            <span className="np-mono">{country.code}</span>
-            <StatusText state={country.state} />
-            <Tag>{t(`state.coverage.${country.coverage_level}`)}</Tag>
-            <span>{t(`data.continents.${continentKey(country.continent)}`)}</span>
-            <Freshness freshness={meta.freshness} />
-          </span>
-        }
-      />
+      {header}
+
+      {withheld ? (
+        <p className={styles.quiet}>{t('data.privacyNote', { count: withheld.suppressed, k: withheld.min_group })}</p>
+      ) : null}
 
       {country.coverage_level === 'insufficient' ? (
         <p className={styles.prose}>{t('countries.insufficient')}</p>
@@ -171,12 +201,7 @@ export default async function CountryPage({ params }: Props) {
         </div>
 
         <aside className="np-stack">
-          <Section title={t('countries.openIncidents')} count={country.incidents_open.length}>
-            <IncidentRows incidents={country.incidents_open} emptyTitle={t('countries.noOpenIncidents')} />
-          </Section>
-          <Section title={t('countries.recentIncidents')} count={country.incidents_recent.length}>
-            <IncidentRows incidents={country.incidents_recent} emptyTitle={t('countries.noRecentIncidents')} />
-          </Section>
+          {incidents}
           <Section title={t('countries.regions')} description={t('countries.regionsNote')}>
             {country.regions.length === 0 ? (
               <p className={styles.quiet}>{t('data.noRows')}</p>

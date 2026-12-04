@@ -22,6 +22,7 @@ import {
 } from '@netpulse/ui';
 
 import { NeedPlace } from '@/components/community/NeedPlace';
+import { Withheld } from '@/components/data/Withheld';
 import styles from '@/components/needmap/coverage.module.css';
 import { useT } from '@/i18n/client';
 
@@ -140,10 +141,12 @@ export function CoverageTables({
         header: t('coverage.needs.nodes'),
         accessor: (row) => row.nodes_current,
         cell: (row) =>
-          t('coverage.needs.nodesValue', {
-            current: fmt.integer(row.nodes_current),
-            wanted: fmt.integer(row.nodes_wanted),
-          }),
+          row.suppressed
+            ? t('coverage.needs.nodesWithheld', { wanted: fmt.integer(row.nodes_wanted) })
+            : t('coverage.needs.nodesValue', {
+                current: fmt.integer(row.nodes_current),
+                wanted: fmt.integer(row.nodes_wanted),
+              }),
         align: 'end',
         sortable: true,
         width: 120,
@@ -205,7 +208,7 @@ export function CoverageTables({
         id: 'nodes',
         header: t('coverage.countries.nodes'),
         accessor: (row) => row.nodes_online,
-        cell: (row) => <Value value={row.nodes_online} unit="integer" />,
+        cell: (row) => (row.suppressed ? <Withheld /> : <Value value={row.nodes_online} unit="integer" />),
         align: 'end',
         sortable: true,
         width: 130,
@@ -223,7 +226,7 @@ export function CoverageTables({
         id: 'asns',
         header: t('coverage.countries.networks'),
         accessor: (row) => row.asns,
-        cell: (row) => <Value value={row.asns} unit="integer" />,
+        cell: (row) => (row.suppressed ? <Withheld /> : <Value value={row.asns} unit="integer" />),
         align: 'end',
         sortable: true,
         width: 110,
@@ -232,7 +235,7 @@ export function CoverageTables({
         id: 'ipv6',
         header: t('coverage.countries.ipv6'),
         accessor: (row) => row.ipv6_nodes,
-        cell: (row) => <Value value={row.ipv6_nodes} unit="integer" />,
+        cell: (row) => (row.suppressed ? <Withheld /> : <Value value={row.ipv6_nodes} unit="integer" />),
         align: 'end',
         sortable: true,
         width: 120,

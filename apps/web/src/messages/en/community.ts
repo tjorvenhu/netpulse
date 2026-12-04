@@ -41,6 +41,7 @@ export const community = {
     emptyTitle: 'No open needs',
     emptyText: 'Every tracked place and network has enough nodes.',
     nodes: '{current} of {wanted} nodes',
+    nodesWithheld: 'Count withheld, {wanted} nodes wanted',
     pledges: '{count, plural, =0 {no pledge} one {# pledge} other {# pledges}}',
     ipv6: 'IPv6',
   },
@@ -172,6 +173,7 @@ export const coverage = {
     needs: 'Open needs, at the center of their country or region',
     hint: 'Move over a country or a mark for details. The tables below hold the same data.',
     tooltipCountry: '{country}: {level}, {nodes} of {wanted} nodes online',
+    tooltipCountryWithheld: '{country}: {level}, node count withheld',
   },
   needs: {
     title: 'Open needs',
@@ -181,6 +183,7 @@ export const coverage = {
     reason: 'Reason',
     nodes: 'Nodes',
     nodesValue: '{current} of {wanted}',
+    nodesWithheld: 'Withheld, {wanted} wanted',
     pledges: 'Pledges',
     action: 'Your pledge',
     scope: {

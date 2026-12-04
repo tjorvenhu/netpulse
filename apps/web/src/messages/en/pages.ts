@@ -150,6 +150,8 @@ export const networks = {
   website: 'Website',
   peeringdbEntry: 'Entry on PeeringDB',
   related: 'Related',
+  suppressed:
+    'Too few operators run nodes in this network. Its figures are withheld so that no node can be tied to a person.',
 };
 
 export const dns = {

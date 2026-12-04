@@ -22,6 +22,8 @@ export const countries = {
   back: 'Alle Länder',
   insufficient:
     'Aus diesem Land melden zu wenige Knoten. Werte bleiben zurückgehalten, bis die Abdeckung reicht.',
+  suppressed:
+    'In diesem Land betreiben zu wenige Personen Knoten. Seine Zahlen bleiben zurückgehalten, damit sich kein Knoten einer Person zuordnen lässt.',
   asnsNote: 'mit meldendem Knoten',
   networksKnown: 'Registrierte Netze',
   openIncidents: 'Offene Störungen',

@@ -89,32 +89,45 @@ export default async function NetworkPage({ params }: Props) {
         }
       />
 
-      <div>
-        <div className={styles.figures}>
-          <Stat label={t('networks.columns.nodes')} value={network.nodes_online} />
-          <Stat label={t('networks.columns.latency')} value={network.median_latency_ms} unit="ms" />
-          <Stat label={t('networks.columns.loss')} value={network.loss_pct} unit="percent" />
-          <Stat label={t('networks.columns.v4')} value={network.prefixes_v4} />
-          <Stat label={t('networks.columns.v6')} value={network.prefixes_v6} />
+      {network.suppressed ? (
+        // A group below the minimum: no figure about its nodes, not even a zero.
+        <>
+          <p className={styles.prose}>{t('networks.suppressed')}</p>
+          <div className={styles.figures}>
+            <Stat label={t('networks.columns.v4')} value={network.prefixes_v4} />
+            <Stat label={t('networks.columns.v6')} value={network.prefixes_v6} />
+          </div>
+        </>
+      ) : (
+        <div>
+          <div className={styles.figures}>
+            <Stat label={t('networks.columns.nodes')} value={network.nodes_online} />
+            <Stat label={t('networks.columns.latency')} value={network.median_latency_ms} unit="ms" />
+            <Stat label={t('networks.columns.loss')} value={network.loss_pct} unit="percent" />
+            <Stat label={t('networks.columns.v4')} value={network.prefixes_v4} />
+            <Stat label={t('networks.columns.v6')} value={network.prefixes_v6} />
+          </div>
+          <CoverageLine coverage={meta.coverage} className={styles.belowFigures} />
         </div>
-        <CoverageLine coverage={meta.coverage} className={styles.belowFigures} />
-      </div>
+      )}
 
-      <div className={styles.grid2}>
-        <MetricPanel
-          metric="availability"
-          filters={{ asn: network.asn }}
-          title={t('data.charts.availability')}
-          description={t('data.charts.availabilityNote')}
-          chartLabel={t('data.charts.availabilityLabel', { name: label })}
-        />
-        <MetricPanel
-          metric="latency"
-          filters={{ asn: network.asn }}
-          title={t('data.charts.latency')}
-          chartLabel={t('data.charts.latencyLabel', { name: label })}
-        />
-      </div>
+      {network.suppressed ? null : (
+        <div className={styles.grid2}>
+          <MetricPanel
+            metric="availability"
+            filters={{ asn: network.asn }}
+            title={t('data.charts.availability')}
+            description={t('data.charts.availabilityNote')}
+            chartLabel={t('data.charts.availabilityLabel', { name: label })}
+          />
+          <MetricPanel
+            metric="latency"
+            filters={{ asn: network.asn }}
+            title={t('data.charts.latency')}
+            chartLabel={t('data.charts.latencyLabel', { name: label })}
+          />
+        </div>
+      )}
 
       <div className={styles.detail}>
         <div className="np-stack">

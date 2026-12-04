@@ -15,6 +15,7 @@ import {
   type DataTableColumn,
 } from '@netpulse/ui';
 
+import { Withheld } from '@/components/data/Withheld';
 import { useT } from '@/i18n/client';
 
 const NO_FILTERS = {};
@@ -60,7 +61,7 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
       {
         id: 'nodes_online',
         header: t('networks.columns.nodes'),
-        cell: (row) => <Value value={row.nodes_online} unit="integer" />,
+        cell: (row) => (row.suppressed ? <Withheld /> : <Value value={row.nodes_online} unit="integer" />),
         align: 'end',
         width: 130,
       },
