@@ -3,5 +3,6 @@
   {"prefix": "10.231.2.0/24", "country": "DE", "continent": "EU", "region_code": "HE", "region_name": "Hesse", "city": "Frankfurt am Main", "lat": 50.1213, "lon": 8.6974, "asn": 65002, "as_name": "E2E Test Network B", "network_type": "DC"},
   {"prefix": "10.231.3.0/24", "country": "DE", "continent": "EU", "region_code": "HE", "region_name": "Hesse", "city": "Frankfurt am Main", "lat": 50.1027, "lon": 8.6439, "asn": 65003, "as_name": "E2E Test Network C", "network_type": "MOB"},
   {"prefix": "10.231.4.0/24", "country": "FR", "continent": "EU", "region_code": "IDF", "region_name": "Ile-de-France", "city": "Paris", "lat": 48.8566, "lon": 2.3522, "asn": 65004, "as_name": "E2E Test Network D", "network_type": "RES"},
-  {"prefix": "10.231.5.0/24", "country": "US", "continent": "NA", "region_code": "NY", "region_name": "New York", "city": "New York", "lat": 40.7128, "lon": -74.0060, "asn": 65005, "as_name": "E2E Test Network E", "network_type": "DC"}
+  {"prefix": "10.231.5.0/24", "country": "US", "continent": "NA", "region_code": "NY", "region_name": "New York", "city": "New York", "lat": 40.7128, "lon": -74.0060, "asn": 65005, "as_name": "E2E Test Network E", "network_type": "DC"},
+  {"prefix": "10.231.6.0/24", "country": "GB", "continent": "EU", "region_code": "ENG", "region_name": "England", "city": "London", "lat": 51.5072, "lon": -0.1276, "asn": 65006, "as_name": "E2E Test Network F", "network_type": "DC"}
 ]

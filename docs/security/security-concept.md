@@ -678,7 +678,7 @@ Node lifecycle events that no person caused (status changes, renames, address ch
 | Topic | Rule | Where |
 |---|---|---|
 | Go and npm dependencies | `go.sum` and `pnpm-lock.yaml` pin versions and hashes. CI installs with `--frozen-lockfile` | module roots, repository root |
-| Base images | every `FROM` and every `image:` of a third party is pinned as `tag@sha256:<digest>` of the multi-arch index, also the Dockerfile frontend in `# syntax=` | `backend/Dockerfile`, `agent/Dockerfile`, `apps/*/Dockerfile`, `tests/e2e/target/Dockerfile`, `infrastructure/docker/compose*.yml`, `tests/e2e/compose.yml` |
+| Base images | every `FROM` and every `image:` of a third party is pinned as `tag@sha256:<digest>` of the multi-arch index, also the Dockerfile frontend in `# syntax=` | `backend/Dockerfile`, `agent/Dockerfile`, `apps/*/Dockerfile`, `tests/e2e/target/Dockerfile`, `tests/load/Dockerfile`, `infrastructure/docker/compose*.yml`, `tests/e2e/compose.yml`, `tests/load/compose.yml` |
 | GitHub Actions | pinned by commit SHA, the version as a comment | `.github/workflows/*.yml` |
 | Updates | Dependabot opens grouped pull requests once a week for Go modules, the pnpm workspace, base images in Dockerfiles and Compose files, and actions. It changes tag and digest, or version and commit, together | `.github/dependabot.yml` |
 | Known vulnerabilities | `govulncheck` for `protocol`, `agent` and `backend` (only code that is called counts), `pnpm audit --prod --audit-level high`. On every pull request, on `main` and every Monday | `.github/workflows/supply-chain.yml`, govulncheck pinned in `.github/tools/go.mod` |

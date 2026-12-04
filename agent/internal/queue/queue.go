@@ -162,7 +162,9 @@ func parseSegmentName(name string) (segment, bool) {
 	if n, err := fmt.Sscanf(core, "%d-%d-%d", &s.seq, &s.count, &s.bytes); err != nil || n != 3 {
 		return segment{}, false
 	}
-	if s.count <= 0 || s.bytes <= 0 || s.bytes > maxSegmentRawBytes || name != segmentName(s.seq, s.count, s.bytes) {
+	// Every result has at least one byte, so a name that announces more
+	// results than bytes was not written by Push.
+	if s.count <= 0 || s.bytes <= 0 || s.bytes > maxSegmentRawBytes || int64(s.count) > s.bytes || name != segmentName(s.seq, s.count, s.bytes) {
 		return segment{}, false
 	}
 	return s, true
@@ -304,7 +306,7 @@ func readSegment(path string, seg segment) ([][]byte, error) {
 		return nil, err
 	}
 	defer zr.Close()
-	out := make([][]byte, 0, seg.count)
+	out := make([][]byte, 0, min(seg.count, 4096)) // the count comes from a file name
 	br := bufio.NewReaderSize(io.LimitReader(zr, maxSegmentRawBytes+int64(seg.count)+1), 64<<10)
 	for {
 		line, err := br.ReadBytes('\n')

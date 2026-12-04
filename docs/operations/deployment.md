@@ -38,9 +38,11 @@ server leave it at `all`.
 
 ## Requirements
 
-All numbers in this section are estimates. Nobody has measured a NetPulse installation under
-load yet (`../architecture/scalability.md`, planned load tests). Treat them as a starting point
-and watch the real usage.
+All numbers in this section are estimates. The only measurements so far are local load tests on
+one developer machine (`../architecture/scalability.md`, section "Load tests"): up to 2,000
+simulated nodes with the built-in catalog on one host, no component saturated, ClickHouse the
+largest container at under 700 MiB. They cover the node count, not the results volume of a large
+catalog. Treat the table as a starting point and watch the real usage.
 
 | Network size | CPU | Memory | Disk | Note |
 |---|---|---|---|---|

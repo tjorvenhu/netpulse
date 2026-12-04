@@ -1,0 +1,99 @@
+name: Fuzz
+
+# Runs every Go fuzz test for a few minutes. go test ./... in ci.yml runs only
+# the seed corpus (f.Add and testdata/fuzz). A failing input is uploaded as an
+# artifact: copy it to <package>/testdata/fuzz/<FuzzName>/ and it becomes a
+# regression test.
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: "Time per fuzzer (go test -fuzztime)"
+        default: "2m"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: ${{ matrix.fuzz }} (${{ matrix.module }}/${{ matrix.pkg }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include:
+          - { module: protocol, pkg: ".", fuzz: FuzzVerifyKeyList }
+          - { module: protocol, pkg: ".", fuzz: FuzzResponseSignatures }
+          - { module: protocol, pkg: ".", fuzz: FuzzDecodePublicKey }
+          - { module: protocol, pkg: ".", fuzz: FuzzReleaseManifest }
+          - { module: protocol, pkg: ".", fuzz: FuzzCompareVersions }
+          - { module: protocol, pkg: ".", fuzz: FuzzParseReleaseKeys }
+          - { module: protocol, pkg: ".", fuzz: FuzzPlanJSON }
+          - { module: agent, pkg: internal/plan, fuzz: FuzzVerifyAndCheck }
+          - { module: agent, pkg: internal/netguard, fuzz: FuzzCheckAddr }
+          - { module: agent, pkg: internal/netguard, fuzz: FuzzCheckHost }
+          - { module: agent, pkg: internal/netguard, fuzz: FuzzBlocklist }
+          - { module: agent, pkg: internal/netguard, fuzz: FuzzParseAllowPrivate }
+          - { module: agent, pkg: internal/netguard, fuzz: FuzzValidHostname }
+          - { module: agent, pkg: internal/modules/dns, fuzz: FuzzParams }
+          - { module: agent, pkg: internal/modules/dns, fuzz: FuzzStreamResponse }
+          - { module: agent, pkg: internal/modules/http, fuzz: FuzzDecodeParams }
+          - { module: agent, pkg: internal/modules/http, fuzz: FuzzNextHop }
+          - { module: agent, pkg: internal/modules/http, fuzz: FuzzResponse }
+          - { module: agent, pkg: internal/modules/ping, fuzz: FuzzParse }
+          - { module: agent, pkg: internal/modules/ping, fuzz: FuzzDecodeParams }
+          - { module: agent, pkg: internal/modules/ntp, fuzz: FuzzParseReply }
+          - { module: agent, pkg: internal/modules/ntp, fuzz: FuzzParams }
+          - { module: agent, pkg: internal/modules/quic, fuzz: FuzzParse }
+          - { module: agent, pkg: internal/modules/tls, fuzz: FuzzDecode }
+          - { module: agent, pkg: internal/modules/traceroute, fuzz: FuzzParseICMP }
+          - { module: agent, pkg: internal/modules/traceroute, fuzz: FuzzParseExtendedError }
+          - { module: agent, pkg: internal/modules/traceroute, fuzz: FuzzEchoRoundTrip }
+          - { module: agent, pkg: internal/update, fuzz: FuzzCheck }
+          - { module: agent, pkg: internal/queue, fuzz: FuzzReadSegment }
+          - { module: backend, pkg: internal/agentapi, fuzz: FuzzDecodeBody }
+          - { module: backend, pkg: internal/agentapi, fuzz: FuzzSigned }
+          - { module: backend, pkg: internal/agentapi, fuzz: FuzzResultBatch }
+          - { module: backend, pkg: internal/agentapi, fuzz: FuzzPlanBlocklist }
+          - { module: backend, pkg: internal/installer, fuzz: FuzzManifest }
+          - { module: backend, pkg: internal/installer, fuzz: FuzzShellQuote }
+          - { module: backend, pkg: internal/registry/netpolicy, fuzz: FuzzCheckAddr }
+          - { module: backend, pkg: internal/registry/netpolicy, fuzz: FuzzCheckHostname }
+          - { module: backend, pkg: internal/registry/netpolicy, fuzz: FuzzBlocklist }
+          - { module: backend, pkg: internal/adminapi/ops, fuzz: FuzzBlockValue }
+          - { module: backend, pkg: internal/adminapi/ops, fuzz: FuzzNormalizeHost }
+          - { module: backend, pkg: internal/adminapi/ops, fuzz: FuzzParamProblems }
+          - { module: backend, pkg: internal/adminapi/intel, fuzz: FuzzCleanManifest }
+          - { module: backend, pkg: internal/adminapi, fuzz: FuzzNodeAction }
+          - { module: backend, pkg: internal/httpx, fuzz: FuzzDecode }
+          - { module: backend, pkg: internal/httpx, fuzz: FuzzCursor }
+          - { module: backend, pkg: internal/httpx, fuzz: FuzzQuery }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: go test -fuzz
+        working-directory: ${{ matrix.module }}
+        env:
+          CGO_ENABLED: "0"
+          FUZZTIME: ${{ inputs.fuzztime || '2m' }}
+        run: go test -run '^$' -fuzz '^${{ matrix.fuzz }}$' -fuzztime "$FUZZTIME" "./${{ matrix.pkg }}"
+      - name: Upload the failing input
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-${{ matrix.module }}-${{ strategy.job-index }}-${{ matrix.fuzz }}
+          path: ${{ matrix.module }}/${{ matrix.pkg }}/testdata/fuzz
+          if-no-files-found: ignore
+          retention-days: 30

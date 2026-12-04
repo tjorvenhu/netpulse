@@ -288,7 +288,20 @@ func validHostnameSyntax(h string) bool {
 // CheckHost for that. Modules use it for names that are sent but not
 // resolved, such as a TLS server name.
 func ValidHostname(h string) bool {
-	return validHostnameSyntax(strings.TrimSuffix(strings.ToLower(h), "."))
+	return asciiOnly(h) && validHostnameSyntax(strings.TrimSuffix(strings.ToLower(h), "."))
+}
+
+// asciiOnly reports whether s has no byte above 0x7f. It runs before
+// strings.ToLower, which folds a few non-ASCII letters into ASCII ones (the
+// Kelvin sign U+212A becomes "k"), so that such a name cannot pass as the
+// ASCII name and then be sent as it was written.
+func asciiOnly(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // endsInNumber reports whether the last label of h looks like a number to a
@@ -343,6 +356,9 @@ func normalizeHost(host string) (name string, addr netip.Addr, err error) {
 	}
 	if a, perr := netip.ParseAddr(h); perr == nil {
 		return "", a, nil
+	}
+	if !asciiOnly(h) {
+		return blocked(ReasonHostname)
 	}
 	h = strings.TrimSuffix(strings.ToLower(h), ".")
 	if a, perr := netip.ParseAddr(h); perr == nil {

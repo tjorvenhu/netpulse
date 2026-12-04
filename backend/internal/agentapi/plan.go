@@ -505,7 +505,9 @@ func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time, expander *asnE
 // was added.
 func (b *blocklist) addPrefix(p netip.Prefix) bool {
 	p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
-	if slices.Contains(b.cidrs, p) {
+	// An IPv4-mapped prefix longer than /32 becomes invalid when unmapped
+	// and would reach the agent as "invalid Prefix".
+	if !p.IsValid() || slices.Contains(b.cidrs, p) {
 		return false
 	}
 	b.cidrs = append(b.cidrs, p)
@@ -527,7 +529,14 @@ func (b *blocklist) add(kind, value string) {
 		}
 		b.addPrefix(p)
 	case "hostname":
-		value = strings.TrimSuffix(value, ".")
+		// Trimmed on both sides: a leading dot would make the agent read the
+		// entry as a suffix, and ".." would reach it as ".".
+		value = strings.Trim(value, ".")
+		// A name that reads as a prefix ("::0/0") would reach the agent's
+		// guard as a CIDR. The scheduler's matcher refuses such a row too.
+		if _, err := netip.ParsePrefix(value); err == nil {
+			return
+		}
 		if value != "" {
 			b.hosts[value] = true
 			b.wire = append(b.wire, value)

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("hostname")
+string("*..x.example")
+string("x.example")
+int64(0)
