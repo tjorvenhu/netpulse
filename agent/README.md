@@ -359,9 +359,9 @@ a signal, on Linux with SIGTERM.
 Go 1.27.4, a desktop machine with 16 logical CPUs. The Linux run used the `golang:1.27` container
 of Docker Desktop.
 
-The binary sizes in the table are from a build with the four core modules. With `dns`, `ntp`,
-`quic` and `traceroute` linked in as well, the stripped Windows binary is 10.4 MB (measured
-2026-12-04).
+The binary sizes in the table and the image size above are from a build with the four core
+modules. With `dns`, `ntp`, `quic` and `traceroute` linked in as well, the stripped Windows
+binary is 10.4 MB and the image 15.6 MB (measured 2026-12-04).
 
 What these numbers do not show:
 
