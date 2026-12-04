@@ -1,9 +1,11 @@
-import { account, apiDocs, community, coverage, join } from './community';
+import { account, auth } from './account';
+import { apiDocs, community, coverage } from './community';
 import { countries } from './countries';
 import { data } from './data';
 import { explore } from './explore';
 import { globe } from './globe';
 import { ixps } from './ixps';
+import { join } from './join';
 import { overview } from './overview';
 import { cloud, dns, incidents, networks, routing, status } from './pages';
 import { services } from './services';
@@ -35,6 +37,7 @@ export const en = {
   globe,
   join,
   apiDocs,
+  auth,
   account,
   community,
   coverage,

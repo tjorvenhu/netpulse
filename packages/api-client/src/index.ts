@@ -16,6 +16,14 @@ export type * from './types-community';
  */
 export type * as AdminWire from './types-admin';
 export type * as PublicWire from './types-public';
+export type {
+  Export as AccountExport,
+  MFAEnabledResponse,
+  RegisterRequest,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from './types-public';
 export * from './client';
 export * from './errors';
 export * from './transport';
