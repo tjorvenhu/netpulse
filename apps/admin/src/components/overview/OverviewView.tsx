@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Info, OctagonExclamationPoint, TriangleExclamationPoint } from 'lucide-react';
 
-import type { AdminOverview, Envelope, NodeStatus, ObservedState, Problem, Severity } from '@netpulse/api-client';
+import type { AdminAlert, AdminOverview, Envelope, NodeStatus, ObservedState, Problem, Severity } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
@@ -37,7 +37,7 @@ export interface OverviewViewProps {
   problem: Problem | undefined;
 }
 
-type Alert = AdminOverview['alerts'][number];
+type Alert = AdminAlert;
 
 const REFRESH_MS = 30_000;
 
@@ -143,8 +143,26 @@ function LevelIcon({ level }: { level: Alert['level'] }) {
   }
 }
 
+/** The sentence in the language of the page. Codes this build does not know keep the English text of the API. */
+function useAlertText(): (alert: Alert) => { title: string; detail: string } {
+  const t = useT();
+  return (alert) => {
+    const base = `overview.alerts.text.${alert.code}`;
+    const params: Record<string, string | number> = { ...alert.params };
+    if (alert.code === 'incident') {
+      params.status = t.dynamic(`state.incident.${String(params.status)}`, undefined, String(params.status));
+      params.severity = t.dynamic(`state.severity.${String(params.severity)}`, undefined, String(params.severity));
+    }
+    return {
+      title: t.dynamic(`${base}.title`, params, alert.title),
+      detail: t.has(`${base}.detail`) ? t.dynamic(`${base}.detail`, params) : alert.detail,
+    };
+  };
+}
+
 function AlertColumn({ scope, alerts }: { scope: Alert['scope']; alerts: Alert[] }) {
   const t = useT();
+  const text = useAlertText();
   const fmt = useFormatters();
   return (
     <Section
@@ -159,24 +177,27 @@ function AlertColumn({ scope, alerts }: { scope: Alert['scope']; alerts: Alert[]
         </p>
       ) : (
         <ul className={styles.alertList}>
-          {alerts.map((alert, index) => (
-            <li key={`${alert.title}-${index}`} className={styles.alert} data-level={alert.level}>
-              <span className={styles.level}>
-                <LevelIcon level={alert.level} />
-                {t(`overview.alerts.level.${alert.level}`)}
-              </span>
-              <div className={styles.alertText}>
-                {alert.href ? (
-                  <Link href={alert.href} variant="quiet" className={styles.alertTitle}>
-                    {alert.title}
-                  </Link>
-                ) : (
-                  <p className={styles.alertTitle}>{alert.title}</p>
-                )}
-                {alert.detail ? <p className={styles.alertDetail}>{alert.detail}</p> : null}
-              </div>
-            </li>
-          ))}
+          {alerts.map((alert, index) => {
+            const { title, detail } = text(alert);
+            return (
+              <li key={`${alert.code}-${index}`} className={styles.alert} data-level={alert.level}>
+                <span className={styles.level}>
+                  <LevelIcon level={alert.level} />
+                  {t(`overview.alerts.level.${alert.level}`)}
+                </span>
+                <div className={styles.alertText}>
+                  {alert.href ? (
+                    <Link href={alert.href} variant="quiet" className={styles.alertTitle}>
+                      {title}
+                    </Link>
+                  ) : (
+                    <p className={styles.alertTitle}>{title}</p>
+                  )}
+                  {detail ? <p className={styles.alertDetail}>{detail}</p> : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Section>

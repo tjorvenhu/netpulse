@@ -1,4 +1,13 @@
 {
+  "AdminAlert": [
+    "code",
+    "detail",
+    "href",
+    "level",
+    "params",
+    "scope",
+    "title"
+  ],
   "AdminNode": [
     "agent_arch",
     "agent_channel",
@@ -161,11 +170,6 @@
     "agent_versions.nodes",
     "agent_versions.version",
     "alerts",
-    "alerts.detail",
-    "alerts.href",
-    "alerts.level",
-    "alerts.scope",
-    "alerts.title",
     "coverage",
     "coverage.asns",
     "coverage.countries",

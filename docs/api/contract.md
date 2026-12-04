@@ -129,6 +129,13 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
   `reporting {nodes, networks, countries, window_min}` next to `basis`. `basis` stays the English
   sentence; the codes `platform_not_operational`, `no_measurements`, `insufficient_coverage`,
   `no_incidents` and `open_incidents` let a client phrase it in its own language.
+- Each `AdminOverview.alerts` entry carries `code` and `params` next to the English `title` and
+  `detail`. Codes and their params: `nodes_quarantined`, `nodes_pending`, `targets_pending_review`
+  `{count}`; `nodes_offline` `{count, percent}`; `scheduler_failed` `{error}`; `scheduler_stale`,
+  `results_missing`, `results_late` `{minutes}`; `emergency_stop`, `clickhouse_down` `{}`;
+  `incident` `{public_id, status, severity}` (the title stays the incident title); `feed_failing`,
+  `feed_degraded` `{name}`; `component_down`, `component_degraded` `{name, detail}`. A client that
+  does not know a code shows `title` and `detail`.
 
 ### Session routes (both APIs)
 

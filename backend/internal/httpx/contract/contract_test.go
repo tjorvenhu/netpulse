@@ -70,6 +70,7 @@ var registry = map[string]any{
 	"NodeAssignment":      NodeAssignment{},
 	"MeasurementRow":      MeasurementRow{},
 	"AdminOverview":       AdminOverview{},
+	"AdminAlert":          AdminAlert{},
 	"SystemHealth":        SystemHealth{},
 	"AdminTarget":         AdminTarget{},
 	"MeasurementPlan":     MeasurementPlan{},

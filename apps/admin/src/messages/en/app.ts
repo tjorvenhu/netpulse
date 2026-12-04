@@ -81,6 +81,42 @@ export const overview = {
       warning: 'warning',
       critical: 'critical',
     },
+    /** Built from the code and params of an alert. Without a detail entry the detail of the API is shown as is. */
+    text: {
+      nodes_quarantined: {
+        title: '{count, plural, one {# node is} other {# nodes are}} quarantined',
+        detail: 'Their results are not used until an operator releases them.',
+      },
+      nodes_pending: { title: '{count, plural, one {# node waits} other {# nodes wait}} for approval' },
+      nodes_offline: {
+        title: '{count, plural, one {# node is} other {# nodes are}} offline',
+        detail: 'That is {percent} % of the approved nodes.',
+      },
+      scheduler_failed: { title: 'The last scheduler run failed' },
+      scheduler_stale: { title: 'The scheduler has not run for {minutes} minutes' },
+      emergency_stop: {
+        title: 'The emergency stop is active',
+        detail: 'Agents receive stopped plans until the scheduler is resumed.',
+      },
+      targets_pending_review: {
+        title: '{count, plural, one {# target waits} other {# targets wait}} for review',
+        detail: 'Nothing is measured before the review.',
+      },
+      incident: { detail: '{public_id}, {status}, severity {severity}' },
+      feed_failing: { title: 'The feed {name} is failing' },
+      feed_degraded: { title: 'The feed {name} is degraded' },
+      clickhouse_down: {
+        title: 'ClickHouse does not answer',
+        detail: 'Measurement numbers are missing from this page.',
+      },
+      results_missing: {
+        title: 'No results for {minutes} minutes',
+        detail: 'Nodes are online, but the newest stored result is that old.',
+      },
+      results_late: { title: 'Results arrive {minutes} minutes late' },
+      component_down: { title: '{name} is down' },
+      component_degraded: { title: '{name} is degraded' },
+    },
   },
   nodes: {
     title: 'Nodes',

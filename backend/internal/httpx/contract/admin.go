@@ -281,6 +281,10 @@ type AdminAlert struct {
 	Title  string  `json:"title"`
 	Detail string  `json:"detail"`
 	Href   *string `json:"href"`
+	// Code and Params carry what Title and Detail say, so that a client can
+	// phrase it in its own language. Title and Detail stay English.
+	Code   string         `json:"code"`
+	Params map[string]any `json:"params"`
 }
 
 // SystemHealth is GET /api/admin/v1/system/health.

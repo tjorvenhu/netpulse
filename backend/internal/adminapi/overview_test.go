@@ -111,6 +111,7 @@ func TestOverview(t *testing.T) {
 		"critical/internet: Quad9 resolution failures from Germany",
 		"warning/platform: 1 node is quarantined",
 		"info/platform: 1 node waits for approval",
+		"info/platform: 1 target waits for review",
 		"info/platform: The feed PeeringDB is degraded",
 		"info/internet: Elevated latency in France",
 		"info/internet: Ingest lag INTERNAL-ONLY-MARKER",
@@ -139,6 +140,14 @@ func TestOverview(t *testing.T) {
 	}
 	if href := o.Alerts[1].Href; href == nil || *href != "/nodes?status=quarantined" {
 		t.Errorf("href of the quarantine alert: %v", href)
+	}
+	if a := o.Alerts[1]; a.Code != "nodes_quarantined" || a.Params["count"] != float64(1) {
+		t.Errorf("code and params of the quarantine alert: %q %v", a.Code, a.Params)
+	}
+	for _, a := range o.Alerts {
+		if a.Code == "" || a.Params == nil {
+			t.Errorf("alert without code or params: %+v", a)
+		}
 	}
 }
 

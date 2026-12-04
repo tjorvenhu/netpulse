@@ -34,14 +34,6 @@ export interface AdminAPIKey {
   user_id: string | null;
 }
 
-export interface AdminAlert {
-  detail: string;
-  href: string | null;
-  level: string;
-  scope: string;
-  title: string;
-}
-
 export interface AdminCoverageSummary {
   asns: number;
   countries: number;

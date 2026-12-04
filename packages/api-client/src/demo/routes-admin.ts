@@ -1675,13 +1675,16 @@ const LEVEL_RANK = { critical: 0, warning: 1, info: 2 };
 function alerts(world: World): AdminOverview['alerts'] {
   const derived = derive(world);
   const out: AdminOverview['alerts'] = [];
+  // The same codes, params and English sentences as the server (backend/internal/adminapi/overview.go).
   // A problem of the platform stands before an incident of the same level: it may explain the incident.
   if (world.scheduler.emergency_stop) {
     out.push({
       level: 'critical',
       scope: 'platform',
+      code: 'emergency_stop',
+      params: {},
       title: 'The emergency stop is active',
-      detail: 'Agents receive empty plans until the scheduler is resumed.',
+      detail: 'Agents receive stopped plans until the scheduler is resumed.',
       href: '/scheduler',
     });
   }
@@ -1689,19 +1692,20 @@ function alerts(world: World): AdminOverview['alerts'] {
     out.push({
       level: alertLevel(summary.severity),
       scope: 'internet',
+      code: 'incident',
+      params: { public_id: summary.public_id, status: summary.status, severity: summary.severity },
       title: summary.title,
-      detail:
-        summary.nodes_observing > 0
-          ? `${summary.public_id}: ${summary.nodes_affected} of ${summary.nodes_observing} observing nodes are affected. Status: ${summary.status}.`
-          : `${summary.public_id}: seen in routing data, no node measures it. Status: ${summary.status}.`,
+      detail: `${summary.public_id}, ${summary.status}, severity ${summary.severity}`,
       href: `/incidents/${summary.public_id}`,
     });
   }
   out.push({
     level: 'warning',
     scope: 'platform',
-    title: 'Discovery source fails',
-    detail: DISCOVERY_DETAIL,
+    code: 'feed_failing',
+    params: { name: 'PeeringDB' },
+    title: 'The feed PeeringDB is failing',
+    detail: '',
     href: '/discovery',
   });
   const { quarantined, pending } = derived.status;
@@ -1709,8 +1713,10 @@ function alerts(world: World): AdminOverview['alerts'] {
     out.push({
       level: 'warning',
       scope: 'platform',
+      code: 'nodes_quarantined',
+      params: { count: quarantined },
       title: `${quarantined} ${quarantined === 1 ? 'node is' : 'nodes are'} quarantined`,
-      detail: 'Their results do not count until an operator decides.',
+      detail: 'Their results are not used until an operator releases them.',
       href: '/nodes?status=quarantined',
     });
   }
@@ -1718,8 +1724,10 @@ function alerts(world: World): AdminOverview['alerts'] {
     out.push({
       level: 'info',
       scope: 'platform',
+      code: 'nodes_pending',
+      params: { count: pending },
       title: `${pending} ${pending === 1 ? 'node waits' : 'nodes wait'} for approval`,
-      detail: 'A pending node sends heartbeats and receives no plan.',
+      detail: '',
       href: '/nodes?status=pending',
     });
   }
@@ -1728,8 +1736,10 @@ function alerts(world: World): AdminOverview['alerts'] {
     out.push({
       level: 'info',
       scope: 'platform',
+      code: 'targets_pending_review',
+      params: { count: review },
       title: `${review} ${review === 1 ? 'target waits' : 'targets wait'} for review`,
-      detail: 'Discovery found them. Nothing is measured before the review.',
+      detail: 'Nothing is measured before the review.',
       href: '/targets/pending',
     });
   }

@@ -115,14 +115,17 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if n := out.Nodes["quarantined"]; n > 0 {
-		alerts.add("warning", "platform", plural(n, "node is", "nodes are")+" quarantined", "Their results are not used until an operator releases them.", "/nodes?status=quarantined")
+		alerts.add("warning", "platform", "nodes_quarantined", map[string]any{"count": n},
+			plural(n, "node is", "nodes are")+" quarantined", "Their results are not used until an operator releases them.", "/nodes?status=quarantined")
 	}
 	if n := out.Nodes["pending"]; n > 0 {
-		alerts.add("info", "platform", plural(n, "node waits", "nodes wait")+" for approval", "", "/nodes?status=pending")
+		alerts.add("info", "platform", "nodes_pending", map[string]any{"count": n},
+			plural(n, "node waits", "nodes wait")+" for approval", "", "/nodes?status=pending")
 	}
 	if active := out.Nodes["online"] + out.Nodes["degraded"] + out.Nodes["offline"]; active >= 5 && float64(out.Nodes["offline"]) > offlineShareWarn*float64(active) {
-		alerts.add("warning", "platform", plural(out.Nodes["offline"], "node is", "nodes are")+" offline",
-			fmt.Sprintf("That is %d %% of the approved nodes.", 100*out.Nodes["offline"]/active), "/nodes?status=offline")
+		share := 100 * out.Nodes["offline"] / active
+		alerts.add("warning", "platform", "nodes_offline", map[string]any{"count": out.Nodes["offline"], "percent": share},
+			plural(out.Nodes["offline"], "node is", "nodes are")+" offline", fmt.Sprintf("That is %d %% of the approved nodes.", share), "/nodes?status=offline")
 	}
 
 	// Scheduler.
@@ -145,9 +148,28 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 	}
 	switch {
 	case out.Scheduler.LastRunStatus == "failed":
-		alerts.add("critical", "platform", "The last scheduler run failed", runError, "")
+		alerts.add("critical", "platform", "scheduler_failed", map[string]any{"error": runError}, "The last scheduler run failed", runError, "/scheduler")
 	case lastRun != nil && out.Scheduler.LastRunStatus != "running" && now.Sub(*lastRun) > schedulerStaleAfter:
-		alerts.add("warning", "platform", "The scheduler has not run for "+strconv.Itoa(int(now.Sub(*lastRun).Minutes()))+" minutes", "", "")
+		minutes := int(now.Sub(*lastRun).Minutes())
+		alerts.add("warning", "platform", "scheduler_stale", map[string]any{"minutes": minutes},
+			"The scheduler has not run for "+strconv.Itoa(minutes)+" minutes", "", "/scheduler")
+	}
+	var emergency bool
+	if err := pool.QueryRow(ctx, `SELECT coalesce((SELECT value = 'true'::jsonb FROM system_settings WHERE key = 'scheduler.emergency_stop'), false)`).
+		Scan(&emergency); err != nil {
+		return err
+	}
+	if emergency {
+		alerts.add("critical", "platform", "emergency_stop", nil, "The emergency stop is active",
+			"Agents receive stopped plans until the scheduler is resumed.", "/scheduler")
+	}
+	var review int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM targets WHERE status = 'pending_review'`).Scan(&review); err != nil {
+		return err
+	}
+	if review > 0 {
+		alerts.add("info", "platform", "targets_pending_review", map[string]any{"count": review},
+			plural(review, "target waits", "targets wait")+" for review", "Nothing is measured before the review.", "/targets/pending")
 	}
 
 	// Incidents: the open ones, the most severe first.
@@ -168,7 +190,8 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 			case "moderate":
 				level = "warning"
 			}
-			alerts.add(level, "internet", title, publicID+", "+status+", severity "+severity, "/incidents/"+id)
+			alerts.add(level, "internet", "incident", map[string]any{"public_id": publicID, "status": status, "severity": severity},
+				title, publicID+", "+status+", severity "+severity, "/incidents/"+id)
 		}
 		return nil
 	}); err != nil {
@@ -191,9 +214,9 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 		out.Feeds = append(out.Feeds, feed)
 		switch feed.Health {
 		case "failing":
-			alerts.add("warning", "platform", "The feed "+feed.Name+" is failing", "", "")
+			alerts.add("warning", "platform", "feed_failing", map[string]any{"name": feed.Name}, "The feed "+feed.Name+" is failing", "", "/sources")
 		case "degraded":
-			alerts.add("info", "platform", "The feed "+feed.Name+" is degraded", "", "")
+			alerts.add("info", "platform", "feed_degraded", map[string]any{"name": feed.Name}, "The feed "+feed.Name+" is degraded", "", "/sources")
 		}
 		return nil
 	}); err != nil {
@@ -221,13 +244,15 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := a.overviewClickHouse(ctx, now, &out); err != nil {
 		a.d.Logger.Warn("overview: ClickHouse unavailable", "error", err)
-		alerts.add("critical", "platform", "ClickHouse does not answer", "Measurement numbers are missing from this page.", "")
+		alerts.add("critical", "platform", "clickhouse_down", nil, "ClickHouse does not answer", "Measurement numbers are missing from this page.", "")
 	} else if lag := out.Pipeline.IngestLagSec; lag != nil && out.Nodes["online"] > 0 {
 		switch d := time.Duration(*lag) * time.Second; {
 		case d > ingestLagCritical:
-			alerts.add("critical", "platform", "No results for "+strconv.Itoa(int(d.Minutes()))+" minutes", "Nodes are online, but the newest stored result is that old.", "")
+			alerts.add("critical", "platform", "results_missing", map[string]any{"minutes": int(d.Minutes())},
+				"No results for "+strconv.Itoa(int(d.Minutes()))+" minutes", "Nodes are online, but the newest stored result is that old.", "/pipeline")
 		case d > ingestLagWarn:
-			alerts.add("warning", "platform", "Results arrive "+strconv.Itoa(int(d.Minutes()))+" minutes late", "", "")
+			alerts.add("warning", "platform", "results_late", map[string]any{"minutes": int(d.Minutes())},
+				"Results arrive "+strconv.Itoa(int(d.Minutes()))+" minutes late", "", "/pipeline")
 		}
 	}
 
@@ -259,9 +284,9 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 		for _, c := range components {
 			switch c.State {
 			case contract.StateOutage:
-				alerts.add("critical", "platform", c.Name+" is down", c.Detail, "")
+				alerts.add("critical", "platform", "component_down", map[string]any{"name": c.Name, "detail": c.Detail}, c.Name+" is down", c.Detail, "")
 			case contract.StateDegraded:
-				alerts.add("warning", "platform", c.Name+" is degraded", c.Detail, "")
+				alerts.add("warning", "platform", "component_degraded", map[string]any{"name": c.Name, "detail": c.Detail}, c.Name+" is degraded", c.Detail, "")
 			}
 		}
 	}
@@ -332,8 +357,11 @@ func plural(n int, one, many string) string {
 // it us?" is the first question.
 type alertList []contract.AdminAlert
 
-func (l *alertList) add(level, scope, title, detail, href string) {
-	*l = append(*l, contract.AdminAlert{Level: level, Scope: scope, Title: title, Detail: detail, Href: contract.SNE(href)})
+func (l *alertList) add(level, scope, code string, params map[string]any, title, detail, href string) {
+	if params == nil {
+		params = map[string]any{}
+	}
+	*l = append(*l, contract.AdminAlert{Level: level, Scope: scope, Code: code, Params: params, Title: title, Detail: detail, Href: contract.SNE(href)})
 }
 
 func (l alertList) sorted() []contract.AdminAlert {

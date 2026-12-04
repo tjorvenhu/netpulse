@@ -635,7 +635,24 @@ export interface AdminOverview {
   traffic: { estimated_bytes_day: number | null };
   coverage: { score: number | null; countries: number; asns: number };
   /** Ordered by priority. The first question an operator has: is it the Internet or is it us? */
-  alerts: { level: "info" | "warning" | "critical"; scope: "platform" | "internet"; title: string; detail: string; href: string | null }[];
+  alerts: AdminAlert[];
+}
+
+export type AdminAlertCode =
+  | "nodes_quarantined" | "nodes_pending" | "nodes_offline"
+  | "scheduler_failed" | "scheduler_stale" | "emergency_stop" | "targets_pending_review"
+  | "incident" | "feed_failing" | "feed_degraded" | "clickhouse_down"
+  | "results_missing" | "results_late" | "component_down" | "component_degraded";
+
+/** title and detail are English. code and params let a client build the sentence in its own language. */
+export interface AdminAlert {
+  level: "info" | "warning" | "critical";
+  scope: "platform" | "internet";
+  code: AdminAlertCode;
+  params: Record<string, string | number>;
+  title: string;
+  detail: string;
+  href: string | null;
 }
 
 export interface SystemHealth {

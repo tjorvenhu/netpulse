@@ -80,6 +80,41 @@ export const overview = {
       warning: 'Warnung',
       critical: 'kritisch',
     },
+    text: {
+      nodes_quarantined: {
+        title: '{count, plural, one {# Knoten ist} other {# Knoten sind}} in Quarantäne',
+        detail: 'Ihre Ergebnisse zählen nicht, bis jemand aus dem Betrieb sie freigibt.',
+      },
+      nodes_pending: { title: '{count, plural, one {# Knoten wartet} other {# Knoten warten}} auf Freigabe' },
+      nodes_offline: {
+        title: '{count, plural, one {# Knoten ist} other {# Knoten sind}} offline',
+        detail: 'Das sind {percent} % der freigegebenen Knoten.',
+      },
+      scheduler_failed: { title: 'Der letzte Lauf des Schedulers ist fehlgeschlagen' },
+      scheduler_stale: { title: 'Der Scheduler ist seit {minutes} Minuten nicht gelaufen' },
+      emergency_stop: {
+        title: 'Der Not-Aus ist aktiv',
+        detail: 'Agents erhalten angehaltene Pläne, bis der Scheduler wieder läuft.',
+      },
+      targets_pending_review: {
+        title: '{count, plural, one {# Ziel wartet} other {# Ziele warten}} auf Prüfung',
+        detail: 'Vor der Prüfung wird nichts gemessen.',
+      },
+      incident: { detail: '{public_id}, {status}, Schweregrad {severity}' },
+      feed_failing: { title: 'Die Quelle {name} fällt aus' },
+      feed_degraded: { title: 'Die Quelle {name} ist eingeschränkt' },
+      clickhouse_down: {
+        title: 'ClickHouse antwortet nicht',
+        detail: 'Auf dieser Seite fehlen die Messzahlen.',
+      },
+      results_missing: {
+        title: 'Seit {minutes} Minuten keine Ergebnisse',
+        detail: 'Knoten sind online, aber das neueste gespeicherte Ergebnis ist so alt.',
+      },
+      results_late: { title: 'Ergebnisse kommen {minutes} Minuten zu spät' },
+      component_down: { title: '{name} ist ausgefallen' },
+      component_degraded: { title: '{name} ist eingeschränkt' },
+    },
   },
   nodes: {
     title: 'Knoten',
