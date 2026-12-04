@@ -23,6 +23,7 @@ const (
 	tsDir         = "../../packages/api-client/src/"
 	tsPublicFile  = "types-public.ts"
 	tsAdminFile   = "types-admin.ts"
+	tsOpenAPIFile = "types-openapi.ts"
 	tsHandWritten = "types.ts"
 	tsCommunity   = "types-community.ts"
 )
@@ -208,6 +209,102 @@ func writeTS(header string, names []string, schemas map[string]any, imports map[
 	return out.Bytes()
 }
 
+// operationsTS writes, for every operation of the document, the type of the
+// response data (the T of Envelope<T>), of the request body and the names of
+// the query parameters, keyed by "METHOD path". The type tests of the client
+// compare its functions with these.
+func operationsTS(w *tsWriter, paths map[string]any) string {
+	keys := make([]string, 0, len(paths))
+	for p := range paths {
+		keys = append(keys, p)
+	}
+	sort.Strings(keys)
+	var res, body, query strings.Builder
+	for _, p := range keys {
+		item := paths[p].(map[string]any)
+		methods := make([]string, 0, len(item))
+		for m := range item {
+			methods = append(methods, m)
+		}
+		sort.Strings(methods)
+		for _, m := range methods {
+			op := item[m].(map[string]any)
+			key := strconv.Quote(strings.ToUpper(m) + " " + p)
+			data := "void"
+			for code, r := range op["responses"].(map[string]any) {
+				if !strings.HasPrefix(code, "2") {
+					continue
+				}
+				content, _ := r.(map[string]any)["content"].(map[string]any)
+				if env, ok := content["application/json"].(map[string]any); ok {
+					props, _ := env["schema"].(map[string]any)["properties"].(map[string]any)
+					if d, ok := props["data"].(map[string]any); ok {
+						data = w.typeOf(d, "  ")
+					} else {
+						data = "unknown"
+					}
+				} else if len(content) > 0 {
+					data = "string"
+				}
+			}
+			fmt.Fprintf(&res, "  %s: %s;\n", key, data)
+			if rb, ok := op["requestBody"].(map[string]any); ok {
+				s := rb["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+				fmt.Fprintf(&body, "  %s: %s;\n", key, w.typeOf(s, "  "))
+			}
+			var names []string
+			if params, ok := op["parameters"].([]any); ok {
+				for _, v := range params {
+					prm := v.(map[string]any)
+					if prm["in"] == "query" {
+						names = append(names, strconv.Quote(prm["name"].(string)))
+					}
+				}
+			}
+			sort.Strings(names)
+			q := "never"
+			if len(names) > 0 {
+				q = strings.Join(names, " | ")
+			}
+			fmt.Fprintf(&query, "  %s: %s;\n", key, q)
+		}
+	}
+	return "\n/** Response data of every operation, keyed by \"METHOD path\". void: no body (204). string: not JSON. */\n" +
+		"export interface OperationResponses {\n" + res.String() + "}\n" +
+		"\n/** Request body of every operation that takes one. */\n" +
+		"export interface OperationBodies {\n" + body.String() + "}\n" +
+		"\n/** Query parameters every operation reads. */\n" +
+		"export interface OperationQueries {\n" + query.String() + "}\n"
+}
+
+// generateOpenAPITS writes every schema of the document, the ones types.ts
+// declares by hand included, and the operation maps. Nothing is imported: the
+// file is what the server sends, for the type tests that hold the
+// hand-written types and the client functions against it.
+func generateOpenAPITS(t *testing.T) []byte {
+	t.Helper()
+	doc := openapi.Generate(openapi.Info{Title: "NetPulse API", Version: "1"}, mounted())
+	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
+	paths := doc["paths"].(map[string]any)
+	names := make([]string, 0, len(schemas))
+	for n := range schemas {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	const head = "/**\n * Every schema of backend/api/openapi.yaml and the operations of both APIs,\n" +
+		" * as the server sends them today, including the shapes types.ts writes by hand.\n" +
+		" * For type tests only (contract.test-d.ts): the client keeps using types.ts.\n *\n" +
+		" * Generated from the Go types of the handlers. Do not edit:\n" +
+		" *   cd backend && go test ./api -run TestTypeScript -update\n" +
+		" * Strings with a fixed vocabulary are typed as string.\n */\n"
+	out := writeTS(head, names, schemas, map[string]string{})
+	w := &tsWriter{local: map[string]bool{}, imports: map[string]string{}, used: map[string]bool{}}
+	for _, n := range names {
+		w.local[n] = true
+	}
+	return append(out, []byte(operationsTS(w, paths))...)
+}
+
 func generateTS(t *testing.T) (public, admin []byte) {
 	t.Helper()
 	hand, community := declaredIn(t, tsHandWritten), declaredIn(t, tsCommunity)
@@ -300,7 +397,8 @@ func TestTypeScriptImportsMatchTypesTS(t *testing.T) {
 // The generated TypeScript files are what the Go types produce.
 func TestTypeScriptIsCurrent(t *testing.T) {
 	public, admin := generateTS(t)
-	for file, want := range map[string][]byte{tsPublicFile: public, tsAdminFile: admin} {
+	files := map[string][]byte{tsPublicFile: public, tsAdminFile: admin, tsOpenAPIFile: generateOpenAPITS(t)}
+	for file, want := range files {
 		if *update {
 			if err := os.WriteFile(tsDir+file, want, 0o644); err != nil {
 				t.Fatal(err)

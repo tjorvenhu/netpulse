@@ -204,6 +204,16 @@ describe('chooseAxisFormat', () => {
     expect(axis.unit).toBe('MB');
     expect(axis.format(1_500_000)).toBe('1.5');
     expect(chooseAxisFormat('bytes', 800, fmt).unit).toBe('B');
+    const memory = chooseAxisFormat('megabytes', 1800, fmt);
+    expect(memory.unit).toBe('GB');
+    expect(memory.format(900)).toBe('0.9');
+    expect(chooseAxisFormat('megabytes', 300, fmt).unit).toBe('MB');
+  });
+
+  it('writes rates per minute', () => {
+    const rate = chooseAxisFormat('per_minute', 4200, fmt);
+    expect(rate.unit).toBe('/min');
+    expect(rate.format(4200)).toBe('4,200');
   });
 
   it('falls back to plain numbers without a unit', () => {

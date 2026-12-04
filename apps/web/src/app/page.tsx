@@ -9,7 +9,8 @@ export default async function OverviewPage() {
   const [overview, availability, resolvers, globe] = await Promise.all([
     settle(api.public.overview()),
     settle(api.public.timeseries('availability', { range: '24h' })),
-    settle(api.public.dns.list({ limit: 8, sort: '-nodes_reporting' })),
+    // All of the first page: the resolver table picks the most observed ones.
+    settle(api.public.dns.list({ limit: 200 })),
     settle(api.public.globe()),
   ]);
 

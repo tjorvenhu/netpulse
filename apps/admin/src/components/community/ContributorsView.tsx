@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { AdminContributor, AdminContributorDetail, Envelope } from '@netpulse/api-client';
+import type { AdminContributor, AdminContributorDetail, ContributorListParams, Envelope } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   DataTable,
@@ -30,7 +30,10 @@ export function ContributorsView({ initial }: ContributorsViewProps) {
   const t = useT();
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [q, setQ] = useState('');
-  const params = useMemo(() => ({ flag: filters.flag?.[0], q: q || undefined }), [filters, q]);
+  const params = useMemo<ContributorListParams>(
+    () => ({ flag: filters.flag?.[0] as ContributorListParams['flag'], q: q || undefined }),
+    [filters, q],
+  );
   const { table } = useListTable(
     'admin/community/contributors',
     (api, request, signal) => api.admin.community.contributors.list({ ...params, ...request }, { signal }),

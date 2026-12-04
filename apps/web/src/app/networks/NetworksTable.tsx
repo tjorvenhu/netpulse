@@ -25,7 +25,8 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
   const { table } = useListTable(
     'public/networks',
     (api, request, signal) => api.public.networks.list({ ...request, q }, { signal }),
-    { initial, params: { q }, defaultSort: { id: 'nodes_online', desc: true } },
+    // The API lists networks by nodes online and does not sort on request.
+    { initial, params: { q } },
   );
 
   const columns = useMemo<DataTableColumn<NetworkSummary>[]>(
@@ -34,17 +35,15 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
         id: 'asn',
         header: t('networks.columns.asn'),
         cell: (row) => <AsnLabel asn={row.asn} />,
-        sortable: true,
         width: 110,
         hideable: false,
       },
-      { id: 'name', header: t('networks.columns.name'), accessor: (row) => row.name, sortable: true, width: 240 },
+      { id: 'name', header: t('networks.columns.name'), accessor: (row) => row.name, width: 240 },
       { id: 'org_name', header: t('networks.columns.org'), accessor: (row) => row.org_name, width: 240, defaultHidden: true },
       {
         id: 'country',
         header: t('networks.columns.country'),
         cell: (row) => <CountryLabel code={row.country} />,
-        sortable: true,
         width: 180,
       },
       {
@@ -63,7 +62,6 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
         header: t('networks.columns.nodes'),
         cell: (row) => <Value value={row.nodes_online} unit="integer" />,
         align: 'end',
-        sortable: true,
         width: 130,
       },
       {
@@ -71,7 +69,6 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
         header: t('networks.columns.latency'),
         cell: (row) => <Value value={row.median_latency_ms} unit="ms" />,
         align: 'end',
-        sortable: true,
         width: 150,
       },
       {
@@ -79,7 +76,6 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
         header: t('networks.columns.loss'),
         cell: (row) => <Value value={row.loss_pct} unit="percent" />,
         align: 'end',
-        sortable: true,
         width: 110,
       },
       {

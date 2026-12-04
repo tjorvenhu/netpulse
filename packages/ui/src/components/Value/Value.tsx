@@ -13,8 +13,8 @@ export interface ValueProps {
   /** null and undefined render as "no data". */
   value: number | null | undefined;
   /**
-   * How to format: a unit of the API (ms, percent, ratio, count, per_sec, bytes) or integer,
-   * compact (12.4K), decimal, duration (seconds as "3d 4h").
+   * How to format: a unit of the API (ms, percent, ratio, count, per_sec, per_minute, bytes,
+   * megabytes) or integer, compact (12.4K), decimal, duration (seconds as "3d 4h").
    */
   unit?: ValueUnit;
   /** Custom formatting. Wins over `unit`. */

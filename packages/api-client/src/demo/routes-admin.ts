@@ -19,10 +19,10 @@ import type {
   PlanSimulation,
   SchedulerBucket,
   SchedulerStatus,
-  Series,
   Severity,
   SystemHealth,
   TargetCategory,
+  TimeseriesResponse,
   TrustLevel,
 } from '../types';
 import type { BulkNodeResult } from '../types-additions';
@@ -1035,7 +1035,7 @@ export function nodeMeasurementList(ctx: Ctx): Reply<MeasurementRow[]> {
   };
 }
 
-export function nodeMetricSeries(ctx: Ctx): Reply<Series[]> {
+export function nodeMetricSeries(ctx: Ctx): Reply<TimeseriesResponse> {
   const { node, clock } = findNode(ctx);
   const live = node.live.uptime_sec === null ? clock.live : node.live;
   return { data: nodeMetrics(ctx.world, node, live, parseRange(ctx.query, '24h'), ctx.now) };

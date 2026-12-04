@@ -12,7 +12,7 @@ export const generateMetadata = titled('incidents.title');
 export default async function IncidentsPage() {
   const { t } = await getI18n();
   const api = await getApi();
-  const first = await settle(api.public.incidents.list({ limit: 50, sort: '-started_at' }));
+  const first = await settle(api.public.incidents.list({ limit: 50 }));
 
   return (
     <div className="np-page np-stack">

@@ -240,7 +240,7 @@ export function PlanForm({ isOpen, onOpenChange, plan, onSaved }: PlanFormProps)
     }
     setSimulating(true);
     try {
-      const result = await api.admin.plans.simulate(plan ? { ...body, id: plan.id } : body);
+      const result = await api.admin.plans.simulate(body);
       setSimulation(result.data);
     } catch (cause) {
       const apiError = toApiError(cause);

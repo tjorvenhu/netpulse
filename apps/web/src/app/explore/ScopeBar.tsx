@@ -43,7 +43,7 @@ export function ScopeBar({ scope, onChange }: { scope: Scope; onChange: (scope: 
   const fmt = useFormatters();
   const api = useApiClient();
   const countries = useQuery('public/countries?limit=200', (client, signal) =>
-    client.public.countries.list({ limit: 200 }, { signal }),
+    client.public.countries.list({ signal }),
   );
 
   const countryItems = useMemo<SelectItem[]>(

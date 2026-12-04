@@ -6,7 +6,7 @@ export interface ValueParts {
   unit: string;
 }
 
-export type SeriesUnit = 'ms' | 'percent' | 'count' | 'per_sec' | 'bytes' | 'ratio';
+export type SeriesUnit = 'ms' | 'percent' | 'count' | 'per_sec' | 'per_minute' | 'bytes' | 'megabytes' | 'ratio';
 
 export interface DateTimeOptions {
   /** IANA time zone. Default "UTC". Pass "local" for the zone of the runtime. */
@@ -183,8 +183,12 @@ export function createFormatters(locale: Locale): Formatters {
           return formatters.percent(value);
         case 'bytes':
           return formatters.bytes(value);
+        case 'megabytes':
+          return formatters.bytes(value * 1e6);
         case 'per_sec':
           return formatters.perSecond(value);
+        case 'per_minute':
+          return { ...formatters.perSecond(value), unit: '/min' };
         case 'count':
           return { value: Math.abs(value) >= 100_000 ? formatters.compact(value) : formatters.integer(value), unit: '' };
       }

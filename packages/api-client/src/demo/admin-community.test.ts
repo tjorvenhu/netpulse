@@ -19,6 +19,7 @@ describe('admin community: contributors', () => {
     for (const code of codes) expect(['prefix_cluster', 'enrollment_burst', 'identical_capabilities', 'score_jump']).toContain(code);
     const cluster = await client.admin.community.contributors.list({ flag: 'prefix_cluster', limit: 200 });
     expect(cluster.data.every((row) => row.flags.some((flag) => flag.code === 'prefix_cluster'))).toBe(true);
+    // @ts-expect-error the server knows no such flag
     expect((await problemOf(client.admin.community.contributors.list({ flag: 'same_prefix_cluster' }))).fieldErrors).toHaveProperty('flag');
     expect((await problemOf(client.admin.community.contributors.list({ sort: 'email' }))).fieldErrors).toHaveProperty('sort');
     const byNodes = (await client.admin.community.contributors.list({ sort: '-nodes', limit: 50 })).data.map((row) => row.nodes_total);

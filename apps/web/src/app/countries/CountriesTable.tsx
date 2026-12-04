@@ -44,7 +44,7 @@ export function CountriesTable({ initial }: { initial: Envelope<CountrySummary[]
   const [sort, setSort] = useState<DataTableSort | null>({ id: 'nodes_online', desc: true });
   const { table } = useListTable(
     'public/countries',
-    (api, request, signal) => api.public.countries.list(request, { signal }),
+    (api, _request, signal) => api.public.countries.list({ signal }),
     { initial, defaultSort: { id: 'nodes_online', desc: true }, pageSize: 200 },
   );
 
