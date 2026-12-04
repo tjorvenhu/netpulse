@@ -118,7 +118,7 @@ export const FALLBACK_THEME: GlobeTheme = {
   seq: [hex("#12303a"), hex("#17505a"), hex("#1f7474"), hex("#2f9c88"), hex("#57c59a"), hex("#9be6b4")],
 };
 
-const TOKENS: Record<Exclude<keyof GlobeTheme, "severity" | "seq">, string> = {
+export const THEME_TOKENS: Record<Exclude<keyof GlobeTheme, "severity" | "seq">, string> = {
   space: "--np-globe-space",
   bg: "--np-bg",
   surface: "--np-surface",
@@ -154,8 +154,8 @@ export function readTheme(element: Element | null): GlobeTheme {
     return (raw && parseColor(raw)) || fallback;
   };
   const theme = { ...FALLBACK_THEME } as { -readonly [K in keyof GlobeTheme]: GlobeTheme[K] };
-  for (const key of Object.keys(TOKENS) as (keyof typeof TOKENS)[]) {
-    theme[key] = read(TOKENS[key], FALLBACK_THEME[key]);
+  for (const key of Object.keys(THEME_TOKENS) as (keyof typeof THEME_TOKENS)[]) {
+    theme[key] = read(THEME_TOKENS[key], FALLBACK_THEME[key]);
   }
   const severity = { ...FALLBACK_THEME.severity };
   for (const level of SEVERITIES) severity[level] = read(`--np-sev-${level}`, FALLBACK_THEME.severity[level]);
