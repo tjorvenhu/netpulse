@@ -304,7 +304,8 @@ func TestMountWithoutDependencies(t *testing.T) {
 func TestHandlersWithoutDatabase(t *testing.T) {
 	a := New(core.Deps{})
 	for name, h := range map[string]httpx.HandlerFunc{"targets": a.listTargets, "pending": a.pendingTargets, "providers": a.listProviders,
-		"entities": a.listEntities, "blocklist": a.listBlocklist, "sources": a.listSources, "runs": a.listRuns} {
+		"entities": a.listEntities, "blocklist": a.listBlocklist, "sources": a.listSources, "runs": a.listRuns,
+		"plans": a.listPlans, "scheduler": a.getScheduler, "assignments": a.listAssignments} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 		if rec.Code != 503 {
@@ -318,6 +319,9 @@ func TestHandlersWithoutDatabase(t *testing.T) {
 		"create target":   {a.createTarget, `{"name":"X","slug":"xx","category":"service","host":"www.example.org","protocols":["ping"]}`},
 		"create provider": {a.createProvider, `{"name":"X","slug":"xx"}`},
 		"create block":    {a.createBlock, `{"kind":"hostname","value":"www.example.org","reason":"test"}`},
+		"create plan":     {a.createPlan, `{"name":"X","measurement_type":"ping","target_selector":{"tags":["x"]}}`},
+		"emergency stop":  {a.emergencyStop, `{"reason":"test of the stop"}`},
+		"resume":          {a.emergencyResume, ``},
 	} {
 		rec := httptest.NewRecorder()
 		c.h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader(c.body)))
