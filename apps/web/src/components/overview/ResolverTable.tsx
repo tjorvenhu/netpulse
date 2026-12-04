@@ -73,6 +73,7 @@ export function ResolverTable({ initial }: { initial: Envelope<TargetStats[]> | 
         // The table can be wider than the column. Keyboard users scroll the box after focusing it.
         <div
           className={styles.scroll}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
           role="region"
           aria-label={t('table.scrollBox', { name: t('overview.resolvers.title') })}

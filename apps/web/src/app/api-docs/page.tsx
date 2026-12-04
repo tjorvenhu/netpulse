@@ -83,28 +83,30 @@ export default async function ApiDocsPage() {
         >
           <div
             className="site-table-scroll"
+            // Scrollable regions must be reachable by keyboard.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
             tabIndex={0}
             role="region"
             aria-label={t('table.scrollBox', { name: t('apiDocs.endpointsTitle') })}
           >
-          <table className="site-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('apiDocs.method')}</th>
-                <th scope="col">{t('apiDocs.path')}</th>
-                <th scope="col">{t('apiDocs.returns')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ENDPOINTS.map(([path, returns]) => (
-                <tr key={path}>
-                  <td className="np-mono">GET</td>
-                  <td className="np-mono">{path}</td>
-                  <td className="np-mono">{returns}</td>
+            <table className="site-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('apiDocs.method')}</th>
+                  <th scope="col">{t('apiDocs.path')}</th>
+                  <th scope="col">{t('apiDocs.returns')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {ENDPOINTS.map(([path, returns]) => (
+                  <tr key={path}>
+                    <td className="np-mono">GET</td>
+                    <td className="np-mono">{path}</td>
+                    <td className="np-mono">{returns}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Section>
       </div>
