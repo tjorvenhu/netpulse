@@ -30,6 +30,7 @@ export const intel = {
     ipv6_divergence: 'IPv6 fails, IPv4 works',
     ipv4_divergence: 'IPv4 fails, IPv6 works',
     external_status: 'External status page',
+    external_signal: 'Signal of another observatory',
     success_rate_drop: 'Success rate drop',
     node_failure: 'Node failure',
     coverage_drop: 'Coverage drop',

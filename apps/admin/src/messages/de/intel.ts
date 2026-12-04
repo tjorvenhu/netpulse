@@ -29,6 +29,7 @@ export const intel = {
     ipv6_divergence: 'IPv6 scheitert, IPv4 läuft',
     ipv4_divergence: 'IPv4 scheitert, IPv6 läuft',
     external_status: 'Externe Statusseite',
+    external_signal: 'Signal einer anderen Beobachtungsstelle',
     success_rate_drop: 'Erfolgsquote gesunken',
     node_failure: 'Knotenfehler',
     coverage_drop: 'Abdeckung eingebrochen',

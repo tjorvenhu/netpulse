@@ -73,6 +73,14 @@ Corroborating anomalies attach to every group they overlap with:
 
 - `external` (status page of provider P): groups with key `provider:P` and target groups whose
   target belongs to P.
+- `external`, kind `external_signal` (outage signal of an external observatory, IODA or Cloudflare
+  Radar, for a network or a country): an observer ASN group of that network; an observer country
+  group of that country, or of a network among the affected ASNs of its primary anomalies; a
+  target side group whose target is in that network, or whose primary anomalies list that network
+  among the affected ASNs. A country alone does not attach to the target side: a target seen
+  failing from many countries is not explained by an outage in one of them. A signal that ended
+  before the earliest onset of the group does not attach. `Correlate` never forms a group from
+  signals, so a signal alone never opens an incident.
 - `routing`: groups with a target listed in `details.routing.related_targets`, a target whose ASN
   is the origin or the previous origin, or an observer group for an ASN in
   `details.routing.related_asns`.
@@ -164,7 +172,7 @@ P  independent perspectives
                   N = affected nodes in the network or country, T = distinct target networks failing
 E  effect size: largest details.effect of the primary anomalies (0..1)
 D  duration: min(1, seconds since started_at / 600)
-C  corroboration: min(1, 0.5*[routing event] + 0.5*[status page event] + 0.3*[path change burst])
+C  corroboration: min(1, 0.5*[routing event] + 0.5*[status page event or external signal] + 0.3*[path change burst])
 Q  coverage and data quality: min(1, nodes_observing/10) * (reliable affected nodes / affected nodes)
 ```
 
@@ -200,7 +208,11 @@ when the evidence is only node dropout, else `degraded`. The platform incident i
   `traceroute_change`, `external_status`, `node_dropout`), updated while the anomaly is open,
   classification `observation`. One row per hypothesis rule (kind `measurement_summary`,
   classification `hypothesis`). Diagnostic findings are `diagnostic_result`. A linked status page
-  event that names the cause is `confirmed`.
+  event that names the cause is `confirmed`. A linked signal of an external observatory is kind
+  `external_status` with classification `observation` (somebody else's measurement, not an official
+  statement of the provider). Its `data` carries `anomaly_kind = external_signal`, `signal_id`,
+  `source_id`, `source`, `license`, `attribution` and `url`. It adds an `evidence_added` timeline
+  event, not `external_status`, and it never becomes `analysis.confirmed_cause`.
 - `incident_entities`: targets, providers, ASNs, countries, prefixes with role `affected`,
   `suspected_origin` or `related`. On observer incidents the failing targets are `related`, not
   `affected`: the target is not blamed.
