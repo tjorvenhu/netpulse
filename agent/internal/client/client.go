@@ -377,6 +377,25 @@ func (c *Client) FetchPlan(ctx context.Context) (*protocol.SignedPlan, error) {
 	return &out, nil
 }
 
+// ControllerKeysResponse is the answer of protocol.PathControllerKey.
+type ControllerKeysResponse struct {
+	ControllerKeys []protocol.ControllerKey `json:"controller_keys"`
+	ServerTime     time.Time                `json:"server_time"`
+}
+
+// FetchControllerKeys asks the controller for its plan signing keys. The
+// request is signed; the answer is only as trustworthy as the TLS channel it
+// came over. The caller decides what to pin.
+func (c *Client) FetchControllerKeys(ctx context.Context) ([]protocol.ControllerKey, error) {
+	var out ControllerKeysResponse
+	sent, received, err := c.do(ctx, call{method: http.MethodGet, path: protocol.PathControllerKey, signed: true}, &out)
+	if err != nil {
+		return nil, err
+	}
+	c.d.Clock.Observe(out.ServerTime, sent, received)
+	return out.ControllerKeys, nil
+}
+
 // RawBatch is protocol.ResultBatch with results that are already encoded.
 type RawBatch struct {
 	BatchID     string            `json:"batch_id"`

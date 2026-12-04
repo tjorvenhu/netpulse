@@ -44,6 +44,10 @@ const (
 	rediscoverEvery  = 6 * time.Hour
 	maxSeenCommands  = 256
 	maxPinnedKeys    = 8
+	// The controller's key list is fetched this often, and at most this
+	// often when a plan names a key that is not pinned.
+	keyRefreshEvery = 12 * time.Hour
+	keyRefreshGap   = 10 * time.Minute
 
 	// One upload stays below the protocol limits even when the queue
 	// hands out a whole segment more than asked for.
@@ -69,6 +73,8 @@ type TestKnobs struct {
 	MinTaskIntervalSec int
 	Phase              func(taskID string, interval time.Duration) time.Duration
 	GuardLookup        netguard.LookupFunc
+	KeyRefreshEvery    time.Duration
+	KeyRefreshGap      time.Duration
 	// AnchorAnyPort lets anchors use any port
 	// (netguard.Options.TestAnchorAnyPort), for targets on random loopback
 	// ports.
@@ -132,6 +138,8 @@ type Engine struct {
 	forcePlan       bool
 	forceCaps       bool
 	announcedUpdate string
+	keysFetchedAt   time.Time
+	keysTriggeredAt time.Time
 
 	wake      chan struct{}
 	kick      chan struct{}
@@ -654,6 +662,91 @@ func (e *Engine) enroll(ctx context.Context) error {
 	return nil
 }
 
+// refreshKeys fetches the controller's plan signing keys and pins those that
+// are new, in addition to the pinned ones. It reports whether a key was added.
+//
+// The answer is not signed by a pinned key (the controller does not sign it),
+// so it is trusted as much as the enrollment answer: it came over TLS in reply
+// to a signed request. Pinned keys are never removed or replaced, so a forged
+// answer cannot take a key away, and keys pinned from the operator's
+// configuration are never extended from the network.
+func (e *Engine) refreshKeys(ctx context.Context) bool {
+	e.keysFetchedAt = e.o.Now()
+	e.mu.Lock()
+	fromConfig := e.st.KeysFromConfig
+	e.mu.Unlock()
+	if fromConfig {
+		return false
+	}
+	offered, err := e.cl.FetchControllerKeys(ctx)
+	if err != nil {
+		switch client.CodeOf(err) {
+		case client.CodeRevoked:
+			e.revoke("controller answered: revoked")
+		case client.CodeUnknownNode:
+			e.reenroll.Store(true)
+		}
+		e.log.Warn("controller keys not fetched", "error", err.Error())
+		return false
+	}
+	e.mu.Lock()
+	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(offered), e.clock.Now())
+	if len(m.added) > 0 {
+		e.st.ControllerKeys, e.dirty = merged, true
+	}
+	e.mu.Unlock()
+	if len(m.conflicts) > 0 {
+		e.log.Warn("the controller announces a pinned key id with another key: not pinned", "key_ids", m.conflicts)
+	}
+	if m.noRoom > 0 {
+		e.log.Warn("no room to pin more controller keys", "dropped", m.noRoom, "pinned", maxPinnedKeys)
+	}
+	if len(m.added) == 0 {
+		return false
+	}
+	e.log.Warn("new controller plan signing keys pinned in addition to the existing ones", "key_ids", m.added)
+	e.save()
+	return true
+}
+
+type keyMerge struct {
+	added     []string
+	conflicts []string
+	noRoom    int
+}
+
+// mergeKeys adds the offered keys that are new to the pinned ones. A pinned
+// key stays as it is. An offered key that is expired, or that reuses the ID
+// of a pinned key with another public key, is not taken. When the list is
+// full, an expired pinned key makes room; otherwise the new key is dropped.
+func mergeKeys(pinned, offered []protocol.ControllerKey, now time.Time) ([]protocol.ControllerKey, keyMerge) {
+	out := slices.Clone(pinned)
+	var m keyMerge
+	for _, k := range offered {
+		if slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.PublicKey == k.PublicKey }) {
+			continue
+		}
+		if k.KeyID != "" && slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.KeyID == k.KeyID }) {
+			m.conflicts = append(m.conflicts, k.KeyID)
+			continue
+		}
+		if k.NotAfter != nil && now.After(*k.NotAfter) {
+			continue
+		}
+		if len(out) >= maxPinnedKeys {
+			i := slices.IndexFunc(out, func(p protocol.ControllerKey) bool { return p.NotAfter != nil && now.After(*p.NotAfter) })
+			if i < 0 {
+				m.noRoom++
+				continue
+			}
+			out = slices.Delete(out, i, i+1)
+		}
+		out = append(out, k)
+		m.added = append(m.added, k.KeyID)
+	}
+	return out, m
+}
+
 func jittered(d time.Duration) time.Duration {
 	// Plus or minus ten percent, so that nodes started together drift apart.
 	return d - d/10 + rand.N(d/5+1)
@@ -718,6 +811,15 @@ func (e *Engine) tick(ctx context.Context, bo *client.Backoff) time.Duration {
 	e.setLastError("")
 	e.sentCapsHash = sentHash
 	e.forceCaps = false
+	every := keyRefreshEvery
+	if k := e.o.Test.KeyRefreshEvery; k > 0 {
+		every = k
+	}
+	if e.keysFetchedAt.IsZero() {
+		e.keysFetchedAt = e.o.Now() // the keys of the enrollment are fresh enough
+	} else if e.o.Now().Sub(e.keysFetchedAt) >= every {
+		e.refreshKeys(ctx)
+	}
 	again := e.afterHeartbeat(ctx, req, resp)
 	if e.isRevoked() {
 		return time.Hour
@@ -928,6 +1030,19 @@ func (e *Engine) maybeFetchPlan(ctx context.Context, advertised string) {
 	}
 	st := e.Snapshot()
 	p, err := plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+	gap := keyRefreshGap
+	if k := e.o.Test.KeyRefreshGap; k > 0 {
+		gap = k
+	}
+	if errors.Is(err, plan.ErrUnknownKey) && (e.keysTriggeredAt.IsZero() || e.o.Now().Sub(e.keysTriggeredAt) >= gap) {
+		// The controller may have rotated its key. Rate limited, because
+		// anyone who can serve a plan can name an unknown key.
+		e.keysTriggeredAt = e.o.Now()
+		if e.refreshKeys(ctx) {
+			st = e.Snapshot()
+			p, err = plan.Verify(sp, st.ControllerKeys, st.NodeID, now, st.PlanIssuedAt)
+		}
+	}
 	if err != nil {
 		// The plan in effect stays. Nothing of the refused one is used.
 		e.setLastError("plan refused: " + err.Error())

@@ -109,6 +109,7 @@ func New() *Controller {
 	mux.HandleFunc("POST "+protocol.PathEnroll, c.handleEnroll)
 	mux.HandleFunc("POST "+protocol.PathHeartbeat, c.signed(c.handleHeartbeat))
 	mux.HandleFunc("GET "+protocol.PathPlan, c.signed(c.handlePlan))
+	mux.HandleFunc("GET "+protocol.PathControllerKey, c.signed(c.handleControllerKeys))
 	mux.HandleFunc("POST "+protocol.PathResults, c.signed(c.handleResults))
 	c.Server = httptest.NewServer(c.gate(mux))
 	c.URL = c.Server.URL
@@ -174,8 +175,9 @@ func (c *Controller) SetReject(f func(protocol.Result) string) {
 	c.mu.Unlock()
 }
 
-// SetEnrollKeys replaces the controller keys announced at enrollment. By
-// default the controller announces its own signing key.
+// SetEnrollKeys replaces the controller keys announced at enrollment and by
+// GET /agent/v1/controller-keys. By default the controller announces its own
+// signing key.
 func (c *Controller) SetEnrollKeys(keys []protocol.ControllerKey) {
 	c.mu.Lock()
 	c.enrollKeys = keys
@@ -485,10 +487,7 @@ func (c *Controller) enroll(req protocol.EnrollRequest, pub ed25519.PublicKey, h
 	}
 	n.Enrollments++
 	n.Enroll = req
-	keys := c.enrollKeys
-	if keys == nil {
-		keys = []protocol.ControllerKey{{KeyID: c.KeyID, PublicKey: protocol.EncodePublicKey(c.pub)}}
-	}
+	keys := c.announcedKeys()
 	return protocol.EnrollResponse{
 		NodeID: n.ID, Name: n.Name, PublicID: "pub-" + n.ID[len(n.ID)-6:], Status: protocol.NodePending,
 		ClaimCode: "TEST-" + n.ID[len(n.ID)-4:], ClaimURL: "http://" + host + "/claim",
@@ -575,6 +574,21 @@ func (c *Controller) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *
 		PlanVersion: n.planVersion, HeartbeatIntervalSec: c.heartbeatSec, ResultFlushSec: c.flushSec,
 		Commands: append([]protocol.Command(nil), n.commands...),
 	})
+}
+
+// announcedKeys returns the keys the controller names. Callers hold c.mu.
+func (c *Controller) announcedKeys() []protocol.ControllerKey {
+	if c.enrollKeys != nil {
+		return append([]protocol.ControllerKey(nil), c.enrollKeys...)
+	}
+	return []protocol.ControllerKey{{KeyID: c.KeyID, PublicKey: protocol.EncodePublicKey(c.pub)}}
+}
+
+func (c *Controller) handleControllerKeys(w http.ResponseWriter, _ *http.Request, _ *Node, _ []byte) {
+	c.mu.Lock()
+	keys, now := c.announcedKeys(), c.now()
+	c.mu.Unlock()
+	writeJSON(w, map[string]any{"controller_keys": keys, "server_time": now})
 }
 
 func (c *Controller) handlePlan(w http.ResponseWriter, r *http.Request, n *Node, _ []byte) {

@@ -153,11 +153,26 @@ The directory is created with mode 0700. In a container it has to be a volume.
 Plans are signed by the controller. The agent verifies the signature before it decodes a plan.
 
 - Without `NETPULSE_CONTROLLER_KEY` the agent pins the keys the controller names at the first
-  enrollment (trust on first use). Keys named later are ignored.
-- With `NETPULSE_CONTROLLER_KEY` only the configured keys count, from the first contact on.
-- There is no key rotation in this build. If the controller changes its signing key, set
-  `NETPULSE_CONTROLLER_KEY` to the new key. If a configured key is removed again, the old pin
-  stays until the state directory is deleted.
+  enrollment (trust on first use). A later enrollment answer does not change the pin.
+- With `NETPULSE_CONTROLLER_KEY` only the configured keys count, from the first contact on, and
+  nothing from the network is added. If a configured key is removed again, the old pin stays
+  until the state directory is deleted.
+
+Key rotation, for keys pinned on first use: every 12 hours, and when a plan names a key ID that
+is not pinned (at most once in 10 minutes), the agent asks `GET /agent/v1/controller-keys` with
+a signed request. A key from that list is pinned in addition to the pinned keys. Nothing is ever
+removed or replaced: a pinned key ID that comes back with another public key is refused, an
+expired key is not taken, and at most 8 keys are pinned. When the list is full, only a pinned key
+past its `not_after` makes room.
+
+Residual risk: the controller does not sign the key list, so the agent cannot check it against
+a pinned key. The list is trusted as much as the first enrollment: it arrives over TLS in answer
+to a signed request. Whoever can answer in the controller's name over TLS (a stolen controller
+TLS certificate, a compromised controller) can add a plan signing key to every node that pinned
+on first use, and then sign plans for it. What such a plan can do is still bounded by the
+agent's own rules: address policy, port lists, limits, closed command list. Nodes with
+`NETPULSE_CONTROLLER_KEY` are not affected. Once the controller signs the list with a pinned key,
+the agent should require that signature and drop this fallback.
 
 ### Changing the controller, revocation
 
@@ -403,8 +418,9 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
 
 ## Known limitations
 
-- No self-update, no key rotation for controller keys, no deregistration call. The protocol paths
-  `/agent/v1/controller-keys`, `/agent/v1/release` and `/agent/v1/deregister` are not used.
+- No self-update, no deregistration call. The protocol paths `/agent/v1/release` and
+  `/agent/v1/deregister` are not used.
+- The controller key list is not signed, see "Controller key".
 - A revoked identity cannot be reactivated. Removing the state directory creates a new node.
 - Results that are only in memory are lost when the process is killed without a signal.
 - A resend after a lost acknowledgement delivers results twice. The controller has to drop

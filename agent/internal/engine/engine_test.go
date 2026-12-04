@@ -775,7 +775,9 @@ func TestUnknownNodeEnrollsAgainWithTheSameKey(t *testing.T) {
 	waitFor(t, "a result", func() bool { return len(resultsOf(ctl, id, "a")) >= 1 })
 
 	// The controller loses the node, and when the node comes back it
-	// announces different signing keys: they must not replace the pin.
+	// announces different signing keys: the enrollment answer does not
+	// replace the pin. (The key list endpoint may add a key next to the
+	// pinned ones, see TestControllerKeyRotation.)
 	_, rogue, _ := ed25519.GenerateKey(rand.Reader)
 	ctl.SetEnrollKeys([]protocol.ControllerKey{{KeyID: "rogue", PublicKey: protocol.EncodePublicKey(rogue.Public().(ed25519.PublicKey))}})
 	ctl.Forget(id)
@@ -792,19 +794,9 @@ func TestUnknownNodeEnrollsAgainWithTheSameKey(t *testing.T) {
 		t.Errorf("state = node %s keys %+v", st.NodeID, st.ControllerKeys)
 	}
 	// The old plan was issued for the old node id and is gone. A plan for
-	// the new id, signed with the pinned key, is accepted; one signed
-	// with the newly announced key is not.
-	now := time.Now().UTC()
-	ctl.SetSignedPlan(n.ID, "rogue-1", testcontroller.SignWith(rogue, "rogue", protocol.Plan{
-		Version: "rogue-1", NodeID: n.ID, IssuedAt: now, ExpiresAt: now.Add(time.Hour), Tasks: []protocol.Task{tcpTask("evil", target)}}))
-	waitHeartbeat(t, ctl, n.ID, "refusal of the rogue plan", func(hb protocol.HeartbeatRequest) bool {
-		return strings.Contains(hb.Metrics.LastError, "plan refused")
-	})
+	// the new id, signed with the pinned key, is accepted.
 	ctl.SetPlan(n.ID, protocol.Plan{Version: "v2", Tasks: []protocol.Task{tcpTask("b", target)}})
 	waitFor(t, "results under the new node id", func() bool { return len(resultsOf(ctl, n.ID, "b")) >= 1 })
-	if len(resultsOf(ctl, n.ID, "evil")) != 0 {
-		t.Error("a plan signed with a key that was not pinned was executed")
-	}
 }
 
 func TestRateLimitedHonorsRetryAfter(t *testing.T) {
@@ -1023,6 +1015,113 @@ func TestPinnedControllerKeyFromConfiguration(t *testing.T) {
 		time.Sleep(1500 * time.Millisecond)
 		if n := target.Accepted.Load(); n != 0 {
 			t.Errorf("%d measurements from a plan signed with a key the operator did not pin", n)
+		}
+	})
+}
+
+func TestControllerKeyRotation(t *testing.T) {
+	t.Parallel()
+	signedBy := func(ctl *testcontroller.Controller, priv ed25519.PrivateKey, keyID, id, version string, tasks ...protocol.Task) protocol.SignedPlan {
+		now := ctl.Now()
+		return testcontroller.SignWith(priv, keyID, protocol.Plan{
+			Version: version, NodeID: id, IssuedAt: now, ExpiresAt: now.Add(time.Hour), Tasks: tasks,
+		})
+	}
+	hasKey := func(st *state.State, pub string) bool {
+		for _, k := range st.ControllerKeys {
+			if k.PublicKey == pub {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("a plan with an unknown key id fetches the key list once", func(t *testing.T) {
+		t.Parallel()
+		ctl := testcontroller.New()
+		defer ctl.Close()
+		target := modtest.Listen(t, nil)
+		a := startAgent(t, ctl, t.TempDir(), setup{})
+		id := node(t, ctl)
+		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+		newKey := protocol.ControllerKey{KeyID: "k2", PublicKey: protocol.EncodePublicKey(pub)}
+		ctl.SetEnrollKeys([]protocol.ControllerKey{{KeyID: ctl.KeyID, PublicKey: ctl.PublicKey()}, newKey})
+		ctl.SetSignedPlan(id, "v1", signedBy(ctl, priv, "k2", id, "v1", tcpTask("a", target)))
+		waitHeartbeat(t, ctl, id, "the plan signed with the rotated key", func(hb protocol.HeartbeatRequest) bool { return hb.PlanVersion == "v1" })
+		st := a.eng.Snapshot()
+		if !hasKey(st, newKey.PublicKey) || !hasKey(st, ctl.PublicKey()) || len(st.ControllerKeys) != 2 {
+			t.Errorf("pinned keys after the rotation = %+v, want the old and the new key", st.ControllerKeys)
+		}
+		if n := ctl.Requests(protocol.PathControllerKey); n != 1 {
+			t.Errorf("%d requests for the key list, want 1", n)
+		}
+		// The old key keeps working.
+		ctl.SetPlan(id, protocol.Plan{Version: "v2", Tasks: []protocol.Task{tcpTask("a", target)}})
+		waitHeartbeat(t, ctl, id, "a plan signed with the old key", func(hb protocol.HeartbeatRequest) bool { return hb.PlanVersion == "v2" })
+	})
+
+	t.Run("a key the controller does not announce stays unknown", func(t *testing.T) {
+		t.Parallel()
+		ctl := testcontroller.New()
+		defer ctl.Close()
+		target := modtest.Listen(t, nil)
+		a := startAgent(t, ctl, t.TempDir(), setup{})
+		id := node(t, ctl)
+		_, priv, _ := ed25519.GenerateKey(rand.Reader)
+		ctl.SetSignedPlan(id, "v1", signedBy(ctl, priv, "foreign", id, "v1", tcpTask("a", target)))
+		waitFor(t, "several fetches of the refused plan", func() bool { return ctl.Node(id).PlanFetches >= 4 })
+		if n := ctl.Requests(protocol.PathControllerKey); n != 1 {
+			t.Errorf("%d requests for the key list, want 1 (rate limited)", n)
+		}
+		if st := a.eng.Snapshot(); len(st.ControllerKeys) != 1 || lastHeartbeat(ctl, id).PlanVersion != "" {
+			t.Errorf("keys %+v, plan %q", st.ControllerKeys, lastHeartbeat(ctl, id).PlanVersion)
+		}
+		if n := target.Accepted.Load(); n != 0 {
+			t.Errorf("%d measurements from a plan signed with a key nobody announced", n)
+		}
+	})
+
+	t.Run("the key list is fetched periodically", func(t *testing.T) {
+		t.Parallel()
+		ctl := testcontroller.New()
+		defer ctl.Close()
+		a := startAgent(t, ctl, t.TempDir(), setup{knobs: func(k *engine.TestKnobs) { k.KeyRefreshEvery = 100 * time.Millisecond }})
+		node(t, ctl)
+		pub, _, _ := ed25519.GenerateKey(rand.Reader)
+		newKey := protocol.ControllerKey{KeyID: "k3", PublicKey: protocol.EncodePublicKey(pub)}
+		// The old key disappears from the list: it stays pinned anyway.
+		ctl.SetEnrollKeys([]protocol.ControllerKey{newKey})
+		waitFor(t, "the announced key pinned", func() bool { return hasKey(a.eng.Snapshot(), newKey.PublicKey) })
+		if !hasKey(a.eng.Snapshot(), ctl.PublicKey()) {
+			t.Error("the key that is no longer announced was unpinned")
+		}
+	})
+
+	t.Run("keys from the configuration are not extended from the network", func(t *testing.T) {
+		t.Parallel()
+		ctl := testcontroller.New()
+		defer ctl.Close()
+		target := modtest.Listen(t, nil)
+		a := startAgent(t, ctl, t.TempDir(), setup{
+			flags: map[string]string{"CONTROLLER_KEY": ctl.PublicKey()},
+			knobs: func(k *engine.TestKnobs) { k.KeyRefreshEvery = 100 * time.Millisecond },
+		})
+		id := node(t, ctl)
+		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+		ctl.SetEnrollKeys([]protocol.ControllerKey{{KeyID: "k2", PublicKey: protocol.EncodePublicKey(pub)}})
+		ctl.SetSignedPlan(id, "v1", signedBy(ctl, priv, "k2", id, "v1", tcpTask("a", target)))
+		waitHeartbeat(t, ctl, id, "the refusal", func(hb protocol.HeartbeatRequest) bool {
+			return strings.Contains(hb.Metrics.LastError, "plan refused")
+		})
+		time.Sleep(500 * time.Millisecond)
+		if st := a.eng.Snapshot(); len(st.ControllerKeys) != 1 || st.ControllerKeys[0].PublicKey != ctl.PublicKey() {
+			t.Errorf("pinned keys = %+v", st.ControllerKeys)
+		}
+		if n := ctl.Requests(protocol.PathControllerKey); n != 0 {
+			t.Errorf("%d requests for the key list with a configured key", n)
+		}
+		if n := target.Accepted.Load(); n != 0 {
+			t.Errorf("%d measurements from a plan signed with an unpinned key", n)
 		}
 	})
 }
