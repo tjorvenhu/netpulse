@@ -7,7 +7,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf16"
 	"unsafe"
@@ -19,6 +21,10 @@ import (
 const (
 	SIDSystem         = "S-1-5-18"
 	SIDAdministrators = "S-1-5-32-544"
+	// SIDOwnerRights stands for the owner of an object. An entry for it
+	// replaces the rights an owner has implicitly (change the list), so
+	// that owning a file gives nothing beyond what the list grants.
+	SIDOwnerRights = "S-1-3-4"
 )
 
 // Access masks used in the lists.
@@ -121,6 +127,72 @@ func CreatePrivateDir(dir string) (bool, error) {
 		return false, &os.PathError{Op: "mkdir", Path: dir, Err: err}
 	}
 	return true, nil
+}
+
+// Ensure creates dir with the list in sddl if it does not exist, in one step
+// so that nobody can slip a file into it in between. An existing directory
+// gets the list with Apply. Missing parents are created with the list they
+// inherit.
+func Ensure(dir, sddl string) error {
+	if st, err := os.Stat(dir); err == nil {
+		if !st.IsDir() {
+			return fmt.Errorf("winacl: %s is not a directory", dir)
+		}
+		return Apply(dir, sddl)
+	}
+	if parent := parentOf(dir); parent != "" {
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			return err
+		}
+	}
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return fmt.Errorf("winacl: %w", err)
+	}
+	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
+	p, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	if err := windows.CreateDirectory(p, sa); err != nil {
+		if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			return Apply(dir, sddl)
+		}
+		return &os.PathError{Op: "mkdir", Path: dir, Err: err}
+	}
+	// The owner in sddl is not taken by CreateDirectory, Apply sets it.
+	return Apply(dir, sddl)
+}
+
+// ForeignOwners walks root and returns the entries whose owner is none of
+// trusted (SIDs), at most limit of them, as "path (owner SID)". A missing
+// root has none.
+func ForeignOwners(root string, trusted []string, limit int) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+		if err != nil {
+			return fmt.Errorf("winacl: owner of %s: %w", path, err)
+		}
+		owner, _, err := sd.Owner()
+		if err != nil || owner == nil {
+			return fmt.Errorf("winacl: owner of %s: %v", path, err)
+		}
+		if !contains(trusted, owner.String()) {
+			out = append(out, path+" ("+owner.String()+")")
+			if len(out) >= limit {
+				return fs.SkipAll
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 func parentOf(dir string) string {

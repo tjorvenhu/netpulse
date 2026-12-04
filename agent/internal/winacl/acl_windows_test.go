@@ -106,3 +106,39 @@ func TestExposed(t *testing.T) {
 		t.Errorf("after Apply: %v, %v", got, err)
 	}
 }
+
+func TestEnsureAndForeignOwners(t *testing.T) {
+	me, err := CurrentUserSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "NetPulse", "state")
+	sddl := SDDL("", Grant{SIDSystem, FullControl}, Grant{me, FullControl}, Grant{SIDOwnerRights, windows.READ_CONTROL})
+	if err := Ensure(dir, sddl); err != nil {
+		t.Fatal(err)
+	}
+	if err := Ensure(dir, sddl); err != nil {
+		t.Fatalf("second call: %v", err)
+	}
+	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := sd.String(); !strings.Contains(s, ";;;OW)") || strings.Contains(s, ";;;BA)") {
+		t.Errorf("list = %s", s)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "f"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Dir(dir)
+	if got, err := ForeignOwners(root, []string{me, SIDAdministrators}, 10); err != nil || len(got) != 0 {
+		t.Errorf("own files: %v, %v", got, err)
+	}
+	got, err := ForeignOwners(root, []string{SIDSystem}, 2)
+	if err != nil || len(got) != 2 || !strings.Contains(got[0], me) {
+		t.Errorf("foreign owners = %v, %v (limit 2)", got, err)
+	}
+	if got, err := ForeignOwners(filepath.Join(root, "missing"), nil, 10); err != nil || len(got) != 0 {
+		t.Errorf("missing root: %v, %v", got, err)
+	}
+}
