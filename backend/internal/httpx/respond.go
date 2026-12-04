@@ -310,7 +310,9 @@ func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
 		}
 		return Validation("The request body is not valid JSON for this endpoint: " + jsonErrText(err))
 	}
-	if dec.More() {
+	// Only white space may follow. dec.More() is not enough: it reports
+	// false for a stray "]" or "}".
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Validation("The request body must contain exactly one JSON value.")
 	}
 	return nil
