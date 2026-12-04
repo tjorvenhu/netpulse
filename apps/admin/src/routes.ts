@@ -4,13 +4,17 @@
  *
  * Adding a page:
  *  1. Add an entry here. Its id is the key of title and description in messages/<locale>/routes.ts.
- *  2. Create src/app/(console)/<path>/page.tsx. For a list or a document it is three lines:
+ *  2. Create src/app/(console)/<path>/page.tsx. For a list or a document it is four lines:
  *
  *       import { routePage } from '@/components/records/RoutePage';
- *       export const { generateMetadata, default: default_ } = ...   // see an existing page
+ *       const page = routePage('anchors');
+ *       export const generateMetadata = page.generateMetadata;
+ *       export default page.Page;
  *
  *  3. A list names a source of src/components/records/sources.ts and, for typed rows, its
- *     columns. Replace the generic view with a page of its own once the page needs more.
+ *     columns. Replace the generic view with a page of its own (view kind "custom") once the
+ *     page needs more. A custom page checks its permission with routeAllowed() and Forbidden
+ *     from src/components/records/guard.tsx.
  */
 
 export type RouteGroupId =

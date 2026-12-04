@@ -117,8 +117,8 @@ function numberCell(key: string, value: number): ReactNode {
   if (key.endsWith('_ms')) return <Value value={value} unit="ms" />;
   if (key.endsWith('_pct')) return <Value value={value} unit="percent" />;
   if (key.includes('bytes')) return <Value value={value} unit="bytes" />;
-  if (key.endsWith('_sec') || key === 'uptime') return <Value value={value} unit="duration" />;
   if (key.endsWith('_per_sec')) return <Value value={value} unit="per_sec" />;
+  if (key.endsWith('_sec') || key === 'uptime') return <Value value={value} unit="duration" />;
   if (
     key.endsWith('_rate') ||
     key.endsWith('_share') ||
