@@ -104,7 +104,7 @@ func TestAPIAdapters(t *testing.T) {
 		return health.Status{State: health.StateDegraded, Metrics: map[string]float64{"lag_sec": 42}}
 	})
 	reg.Register("geoip", func(context.Context) health.Status { return health.Status{State: health.StateOK} })
-	components, err := healthSource{reg}.Components(context.Background())
+	components, err := healthSource{func(ctx context.Context) ([]health.Status, error) { return reg.Snapshot(ctx), nil }}.Components(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

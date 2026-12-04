@@ -1,4 +1,4 @@
-/** Incidents, platform status and the directory pages (networks, DNS, cloud, routing, explore). */
+/** Incidents, platform status and the directory pages (networks, DNS, cloud, routing). */
 export const incidents = {
   title: 'Incidents',
   description:
@@ -30,6 +30,31 @@ export const incidents = {
   emptyTitle: 'No incidents',
   emptyText: 'No incident was recorded for the networks that report.',
   emptyFiltered: 'No incident matches the filters.',
+  period: 'Started within',
+  periods: {
+    all: 'All',
+    '24h': '24 h',
+    '7d': '7 d',
+    '30d': '30 d',
+  },
+  replay: {
+    title: 'Replay',
+    note: 'The state of the network in stored snapshots, from shortly before the start to the end. Snapshots are kept every five minutes.',
+    play: 'Play',
+    pause: 'Pause',
+    previous: 'Previous moment',
+    next: 'Next moment',
+    frames: 'Moments of the replay',
+    phase: {
+      before: 'before the incident',
+      during: 'during the incident',
+      after: 'after the incident',
+    },
+    noSnapshot: 'No snapshot is stored for this moment. Counts are not known.',
+    snapshotAt: 'Snapshot from {time}',
+    events: 'Timeline up to this moment',
+    noEvents: 'No entry yet at this moment.',
+  },
   detail: {
     back: 'All incidents',
     summary: 'Summary',
@@ -48,6 +73,15 @@ export const incidents = {
     external: 'Status pages of providers',
     noObservations: 'No observation is recorded.',
     noTimeline: 'No timeline entry yet.',
+    charts: 'Measurements',
+    chartsNote: 'Values around the incident. The shaded range is the incident.',
+    chartsLabel: 'Measurements around the incident',
+    evidence: 'Evidence',
+    classification: {
+      observation: 'observation',
+      hypothesis: 'hypothesis',
+      confirmed: 'confirmed',
+    },
     role: {
       affected: 'affected',
       suspected_origin: 'suspected origin',
@@ -76,6 +110,13 @@ export const status = {
   api: 'API',
   apiReachable: 'The API answered this request.',
   toIncidents: 'Incidents',
+  noOpenIncidents: 'No open incident.',
+  data: 'Data',
+  dataNote: 'Age of the newest measurement in the answers of the API.',
+  freshness: 'Freshness',
+  newest: 'Newest measurement',
+  lag: 'Delay',
+  refreshNote: 'This page reloads every minute.',
 };
 
 export const networks = {
@@ -98,28 +139,26 @@ export const networks = {
   },
   emptyTitle: 'No networks',
   emptyText: 'No network has a reporting node yet.',
+  toExplore: 'Open in Explore',
+  back: 'All networks',
+  byIpVersion: 'By IP version',
+  routingEvents: 'Routing events',
+  routingNote: 'Notable changes to the prefixes of this network in public BGP data.',
+  allRouting: 'All events of this network',
+  noRouting: 'No notable routing event for this network.',
+  rir: 'Registry',
+  website: 'Website',
+  peeringdbEntry: 'Entry on PeeringDB',
+  related: 'Related',
 };
 
 export const dns = {
   title: 'DNS',
   description: 'Public resolvers and name servers, measured from the nodes of this network.',
+  chartTitle: 'Resolution time of all resolvers',
+  chartNote: 'Median time to resolve a name, over all measured resolvers. Gaps are periods without data.',
+  chartLabel: 'Median DNS resolution time over the selected range',
   tableLabel: 'DNS targets',
-  columns: {
-    name: 'Target',
-    host: 'Address',
-    category: 'Kind',
-    provider: 'Operator',
-    state: 'State',
-    latency: 'Median',
-    p95: 'p95',
-    success: 'Success',
-    change: '24 h',
-    loss: 'Loss',
-    nodes: 'Nodes',
-    networks: 'Networks',
-    protocols: 'Protocols',
-    ip: 'IP',
-  },
   emptyTitle: 'No DNS targets',
   emptyText: 'No DNS target is measured yet.',
 };
@@ -127,17 +166,11 @@ export const dns = {
 export const cloud = {
   title: 'Cloud',
   description: 'Reachability of cloud regions, by provider.',
+  chartTitle: 'Availability of all cloud regions',
+  chartNote: 'Share of successful measurements against all monitored regions. Gaps are periods without data.',
+  chartLabel: 'Observed availability of all cloud regions over the selected range',
   tableLabel: 'Regions of {provider}',
   regions: '{count, plural, one {# region} other {# regions}}',
-  columns: {
-    region: 'Region',
-    host: 'Endpoint',
-    state: 'State',
-    latency: 'Median',
-    p95: 'p95',
-    success: 'Success',
-    nodes: 'Nodes',
-  },
   emptyTitle: 'No cloud regions',
   emptyText: 'No cloud region is measured yet.',
 };
@@ -162,27 +195,20 @@ export const routing = {
   },
   suspected: 'suspected',
   observed: 'observed',
+  previousOrigin: 'Before:',
   emptyTitle: 'No routing events',
   emptyText: 'No notable routing event is recorded.',
-};
-
-export const explore = {
-  title: 'Explore',
-  description: 'All countries with their coverage and measured values.',
-  tableLabel: 'Countries',
-  search: 'Search countries',
-  columns: {
-    country: 'Country',
-    continent: 'Continent',
-    state: 'State',
-    nodes: 'Nodes online',
-    networks: 'Networks',
-    latency: 'Median latency',
-    loss: 'Loss',
-    ipv6: 'IPv6 nodes',
-    incidents: 'Incidents',
-    coverage: 'Coverage',
-  },
-  emptyTitle: 'No countries',
-  emptyText: 'No country has data yet.',
+  emptyFiltered: 'No routing event matches the filters.',
+  clearAsn: 'Show all networks instead of {asn}',
+  eventsTitle: 'Events',
+  eventsOf: 'Events of {asn}',
+  suspicionNote:
+    'Hijacks, leaks and RPKI invalid announcements are suspicions derived from public BGP data. They are marked as such until an operator confirms them.',
+  statsTitle: 'Events over time',
+  statsNote: 'Number of notable routing events per interval.',
+  statsLabel: 'Routing events over the selected range',
+  aboutTitle: 'Where the data comes from',
+  about1: 'Routing data comes from public BGP collectors, not from the nodes of this network.',
+  about2:
+    'An event shows what the collectors saw. It does not say whether the change was intended. RPKI states are taken from the validated ROA set at the time of the event.',
 };

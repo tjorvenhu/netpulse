@@ -4,7 +4,12 @@ out/
 dist/
 build/
 bin/
-coverage/
+# Test coverage reports only: a bare "coverage/" would also hide the Go package
+# backend/internal/coverage and the /coverage routes of the apps.
+/coverage/
+/apps/*/coverage/
+/packages/*/coverage/
+/tests/*/coverage/
 *.tsbuildinfo
 .turbo/
 .pnpm-store/

@@ -15,8 +15,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
 
@@ -452,8 +455,13 @@ func insertNodeEvent(ctx context.Context, tx pgx.Tx, nodeID, actorID, kind, seve
 	return nil
 }
 
-// handleDeleteNode retires a node: status retired, identities revoked, a
-// "revoked" command queued for the agent, a new plan version, a node event.
+// handleDeleteNode deletes a node as docs/privacy.md, "Deleting a node",
+// describes, in one transaction: status retired, identities revoked, a
+// "revoked" command queued for the agent, a new plan version, assignments
+// deactivated and open jobs cancelled, the personal fields of the row
+// cleared, the history rows deleted and one final node event. The row stays
+// with its name, country and network, and the measurements in ClickHouse
+// stay pseudonymous under the node ID.
 func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u User) {
 	id, ok := validUUID(r.PathValue("id"))
 	if !ok {
@@ -488,13 +496,23 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 		s.fail(w, r, err)
 		return
 	}
-	// An open claim code would let somebody else take over the retired node.
-	if _, err := tx.Exec(ctx, `DELETE FROM node_claims WHERE node_id = $1::uuid AND claimed_at IS NULL`, id); err != nil {
+	nodeID := uuid.MustParse(id)
+	if _, err := nodes.StopWork(ctx, tx, now, nodeID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := insertNodeEvent(ctx, tx, id, u.ID, "status_change", "warning", "The operator retired the node.",
-		map[string]any{"to": "retired", "by": "owner"}, now); err != nil {
+	if _, err := nodes.ClearPersonal(ctx, tx, now, nodeID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Claim codes go with the history: an open one would let somebody else
+	// take over the retired node.
+	if err := nodes.DeleteHistory(ctx, tx, nodeID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := insertNodeEvent(ctx, tx, id, u.ID, "status_change", "warning", "The operator deleted the node.",
+		map[string]any{"to": "retired", "by": "owner", "personal_data": "deleted"}, now); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -503,7 +521,14 @@ func (s *Service) handleDeleteNode(w http.ResponseWriter, r *http.Request, u Use
 		return
 	}
 	s.cache.clear()
-	s.audit(ctx, r, "community.node.retire", "node", id, map[string]any{"by": "owner"})
+	if s.deps.Events != nil {
+		// The scheduler plans again without the node; the assignments are
+		// already inactive.
+		if err := s.deps.Events.Publish(ctx, bus.NodeSubject(bus.NodeEventRetired), map[string]any{"node_id": id, "at": now}); err != nil {
+			s.log.Warn("retired event not published", "error", err)
+		}
+	}
+	s.audit(ctx, r, "community.node.retire", "node", id, map[string]any{"by": "owner", "personal_data": "deleted"})
 	w.WriteHeader(http.StatusNoContent)
 }
 

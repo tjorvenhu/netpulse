@@ -7,8 +7,8 @@ State of the pieces when this was written:
 
 | Piece | State |
 |---|---|
-| `backend/Dockerfile`, `infrastructure/docker/compose.yml` (server and stores), `.env.example` | exist in the controller core workstream |
-| Dockerfiles for `apps/web` and `apps/admin`, and their services in the Compose file | not there yet. Expected from integration. The settings they need are described below |
+| `backend/Dockerfile`, `infrastructure/docker/compose.yml` (server, stores, web, admin), `.env.example` | exist |
+| `apps/web/Dockerfile`, `apps/admin/Dockerfile` | exist. Built for amd64 (web also for arm64), and the whole Compose stack started with them: all six services healthy, `/api/v1/meta` answered through web |
 | Agent image and install script | not there yet. See `../community/contributing-a-node.md` |
 
 Where this document and the files disagree, the files are right. `.env.example` is the
@@ -25,8 +25,8 @@ checks in "Verify the proxy" after setting one up.
 | Service | Image | Port inside | State on disk | Public |
 |---|---|---|---|---|
 | `server` | built from `backend/Dockerfile` | 8080 | none | through the proxy only |
-| `web` | built from `apps/web` (Next.js, standalone output) | 3000 | none | through the proxy only |
-| `admin` | built from `apps/admin` | 3001 | none | through the proxy only, ideally restricted |
+| `web` | built from `apps/web/Dockerfile` (Next.js, standalone output) | 3000 | none | through the proxy only |
+| `admin` | built from `apps/admin/Dockerfile` | 3001 | none | through the proxy only, ideally restricted |
 | `postgres` | `postgres:18-alpine` | 5432 | volume `pgdata` at `/var/lib/postgresql` | never |
 | `clickhouse` | `clickhouse/clickhouse-server:26.8-alpine` | 9000 native, 8123 HTTP | volume `chdata` at `/var/lib/clickhouse` | never |
 | `nats` | `nats:2.15-alpine` with JetStream | 4222, monitoring 8222 | volume `natsdata` at `/data` | never |
@@ -178,10 +178,40 @@ explained in `.env.example`. Do not change them before `monitoring.md` gives a r
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NETPULSE_API_INTERNAL_URL` | `http://127.0.0.1:8080` | where the application server reaches the API. In a container setup: `http://server:8080`. Read at build time and at run time |
-| `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME` | | same values as for the server |
+| `NETPULSE_API_INTERNAL_URL` | `http://server:8080` in the images, `http://127.0.0.1:8080` outside of them | where the application server reaches the API. Read per request at run time. The build argument of the same name only sets the fallback in the route table of `next.config.ts` |
+| `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME` | | same values as for the server. Compose passes `NETPULSE_PUBLIC_URL` as `NETPULSE_API_URL` when that is empty |
 | `NETPULSE_DEFAULT_LOCALE` | `en` | `en` or `de` |
-| `NEXT_PUBLIC_NETPULSE_DEMO` | unset | `1` builds an application that shows fixtures and labels them. Build time only. Never in production |
+| `NETPULSE_WEB_BIND`, `NETPULSE_ADMIN_BIND` | `127.0.0.1:3000`, `127.0.0.1:3001` | Compose only: addresses on the host |
+| `NETPULSE_SERVER_IMAGE`, `NETPULSE_WEB_IMAGE`, `NETPULSE_ADMIN_IMAGE` | `netpulse-*:local` | Compose only: image names. Set them to the published images to run without building |
+| `NEXT_PUBLIC_NETPULSE_DEMO` | unset | `1` builds an application that shows fixtures and labels them. Build argument only, a running container ignores it. Never in production |
+
+The application containers get only these variables. Compose does not hand them the `.env`
+file, so the secrets of the server stay out of them.
+
+### Application images
+
+`apps/web/Dockerfile` and `apps/admin/Dockerfile` build from the repository root as context:
+
+```bash
+docker build -f apps/web/Dockerfile -t netpulse-web .
+docker build -f apps/admin/Dockerfile -t netpulse-admin .
+```
+
+| Property | Value |
+|---|---|
+| Base | `gcr.io/distroless/nodejs24-debian12:nonroot`: Node.js without shell, package manager, `curl` or `wget` |
+| User | `nonroot` (65532). Code and dependencies belong to root and are read only for it. Only `.next` belongs to the user, for the cache of Next.js |
+| Port | web 3000, admin 3001 (`PORT`). Listens on all interfaces (`HOSTNAME=0.0.0.0`) |
+| Health check | in the Dockerfile: Node.js asks its own `/healthz` |
+| Compression | off (`compress: false`). The proxy compresses |
+| Platforms | `linux/amd64`, `linux/arm64`. Native modules are built on the target platform |
+| Size | about 260 MB unpacked (65 MB compressed), of which about 215 MB is the base image and 45 MB the application |
+
+Build arguments: `NEXT_PUBLIC_NETPULSE_DEMO` and `NETPULSE_API_INTERNAL_URL` (see above). The
+images published by the release workflow are built without the demo.
+
+Compose runs both with a read-only root file system, a `tmpfs` at `.next/cache`, no
+capabilities and `no-new-privileges`.
 
 ## Docker Compose on one server
 
@@ -214,8 +244,9 @@ explained in `.env.example`. Do not change them before `monitoring.md` gives a r
    docker compose --env-file .env -f infrastructure/docker/compose.yml up -d --build
    ```
 
-   The project is called `netpulse`. Only the server is published, on `127.0.0.1:8080`. The
-   stores have no host ports.
+   The project is called `netpulse`. The server is published on `127.0.0.1:8080`, web on
+   `127.0.0.1:3000` and admin on `127.0.0.1:3001`. The stores have no host ports. Web and admin
+   start once the server reports healthy.
 
 5. Wait until the server is ready.
 
@@ -490,8 +521,8 @@ Create one project with these resources:
 | ClickHouse | database resource, version 26.8 | 9000 internal | none | provided by the database resource, plus the backup disk file (`backup-restore.md`) |
 | NATS | Docker image `nats:2.15-alpine`, command `-js -sd /data -m 8222` | 4222 internal | none | a volume at `/data` |
 | Server | Dockerfile. Base directory `/`, Dockerfile location `/backend/Dockerfile` | 8080 | agents host, API host | none |
-| Web | Dockerfile. Base directory `/`, Dockerfile of `apps/web` | 3000 | public host | none |
-| Admin | Dockerfile. Base directory `/`, Dockerfile of `apps/admin` | 3001 | admin host | none |
+| Web | Dockerfile. Base directory `/`, Dockerfile location `/apps/web/Dockerfile` | 3000 | public host | none |
+| Admin | Dockerfile. Base directory `/`, Dockerfile location `/apps/admin/Dockerfile` | 3001 | admin host | none |
 
 All six must be on the same Docker network so that the server reaches the stores and the
 applications reach the server by container name. No store gets a domain or a public port.
@@ -526,8 +557,12 @@ variable as available at build time, at run time or both.
 | Resource | Variables | When |
 |---|---|---|
 | Server | everything from `.env.example` except the Compose-only ones, plus `NETPULSE_DATABASE_URL`, `NETPULSE_CLICKHOUSE_URL`, `NETPULSE_NATS_URL` with the internal addresses Coolify shows for the stores | run time |
-| Web, Admin | `NETPULSE_API_INTERNAL_URL` | build time and run time |
+| Web, Admin | `NETPULSE_API_INTERNAL_URL`: `http://<internal name of the server>:8080`. The image default `http://server:8080` does not fit, because Coolify names containers itself | run time |
 | Web, Admin | `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME`, `NETPULSE_DEFAULT_LOCALE` | run time |
+
+Do not give the applications the secrets of the server (`NETPULSE_SECRET_KEY`, database URLs).
+They do not read them. `NEXT_PUBLIC_NETPULSE_DEMO` must not be set on a production resource, at
+build time or otherwise.
 
 `NETPULSE_TRUSTED_PROXIES`: the subnet of the Docker network that Coolify's proxy shares with
 the server container. Find it on the host with `docker network ls` and
@@ -540,8 +575,9 @@ the server container. Find it on the host with `docker network ls` and
   Coolify interface replaces the one in the Dockerfile and runs `curl` or `wget` inside the
   container, which this image does not have. Leave the interface check off for the server so
   that the Dockerfile check is used.
-- Web: path `/healthz`, port 3000. Whether the interface check can be used depends on the
-  tools in the final image. Otherwise use a check in the Dockerfile as for the server.
+- Web and Admin: the same as for the server. The images have no shell, `curl` or `wget`, and
+  carry their own check in the Dockerfile (Node.js asks `/healthz` on 3000 or 3001). Leave the
+  interface check off.
 - Stores: the database resources bring their own checks. For NATS the monitoring port answers
   at `/healthz` on 8222.
 
@@ -703,7 +739,7 @@ replaced. The server lists both public keys in `NETPULSE_RELEASE_KEY` during the
 | `GET /healthz` | server | the process is up. Used by the container health check |
 | `GET /readyz` | server | JSON `{status, checks}`. 200 when PostgreSQL, ClickHouse and NATS are reachable and the migrations are applied. 503 otherwise |
 | `GET /metrics` | server | Prometheus format. Answers only to loopback, to the trusted proxy networks themselves, or with the bearer token. 404 for everyone else |
-| `GET /healthz` | web | the application server is up |
+| `GET /healthz` | web, admin | the application server is up. Says nothing about the API |
 | `GET /healthz` on port 8222 | nats | NATS monitoring. Internal only, it has no authentication |
 | `GET /ping` on port 8123 | clickhouse | ClickHouse HTTP interface |
 

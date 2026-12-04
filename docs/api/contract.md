@@ -54,15 +54,15 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET `/cloud` | `{provider, regions: TargetStats[]}[]` | |
 | GET `/services` | `TargetStats[]` | |
 | GET `/targets/{slug}` | `TargetDetail` | any public target |
-| GET `/ixps`, `/ixps/{slug}` | registry entity with observations | |
+| GET `/ixps`, `/ixps/{slug}` | registry entity with observations | `RegistryEntity` (types-public.ts) |
 | GET `/coverage` | `CoverageReport` | |
 | GET `/probes` | `ProbeCell[]` | aggregated |
 | GET `/anchors` | `GlobePoint[]` | |
 | GET `/routing/events` | `RoutingEventSummary[]` | |
 | GET `/routing/stats` | `TimeseriesResponse` | announcements and withdrawals per minute |
-| GET `/measurements` | aggregated rows | Explore backend: `group_by`, `metric`, filters, CSV with `Accept: text/csv` |
-| GET `/latency-matrix` | matrix of regions | |
-| GET `/replay?at=` | `GlobeData` plus `Overview.stats` as of a past time | |
+| GET `/measurements` | aggregated rows | Explore backend: `group_by`, `metric`, filters, CSV with `Accept: text/csv`. `ExploreResult` (types-public.ts) |
+| GET `/latency-matrix` | matrix of regions | `LatencyMatrix` (types-public.ts): `regions` plus one `MatrixCell` per measured pair (`from`, `to`), no 2D array |
+| GET `/replay?at=` | `GlobeData` plus `Overview.stats` as of a past time | `Replay` (types-public.ts): `{at, snapshot_at, globe, stats}`. `snapshot_at: null` means no snapshot: node counts are not known |
 | POST `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/mfa/verify`, `/auth/password/forgot`, `/auth/password/reset` | `SessionInfo` where applicable | rate limited |
 | GET `/me` | `SessionInfo` | |
 | GET `/me/nodes`, GET/PATCH/DELETE `/me/nodes/{id}`, POST `/me/nodes/claim` | contributor view of own nodes | claim with one-time code |
@@ -81,7 +81,7 @@ verified second factor. Every mutation writes an audit log entry.
 |---|---|
 | Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/mfa/setup`, `/auth/mfa/enable` |
 | Overview | GET `/overview` (`AdminOverview`), GET `/system/health` (`SystemHealth`), GET `/stream` (SSE), GET `/search?q=` |
-| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/export.csv` |
+| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv` |
 | Enrollment | GET/POST/DELETE `/enrollment-tokens` |
 | Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
 | Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |

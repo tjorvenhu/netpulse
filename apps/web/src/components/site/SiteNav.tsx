@@ -15,6 +15,7 @@ import styles from './SiteNav.module.css';
 export const NAV_SECTIONS = [
   { id: 'overview', href: '/' },
   { id: 'incidents', href: '/incidents' },
+  { id: 'countries', href: '/countries' },
   { id: 'networks', href: '/networks' },
   { id: 'dns', href: '/dns' },
   { id: 'cloud', href: '/cloud' },

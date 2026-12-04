@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
 
 import '@netpulse/ui/styles.css';
 import './site.css';
@@ -36,10 +37,18 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const config = getConfig();
-  const [{ locale, t }, siteMeta] = await Promise.all([getI18n(), getSiteMeta()]);
+  const [{ locale, t }, siteMeta, requestHeaders] = await Promise.all([
+    getI18n(),
+    getSiteMeta(),
+    headers(),
+  ]);
 
   return (
     <html lang={locale}>
+      <head>
+        {/* React Aria reads the nonce from here for the <style> element it inserts. */}
+        <meta property="csp-nonce" nonce={requestHeaders.get('x-nonce') ?? undefined} />
+      </head>
       <body>
         <Providers locale={locale}>
           <a className="np-skip-link" href="#content">

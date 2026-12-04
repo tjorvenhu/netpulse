@@ -49,14 +49,25 @@ import type {
   BulkNodeRequest,
   BulkNodeResult,
   CloudProviderStats,
+  ExploreResult,
   LatencyMatrix,
   LoginRequest,
   MfaVerifyRequest,
   PlatformStatus,
+  RegistryEntity,
+  Replay,
   SavedView,
   SavedViewInput,
   SearchResult,
 } from './types-additions';
+import type {
+  Export as AccountExport,
+  MFAEnabledResponse,
+  RegisterRequest,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from './types-public';
 import type {
   AchievementAward,
   AchievementDefinition,
@@ -123,6 +134,60 @@ export interface TimeseriesParams {
   asn?: number | undefined;
   ip_version?: 4 | 6 | undefined;
   type?: MeasurementType | undefined;
+}
+
+export interface RoutingEventListParams extends ListParams {
+  kind?: Many<RoutingEventSummary['kind']>;
+  severity?: Many<Severity>;
+  asn?: Many<number>;
+  range?: Range | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+export interface LatencyMatrixParams {
+  range?: Range | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  ip_version?: 4 | 6 | undefined;
+  type?: Many<MeasurementType>;
+}
+
+/** Dimensions of GET /api/v1/measurements. */
+export type ExploreDimension = 'time' | 'target' | 'type' | 'ip_version' | 'country' | 'asn';
+
+/** Metrics of GET /api/v1/measurements. Counts are always given, measured values can be null. */
+export type ExploreMetric =
+  | 'measurements'
+  | 'success_rate'
+  | 'latency_p50'
+  | 'latency_p90'
+  | 'latency_p95'
+  | 'latency_p99'
+  | 'latency_avg'
+  | 'loss_pct'
+  | 'nodes'
+  | 'asns';
+
+/** Orders of GET /api/v1/measurements. "time" only with group_by time, and then only "time". */
+export type ExploreSort = 'time' | '-measurements' | '-nodes' | 'success_rate' | '-latency_p50';
+
+export interface ExploreParams {
+  group_by?: Many<ExploreDimension>;
+  metric?: Many<ExploreMetric>;
+  sort?: ExploreSort | undefined;
+  /** Default 100, at most 1000 without an API key. */
+  limit?: number | undefined;
+  range?: Range | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  /** Target slugs. */
+  target?: Many<string>;
+  category?: Many<TargetCategory>;
+  country?: Many<string>;
+  asn?: Many<number>;
+  ip_version?: 4 | 6 | undefined;
+  type?: Many<MeasurementType>;
 }
 
 export type GlobeLayer =
@@ -259,8 +324,8 @@ export function createApiClient(transport: Transport) {
     overview: (o?: RequestOptions) => get<Overview>(`${PUBLIC}/overview`, undefined, o),
     globe: (layers?: readonly GlobeLayer[], o?: RequestOptions) =>
       get<GlobeData>(`${PUBLIC}/globe`, { layers }, o),
-    replay: (at: string, o?: RequestOptions) =>
-      get<GlobeData & { stats: Overview['stats'] }>(`${PUBLIC}/replay`, { at }, o),
+    /** Globe and platform statistics as of a past time (at most 90 days back). */
+    replay: (at: string, o?: RequestOptions) => get<Replay>(`${PUBLIC}/replay`, { at }, o),
     timeseries: (metric: TimeseriesMetric, params?: TimeseriesParams, o?: RequestOptions) =>
       get<TimeseriesResponse>(`${PUBLIC}/timeseries/${seg(metric)}`, params, o),
 
@@ -295,6 +360,12 @@ export function createApiClient(transport: Transport) {
       list: (params?: ListParams, o?: RequestOptions) =>
         get<TargetStats[]>(`${PUBLIC}/services`, params, o),
     },
+    ixps: {
+      list: (params?: ListParams, o?: RequestOptions) =>
+        get<RegistryEntity[]>(`${PUBLIC}/ixps`, params, o),
+      get: (slug: string, o?: RequestOptions) =>
+        get<RegistryEntity>(`${PUBLIC}/ixps/${seg(slug)}`, undefined, o),
+    },
     targets: {
       get: (slug: string, o?: RequestOptions) =>
         get<TargetDetail>(`${PUBLIC}/targets/${seg(slug)}`, undefined, o),
@@ -303,25 +374,52 @@ export function createApiClient(transport: Transport) {
     probes: (o?: RequestOptions) => get<ProbeCell[]>(`${PUBLIC}/probes`, undefined, o),
     anchors: (o?: RequestOptions) => get<GlobePoint[]>(`${PUBLIC}/anchors`, undefined, o),
     routing: {
-      events: (params?: ListParams, o?: RequestOptions) =>
+      events: (params?: RoutingEventListParams, o?: RequestOptions) =>
         get<RoutingEventSummary[]>(`${PUBLIC}/routing/events`, params, o),
-      stats: (params?: { range?: Range | undefined }, o?: RequestOptions) =>
+      stats: (params?: { range?: Range | undefined; ip_version?: 4 | 6 | undefined }, o?: RequestOptions) =>
         get<TimeseriesResponse>(`${PUBLIC}/routing/stats`, params, o),
     },
-    latencyMatrix: (o?: RequestOptions) =>
-      get<LatencyMatrix>(`${PUBLIC}/latency-matrix`, undefined, o),
+    latencyMatrix: (params?: LatencyMatrixParams, o?: RequestOptions) =>
+      get<LatencyMatrix>(`${PUBLIC}/latency-matrix`, params, o),
+    /** Explore: aggregated measurements grouped by whitelisted dimensions. */
+    measurements: (params?: ExploreParams, o?: RequestOptions) =>
+      get<ExploreResult>(`${PUBLIC}/measurements`, params, o),
 
     auth: {
       login: (body: LoginRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/login`, body, o),
-      register: (body: LoginRequest & { display_name: string }, o?: RequestOptions) =>
-        post<SessionInfo>(`${PUBLIC}/auth/register`, body, o),
+      /** 202: the account waits for the confirmation of its address. Same answer for known addresses. */
+      register: (body: RegisterRequest, o?: RequestOptions) =>
+        post<StatusResponse>(`${PUBLIC}/auth/register`, body, o),
+      verifyEmail: (token: string, o?: RequestOptions) =>
+        post<void>(`${PUBLIC}/auth/verify-email`, { token }, o),
+      /** 202 for every address. */
+      passwordForgot: (email: string, o?: RequestOptions) =>
+        post<StatusResponse>(`${PUBLIC}/auth/password/forgot`, { email }, o),
+      passwordReset: (body: { token: string; new_password: string }, o?: RequestOptions) =>
+        post<void>(`${PUBLIC}/auth/password/reset`, body, o),
+      passwordChange: (
+        body: { current_password: string; new_password: string },
+        o?: RequestOptions,
+      ) => post<SessionInfo>(`${PUBLIC}/auth/password/change`, body, o),
       mfaVerify: (body: MfaVerifyRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/mfa/verify`, body, o),
+      mfaSetup: (o?: RequestOptions) => post<TOTPSetup>(`${PUBLIC}/auth/mfa/setup`, undefined, o),
+      mfaEnable: (code: string, o?: RequestOptions) =>
+        post<MFAEnabledResponse>(`${PUBLIC}/auth/mfa/enable`, { code }, o),
+      sessions: {
+        list: (o?: RequestOptions) => get<SessionView[]>(`${PUBLIC}/auth/sessions`, undefined, o),
+        revoke: (id: string, o?: RequestOptions) => del(`${PUBLIC}/auth/sessions/${seg(id)}`, o),
+      },
       logout: (o?: RequestOptions) => post<void>(`${PUBLIC}/auth/logout`, undefined, o),
     },
     me: {
       session: (o?: RequestOptions) => get<SessionInfo>(`${PUBLIC}/me`, undefined, o),
+      /** Everything stored about the account (6 per hour). */
+      export: (o?: RequestOptions) => get<AccountExport>(`${PUBLIC}/me/export`, undefined, o),
+      /** Deletes the account after the password was confirmed. Own nodes are retired. */
+      deleteAccount: (password: string, o?: RequestOptions) =>
+        call<void>('DELETE', `${PUBLIC}/me`, undefined, { password }, o),
     },
 
     community: {
@@ -373,6 +471,9 @@ export function createApiClient(transport: Transport) {
         o?: RequestOptions,
       ) => put<ContributorProfileSettings>(`${PUBLIC}/me/contributor/profile`, body, o),
       deleteProfile: (o?: RequestOptions) => del(`${PUBLIC}/me/contributor/profile`, o),
+      /** Profile, nodes, score, history, distinctions and pledges as JSON. */
+      export: (o?: RequestOptions) =>
+        get<Record<string, unknown>>(`${PUBLIC}/me/contributor/export`, undefined, o),
       nodes: {
         list: (o?: RequestOptions) =>
           get<ContributorNode[]>(`${PUBLIC}/me/contributor/nodes`, undefined, o),

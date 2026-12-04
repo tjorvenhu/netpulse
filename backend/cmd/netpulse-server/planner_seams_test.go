@@ -26,7 +26,7 @@ func TestPlannerSeams(t *testing.T) {
 	a := &app{pool: pool, ch: testdb.ClickHouse(t), logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), clock: platform.SystemClock()}
 	var deps adminapi.Deps
 	a.wirePlanner(&deps)
-	if deps.Simulator == nil || deps.Scheduler == nil || deps.Coverage == nil || deps.Validator == nil {
+	if deps.Simulator == nil || deps.Scheduler == nil || deps.Coverage == nil || deps.Validator == nil || deps.Explainer == nil {
 		t.Fatalf("seams not wired: %+v", deps)
 	}
 	_, reg, _ := a.plannerServices()
@@ -77,6 +77,24 @@ func TestPlannerSeams(t *testing.T) {
 	var rootA uuid.UUID
 	if err := pool.QueryRow(ctx, `SELECT id FROM targets WHERE host = '198.41.0.4'`).Scan(&rootA); err != nil {
 		t.Fatal(err)
+	}
+
+	// The explanation of a pair the run assigned names the plan and the reasons.
+	var nodeDE uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT node_id FROM measurement_assignments WHERE target_id = $1 AND active ORDER BY node_id LIMIT 1`, rootA).
+		Scan(&nodeDE); err != nil {
+		t.Fatalf("no node measures A-root: %v", err)
+	}
+	ex, err := deps.Explainer.Explain(ctx, nodeDE, rootA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ex.Assigned || len(ex.Assignments) == 0 || ex.Assignments[0].Plan.Name == "" || len(ex.Assignments[0].Reasons) == 0 || ex.Summary == "" {
+		t.Fatalf("explanation of an assigned pair: %+v", ex)
+	}
+	if ex, err := deps.Explainer.Explain(ctx, platform.NewID(), rootA); err != nil || ex.Assigned || len(ex.Verdicts) != 1 ||
+		ex.Verdicts[0].Code != "node_unknown" || ex.Verdicts[0].Plan != nil {
+		t.Fatalf("explanation for an unknown node: %+v (%v)", ex, err)
 	}
 
 	// Diagnostics of the incident engine: an unknown comparison target is

@@ -1,7 +1,8 @@
 name: Release
 
-# Runs for version tags (v1.2.3). Publishes multi-arch images of server and
-# agent to the GitHub container registry, static agent binaries with SHA-256
+# Runs for version tags (v1.2.3). Publishes multi-arch images of server,
+# agent, website and operations center to the GitHub container registry (the
+# two applications without demo mode), static agent binaries with SHA-256
 # checksums, an SBOM per artifact and keyless Sigstore signatures for images
 # and the checksum file.
 #
@@ -112,6 +113,10 @@ jobs:
             dockerfile: backend/Dockerfile
           - image: netpulse-agent
             dockerfile: agent/Dockerfile
+          - image: netpulse-web
+            dockerfile: apps/web/Dockerfile
+          - image: netpulse-admin
+            dockerfile: apps/admin/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

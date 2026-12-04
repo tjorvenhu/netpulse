@@ -45,6 +45,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET "+a+"/needs", s.admin(PermRead, s.handleAdminNeeds))
 	mux.Handle("POST "+a+"/recompute", requireCSRF(s.admin(PermWrite, s.handleAdminRecompute)))
 	mux.Handle("GET "+a+"/stats", s.admin(PermRead, s.handleAdminStats))
+	mux.Handle("GET "+a+"/runs", s.admin(PermRead, s.handleAdminRuns))
+	mux.Handle("GET "+a+"/runs/{id}", s.admin(PermRead, s.handleAdminRun))
 }
 
 // me wraps a handler that needs a signed-in user.

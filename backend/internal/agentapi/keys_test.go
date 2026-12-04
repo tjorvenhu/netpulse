@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -133,3 +134,53 @@ func TestSignedKeyList(t *testing.T) {
 		}
 	}
 }
+
+// TestKeyRotationCommands: a new key takes over signing after a reload, the
+// old one keeps verifying the key list until it is retired, and the last
+// valid key cannot be retired.
+func TestKeyRotationCommands(t *testing.T) {
+	e := newEnv(t, envOpts{})
+	ctx := context.Background()
+	sealer, err := platform.NewSealer(bytes.Repeat([]byte{7}, platform.SecretKeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := agentapi.ListKeys(ctx, e.pool)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("keys = %+v, %v", keys, err)
+	}
+	first := keys[0]
+	if err := agentapi.RetireKey(ctx, e.pool, first.KeyID, e.clock.Now(), true); !errors.Is(err, agentapi.ErrLastKey) {
+		t.Fatalf("retiring the only key: %v, want ErrLastKey", err)
+	}
+	created, err := agentapi.CreateKey(ctx, e.pool, sealer, clockAt(e.clock.Now().Add(time.Minute)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := agentapi.LoadOrCreateKeys(ctx, e.pool, sealer, e.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sp := ring.SignPlan([]byte(`{}`)); sp.KeyID != created.KeyID {
+		t.Fatalf("plans signed by %s, want the new key %s", sp.KeyID, created.KeyID)
+	}
+	if err := agentapi.RetireKey(ctx, e.pool, first.KeyID, e.clock.Now().Add(-time.Second), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ring.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pubs := ring.Public(); len(pubs) != 1 || pubs[0].KeyID != created.KeyID {
+		t.Fatalf("announced keys after retiring the old one = %+v", pubs)
+	}
+	if err := agentapi.RetireKey(ctx, e.pool, created.KeyID, e.clock.Now(), true); !errors.Is(err, agentapi.ErrLastKey) {
+		t.Fatalf("retiring the remaining key: %v, want ErrLastKey", err)
+	}
+	if err := agentapi.RetireKey(ctx, e.pool, "ck-missing", e.clock.Now(), false); err == nil {
+		t.Fatal("retiring an unknown key succeeded")
+	}
+}
+
+type clockAt time.Time
+
+func (c clockAt) Now() time.Time { return time.Time(c) }

@@ -108,6 +108,7 @@ export function NetworksTable({ initial }: { initial: Envelope<NetworkSummary[]>
       aria-label={t('networks.tableLabel')}
       columns={columns}
       getRowId={(row) => String(row.asn)}
+      rowHref={(row) => `/networks/${row.asn}`}
       storageKey="web.networks"
       toolbar={
         <FilterBar

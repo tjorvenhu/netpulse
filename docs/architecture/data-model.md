@@ -107,6 +107,7 @@ erDiagram
   nodes ||--o{ node_networks : "was connected through"
   nodes ||--o{ node_events : logs
   nodes ||--o{ node_trust_scores : scored
+  nodes ||--o| node_trust_state : "evaluated as (0010_trust.sql)"
   nodes ||--o{ node_claims : "can be claimed by"
   enrollment_tokens ||--o{ nodes : enrolled
   users ||--o{ nodes : owns

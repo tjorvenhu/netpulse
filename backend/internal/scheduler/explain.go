@@ -254,6 +254,9 @@ func (p *planner) explainPair(pi *planInfo, pr *pairInfo, ni *nodeInfo, ti *targ
 	if v := matchesNodeSelector(ni.n, &pi.p.NodeSelector); !v.ok() {
 		return v
 	}
+	if v := trustAllows(ni.n, pi.p, referenceTarget(ti.t)); !v.ok() {
+		return v
+	}
 	// What does not depend on the run is checked directly: a regional pair
 	// only visits the nodes around the target, so a node far away leaves no
 	// trace.

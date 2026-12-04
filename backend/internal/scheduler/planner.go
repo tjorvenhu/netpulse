@@ -108,12 +108,15 @@ type targetInfo struct {
 }
 
 type planInfo struct {
-	p        *MeasurementPlan
-	bucket   int
-	baseRaw  json.RawMessage // canonical plan params
-	baseErr  error
-	planOK   []bool             // per node: selector, trust, operator type rules
-	elig     map[string][]int32 // per capability variant: active nodes that may run the plan
+	p       *MeasurementPlan
+	bucket  int
+	baseRaw json.RawMessage // canonical plan params
+	baseErr error
+	planOK  []bool // per node: selector, trust, operator type rules
+	refOK   []bool // the same for a reference target, which pending and quarantined nodes measure too
+	// elig holds per capability variant the active nodes that may run the
+	// plan; the key of reference targets has refKey appended.
+	elig     map[string][]int32
 	sample   map[string][]uint64
 	ipv4     bool
 	ipv6     bool
@@ -555,10 +558,12 @@ func (p *planner) preparePlans() {
 		pi.baseRaw, pi.baseErr = params.Merge(pl.Params, nil)
 		pi.ipv4 = len(pl.IPVersions) == 0 || slices.Contains(pl.IPVersions, 4)
 		pi.ipv6 = len(pl.IPVersions) == 0 || slices.Contains(pl.IPVersions, 6)
-		pi.planOK = make([]bool, len(p.nodes))
+		pi.planOK, pi.refOK = make([]bool, len(p.nodes)), make([]bool, len(p.nodes))
 		for _, ni := range p.active {
 			n := p.nodes[ni].n
-			pi.planOK[ni] = operatorAllowsType(n, pl.MeasurementType, pl.Bucket).ok() && matchesNodeSelector(n, &pl.NodeSelector).ok()
+			base := operatorAllowsType(n, pl.MeasurementType, pl.Bucket).ok() && matchesNodeSelector(n, &pl.NodeSelector).ok()
+			pi.planOK[ni] = base && trustAllows(n, pl, false).ok()
+			pi.refOK[ni] = base && trustAllows(n, pl, true).ok()
 		}
 		p.planIdx[pl.ID] = int32(len(p.plans))
 		p.plans = append(p.plans, pi)
@@ -566,18 +571,39 @@ func (p *planner) preparePlans() {
 	p.stats.PlansActive = len(p.plans)
 }
 
+// refKey marks the eligibility of a reference target in planInfo.elig and
+// planInfo.sample.
+const refKey = "\x00ref"
+
+// eligKey is the key of a pair in planInfo.elig and planInfo.sample.
+func (p *planner) eligKey(pr *pairInfo) string {
+	if referenceTarget(p.targets[pr.target].t) {
+		return pr.variant + refKey
+	}
+	return pr.variant
+}
+
+// allows reports whether a node may run the plan against the pair's target.
+func (p *planner) allows(pi *planInfo, pr *pairInfo, nIdx int32) bool {
+	if referenceTarget(p.targets[pr.target].t) {
+		return pi.refOK[nIdx]
+	}
+	return pi.planOK[nIdx]
+}
+
 func (p *planner) eligible(pi *planInfo, pr *pairInfo) []int32 {
-	if list, ok := pi.elig[pr.variant]; ok {
+	key := p.eligKey(pr)
+	if list, ok := pi.elig[key]; ok {
 		return list
 	}
 	capOK := p.capable(pr.variant, pi.p.MeasurementType, pr.params)
 	list := make([]int32, 0, len(p.active))
 	for _, ni := range p.active {
-		if pi.planOK[ni] && capOK[ni] {
+		if p.allows(pi, pr, ni) && capOK[ni] {
 			list = append(list, ni)
 		}
 	}
-	pi.elig[pr.variant] = list
+	pi.elig[key] = list
 	return list
 }
 
@@ -587,7 +613,7 @@ func (p *planner) sampleThresholds(pi *planInfo, pr *pairInfo, elig []int32) []u
 	if !pr.spread || len(elig) <= sampleMinEligible {
 		return nil
 	}
-	if thr, ok := pi.sample[pr.variant]; ok {
+	if thr, ok := pi.sample[p.eligKey(pr)]; ok {
 		return thr
 	}
 	counts := make([]int, len(p.contStamp))
@@ -602,7 +628,7 @@ func (p *planner) sampleThresholds(pi *planInfo, pr *pairInfo, elig []int32) []u
 		}
 		thr[c] = uint64(float64(samplePerContinent) / float64(n) * float64(math.MaxUint64))
 	}
-	pi.sample[pr.variant] = thr
+	pi.sample[p.eligKey(pr)] = thr
 	return thr
 }
 
@@ -1049,7 +1075,7 @@ func (p *planner) gather(pr *pairInfo, pi *planInfo, ti *targetInfo, pass int, e
 func (p *planner) gatherAround(pr *pairInfo, pi *planInfo, ti *targetInfo, pass int, ep int32) {
 	capOK := p.capable(pr.variant, pi.p.MeasurementType, pr.params)
 	visit := func(nIdx int32) {
-		if !pi.planOK[nIdx] || !capOK[nIdx] {
+		if !p.allows(pi, pr, nIdx) || !capOK[nIdx] {
 			return
 		}
 		if c, ok := p.candidate(pr, pi, ti, nIdx, pass, ep); ok {

@@ -119,8 +119,8 @@ Rules:
 
 Notes:
 
-- Signatures are domain separated. `NP1-REQUEST`, `NP1-ENROLL` and `NP1-PLAN` are different
-  prefixes, so a signature made for one purpose never verifies for another.
+- Signatures are domain separated. `NP1-REQUEST`, `NP1-ENROLL`, `NP1-PLAN` and `NP1-KEYS` are
+  different prefixes, so a signature made for one purpose never verifies for another.
 - SHA-256 without a salt is right for the bearer secrets above because they are long random
   values, not passwords.
 - `NETPULSE_SECRET_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`). Each use
@@ -138,28 +138,31 @@ Notes:
 
 #### Controller signing key, planned rotation
 
-How an agent comes to trust a new controller key is not fixed in `protocol/` yet. The steps
-below include the proposed rule: a key list is accepted only if it is signed by a key the agent
-already pins.
+An agent pins a new controller key only from the key list of `GET /agent/v1/controller-keys`,
+and only if that list is signed for its node ID by a key it already pins. The server signs the
+list with every valid key, so agents that pinned the old key and agents that already know the
+new one both accept it. Agents fetch the list every 12 hours and once when a plan arrives with
+an unknown `key_id`. Agents with `NETPULSE_CONTROLLER_KEY` never extend their keys from the
+network: their operators add the new key to that variable.
 
-State of the code when this was written: the agent pins the keys of its first enrollment and
-never replaces them. It does not call the key list route, and a later enrollment does not
-change the pin. Until the proposed rule is implemented, a new controller key reaches only
-agents whose operators add it to `NETPULSE_CONTROLLER_KEY` (several keys can be listed), or
-agents that are installed again. A rotation before that point would cut off every other node.
-Do not rotate the controller key of a network with community nodes until the agent supports
-it.
+The commands below run on any host with the server's environment (`NETPULSE_DATABASE_URL`,
+`NETPULSE_SECRET_KEY` and the other required variables), for example with `docker exec` in the
+server container. Servers pick up changes within a minute. Every command writes an entry to
+`audit_logs`.
 
-1. A super administrator creates a new key. The server generates the pair, seals the private
-   key and stores it in `controller_keys` with `active = true`. The old key stays active.
-2. The server announces both keys in `GET /agent/v1/controller-keys` and in every
-   `EnrollResponse`. Proposed: the list is signed with the old key.
-3. The server keeps signing plans with the old key during the announcement period. Proposed
-   length: 7 days, so that nodes that are offline for a few days still learn the key.
-4. After the period the server signs with the new key. An agent that sees an unknown `key_id`
-   fetches the key list once and verifies it as in step 2.
-5. Set `not_after` on the old key to a date 30 days ahead. After that date set `active = false`.
-6. Write down the fingerprints of both keys and the dates in the audit log entry.
+1. `netpulse-server controller-key create` makes a new key pair, seals the private key and
+   stores it as active. It prints the key ID and fingerprint. Being the newest key, it signs
+   plans from the next key reload. The old key stays active and keeps signing the key list.
+2. Agents that receive a plan with the new `key_id` fetch the key list, verify it with the old
+   key and pin the new one. Nodes that are offline catch up when they return, as long as the
+   old key is still valid.
+3. `netpulse-server controller-key retire <old key_id>` sets the end of validity of the old key
+   to 30 days ahead (a second argument sets another number of days). Until then it signs the
+   key list for late nodes.
+4. After that date, `netpulse-server controller-key deactivate <old key_id>` removes it from
+   the list. The command refuses to retire or deactivate the last valid key.
+5. `netpulse-server controller-key list` shows all keys with fingerprints and dates. Publish the
+   new fingerprint where operators who pin keys by hand will see it.
 
 Check: the share of nodes whose `plan_version_reported` equals `plan_version` must not drop
 after step 4. If it does, switch back to the old key and investigate.
@@ -171,7 +174,10 @@ A key list signed by a stolen key proves nothing. The clean path does not use th
 1. Pull the emergency stop.
 2. Rotate `NETPULSE_SECRET_KEY` (the stolen private key was sealed with it) and all database
    credentials.
-3. Create a new controller key and deactivate the old one at once.
+3. Create a new controller key and deactivate the old one at once
+   (`netpulse-server controller-key create`, then `controller-key deactivate <old key_id>`).
+   The stolen key could still sign a key list for the attacker, so agents must not learn the
+   new key from the network: continue with the steps below.
 4. Publish the new fingerprint out of band: release notes, the website, the repository.
 5. Ship an agent release that pins the new key. Nodes that update automatically recover by
    themselves, because releases are verified with the release key, not the controller key.

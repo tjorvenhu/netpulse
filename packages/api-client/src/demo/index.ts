@@ -8,6 +8,7 @@ import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
+import * as explore from './explore';
 import { DEFAULT_SEED, iso } from './rng';
 import * as admin from './routes-admin';
 import * as community from './routes-community';
@@ -68,14 +69,25 @@ route('GET', `${PUBLIC}/anchors`, pub.anchors);
 route('GET', `${PUBLIC}/routing/events`, pub.routingEventList);
 route('GET', `${PUBLIC}/routing/stats`, pub.routingStats);
 route('GET', `${PUBLIC}/latency-matrix`, pub.latencyMatrix);
+route('GET', `${PUBLIC}/measurements`, explore.measurements);
 textRoute('GET', `${PUBLIC}/incidents.rss`, pub.incidentsRss);
 
 // Public API: accounts.
 route('POST', `${PUBLIC}/auth/login`, session.webLogin);
 route('POST', `${PUBLIC}/auth/register`, session.webRegister);
+route('POST', `${PUBLIC}/auth/verify-email`, session.webVerifyEmail);
+route('POST', `${PUBLIC}/auth/password/forgot`, session.webPasswordForgot);
+route('POST', `${PUBLIC}/auth/password/reset`, session.webPasswordReset);
+route('POST', `${PUBLIC}/auth/password/change`, session.webPasswordChange);
 route('POST', `${PUBLIC}/auth/mfa/verify`, session.webMfaVerify);
+route('POST', `${PUBLIC}/auth/mfa/setup`, session.webMfaSetup);
+route('POST', `${PUBLIC}/auth/mfa/enable`, session.webMfaEnable);
+route('GET', `${PUBLIC}/auth/sessions`, session.webSessionList);
+route('DELETE', `${PUBLIC}/auth/sessions/:id`, session.webSessionRevoke);
 route('POST', `${PUBLIC}/auth/logout`, session.webLogout);
 route('GET', `${PUBLIC}/me`, session.webSession);
+route('GET', `${PUBLIC}/me/export`, session.webExport);
+route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
 
 // Public API: community.
 route('GET', `${PUBLIC}/community`, community.communityOverview);

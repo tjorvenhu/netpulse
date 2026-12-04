@@ -16,6 +16,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
+	"github.com/tjorvenhu/netpulse/backend/internal/cleanup"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 )
@@ -23,19 +24,77 @@ import (
 // retentionDef ties a retention setting to the table whose TTL it controls.
 // Table and column go into ALTER TABLE as text, so they exist only here.
 // def is the TTL of the table in backend/migrations/clickhouse/0001_init.sql.
+//
+// chain marks the measurement rollup chain: the days of each chain member
+// must not exceed the days of the next one, so a coarser rollup never
+// expires before a finer one. unlimited allows 0, which removes the TTL.
+// postgres marks a setting of a PostgreSQL table: nothing is altered, the
+// cleanup job (internal/cleanup) reads the stored value at every run.
 type retentionDef struct {
 	key, table, column string
 	def, min, max      int
+	chain              bool
+	unlimited          bool
+	postgres           bool
 }
 
-// retentionDefs is ordered from the finest to the coarsest data. The days of
-// each must not exceed the days of the next: a coarser rollup never expires
-// before a finer one.
+// retentionDefs lists the chain from the finest to the coarsest data first,
+// then the tables that stand alone.
 var retentionDefs = []retentionDef{
-	{"retention.raw_days", "measurements", "toDateTime(started_at)", 7, 1, 90},
-	{"retention.agg_1m_days", "agg_1m", "bucket", 30, 1, 365},
-	{"retention.agg_5m_days", "agg_5m", "bucket", 90, 1, 1095},
-	{"retention.agg_1h_days", "agg_1h", "bucket", 730, 30, 3650},
+	{key: "retention.raw_days", table: "measurements", column: "toDateTime(started_at)", def: 7, min: 1, max: 90, chain: true},
+	{key: "retention.agg_1m_days", table: "agg_1m", column: "bucket", def: 30, min: 1, max: 365, chain: true},
+	{key: "retention.agg_5m_days", table: "agg_5m", column: "bucket", def: 90, min: 1, max: 1095, chain: true},
+	{key: "retention.agg_1h_days", table: "agg_1h", column: "bucket", def: 730, min: 30, max: 3650, chain: true},
+	{key: "retention.agg_1d_days", table: "agg_1d", column: "bucket", def: 0, min: 0, max: 36500, chain: true, unlimited: true},
+	{key: "retention.traceroute_days", table: "traceroutes", column: "toDateTime(started_at)", def: 30, min: 1, max: 365},
+	{key: "retention.node_metrics_days", table: "node_metrics", column: "toDateTime(at)", def: 30, min: 1, max: 365},
+	{key: "retention.agg_node_1h_days", table: "agg_node_1h", column: "bucket", def: 730, min: 30, max: 3650},
+	{key: "retention.routing_raw_days", table: "routing_events", column: "toDateTime(at)", def: 7, min: 1, max: 90},
+	{key: cleanup.AuditLogDaysKey, table: "audit_logs", def: cleanup.DefaultAuditLogDays, min: cleanup.MinAuditLogDays, max: cleanup.MaxAuditLogDays, postgres: true},
+}
+
+// chainViolation returns the index of the first chain member whose days
+// exceed those of the chain member before it, or -1. 0 days of an unlimited
+// member is longer than any number.
+func chainViolation(days []int) (fine, coarse int) {
+	prev := -1
+	for i, d := range retentionDefs {
+		if !d.chain {
+			continue
+		}
+		if prev >= 0 {
+			fineUnlimited := retentionDefs[prev].unlimited && days[prev] == 0
+			coarseUnlimited := d.unlimited && days[i] == 0
+			if !coarseUnlimited && (fineUnlimited || days[prev] > days[i]) {
+				return prev, i
+			}
+		}
+		prev = i
+	}
+	return -1, -1
+}
+
+// ttlStatement is the ALTER TABLE that applies days to the table of d, or ""
+// when nothing is to be done. Identifiers come from retentionDefs, the number
+// from a validated integer.
+func ttlStatement(d retentionDef, days int, hasTTL bool) string {
+	switch {
+	case d.postgres:
+		return ""
+	case days == 0 && d.unlimited:
+		if !hasTTL {
+			return ""
+		}
+		return "ALTER TABLE " + d.table + " REMOVE TTL"
+	}
+	return "ALTER TABLE " + d.table + " MODIFY TTL " + d.column + " + INTERVAL " + strconv.Itoa(days) + " DAY SETTINGS materialize_ttl_after_modify = 0"
+}
+
+func daysText(n int) string {
+	if n == 0 {
+		return "unlimited"
+	}
+	return strconv.Itoa(n) + " days"
 }
 
 // dailyTables are partitioned by day, so their partitions show how much data
@@ -125,15 +184,24 @@ type Storage struct {
 	Notes      []string           `json:"notes"`
 }
 
-// RetentionPatch is the body of PATCH /storage/retention: any of the four
+// RetentionPatch is the body of PATCH /storage/retention: any of the
 // settings in whole days. raw_days 1 to 90, agg_1m_days 1 to 365,
-// agg_5m_days 1 to 1095, agg_1h_days 30 to 3650, and
-// raw_days <= agg_1m_days <= agg_5m_days <= agg_1h_days.
+// agg_5m_days 1 to 1095, agg_1h_days 30 to 3650, agg_1d_days 0 (unlimited)
+// to 36500, and raw_days <= agg_1m_days <= agg_5m_days <= agg_1h_days <=
+// agg_1d_days. Standing alone: traceroute_days 1 to 365, node_metrics_days
+// 1 to 365, agg_node_1h_days 30 to 3650, routing_raw_days 1 to 90, and
+// audit_log_days 90 to 3650, which the PostgreSQL cleanup job applies.
 type RetentionPatch struct {
-	RawDays   *int `json:"retention.raw_days"`
-	Agg1mDays *int `json:"retention.agg_1m_days"`
-	Agg5mDays *int `json:"retention.agg_5m_days"`
-	Agg1hDays *int `json:"retention.agg_1h_days"`
+	RawDays         *int `json:"retention.raw_days"`
+	Agg1mDays       *int `json:"retention.agg_1m_days"`
+	Agg5mDays       *int `json:"retention.agg_5m_days"`
+	Agg1hDays       *int `json:"retention.agg_1h_days"`
+	Agg1dDays       *int `json:"retention.agg_1d_days"`
+	TracerouteDays  *int `json:"retention.traceroute_days"`
+	NodeMetricsDays *int `json:"retention.node_metrics_days"`
+	AggNode1hDays   *int `json:"retention.agg_node_1h_days"`
+	RoutingRawDays  *int `json:"retention.routing_raw_days"`
+	AuditLogDays    *int `json:"retention.audit_log_days"`
 }
 
 // RetentionChange is one altered table.
@@ -185,8 +253,9 @@ func (a *API) tableTTLs(ctx context.Context) (map[string]int, []string, error) {
 	return ttl, names, chq.Err(rows.Err())
 }
 
-// retention returns the four settings: what is stored, the defaults and what
-// ClickHouse applies. ttl may be nil.
+// retention returns the settings: what is stored, the defaults and what
+// ClickHouse applies. ttl may be nil. For the PostgreSQL setting the applied
+// days are the setting itself: the cleanup job reads it at every run.
 func retention(ctx context.Context, q auth.Querier, ttl map[string]int) ([]RetentionSetting, []string, error) {
 	keys := make([]string, len(retentionDefs))
 	for i, d := range retentionDefs {
@@ -226,8 +295,16 @@ func retention(ctx context.Context, q auth.Querier, ttl map[string]int) ([]Reten
 				notes = append(notes, "The stored value of "+d.key+" is not a whole number of days. The default is shown.")
 			}
 		}
-		if n, ok := ttl[d.table]; ok {
+		switch n, ok := ttl[d.table]; {
+		case d.postgres:
+			days := s.Days
+			s.AppliedDays = &days
+		case ok:
 			s.AppliedDays = &n
+		case d.unlimited && ttl != nil && s.Days == 0:
+			// A table without TTL is what unlimited means.
+			zero := 0
+			s.AppliedDays = &zero
 		}
 		out = append(out, s)
 	}
@@ -361,7 +438,7 @@ func (a *API) getStorage(w http.ResponseWriter, r *http.Request) error {
 	out.Notes = append([]string{
 		"growth lists the rows and bytes each day of data occupies now, from the daily partitions of " + strings.Join(dailyTables, ", ") +
 			". A day beyond the retention of a table no longer counts its rows.",
-		"The retention settings control measurements, agg_1m, agg_5m and agg_1h. The other tables keep the TTL of the schema (ttl_days).",
+		"The retention settings control measurements, agg_1m, agg_5m, agg_1h, agg_1d, traceroutes, node_metrics, agg_node_1h, routing_events and the PostgreSQL audit log. The other tables keep the TTL of the schema (ttl_days).",
 	}, notes...)
 	return httpx.OK(w, out, a.d.Meta())
 }
@@ -429,6 +506,10 @@ func (a *API) patchRetention(w http.ResponseWriter, r *http.Request) error {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext('netpulse.storage.retention'))`)
 	}()
 
+	before, _, err := a.tableTTLs(ctx)
+	if err != nil {
+		return err
+	}
 	current, _, err := retention(ctx, pool, nil)
 	if err != nil {
 		return err
@@ -440,30 +521,35 @@ func (a *API) patchRetention(w http.ResponseWriter, r *http.Request) error {
 			target[i] = n
 		}
 	}
-	for i := 1; i < len(retentionDefs); i++ {
-		if target[i-1] > target[i] {
-			fine, coarse := retentionDefs[i-1], retentionDefs[i]
-			field := coarse.key
-			if _, ok := want[field]; !ok {
-				field = fine.key
-			}
-			return httpx.Validation("The retention was not changed.", httpx.Field(field, fmt.Sprintf(
-				"%s (%d days) must not be longer than %s (%d days): a coarser rollup must not expire before a finer one",
-				fine.key, target[i-1], coarse.key, target[i])))
+	if f, c := chainViolation(target); c >= 0 {
+		fine, coarse := retentionDefs[f], retentionDefs[c]
+		field := coarse.key
+		if _, ok := want[field]; !ok {
+			field = fine.key
 		}
+		return httpx.Validation("The retention was not changed.", httpx.Field(field, fmt.Sprintf(
+			"%s (%s) must not be longer than %s (%s): a coarser rollup must not expire before a finer one",
+			fine.key, daysText(target[f]), coarse.key, daysText(target[c]))))
 	}
 
 	// Longer retentions are applied from the coarsest table down, shorter
 	// ones from the finest table up. If an ALTER fails in between, the
-	// tables altered so far still satisfy the order rule.
+	// tables altered so far still satisfy the order rule. 0 days of an
+	// unlimited table counts as the longest.
+	longer := func(i int) bool {
+		if retentionDefs[i].unlimited && (target[i] == 0 || current[i].Days == 0) {
+			return target[i] == 0 && current[i].Days != 0
+		}
+		return target[i] > current[i].Days
+	}
 	var order []int
 	for i := len(retentionDefs) - 1; i >= 0; i-- {
-		if _, ok := want[retentionDefs[i].key]; ok && target[i] > current[i].Days {
+		if _, ok := want[retentionDefs[i].key]; ok && longer(i) {
 			order = append(order, i)
 		}
 	}
 	for i := range retentionDefs {
-		if _, ok := want[retentionDefs[i].key]; ok && target[i] <= current[i].Days {
+		if _, ok := want[retentionDefs[i].key]; ok && !longer(i) {
 			order = append(order, i)
 		}
 	}
@@ -472,11 +558,12 @@ func (a *API) patchRetention(w http.ResponseWriter, r *http.Request) error {
 	var cause error
 	for _, i := range order {
 		d := retentionDefs[i]
-		// Identifiers from retentionDefs, the number from the validated integer.
-		stmt := "ALTER TABLE " + d.table + " MODIFY TTL " + d.column + " + INTERVAL " + strconv.Itoa(target[i]) + " DAY SETTINGS materialize_ttl_after_modify = 0"
-		if cause = a.ch.Exec(ctx, stmt); cause != nil {
-			failed = &retentionDefs[i]
-			break
+		_, hasTTL := before[d.table]
+		if stmt := ttlStatement(d, target[i], hasTTL); stmt != "" {
+			if cause = a.ch.Exec(ctx, stmt); cause != nil {
+				failed = &retentionDefs[i]
+				break
+			}
 		}
 		changed = append(changed, RetentionChange{Key: d.key, Table: d.table, FromDays: current[i].Days, ToDays: target[i]})
 	}

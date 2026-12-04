@@ -1,6 +1,7 @@
 import { settle } from '@netpulse/api-client';
 import { Button, ErrorState, PageHeader } from '@netpulse/ui';
 
+import styles from '@/components/community/community.module.css';
 import { CommunityView } from '@/components/community/CommunityView';
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
@@ -27,6 +28,9 @@ export default async function CommunityPage() {
             <Button href="/community/leaderboard" variant="secondary">
               {t('community.toLeaderboard')}
             </Button>
+            <Button href="/community/achievements" variant="secondary">
+              {t('community.toAchievements')}
+            </Button>
             <Button href="/coverage" variant="secondary">
               {t('footer.coverage')}
             </Button>
@@ -36,6 +40,7 @@ export default async function CommunityPage() {
           </>
         }
       />
+      <p className={styles.basis}>{t('community.voluntary')}</p>
       {overview.ok ? (
         <CommunityView
           overview={overview.envelope.data}

@@ -828,13 +828,20 @@ export class GlobeEngine implements RendererAdapter, Projector {
     this.callbacks.onWorld?.(world);
     this.invalidate();
     const build = ++this.fillBuild;
-    void buildFillGeometry(world, this.profile.fillEdgeDeg, this.abort.signal).then((geometry) => {
-      // A newer world (the detailed one) may have replaced this one meanwhile.
-      if (!geometry || this.disposed || build !== this.fillBuild) return;
-      this.fills.setGeometry(geometry.positions, geometry.countries);
-      this.paintCountries();
-      this.invalidate();
-    });
+    buildFillGeometry(world, this.profile.fillEdgeDeg, this.abort.signal).then(
+      (geometry) => {
+        // A newer world (the detailed one) may have replaced this one meanwhile.
+        if (!geometry || this.disposed || build !== this.fillBuild) return;
+        this.fills.setGeometry(geometry.positions, geometry.countries);
+        this.paintCountries();
+        this.invalidate();
+      },
+      (err: unknown) => {
+        // Disposing the globe aborts the build on purpose.
+        if (this.disposed || (err instanceof DOMException && err.name === "AbortError")) return;
+        this.callbacks.onAssetError?.(err);
+      },
+    );
   }
 
   // -------------------------------------------------------------------------

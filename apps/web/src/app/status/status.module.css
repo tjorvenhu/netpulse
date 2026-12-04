@@ -34,3 +34,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.note {
+  margin-top: var(--np-space-3);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}

@@ -162,9 +162,12 @@ func TestStorageAndRetention(t *testing.T) {
 		def, min, max float64
 		table         string
 	}{{"retention.raw_days", 7, 1, 90, "measurements"}, {"retention.agg_1m_days", 30, 1, 365, "agg_1m"},
-		{"retention.agg_5m_days", 90, 1, 1095, "agg_5m"}, {"retention.agg_1h_days", 730, 30, 3650, "agg_1h"}}
+		{"retention.agg_5m_days", 90, 1, 1095, "agg_5m"}, {"retention.agg_1h_days", 730, 30, 3650, "agg_1h"},
+		{"retention.agg_1d_days", 0, 0, 36500, "agg_1d"}, {"retention.traceroute_days", 30, 1, 365, "traceroutes"},
+		{"retention.node_metrics_days", 30, 1, 365, "node_metrics"}, {"retention.agg_node_1h_days", 730, 30, 3650, "agg_node_1h"},
+		{"retention.routing_raw_days", 7, 1, 90, "routing_events"}, {"retention.audit_log_days", 400, 90, 3650, "audit_logs"}}
 	ret := s["retention"].([]any)
-	if len(ret) != 4 {
+	if len(ret) != len(want) {
 		t.Fatalf("retention: %v", ret)
 	}
 	for i, w := range want {
@@ -195,7 +198,14 @@ func TestStorageAndRetention(t *testing.T) {
 		"boolean":              {`{"retention.raw_days": true}`, "retention.raw_days"},
 		"list":                 {`{"retention.raw_days": [7]}`, "retention.raw_days"},
 		"injection":            {`{"retention.raw_days": "7 DAY, bucket + INTERVAL 1"}`, "retention.raw_days"},
-		"unknown key":          {`{"retention.agg_1d_days": 10}`, "retention.agg_1d_days"},
+		"unknown key":          {`{"retention.agg_2d_days": 10}`, "retention.agg_2d_days"},
+		"1d shorter than 1h":   {`{"retention.agg_1d_days": 100}`, "retention.agg_1d_days"},
+		"1d negative":          {`{"retention.agg_1d_days": -1}`, "retention.agg_1d_days"},
+		"traceroutes too long": {`{"retention.traceroute_days": 366}`, "retention.traceroute_days"},
+		"node 1h too short":    {`{"retention.agg_node_1h_days": 29}`, "retention.agg_node_1h_days"},
+		"routing raw too long": {`{"retention.routing_raw_days": 91}`, "retention.routing_raw_days"},
+		"audit log too short":  {`{"retention.audit_log_days": 89}`, "retention.audit_log_days"},
+		"metrics zero":         {`{"retention.node_metrics_days": 0}`, "retention.node_metrics_days"},
 		"table as key":         {`{"measurements": 3}`, "measurements"},
 		"two errors":           {`{"retention.raw_days": 0, "retention.agg_1m_days": 5000}`, "retention.agg_1m_days,retention.raw_days"},
 		"empty":                {`{}`, ""},
@@ -259,6 +269,32 @@ func TestStorageAndRetention(t *testing.T) {
 	if status, out, raw := c.do("PATCH", "/storage/retention", `{"retention.agg_1m_days": 121}`); status != 400 || problemFields(out) != "retention.agg_1m_days" {
 		t.Fatalf("order rule against stored values: %d %s", status, raw)
 	}
+
+	// The tables outside the chain, the daily rollup and the audit log.
+	res = data(c.must(200, "PATCH", "/storage/retention", `{"retention.agg_1d_days": 1000, "retention.traceroute_days": 14,
+		"retention.node_metrics_days": 20, "retention.agg_node_1h_days": 400, "retention.routing_raw_days": 3, "retention.audit_log_days": 500}`))
+	if len(res["changed"].([]any)) != 6 || !e.hasTTL("agg_1d", 1000) || !e.hasTTL("traceroutes", 14) || !e.hasTTL("node_metrics", 20) ||
+		!e.hasTTL("agg_node_1h", 400) || !e.hasTTL("routing_events", 3) || e.setting("retention.audit_log_days") != "500" {
+		t.Fatalf("other tables: %v\n%s", res["changed"], e.showCreate("agg_1d"))
+	}
+	for _, r := range res["retention"].([]any) {
+		if r := obj(r); r["key"] == "retention.audit_log_days" && (r["days"] != 500.0 || r["applied_days"] != 500.0 || r["table"] != "audit_logs") {
+			t.Fatalf("audit log setting: %v", r)
+		}
+	}
+	if status, out, raw := c.do("PATCH", "/storage/retention", `{"retention.agg_1d_days": 799}`); status != 400 || problemFields(out) != "retention.agg_1d_days" {
+		t.Fatalf("1d shorter than the stored 1h: %d %s", status, raw)
+	}
+	// 0 removes the expiry of the daily rollup; then the hourly one may grow.
+	c.must(200, "PATCH", "/storage/retention", `{"retention.agg_1d_days": 0}`)
+	if strings.Contains(e.showCreate("agg_1d"), "TTL") || e.setting("retention.agg_1d_days") != "0" {
+		t.Fatalf("unlimited agg_1d:\n%s", e.showCreate("agg_1d"))
+	}
+	c.must(200, "PATCH", "/storage/retention", `{"retention.agg_1d_days": 0, "retention.agg_1h_days": 900}`)
+	if !e.hasTTL("agg_1h", 900) || strings.Contains(e.showCreate("agg_1d"), "TTL") {
+		t.Fatal("a longer hourly rollup under an unlimited daily one")
+	}
+	c.must(200, "PATCH", "/storage/retention", `{"retention.agg_1h_days": 800}`)
 
 	// An ALTER that fails in the middle: the tables before it and their
 	// settings are changed, the rest stays.

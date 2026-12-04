@@ -602,6 +602,19 @@ export interface Entity {
   website: string;
 }
 
+export interface ExplainedAssignment {
+  bucket: string;
+  distance_km: number | null;
+  interval_sec: number;
+  ip_version: number;
+  measurement_type: string;
+  plan: IDName;
+  port: number;
+  priority: number;
+  reasons: AssignmentReason[];
+  score: number;
+}
+
 export interface ExternalStatusEvent {
   external_id: string;
   id: string;
@@ -800,6 +813,15 @@ export interface NodeBulkResult {
   node_ids: string[];
 }
 
+export interface NodeExplanation {
+  assigned: boolean;
+  assignments: ExplainedAssignment[];
+  node_id: string;
+  summary: string;
+  target_id: string;
+  verdicts: PlanVerdict[];
+}
+
 export interface NodeGroup {
   created_at: string;
   description: string;
@@ -869,11 +891,40 @@ export interface NodeLoad {
   requests_per_min: number;
 }
 
+export interface NodeLocationObservation {
+  accuracy_km: number | null;
+  city: string;
+  confidence: number;
+  continent: string | null;
+  country: string | null;
+  id: string;
+  latitude: number | null;
+  longitude: number | null;
+  observed_at: string;
+  region_code: string;
+  region_name: string;
+  source: string;
+  timezone: string;
+}
+
 export interface NodeNameEntry {
   name: string;
   reason: string;
   valid_from: string;
   valid_to: string | null;
+}
+
+export interface NodeNetworkObservation {
+  as_name: string;
+  asn: number | null;
+  id: string;
+  ip: string;
+  ip_version: number;
+  isp: string;
+  network_type: string;
+  observed_at: string;
+  prefix: string | null;
+  source: string;
 }
 
 export interface NodeOverBudget {
@@ -993,6 +1044,13 @@ export interface PlanLive {
   nodes: number;
   requests_per_min: number;
   targets: number;
+}
+
+export interface PlanVerdict {
+  assigned: boolean;
+  code: string;
+  plan: IDName | null;
+  text: string;
 }
 
 export interface PolicyTraceItem {
@@ -1158,10 +1216,16 @@ export interface RetentionChange {
 }
 
 export interface RetentionPatch {
+  "retention.agg_1d_days": number | null;
   "retention.agg_1h_days": number | null;
   "retention.agg_1m_days": number | null;
   "retention.agg_5m_days": number | null;
+  "retention.agg_node_1h_days": number | null;
+  "retention.audit_log_days": number | null;
+  "retention.node_metrics_days": number | null;
   "retention.raw_days": number | null;
+  "retention.routing_raw_days": number | null;
+  "retention.traceroute_days": number | null;
 }
 
 export interface RetentionResult {

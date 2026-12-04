@@ -36,6 +36,8 @@ type (
 	DiscoverySyncer  = core.DiscoverySyncer
 	TargetValidator  = core.TargetValidator
 	TargetValidation = core.TargetValidation
+	Explainer        = core.Explainer
+	NodeExplanation  = core.NodeExplanation
 	HealthSource     = core.HealthSource
 	QueueSource      = core.QueueSource
 	QueueInfo        = core.QueueInfo
