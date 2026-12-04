@@ -83,6 +83,7 @@ func (a *API) Mount(rt *httpx.Router) {
 	a.mountRules(me)
 	a.mountExport(me)
 	a.mountDelete(me)
+	a.mountReports(rt)
 }
 
 func (a *API) meta() contract.Meta {
