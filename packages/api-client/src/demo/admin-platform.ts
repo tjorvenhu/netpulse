@@ -628,6 +628,15 @@ function retentionSettings(s: PlatformState): RetentionSetting[] {
   });
 }
 
+/** The retention as GET /settings shows it: stored value or null, with the time of the change. */
+export function storedRetention(world: World): { key: string; days: number | null; at: string | null; by: string | null }[] {
+  const s = state(world);
+  return RETENTION.map((def) => {
+    const stored = s.retention.get(def.key);
+    return { key: def.key, days: stored?.days ?? null, at: stored?.at ?? null, by: stored?.by ?? null };
+  });
+}
+
 const POSTGRES_TABLES: [name: string, rows: number, kb: number][] = [
   ['node_events', 1_840_000, 612_000],
   ['audit_logs', 420_000, 198_000],

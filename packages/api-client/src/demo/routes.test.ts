@@ -148,6 +148,9 @@ async function walk(client: Client): Promise<void> {
   const rollouts = await adm.rollouts.list();
   await adm.rollouts.get(rollouts.data[0]?.id ?? '');
   await adm.logs({ source: 'node' });
+  const users = await adm.users.list({ role: ['administrator'] });
+  await adm.users.get(users.data[0]?.id ?? '');
+  await adm.notifications.deliveries({ status: ['sent'] });
   // Like the server, the demo has no message bus behind the queues and answers 503.
   for (const resource of RECORDS) if (resource !== 'queues') await adm.records(resource, { limit: 20 });
   for (const resource of DOCUMENTS) await adm.document(resource);
