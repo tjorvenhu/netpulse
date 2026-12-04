@@ -239,6 +239,23 @@ func (*Module) Available(context.Context, *measure.Env) (bool, string) {
 	return caps.ICMP || caps.UDP || caps.TCP, strings.Join(missing, "; ")
 }
 
+// CapabilityDetails implements measure.CapabilityDetailer: which traceroute
+// methods work on this host, so the controller only assigns those.
+func (*Module) CapabilityDetails(context.Context, *measure.Env) map[string]measure.CapabilityDetail {
+	caps := Capabilities()
+	detail := func(ok bool, method string) measure.CapabilityDetail {
+		if ok {
+			return measure.CapabilityDetail{OK: true}
+		}
+		return measure.CapabilityDetail{Reason: caps.Missing[method]}
+	}
+	return map[string]measure.CapabilityDetail{
+		"traceroute_icmp": detail(caps.ICMP, methodICMP),
+		"traceroute_udp":  detail(caps.UDP, methodUDP),
+		"traceroute_tcp":  detail(caps.TCP, methodTCP),
+	}
+}
+
 // errUnsupported marks a method that does not work on this host.
 type errUnsupported struct{ reason string }
 

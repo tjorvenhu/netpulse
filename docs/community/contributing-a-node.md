@@ -334,8 +334,8 @@ notepad C:\ProgramData\NetPulse\agent.conf     # NETPULSE_CONTROLLER=https://<ag
 
 What a Windows node cannot do: UDP and TCP traceroute and raw ICMP sockets, which Windows gives to
 administrators only. Ping and ICMP traceroute use the IP helper API of Windows, which needs no
-privileges. The controller currently assigns traceroute tasks only to nodes with raw ICMP sockets,
-so a Windows node measures no traceroute for now. Setting up the service needs administrator
+privileges. The agent reports which traceroute methods work, and the controller gives a Windows
+node ICMP traceroute tasks only. Setting up the service needs administrator
 rights and is not part of the automated tests yet.
 
 ### Raspberry Pi

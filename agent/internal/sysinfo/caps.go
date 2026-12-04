@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -202,6 +203,13 @@ func Discover(ctx context.Context, d Deps) Report {
 					caps.ICMPDatagram = c.OK
 				case "traceroute_tcp":
 					caps.TracerouteTCP = c.OK
+					if c.OK {
+						caps.TracerouteMethods = append(caps.TracerouteMethods, "tcp")
+					}
+				case "traceroute_icmp", "traceroute_udp":
+					if c.OK {
+						caps.TracerouteMethods = append(caps.TracerouteMethods, strings.TrimPrefix(key, "traceroute_"))
+					}
 				default:
 					continue
 				}
@@ -217,6 +225,7 @@ func Discover(ctx context.Context, d Deps) Report {
 	caps.QUIC = available[protocol.TypeQUIC]
 	caps.DNS = available[protocol.TypeDNS]
 	caps.Traceroute = available[protocol.TypeTraceroute]
+	sort.Strings(caps.TracerouteMethods)
 	if pc, err := net.ListenPacket("udp", ":0"); err == nil {
 		pc.Close()
 		caps.UDP = true

@@ -273,3 +273,27 @@ func TestSampler(t *testing.T) {
 		t.Errorf("cpu = %v%% while idle", idle)
 	}
 }
+
+func TestTracerouteMethodsReported(t *testing.T) {
+	mods := []measure.Module{
+		detailedModule{fakeModule{t: protocol.TypeTraceroute, ok: true, details: map[string]measure.CapabilityDetail{
+			"traceroute_tcp":  {OK: true},
+			"traceroute_icmp": {OK: true},
+			"traceroute_udp":  {OK: false, Reason: "port probes need raw sockets"},
+		}}},
+	}
+	rep := Discover(context.Background(), Deps{
+		Env: &measure.Env{}, Modules: mods, StateDir: t.TempDir(),
+		HasRoute: func(int) bool { return true },
+	})
+	c := rep.Capabilities
+	if !c.Traceroute || !c.TracerouteTCP {
+		t.Errorf("traceroute = %v, tcp = %v", c.Traceroute, c.TracerouteTCP)
+	}
+	if !slices.Equal(c.TracerouteMethods, []string{"icmp", "tcp"}) {
+		t.Errorf("methods = %v", c.TracerouteMethods)
+	}
+	if c.Missing["traceroute_udp"] != "port probes need raw sockets" {
+		t.Errorf("missing = %v", c.Missing)
+	}
+}

@@ -131,7 +131,16 @@ func supportsType(caps *protocol.Capabilities, t protocol.MeasurementType, raw j
 			if !caps.Traceroute {
 				return missing("traceroute")
 			}
-			if !caps.ICMPRaw {
+			method := p.Method
+			if method == "" {
+				method = "icmp"
+			}
+			switch {
+			case caps.TracerouteMethods != nil:
+				if !slices.Contains(caps.TracerouteMethods, method) {
+					return missing(method + " traceroute")
+				}
+			case !caps.ICMPRaw:
 				return missing("raw ICMP (needed to read the answers of the hops)")
 			}
 		}

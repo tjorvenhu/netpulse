@@ -697,9 +697,9 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
   not part of the automated tests; their argument handling, the paths, the access lists and the
   refusal without administrator rights are. The programs are not Authenticode-signed: started
   from Explorer, SmartScreen may warn. The check that counts is the release signature.
-- Windows: the controller assigns traceroute tasks only to nodes with raw ICMP sockets
-  (`backend/internal/scheduler/eligibility.go`). A Windows node offers ICMP traceroute without
-  them and gets no traceroute tasks until the scheduler knows the methods of a node.
+- Windows: only ICMP traceroute. The agent reports the methods that work in
+  `capabilities.traceroute_methods`, and the controller assigns only those
+  (`backend/internal/scheduler/eligibility.go`).
 - A release staged before it was withdrawn on the controller still starts.
 - A revoked identity cannot be reactivated. Removing the state directory creates a new node.
 - Results that are only in memory are lost when the process is killed without a signal.

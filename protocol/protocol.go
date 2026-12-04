@@ -284,6 +284,10 @@ type Capabilities struct {
 	DNS           bool `json:"dns"`
 	Traceroute    bool `json:"traceroute"`
 	TracerouteTCP bool `json:"traceroute_tcp"`
+	// TracerouteMethods lists the traceroute methods that work ("icmp",
+	// "udp", "tcp"). Absent from agents before December 2026; the controller
+	// then assumes icmp and udp need raw ICMP.
+	TracerouteMethods []string `json:"traceroute_methods,omitempty"`
 
 	CPUCores      int    `json:"cpu_cores"`
 	MemoryMB      int    `json:"memory_mb"`
