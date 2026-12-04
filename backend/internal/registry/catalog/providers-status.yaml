@@ -1,0 +1,223 @@
+# Infrastructure operators with their official status page, for comparing
+# measured incidents with what the operator reports. Providers only: no
+# entities and no targets here.
+#
+# Researched on 2026-12-03. A status_api_url is set only where the feed was
+# fetched on that day and answered in the named format:
+#   statuspage_io  <status page>/api/v2/summary.json (Atlassian Statuspage)
+#   instatus       <status page>/summary.json (Instatus)
+#   custom         RSS feed of a Status.io page, or the JSON API of a Cachet page
+# country is set only where an official page of the operator gave the address.
+#
+# Looked for and left out because no official public status page was found:
+# de-cix, lumen, hurricane-electric, arelion (formerly Telia Carrier),
+# ntt-gin, gtt, zayo, starlink.
+
+providers:
+  # CDN and edge platforms
+  - slug: fastly
+    name: Fastly
+    kind: cdn
+    website: https://www.fastly.com
+    # status.fastly.com redirects here. The page answered 403 to non-browser
+    # clients, so no feed could be verified.
+    status_page_url: https://www.fastlystatus.com
+    country: US
+
+  - slug: akamai
+    name: Akamai
+    kind: cdn
+    website: https://www.akamai.com
+    status_page_url: https://www.akamaistatus.com
+    status_api_url: https://www.akamaistatus.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  - slug: bunny-net
+    name: bunny.net
+    kind: cdn
+    website: https://bunny.net
+    status_page_url: https://status.bunny.net
+    status_api_url: https://status.bunny.net/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: SI
+
+  - slug: gcore
+    name: Gcore
+    kind: cdn
+    website: https://gcore.com
+    status_page_url: https://status.gcore.com
+    status_api_url: https://status.gcore.com/summary.json
+    status_api_kind: instatus
+    country: LU
+
+  - slug: cdn77
+    name: CDN77
+    kind: cdn
+    website: https://www.cdn77.com
+    # Status per region, no incident feed. GB is the address of the operating
+    # company (DataCamp Limited, London).
+    status_page_url: https://client.cdn77.com/support/status
+    country: GB
+
+  - slug: keycdn
+    name: KeyCDN
+    kind: cdn
+    website: https://www.keycdn.com
+    status_page_url: https://status.keycdn.com
+    country: CH
+
+  - slug: jsdelivr
+    name: jsDelivr
+    kind: cdn
+    website: https://www.jsdelivr.com
+    # Hosted on Uptime.com, no public feed found.
+    status_page_url: https://status.jsdelivr.com
+
+  - slug: imperva
+    name: Imperva
+    kind: cdn
+    website: https://www.imperva.com
+    status_page_url: https://status.imperva.com
+    status_api_url: https://status.imperva.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+
+  - slug: sucuri
+    name: Sucuri
+    kind: cdn
+    website: https://sucuri.net
+    status_page_url: https://status.sucuri.net
+    status_api_url: https://status.sucuri.net/api/v2/summary.json
+    status_api_kind: statuspage_io
+
+  - slug: azion
+    name: Azion
+    kind: cdn
+    website: https://www.azion.com
+    status_page_url: https://status.azion.com
+    status_api_url: https://status.azion.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+
+  - slug: cdnetworks
+    name: CDNetworks
+    kind: cdn
+    website: https://www.cdnetworks.com
+    status_page_url: https://status.cdnetworks.com
+    status_api_url: https://status.cdnetworks.com/summary.json
+    status_api_kind: instatus
+
+  # Developer platforms and web hosting
+  - slug: github
+    name: GitHub
+    kind: content
+    website: https://github.com
+    status_page_url: https://www.githubstatus.com
+    status_api_url: https://www.githubstatus.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  - slug: gitlab
+    name: GitLab
+    kind: content
+    website: https://about.gitlab.com
+    # Status.io page: RSS feed.
+    status_page_url: https://status.gitlab.com
+    status_api_url: https://status.gitlab.com/pages/5b36dc6502d06804c08349f7/rss
+    status_api_kind: custom
+    country: US
+
+  - slug: netlify
+    name: Netlify
+    kind: hosting
+    website: https://www.netlify.com
+    status_page_url: https://www.netlifystatus.com
+    status_api_url: https://www.netlifystatus.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  - slug: vercel
+    name: Vercel
+    kind: hosting
+    website: https://vercel.com
+    status_page_url: https://www.vercel-status.com
+    status_api_url: https://www.vercel-status.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+
+  # Managed DNS
+  - slug: ns1
+    name: IBM NS1 Connect
+    kind: dns
+    website: https://www.ibm.com/products/ns1-connect
+    # Named by IBM Support as the public status page. It offers RSS, but the
+    # feed URL could not be verified.
+    status_page_url: https://status.ai-apps-comms.ibm.com/ns1connect/
+
+  - slug: dnsimple
+    name: DNSimple
+    kind: dns
+    website: https://dnsimple.com
+    # dnsimplestatus.com and status.dnsimple.com redirect here. No Statuspage
+    # JSON on this page (403), no other feed found.
+    status_page_url: https://status.dnsimplestatus.com
+    country: US
+
+  - slug: dnsmadeeasy
+    name: DNS Made Easy
+    kind: dns
+    website: https://dnsmadeeasy.com
+    # Linked from dnsmadeeasy.com. Status.io page: RSS feed. A DigiCert
+    # company, country is DigiCert's.
+    status_page_url: https://www.dnsstatus.com
+    status_api_url: https://www.dnsstatus.com/pages/5f0f1641e8578204c4e2eec7/rss
+    status_api_kind: custom
+    country: US
+
+  - slug: ultradns
+    name: UltraDNS (DigiCert)
+    kind: dns
+    # www.ultradns.com redirects here.
+    website: https://www.digicert.com/dns
+    # Status.io page: RSS feed.
+    status_page_url: https://status.ultradns.com
+    status_api_url: https://status.ultradns.com/pages/5f80d63ea1c48e04c1dfa100/rss
+    status_api_kind: custom
+    country: US
+
+  # Internet exchanges
+  - slug: ams-ix
+    name: AMS-IX
+    kind: ixp_operator
+    website: https://www.ams-ix.net
+    status_page_url: https://status.ams-ix.net
+    status_api_url: https://status.ams-ix.net/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: NL
+
+  - slug: linx
+    name: LINX (London Internet Exchange)
+    kind: ixp_operator
+    website: https://www.linx.net
+    # The public incidents log. Its newest entry on 2026-12-03 was from March
+    # 2021; current notices seem to go to the member portal (login).
+    status_page_url: https://www.linx.net/incidents-log/
+    country: GB
+
+  - slug: ix-br
+    name: IX.br
+    kind: ixp_operator
+    website: https://ix.br
+    # Cachet page linked from ix.br: JSON API of the incidents.
+    status_page_url: https://status.ix.br
+    status_api_url: https://status.ix.br/api/v1/incidents
+    status_api_kind: custom
+    country: BR
+
+  # Transit
+  - slug: cogent
+    name: Cogent Communications
+    kind: transit
+    website: https://www.cogentco.com
+    # status.cogentco.com redirects here. Rendered in the browser, no feed.
+    status_page_url: https://ecogent.cogentco.com/network-status
+    country: US

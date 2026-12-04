@@ -1,0 +1,196 @@
+# CDN trace and debug endpoints that the operator documents for connectivity
+# diagnosis. Researched on 2026-12-03 from the operators' own documentation;
+# every status code below was checked with one request on that day.
+#
+# Rule for this file: an endpoint is listed only if the operator publishes it
+# as something anyone may request to diagnose their connection. Connectivity
+# checks that a vendor runs for its own clients (Android, Apple, Windows,
+# Firefox, Ubuntu) are documented, but none of the vendors says that third
+# parties may use them. They are under "excluded" with the reason.
+#
+# The providers cloudflare and google live in other catalog files. fastly and
+# gcore are defined in providers-status.yaml.
+
+defaults:
+  category: cdn
+  scope: global
+  # Served from the operator's CDN edge: the answering location depends on
+  # the node, there is no single place to attribute the endpoint to.
+  anycast: true
+  protocols: [http, tls]
+  ports: [443]
+  measurement_config:
+    tls: {interval_sec: 21600}
+  priority: 60
+  max_requests_per_min: 20
+  max_nodes: 30
+  min_nodes: 5
+  approval_basis: operator_documented
+
+entities:
+  - kind: cdn
+    slug: cloudflare-cdn
+    name: Cloudflare global network
+    provider: cloudflare
+    website: https://www.cloudflare.com
+    source_url: https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/
+
+  - kind: cdn
+    slug: fastly-cdn
+    name: Fastly edge network
+    provider: fastly
+    website: https://www.fastly.com
+    source_url: https://www.fastly.com/documentation/reference/tools/
+
+  - kind: cdn
+    slug: gcore-cdn
+    name: Gcore CDN
+    provider: gcore
+    website: https://gcore.com
+    source_url: https://docs.gcore.com/cdn/troubleshooting/content-delivery-speed-is-low-how-to-solve-the-issue
+
+targets:
+  - slug: cloudflare-trace
+    name: Cloudflare trace endpoint (www.cloudflare.com/cdn-cgi/trace)
+    provider: cloudflare
+    entity: cdn/cloudflare-cdn
+    host: www.cloudflare.com
+    ip_version: 0
+    protocols: [http, tls, traceroute]
+    measurement_config:
+      http:
+        params: {path: /cdn-cgi/trace, expect_status: [200]}
+        interval_sec: 300
+    source_url: https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/
+    approval_note: >-
+      Cloudflare documents /cdn-cgi/trace as a troubleshooting endpoint that
+      shows the data center serving a request, and its WARP client guide tells
+      users to run curl https://www.cloudflare.com/cdn-cgi/trace. Documented
+      for diagnosis by hand; no rate limit or terms for automated requests are
+      published. Answered from the Cloudflare anycast edge with 200 text/plain.
+
+  - slug: fastly-debug
+    name: Fastly debug connection test (www.fastly-debug.com)
+    provider: fastly
+    entity: cdn/fastly-cdn
+    host: www.fastly-debug.com
+    ip_version: 0
+    measurement_config:
+      http:
+        params: {path: /, expect_status: [200]}
+        interval_sec: 300
+    source_url: https://www.fastly.com/documentation/reference/tools/
+    approval_note: >-
+      Fastly lists https://www.fastly-debug.com/ among its tools as the page
+      that tests a client's connection to Fastly (ISP, closest POP, connection
+      performance) and that support asks users to open when they cannot reach
+      Fastly. Documented for diagnosis by hand; no terms for automated requests
+      are published. Only the HTML page is requested, served from the Fastly
+      edge with 200.
+
+  - slug: gcore-cdn-debug
+    name: Gcore CDN debug endpoint (gcore.com/.well-known/cdn-debug/json)
+    provider: gcore
+    entity: cdn/gcore-cdn
+    host: gcore.com
+    ip_version: 0
+    measurement_config:
+      http:
+        params: {path: /.well-known/cdn-debug/json, expect_status: [200]}
+        interval_sec: 300
+    source_url: https://docs.gcore.com/cdn/troubleshooting/content-delivery-speed-is-low-how-to-solve-the-issue
+    approval_note: >-
+      Gcore's CDN troubleshooting guide tells users to open
+      https://gcore.com/.well-known/cdn-debug/json and to send the JSON (client
+      address, serving edge server) to support. Documented for diagnosis by
+      hand; no terms for automated requests are published. Answered by the
+      Gcore CDN edge with 200 application/json.
+
+excluded:
+  - name: Cloudflare trace on one.one.one.one and 1.1.1.1
+    host: one.one.one.one
+    reason: >-
+      The endpoint answers there too (200), but the Cloudflare documentation
+      found names only a customer's own domain and www.cloudflare.com for
+      /cdn-cgi/trace. One documented hostname is enough.
+    source_url: https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/
+
+  - name: Cloudflare captive portal check hosts
+    host: cloudflareportal.com
+    reason: >-
+      cloudflareportal.com, cloudflareok.com and cloudflarecp.com are listed
+      for firewall allowlists as the hosts of the Cloudflare One client's own
+      captive portal check. No statement that third parties may request them.
+      cp.cloudflare.com/generate_204 answers 204 but is not documented.
+    source_url: https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/deployment/firewall/
+
+  - name: Google and Android connectivity check (generate_204)
+    host: connectivitycheck.gstatic.com
+    reason: >-
+      Documented as the probe destination of Android devices (and in the
+      ChromeOS admin help as a host to allow). It is the check of Google's own
+      clients; no statement that third parties may use it. Answers 204.
+    source_url: https://developer.android.com/about/versions/11/features/captive-portal
+
+  - name: Apple captive portal check
+    host: captive.apple.com
+    reason: >-
+      Listed by Apple for network administrators as the host Apple devices
+      contact for "Internet connectivity validation for networks that use
+      captive portals". Device-initiated check of Apple's own systems; no
+      statement that third parties may use it. /hotspot-detect.html answers 200.
+    source_url: https://support.apple.com/en-us/101555
+
+  - name: Microsoft NCSI active probe
+    host: www.msftconnecttest.com
+    reason: >-
+      Documented as the probe of the Windows Network Connectivity Status
+      Indicator (plain HTTP GET /connecttest.txt, 200 with "Microsoft Connect
+      Test"). Check of Windows itself; no statement that third parties may use
+      it. Plain HTTP only: the HTTPS request failed.
+    source_url: https://learn.microsoft.com/en-us/windows-server/networking/ncsi/ncsi-frequently-asked-questions
+
+  - name: Mozilla Firefox captive portal and connectivity check
+    host: detectportal.firefox.com
+    reason: >-
+      Firefox's own captive portal and connectivity check
+      (detectportal.firefox.com/success.txt answers 200; the current Firefox
+      source docs name firefox-portal-detection.com/success.txt). Described
+      only as a Firefox feature; no statement that third parties may use it.
+    source_url: https://firefox-source-docs.mozilla.org/networking/connectivity_checking.html
+
+  - name: Ubuntu connectivity check server
+    host: connectivity-check.ubuntu.com
+    reason: >-
+      The Ubuntu Core documentation uses http://connectivity-check.ubuntu.com/
+      as the NetworkManager connectivity URI of Ubuntu systems. Nothing says
+      who else may use the server. Answers 204.
+    source_url: https://documentation.ubuntu.com/core/explanation/system-snaps/network-manager/how-to-guides/configure-the-snap/connectivity-check/
+
+  - name: GNOME NetworkManager check
+    host: nmcheck.gnome.org
+    reason: >-
+      /check_network_status.txt answers 200, but no documentation of the
+      operator was found that publishes it as an endpoint for third parties.
+
+  - name: Akamai debug headers
+    reason: >-
+      Akamai documents Pragma and Akamai-Debug request headers for a
+      customer's own properties and Edge Diagnostics for logged-in customers.
+      No public endpoint is documented for testing connectivity to the Akamai
+      edge.
+    source_url: https://techdocs.akamai.com/edge-diagnostics/docs/pragma-headers
+
+  - name: Amazon CloudFront
+    reason: >-
+      No public check or trace endpoint was found in the AWS documentation.
+      The x-amz-cf-pop response header is documented for a customer's own
+      distribution only.
+
+  - name: bunny.net diagnostics
+    reason: >-
+      The troubleshooting guide points to the browser tool at
+      tools.bunny.net/diagnostic-report and to a URL of the customer's own
+      pull zone. No fixed endpoint is documented for requests by third
+      parties.
+    source_url: https://bunny.net/docs/cdn/troubleshooting/run-traceroute

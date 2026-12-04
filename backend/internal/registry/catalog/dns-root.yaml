@@ -1,0 +1,462 @@
+# The 13 root name servers (a to m), one IPv4 and one IPv6 address each.
+#
+# Researched on 2026-12-03. Addresses and operator names:
+#   https://www.iana.org/domains/root/servers
+#   https://www.internic.net/domain/named.root (root zone 2026111201, same addresses)
+# ASN, operator homepage and the anycast site lists:
+#   https://root-servers.org (JSON per letter under /root/<LETTER>/json/)
+#
+# Every letter is anycast with at least one global instance
+# (https://root-servers.org/faq/). The DNS query is ". NS" with NSID and
+# without recursion, so the answering instance is known.
+#
+# ICMP: no operator page and no page of root-servers.org says anything about
+# ICMP echo. In a test on 2026-12-03 every address answered echo except the
+# IPv4 address of g-root. See "excluded" at the end.
+#
+# The provider cogent (c-root) is defined in providers-status.yaml.
+
+defaults:
+  category: dns_root
+  scope: global
+  anycast: true
+  protocols: [dns, ping, traceroute]
+  ports: [53]
+  measurement_config:
+    dns:
+      params: {qname: ".", qtype: NS, nsid: true, recursive: false}
+      interval_sec: 300
+  priority: 75
+  max_requests_per_min: 30
+  max_nodes: 30
+  min_nodes: 5
+  approval_basis: public_service
+  source_url: https://www.iana.org/domains/root/servers
+  approval_note: >-
+    Root name server listed by IANA and on root-servers.org. The root servers
+    are public infrastructure of the DNS: RFC 7720 requires the root name
+    service to answer queries from any entity with a valid IP address, and the
+    operators state in the root-servers.org FAQ that the root servers respond
+    to all technically valid queries, except attack traffic and queries from
+    special-purpose source addresses. Queried here for ". NS" with NSID over
+    UDP at a low rate, plus low-rate ICMP echo and ICMP traceroute. The
+    operator publishes no terms for ICMP; echo was answered on 2026-12-03.
+
+providers:
+  - slug: verisign
+    name: Verisign, Inc.
+    kind: dns
+    website: https://www.verisign.com
+    country: US
+
+  - slug: usc-isi
+    name: University of Southern California, Information Sciences Institute
+    kind: research
+    website: https://www.isi.edu
+    country: US
+
+  - slug: umd
+    name: University of Maryland
+    kind: research
+    website: https://www.umd.edu
+    country: US
+
+  - slug: nasa
+    name: NASA
+    kind: research
+    website: https://www.nasa.gov
+    country: US
+
+  - slug: isc
+    name: Internet Systems Consortium, Inc.
+    kind: dns
+    website: https://www.isc.org
+    country: US
+
+  - slug: disa
+    name: Defense Information Systems Agency (US Department of Defense)
+    kind: other
+    website: https://www.disa.mil
+    country: US
+
+  - slug: us-army-arl
+    name: U.S. Army DEVCOM Army Research Laboratory
+    kind: research
+    website: https://arl.devcom.army.mil
+    country: US
+
+  - slug: netnod
+    name: Netnod
+    kind: dns
+    website: https://www.netnod.se
+    country: SE
+
+  - slug: ripe-ncc
+    name: RIPE NCC
+    kind: other
+    website: https://www.ripe.net
+    country: NL
+
+  - slug: icann
+    name: ICANN
+    kind: other
+    website: https://www.icann.org
+    country: US
+
+  - slug: wide
+    name: WIDE Project
+    kind: research
+    website: https://www.wide.ad.jp
+    country: JP
+
+entities:
+  - kind: dns_root
+    slug: a-root
+    name: A-root
+    provider: verisign
+    asn: 7342
+    website: https://a.root-servers.org/
+    attributes: {hostname: a.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: b-root
+    name: B-root
+    provider: usc-isi
+    asn: 394353
+    website: https://b.root-servers.org/
+    attributes: {hostname: b.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: c-root
+    name: C-root
+    provider: cogent
+    asn: 2149
+    website: https://c.root-servers.org/
+    attributes: {hostname: c.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: d-root
+    name: D-root
+    provider: umd
+    asn: 10886
+    website: https://www.droot.maxgigapop.net/
+    attributes: {hostname: d.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: e-root
+    name: E-root
+    provider: nasa
+    asn: 21556
+    website: https://e.root-servers.org/
+    attributes: {hostname: e.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: f-root
+    name: F-root
+    provider: isc
+    asn: 3557
+    website: https://www.isc.org/f-root/
+    attributes: {hostname: f.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: g-root
+    name: G-root
+    provider: disa
+    asn: 5927
+    website: https://www.disa.mil/G-Root
+    attributes: {hostname: g.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: h-root
+    name: H-root
+    provider: us-army-arl
+    asn: 1508
+    website: https://h.root-servers.org/
+    attributes: {hostname: h.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: i-root
+    name: I-root
+    provider: netnod
+    asn: 29216
+    website: https://www.netnod.se/landing-page/i-root
+    attributes: {hostname: i.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: j-root
+    name: J-root
+    provider: verisign
+    asn: 26415
+    website: https://j.root-servers.org/
+    attributes: {hostname: j.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: k-root
+    name: K-root
+    provider: ripe-ncc
+    asn: 25152
+    website: https://www.ripe.net/analyse/dns/k-root/
+    attributes: {hostname: k.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: l-root
+    name: L-root
+    provider: icann
+    asn: 20144
+    website: https://www.dns.icann.org/imrs/
+    attributes: {hostname: l.root-servers.net}
+    source_url: https://root-servers.org/
+
+  - kind: dns_root
+    slug: m-root
+    name: M-root
+    provider: wide
+    asn: 7500
+    website: https://m.root-servers.org/
+    attributes: {hostname: m.root-servers.net}
+    source_url: https://root-servers.org/
+
+# The ICMP intervals are repeated on every target on purpose: file defaults
+# cannot be removed again by a single target, and g-root-v4 must not get them.
+targets:
+  - slug: a-root-v4
+    name: A-root, a.root-servers.net (IPv4)
+    provider: verisign
+    entity: dns_root/a-root
+    host: 198.41.0.4
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: a-root-v6
+    name: A-root, a.root-servers.net (IPv6)
+    provider: verisign
+    entity: dns_root/a-root
+    host: "2001:503:ba3e::2:30"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  # b-root was renumbered in 2023. These are the current addresses.
+  - slug: b-root-v4
+    name: B-root, b.root-servers.net (IPv4)
+    provider: usc-isi
+    entity: dns_root/b-root
+    host: 170.247.170.2
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: b-root-v6
+    name: B-root, b.root-servers.net (IPv6)
+    provider: usc-isi
+    entity: dns_root/b-root
+    host: "2801:1b8:10::b"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: c-root-v4
+    name: C-root, c.root-servers.net (IPv4)
+    provider: cogent
+    entity: dns_root/c-root
+    host: 192.33.4.12
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: c-root-v6
+    name: C-root, c.root-servers.net (IPv6)
+    provider: cogent
+    entity: dns_root/c-root
+    host: "2001:500:2::c"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: d-root-v4
+    name: D-root, d.root-servers.net (IPv4)
+    provider: umd
+    entity: dns_root/d-root
+    host: 199.7.91.13
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: d-root-v6
+    name: D-root, d.root-servers.net (IPv6)
+    provider: umd
+    entity: dns_root/d-root
+    host: "2001:500:2d::d"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: e-root-v4
+    name: E-root, e.root-servers.net (IPv4)
+    provider: nasa
+    entity: dns_root/e-root
+    host: 192.203.230.10
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: e-root-v6
+    name: E-root, e.root-servers.net (IPv6)
+    provider: nasa
+    entity: dns_root/e-root
+    host: "2001:500:a8::e"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: f-root-v4
+    name: F-root, f.root-servers.net (IPv4)
+    provider: isc
+    entity: dns_root/f-root
+    host: 192.5.5.241
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: f-root-v6
+    name: F-root, f.root-servers.net (IPv6)
+    provider: isc
+    entity: dns_root/f-root
+    host: "2001:500:2f::f"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  # DNS only: the IPv4 address of g-root did not answer ICMP echo (see
+  # "excluded"). No measurement_config here, the DNS default applies.
+  - slug: g-root-v4
+    name: G-root, g.root-servers.net (IPv4)
+    provider: disa
+    entity: dns_root/g-root
+    host: 192.112.36.4
+    ip_version: 4
+    protocols: [dns]
+    approval_note: >-
+      Root name server listed by IANA and on root-servers.org, operated by the
+      Defense Information Systems Agency. The root servers are public
+      infrastructure of the DNS: RFC 7720 requires the root name service to
+      answer queries from any entity with a valid IP address. Queried here
+      for ". NS" with NSID over UDP at a low rate. DNS only: this address did
+      not answer ICMP echo on 2026-12-03 (6 of 6 requests lost) while it
+      answered DNS. The operator publishes no statement about ICMP.
+
+  - slug: g-root-v6
+    name: G-root, g.root-servers.net (IPv6)
+    provider: disa
+    entity: dns_root/g-root
+    host: "2001:500:12::d0d"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: h-root-v4
+    name: H-root, h.root-servers.net (IPv4)
+    provider: us-army-arl
+    entity: dns_root/h-root
+    host: 198.97.190.53
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: h-root-v6
+    name: H-root, h.root-servers.net (IPv6)
+    provider: us-army-arl
+    entity: dns_root/h-root
+    host: "2001:500:1::53"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: i-root-v4
+    name: I-root, i.root-servers.net (IPv4)
+    provider: netnod
+    entity: dns_root/i-root
+    host: 192.36.148.17
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: i-root-v6
+    name: I-root, i.root-servers.net (IPv6)
+    provider: netnod
+    entity: dns_root/i-root
+    host: "2001:7fe::53"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: j-root-v4
+    name: J-root, j.root-servers.net (IPv4)
+    provider: verisign
+    entity: dns_root/j-root
+    host: 192.58.128.30
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: j-root-v6
+    name: J-root, j.root-servers.net (IPv6)
+    provider: verisign
+    entity: dns_root/j-root
+    host: "2001:503:c27::2:30"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: k-root-v4
+    name: K-root, k.root-servers.net (IPv4)
+    provider: ripe-ncc
+    entity: dns_root/k-root
+    host: 193.0.14.129
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: k-root-v6
+    name: K-root, k.root-servers.net (IPv6)
+    provider: ripe-ncc
+    entity: dns_root/k-root
+    host: "2001:7fd::1"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: l-root-v4
+    name: L-root, l.root-servers.net (IPv4)
+    provider: icann
+    entity: dns_root/l-root
+    host: 199.7.83.42
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: l-root-v6
+    name: L-root, l.root-servers.net (IPv6)
+    provider: icann
+    entity: dns_root/l-root
+    host: "2001:500:9f::42"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: m-root-v4
+    name: M-root, m.root-servers.net (IPv4)
+    provider: wide
+    entity: dns_root/m-root
+    host: 202.12.27.33
+    ip_version: 4
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+  - slug: m-root-v6
+    name: M-root, m.root-servers.net (IPv6)
+    provider: wide
+    entity: dns_root/m-root
+    host: "2001:dc3::35"
+    ip_version: 6
+    measurement_config: {ping: {interval_sec: 60}, traceroute: {interval_sec: 1800}}
+
+excluded:
+  - name: G-root over IPv4, ICMP echo and traceroute
+    host: 192.112.36.4
+    reason: >-
+      Not an official statement but a test: on 2026-12-03 the IPv4 address of
+      g-root lost 6 of 6 ICMP echo requests and an ICMP traceroute did not
+      reach it, while the same address answered DNS and the IPv6 address
+      answered ICMP echo. Neither the DISA page nor root-servers.org says
+      anything about ICMP. The target g-root-v4 therefore lists DNS only. Add
+      ping and traceroute again if the address answers echo.
+    source_url: https://www.disa.mil/G-Root
