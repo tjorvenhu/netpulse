@@ -108,7 +108,7 @@ export function LeaderboardView({ initial, initialProblem, definitions }: Leader
       {
         id: 'distinctions',
         header: t('community.leaderboard.distinctions'),
-        cell: (row) => <AwardList awards={row.top_achievements} definitions={definitions} size="sm" emptyLabel="" />,
+        cell: (row) => <AwardList awards={row.top_achievements} definitions={definitions} size="sm" emptyLabel="" max={1} />,
         width: 420,
       },
     ],
@@ -145,7 +145,7 @@ export function LeaderboardView({ initial, initialProblem, definitions }: Leader
         <>
           {data ? (
             <p className={styles.basis}>
-              {data.basis}{' '}
+              {t(`community.leaderboard.basisText.${board}_${period}`)}{' '}
               {t('community.leaderboard.listed', {
                 listed: fmt.integer(data.contributors_listed),
                 unlisted: fmt.integer(data.contributors_unlisted),

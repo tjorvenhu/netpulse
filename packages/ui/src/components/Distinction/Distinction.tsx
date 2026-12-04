@@ -216,6 +216,8 @@ export interface DistinctionListProps {
   size?: DistinctionSize;
   /** Shown when the list is empty. Default "No distinctions yet". */
   emptyLabel?: string;
+  /** Shows at most this many and then "n more". For table cells, where a wrapping row would overflow. */
+  max?: number;
   'aria-label'?: string;
   className?: string;
 }
@@ -225,6 +227,7 @@ export function DistinctionList({
   items,
   size = 'md',
   emptyLabel,
+  max,
   'aria-label': ariaLabel,
   className,
 }: DistinctionListProps) {
@@ -232,13 +235,16 @@ export function DistinctionList({
   if (items.length === 0) {
     return <p className={cx(styles.empty, className)}>{emptyLabel ?? t('ui.distinction.empty')}</p>;
   }
+  const shown = max === undefined ? items : items.slice(0, max);
+  const hidden = items.length - shown.length;
   return (
     <ul className={cx(styles.list, styles[`list-${size}`], className)} aria-label={ariaLabel}>
-      {items.map(({ id, ...item }) => (
+      {shown.map(({ id, ...item }) => (
         <li key={id}>
           <Distinction {...item} size={size} />
         </li>
       ))}
+      {hidden > 0 ? <li className={styles.more}>{t('ui.distinction.more', { count: hidden })}</li> : null}
     </ul>
   );
 }

@@ -81,6 +81,7 @@ export const ui = {
     awarded: 'Awarded {date}',
     locked: 'Not earned yet',
     empty: 'No distinctions yet',
+    more: '{count} more',
   },
   signIn: {
     email: 'Email',

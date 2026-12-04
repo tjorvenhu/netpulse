@@ -130,6 +130,13 @@
   gap: var(--np-space-2) var(--np-space-5);
 }
 
+.more {
+  align-self: center;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
 .list-md {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

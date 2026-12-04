@@ -28,6 +28,8 @@ export interface AwardListProps {
   definitions?: AchievementDefinition[] | undefined;
   size?: DistinctionSize;
   emptyLabel?: string;
+  /** See DistinctionList. */
+  max?: number;
   'aria-label'?: string;
   className?: string;
 }

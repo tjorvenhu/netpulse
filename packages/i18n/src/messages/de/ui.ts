@@ -83,6 +83,7 @@ export const ui: Shape<typeof en> = {
     awarded: 'Verliehen am {date}',
     locked: 'Noch nicht erreicht',
     empty: 'Noch keine Auszeichnungen',
+    more: '{count} weitere',
   },
   signIn: {
     email: 'E-Mail',
