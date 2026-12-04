@@ -236,12 +236,12 @@ func (s *Service) annotate(n *Notable) string {
 	return ""
 }
 
-// Run runs the observatory until ctx is cancelled. It returns nil after an
+// run runs the observatory until ctx is cancelled. It returns nil after an
 // orderly shutdown: the WebSocket is closed with a normal close frame and
 // buffered rows and findings are written with a short deadline. Errors of
 // RIS Live, the VRP source, RIPEstat, PostgreSQL and ClickHouse never end
 // Run; they are logged, counted, shown in Status and retried.
-func (s *Service) Run(ctx context.Context) error {
+func (s *Service) run(ctx context.Context) error {
 	if !s.running.CompareAndSwap(false, true) {
 		return errors.New("routing: Run was already called")
 	}

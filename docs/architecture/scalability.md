@@ -235,10 +235,12 @@ the detectors, the correlator, trust and cleanup (`intelligence/loop`), each dis
 the community recompute (`community/recompute.go`). Two processes with these roles therefore
 take turns instead of doing the same pass twice.
 
-Still open: the `routing` role has no such lock. Two processes with `routing` each open a RIS
-Live connection and store every event twice. Run `routing` in one process only. The unique index
-on open incidents (`incidents_open_key_idx`) and the unique delivery key of notifications limit
-the damage elsewhere.
+The `routing` role holds a session lock instead (`routing/leader.go`): one process observes,
+every further process with `routing` stands by and checks the lock every 15 s. When the observing
+process stops, a standby one takes over and opens its own RIS Live connection. A process that
+lost its lock connection takes the lock again on a new one, or stops observing when another
+process has taken over. The unique index on open incidents (`incidents_open_key_idx`) and the
+unique delivery key of notifications limit the damage elsewhere.
 
 ### 11. Server-sent events
 
