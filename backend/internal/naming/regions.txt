@@ -4,17 +4,24 @@
 #
 # country;code;name;aliases
 #
-# The table is partial on purpose: it lists only countries whose codes are
-# stable and well known. A region name that is not listed yields no code, and
-# the location code falls back to UNK. Matching ignores case, diacritics and
-# punctuation, and "ue" for "ü" is matched without being listed.
+# The table is partial on purpose. A region name that is not listed yields no
+# code, and the location code falls back to UNK. Matching ignores case,
+# diacritics and punctuation, and "ue" for "ü" is matched without being
+# listed.
+#
+# Codes are the current ones of ISO 3166-2. The names and aliases are the
+# English names plus the spellings DB-IP Lite uses (checked against the
+# December 2026 edition). Where ISO changed a code, a database may still
+# deliver the old one in its own code field (India 2023: CT to CG, OR to OD,
+# TG to TS, UT to UK; South Africa 2020: GT to GP, NL to KZN). Such a code is
+# used as delivered; this table only translates names.
 
 # --- Germany --------------------------------------------------------------
 DE;BW;Baden-Württemberg;Baden-Wurttemberg
 DE;BY;Bavaria;Bayern|Free State of Bavaria
 DE;BE;Berlin;Land Berlin|State of Berlin
 DE;BB;Brandenburg;
-DE;HB;Bremen;Free Hanseatic City of Bremen
+DE;HB;Bremen;Free Hanseatic City of Bremen|City state Bremen
 DE;HH;Hamburg;Free and Hanseatic City of Hamburg
 DE;HE;Hesse;Hessen
 DE;MV;Mecklenburg-Vorpommern;Mecklenburg-Western Pomerania
@@ -32,11 +39,11 @@ AT;1;Burgenland;
 AT;2;Carinthia;Kärnten
 AT;3;Lower Austria;Niederösterreich
 AT;4;Upper Austria;Oberösterreich
-AT;5;Salzburg;
+AT;5;Salzburg;State of Salzburg
 AT;6;Styria;Steiermark
 AT;7;Tyrol;Tirol
 AT;8;Vorarlberg;
-AT;9;Vienna;Wien
+AT;9;Vienna;Wien|State of Vienna
 
 # --- Switzerland ----------------------------------------------------------
 CH;AG;Aargau;Canton of Aargau
@@ -54,7 +61,7 @@ CH;LU;Lucerne;Luzern|Canton of Lucerne
 CH;NE;Neuchâtel;Neuenburg|Canton of Neuchâtel
 CH;NW;Nidwalden;Canton of Nidwalden
 CH;OW;Obwalden;Canton of Obwalden
-CH;SG;St. Gallen;Saint Gallen|Sankt Gallen|Canton of St. Gallen
+CH;SG;St. Gallen;Saint Gallen|Saint Gall|Sankt Gallen|Canton of St. Gallen
 CH;SH;Schaffhausen;Canton of Schaffhausen
 CH;SZ;Schwyz;Canton of Schwyz
 CH;SO;Solothurn;Canton of Solothurn
@@ -86,10 +93,11 @@ BE;VLG;Flanders;Flemish Region|Vlaanderen|Vlaams Gewest
 BE;WAL;Wallonia;Walloon Region|Wallonie
 
 # --- France (metropolitan regions) ----------------------------------------
-FR;ARA;Auvergne-Rhône-Alpes;
-FR;BFC;Bourgogne-Franche-Comté;Burgundy-Franche-Comté
+FR;ARA;Auvergne-Rhône-Alpes;Rhône-Alpes|Auvergne
+FR;BFC;Bourgogne-Franche-Comté;Burgundy-Franche-Comté|Bourgogne|Franche-Comté
 FR;BRE;Brittany;Bretagne
 FR;CVL;Centre-Val de Loire;Centre
+FR;20R;Corsica;Corse
 FR;GES;Grand Est;
 FR;HDF;Hauts-de-France;
 FR;IDF;Île-de-France;
@@ -97,7 +105,7 @@ FR;NOR;Normandy;Normandie
 FR;NAQ;Nouvelle-Aquitaine;New Aquitaine
 FR;OCC;Occitanie;Occitania
 FR;PDL;Pays de la Loire;
-FR;PAC;Provence-Alpes-Côte d'Azur;Provence-Alpes-Cote-d'Azur|Région Sud
+FR;PAC;Provence-Alpes-Côte d'Azur;Provence-Alpes-Cote-d'Azur|Provence|Région Sud
 
 # --- United Kingdom -------------------------------------------------------
 GB;ENG;England;
@@ -107,7 +115,7 @@ GB;NIR;Northern Ireland;
 
 # --- Italy ----------------------------------------------------------------
 IT;65;Abruzzo;
-IT;77;Basilicata;
+IT;77;Basilicata;Basilicate
 IT;78;Calabria;
 IT;72;Campania;
 IT;45;Emilia-Romagna;
@@ -133,6 +141,8 @@ ES;AR;Aragon;Aragón
 ES;AS;Asturias;Principality of Asturias|Principado de Asturias
 ES;CN;Canary Islands;Canarias
 ES;CB;Cantabria;
+ES;CE;Ceuta;
+ES;ML;Melilla;
 ES;CM;Castilla-La Mancha;Castille-La Mancha
 ES;CL;Castile and León;Castilla y León|Castille and León
 ES;CT;Catalonia;Catalunya|Cataluña
@@ -284,7 +294,7 @@ AU;QLD;Queensland;
 AU;WA;Western Australia;
 AU;SA;South Australia;
 AU;TAS;Tasmania;
-AU;ACT;Australian Capital Territory;
+AU;ACT;Australian Capital Territory;ACT
 AU;NT;Northern Territory;
 
 # --- Japan ----------------------------------------------------------------
@@ -335,3 +345,145 @@ JP;44;Oita;Ōita
 JP;45;Miyazaki;
 JP;46;Kagoshima;
 JP;47;Okinawa;
+
+# --- China (mainland) -----------------------------------------------------
+CN;AH;Anhui;
+CN;BJ;Beijing;Peking
+CN;CQ;Chongqing;
+CN;FJ;Fujian;
+CN;GS;Gansu;
+CN;GD;Guangdong;
+CN;GX;Guangxi;Guangxi Zhuang Autonomous Region
+CN;GZ;Guizhou;
+CN;HI;Hainan;
+CN;HE;Hebei;
+CN;HL;Heilongjiang;
+CN;HA;Henan;
+CN;HB;Hubei;
+CN;HN;Hunan;
+CN;JS;Jiangsu;
+CN;JX;Jiangxi;
+CN;JL;Jilin;
+CN;LN;Liaoning;
+CN;NM;Inner Mongolia;Nei Mongol|Inner Mongolia Autonomous Region
+CN;NX;Ningxia;Ningxia Hui Autonomous Region
+CN;QH;Qinghai;
+CN;SN;Shaanxi;
+CN;SD;Shandong;
+CN;SH;Shanghai;
+CN;SX;Shanxi;
+CN;SC;Sichuan;
+CN;TJ;Tianjin;
+CN;XJ;Xinjiang;Xinjiang Uygur Autonomous Region
+CN;XZ;Tibet;Xizang|Tibet Autonomous Region
+CN;YN;Yunnan;
+CN;ZJ;Zhejiang;
+
+# --- South Korea ----------------------------------------------------------
+KR;11;Seoul;Seoul-teukbyeolsi
+KR;26;Busan;Busan-gwangyeoksi|Pusan
+KR;27;Daegu;Daegu-gwangyeoksi
+KR;28;Incheon;Incheon-gwangyeoksi
+KR;29;Gwangju;Gwangju-gwangyeoksi
+KR;30;Daejeon;Daejeon-gwangyeoksi
+KR;31;Ulsan;Ulsan-gwangyeoksi
+KR;41;Gyeonggi-do;Gyeonggi
+KR;42;Gangwon-do;Gangwon|Gangwon-teukbyeoljachido
+KR;43;North Chungcheong;Chungcheongbuk-do
+KR;44;South Chungcheong;Chungcheongnam-do
+KR;45;North Jeolla;Jeollabuk-do|Jeonbuk
+KR;46;South Jeolla;Jeollanam-do
+KR;47;North Gyeongsang;Gyeongsangbuk-do
+KR;48;South Gyeongsang;Gyeongsangnam-do
+KR;49;Jeju-do;Jeju|Jeju-teukbyeoljachido
+KR;50;Sejong;Sejong-si
+
+# --- India ----------------------------------------------------------------
+IN;AN;Andaman and Nicobar Islands;Andaman and Nicobar
+IN;AP;Andhra Pradesh;
+IN;AR;Arunachal Pradesh;
+IN;AS;Assam;
+IN;BR;Bihar;
+IN;CH;Chandigarh;
+IN;CG;Chhattisgarh;
+IN;DH;Dadra and Nagar Haveli and Daman and Diu;
+IN;DL;Delhi;National Capital Territory of Delhi|NCT
+IN;GA;Goa;
+IN;GJ;Gujarat;
+IN;HR;Haryana;
+IN;HP;Himachal Pradesh;
+IN;JK;Jammu and Kashmir;
+IN;JH;Jharkhand;
+IN;KA;Karnataka;
+IN;KL;Kerala;
+IN;LA;Ladakh;
+IN;LD;Lakshadweep;
+IN;MP;Madhya Pradesh;
+IN;MH;Maharashtra;
+IN;MN;Manipur;
+IN;ML;Meghalaya;
+IN;MZ;Mizoram;
+IN;NL;Nagaland;
+IN;OD;Odisha;Orissa
+IN;PY;Puducherry;Pondicherry
+IN;PB;Punjab;
+IN;RJ;Rajasthan;
+IN;SK;Sikkim;
+IN;TN;Tamil Nadu;
+IN;TS;Telangana;
+IN;TR;Tripura;
+IN;UP;Uttar Pradesh;
+IN;UK;Uttarakhand;Uttaranchal
+IN;WB;West Bengal;
+
+# --- South Africa ---------------------------------------------------------
+ZA;EC;Eastern Cape;
+ZA;FS;Free State;Orange Free State
+ZA;GP;Gauteng;
+ZA;KZN;KwaZulu-Natal;
+ZA;LP;Limpopo;
+ZA;MP;Mpumalanga;
+ZA;NW;North West;
+ZA;NC;Northern Cape;
+ZA;WC;Western Cape;
+
+# --- Sweden ---------------------------------------------------------------
+SE;K;Blekinge;Blekinge County|Blekinge län
+SE;W;Dalarna;Dalarna County|Dalarnas län
+SE;I;Gotland;Gotland County|Gotlands län
+SE;X;Gävleborg;Gävleborg County|Gävleborgs län
+SE;N;Halland;Halland County|Hallands län
+SE;Z;Jämtland;Jämtland County|Jämtlands län
+SE;F;Jönköping;Jönköping County|Jönköpings län
+SE;H;Kalmar;Kalmar County|Kalmar län
+SE;G;Kronoberg;Kronoberg County|Kronobergs län
+SE;BD;Norrbotten;Norrbotten County|Norrbottens län
+SE;M;Skåne;Skåne County|Skåne län|Scania
+SE;AB;Stockholm;Stockholm County|Stockholms län
+SE;D;Södermanland;Södermanland County|Södermanlands län
+SE;C;Uppsala;Uppsala County|Uppsala län
+SE;S;Värmland;Värmland County|Värmlands län
+SE;AC;Västerbotten;Västerbotten County|Västerbottens län
+SE;Y;Västernorrland;Västernorrland County|Västernorrlands län
+SE;U;Västmanland;Västmanland County|Västmanlands län
+SE;O;Västra Götaland;Västra Götaland County|Västra Götalands län
+SE;T;Örebro;Örebro County|Örebro län
+SE;E;Östergötland;Östergötland County|Östergötlands län
+
+# --- Poland ---------------------------------------------------------------
+PL;02;Lower Silesia;Dolnośląskie|Lower Silesian Voivodeship
+PL;04;Kujawsko-Pomorskie;Kuyavia-Pomerania|Kuyavian-Pomeranian Voivodeship
+PL;06;Lublin;Lubelskie|Lublin Voivodeship
+PL;08;Lubusz;Lubuskie|Lubusz Voivodeship
+PL;10;Łódź Voivodeship;Łódzkie|Łódź
+PL;12;Lesser Poland;Małopolskie|Lesser Poland Voivodeship
+PL;14;Mazovia;Mazowieckie|Masovia|Masovian Voivodeship
+PL;16;Opole Voivodeship;Opolskie|Opole
+PL;18;Subcarpathia;Podkarpackie|Subcarpathian|Subcarpathian Voivodeship
+PL;20;Podlasie;Podlaskie|Podlaskie Voivodeship
+PL;22;Pomerania;Pomorskie|Pomeranian Voivodeship
+PL;24;Silesia;Śląskie|Silesian Voivodeship
+PL;26;Świętokrzyskie;Holy Cross|Świętokrzyskie Voivodeship
+PL;28;Warmia-Masuria;Warmińsko-Mazurskie|Warmian-Masurian Voivodeship
+PL;30;Greater Poland;Wielkopolskie|Greater Poland Voivodeship
+PL;32;West Pomerania;Zachodniopomorskie|West Pomeranian Voivodeship

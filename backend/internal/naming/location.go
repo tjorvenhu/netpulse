@@ -45,8 +45,8 @@ const (
 	// centre of the city it names. Further away it is another city of the
 	// same name.
 	sameCityKm = 100
-	// nearbyKm is how close coordinates without a city name must be to a
-	// city centre to get its code.
+	// nearbyKm is how close coordinates must be to a city centre to get its
+	// code when the result names no city of the table.
 	nearbyKm = 25
 	// nearbyRadiusKm limits the uncertainty of such coordinates: distance to
 	// the centre plus the radius the database states must stay within it.
@@ -118,10 +118,13 @@ type Result struct {
 //     result with coordinates more than 100 km from the city centre, or
 //     without coordinates but in another subdivision, is a different city of
 //     the same name and does not match.
-//  4. The result names no city but has coordinates, and Confidence is at
+//  4. Rule 3 found nothing, the result has coordinates and Confidence is at
 //     least 0.40: the code of the nearest city of the country whose centre
 //     is at most 25 km away, provided that distance plus AccuracyKm is at
-//     most 50 km.
+//     most 50 km. This covers results without a city name and results that
+//     name a suburb or a district; the code stands for the metropolitan
+//     area. (DB-IP Lite names the district for most addresses in large
+//     cities: "Evere" for Brussels, "Chiyoda City" for Tokyo.)
 //  5. Otherwise the subdivision, see SubdivisionCode.
 //  6. Otherwise "UNK".
 //
@@ -164,6 +167,11 @@ func Locate(info geoip.Info, opt Options) Result {
 			return metro(c, "city name")
 		}
 		cityReason = why
+		if info.HasCoordinates {
+			if c := t.nearest(country, info); c != nil {
+				return metro(c, cityReason+", but within the metropolitan area")
+			}
+		}
 	case info.HasCoordinates:
 		if c := t.nearest(country, info); c != nil {
 			return metro(c, "coordinates near the city centre")

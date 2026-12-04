@@ -261,7 +261,7 @@ MSN;US;WI;43.07;-89.40;Madison;
 GRR;US;MI;42.96;-85.67;Grand Rapids;
 DAY;US;OH;39.76;-84.19;Dayton;
 TYS;US;TN;35.96;-83.92;Knoxville;
-LEX;US;KY;38.04;-84.50;Lexington;
+LEX;US;KY;38.04;-84.50;Lexington;Lexington-Fayette
 YTO;CA;ON;43.65;-79.38;Toronto;
 YMQ;CA;QC;45.50;-73.57;Montreal;Montréal
 YVR;CA;BC;49.28;-123.12;Vancouver;
@@ -280,8 +280,8 @@ GDL;MX;JAL;20.67;-103.35;Guadalajara;
 MTY;MX;NLE;25.69;-100.32;Monterrey;
 TIJ;MX;BCN;32.51;-117.04;Tijuana;
 CUN;MX;ROO;21.16;-86.85;Cancún;
-QRO;MX;QUE;20.59;-100.39;Querétaro;Santiago de Querétaro
-PBC;MX;PUE;19.04;-98.21;Puebla;Puebla de Zaragoza|Heroica Puebla de Zaragoza
+QRO;MX;QUE;20.59;-100.39;Querétaro;Santiago de Querétaro|Querétaro City
+PBC;MX;PUE;19.04;-98.21;Puebla;Puebla de Zaragoza|Heroica Puebla de Zaragoza|Puebla City
 MID;MX;YUC;20.97;-89.62;Mérida;
 BJX;MX;GUA;21.12;-101.68;León;León de los Aldama
 CJS;MX;CHH;31.69;-106.42;Ciudad Juárez;Juárez

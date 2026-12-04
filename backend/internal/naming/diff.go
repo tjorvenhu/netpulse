@@ -43,9 +43,12 @@ type Changes struct {
 	Prefix       Change
 	NetworkType  Change
 
-	// The location codes of the two sides, "UNK" if unknown.
+	// The location codes of the two sides, "UNK" if unknown, and what they
+	// stand for.
 	OldLocationCode string
 	NewLocationCode string
+	OldLevel        Level
+	NewLevel        Level
 }
 
 // Field names returned by Changes.Fields.
@@ -84,9 +87,15 @@ func (c Changes) Fields() []string {
 }
 
 // Moved reports whether the node is now somewhere else: country, region,
-// city or location code are known on both sides and different.
+// city or location code are known on both sides and different. Another city
+// name within the same metropolitan area is not a move: databases name
+// districts and suburbs, and rename them from one edition to the next.
 func (c Changes) Moved() bool {
-	return c.Country == Changed || c.Region == Changed || c.City == Changed || c.LocationCode == Changed
+	if c.Country == Changed || c.Region == Changed || c.LocationCode == Changed {
+		return true
+	}
+	sameMetro := c.OldLevel == LevelMetro && c.NewLevel == LevelMetro && c.OldLocationCode == c.NewLocationCode
+	return c.City == Changed && !sameMetro
 }
 
 // NetworkChanged reports whether the node is now in another network: ASN,
@@ -117,7 +126,10 @@ func Diff(old, new geoip.Info) Changes {
 // DiffWith is Diff with other thresholds for the location code.
 func DiffWith(old, new geoip.Info, opt Options) Changes {
 	oldLoc, newLoc := Locate(old, opt), Locate(new, opt)
-	c := Changes{OldLocationCode: oldLoc.Code, NewLocationCode: newLoc.Code}
+	c := Changes{
+		OldLocationCode: oldLoc.Code, NewLocationCode: newLoc.Code,
+		OldLevel: oldLoc.Level, NewLevel: newLoc.Level,
+	}
 
 	oldCountry, newCountry := knownCountry(old.Country), knownCountry(new.Country)
 	c.Country = compare(oldCountry, newCountry, oldCountry == newCountry)

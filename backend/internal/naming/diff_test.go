@@ -248,22 +248,42 @@ func TestDiff(t *testing.T) {
 		},
 		{
 			name:   "region code against a name the table does not know",
-			old:    geoip.Info{Country: "SE", RegionCode: "M", RegionName: "", City: "Lund", Confidence: 0.5},
-			new:    geoip.Info{Country: "SE", RegionName: "Skåne", City: "Lund", Confidence: 0.5},
-			want:   Changes{LocationCode: Lost, OldLocationCode: "RM", NewLocationCode: "UNK"},
+			old:    geoip.Info{Country: "FI", RegionCode: "10", RegionName: "", City: "Rovaniemi", Confidence: 0.5},
+			new:    geoip.Info{Country: "FI", RegionName: "Lapland", City: "Rovaniemi", Confidence: 0.5},
+			want:   Changes{LocationCode: Lost, OldLocationCode: "R10", NewLocationCode: "UNK"},
 			fields: []string{FieldLocationCode},
 		},
 		{
 			name:   "region names without codes",
-			old:    geoip.Info{Country: "SE", RegionName: "Skåne", City: "Lund", Confidence: 0.5},
-			new:    geoip.Info{Country: "SE", RegionName: "Stockholm", City: "Solna", Confidence: 0.5},
+			old:    geoip.Info{Country: "FI", RegionName: "Lapland", City: "Rovaniemi", Confidence: 0.5},
+			new:    geoip.Info{Country: "FI", RegionName: "North Savo", City: "Kuopio", Confidence: 0.5},
 			want:   Changes{Region: Changed, City: Changed, OldLocationCode: "UNK", NewLocationCode: "UNK"},
 			fields: []string{FieldRegion, FieldCity},
 			moved:  true,
 		},
+		{
+			// DB-IP names districts and suburbs. Another name within the
+			// same metropolitan area is recorded but is not a move.
+			name:   "another suburb of the same metropolitan area",
+			old:    at(geoip.Info{Country: "BE", RegionName: "Brussels Capital", City: "Evere", Confidence: 0.5}, 50.87, 4.40),
+			new:    at(geoip.Info{Country: "BE", RegionName: "Brussels Capital", City: "Schaerbeek", Confidence: 0.5}, 50.87, 4.38),
+			want:   Changes{City: Changed, OldLocationCode: "BRU", NewLocationCode: "BRU"},
+			fields: []string{FieldCity},
+		},
+		{
+			name:   "from the city to its suburb",
+			old:    frankfurt(),
+			new:    change(func(i *geoip.Info) { i.City, i.Latitude, i.Longitude = "Eschborn", 50.14, 8.57 }),
+			want:   Changes{City: Changed, OldLocationCode: "FRA", NewLocationCode: "FRA"},
+			fields: []string{FieldCity},
+		},
 	}
 	for _, tt := range tests {
 		got := Diff(tt.old, tt.new)
+		if got.OldLevel != Locate(tt.old, Options{}).Level || got.NewLevel != Locate(tt.new, Options{}).Level {
+			t.Errorf("%s: levels %s, %s do not match Locate", tt.name, got.OldLevel, got.NewLevel)
+		}
+		tt.want.OldLevel, tt.want.NewLevel = got.OldLevel, got.NewLevel
 		if got != tt.want {
 			t.Errorf("%s:\n got  %+v\n want %+v", tt.name, got, tt.want)
 		}
@@ -294,6 +314,10 @@ func TestDiffIsSymmetric(t *testing.T) {
 			LocationCode: mirror[ab.LocationCode], ASN: mirror[ab.ASN], Prefix: mirror[ab.Prefix],
 			NetworkType:     mirror[ab.NetworkType],
 			OldLocationCode: ab.NewLocationCode, NewLocationCode: ab.OldLocationCode,
+			OldLevel: ab.NewLevel, NewLevel: ab.OldLevel,
+		}
+		if ab.Moved() != ba.Moved() || ab.NetworkChanged() != ba.NetworkChanged() {
+			t.Fatalf("Moved or NetworkChanged depends on the direction: %+v", ab)
 		}
 		if ba != want {
 			t.Fatalf("Diff(a, b) = %+v\nDiff(b, a) = %+v\na = %+v\nb = %+v", ab, ba, a, b)

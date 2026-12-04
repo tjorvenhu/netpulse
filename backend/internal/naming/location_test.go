@@ -184,7 +184,7 @@ func TestRegionsOfCitiesExist(t *testing.T) {
 			t.Errorf("%s (%s): region %s-%s is not in the region table", c.Code, c.Name, c.Country, c.Region)
 		}
 	}
-	for country, want := range map[string]int{"DE": 16, "AT": 9, "CH": 26, "NL": 12, "US": 51, "CA": 13, "MX": 32, "BR": 27, "AU": 8, "JP": 47, "IT": 20, "ES": 17, "GB": 4, "BE": 3, "FR": 12} {
+	for country, want := range map[string]int{"DE": 16, "AT": 9, "CH": 26, "NL": 12, "US": 51, "CA": 13, "MX": 32, "BR": 27, "AU": 8, "JP": 47, "IT": 20, "ES": 19, "GB": 4, "BE": 3, "FR": 13, "CN": 31, "KR": 17, "IN": 36, "ZA": 9, "SE": 21, "PL": 16} {
 		if got := len(known[country]); got != want {
 			t.Errorf("%s has %d regions in the table, want %d", country, got, want)
 		}
@@ -385,7 +385,7 @@ func TestLocationCodeSameNameOtherPlace(t *testing.T) {
 		{"Portland without anything else", place("US", "", "Portland"), "PDX"},
 		{"Birmingham, England", place("GB", "ENG", "Birmingham"), "BHX"},
 		{"Birmingham, Alabama", place("US", "AL", "Birmingham"), "BHM"},
-		{"Richmond, California", at(place("US", "CA", "Richmond"), 37.94, -122.35), "CA"},
+		{"Richmond, Texas", at(place("US", "TX", "Richmond"), 29.58, -95.76), "TX"},
 		{"Richmond, Virginia", at(place("US", "VA", "Richmond"), 37.54, -77.44), "RIC"},
 		{"Suzhou, Anhui", place("CN", "AH", "Suzhou"), "AH"},
 		{"Suzhou, Jiangsu", place("CN", "JS", "Suzhou"), "SZV"},
@@ -440,11 +440,49 @@ func TestLocationCodeByCoordinates(t *testing.T) {
 			t.Errorf("%s: %s (%s), want %s", tt.name, res.Code, res.Reason, tt.want)
 		}
 	}
-	// A city name wins over coordinates: a named place that is not in the
-	// table gets the subdivision, however close it is to a city of the table.
-	eschborn := at(place("DE", "HE", "Eschborn"), 50.14, 8.57)
-	if got := LocationCode(eschborn); got != "HE" {
-		t.Errorf("Eschborn = %s, want HE", got)
+}
+
+// TestLocationCodeSuburbs covers places that have a name the table does not
+// know: within 25 km of a city of the table they belong to its metropolitan
+// area. The names and coordinates are the ones DB-IP Lite reports.
+func TestLocationCodeSuburbs(t *testing.T) {
+	radius := func(info geoip.Info, km int) geoip.Info {
+		info.AccuracyKm = km
+		return info
+	}
+	tests := []struct {
+		name string
+		info geoip.Info
+		want string
+	}{
+		{"Eschborn, 8 km from Frankfurt", at(place("DE", "HE", "Eschborn"), 50.14, 8.57), "FRA"},
+		{"Eschborn, radius 20", radius(at(place("DE", "HE", "Eschborn"), 50.14, 8.57), 20), "FRA"},
+		{"Eschborn, radius 50", radius(at(place("DE", "HE", "Eschborn"), 50.14, 8.57), 50), "HE"},
+		{"Eschborn without coordinates", place("DE", "HE", "Eschborn"), "HE"},
+		{"Darmstadt, 27 km from Frankfurt", at(place("DE", "HE", "Darmstadt"), 49.87, 8.65), "HE"},
+		{"Mainz, 32 km from Frankfurt, another state", at(place("DE", "RP", "Mainz"), 50.00, 8.27), "RP"},
+		{"Evere, Brussels", at(geoip.Info{Country: "BE", RegionName: "Brussels Capital", City: "Evere", Confidence: 0.5}, 50.87, 4.40), "BRU"},
+		{"Chiyoda City, Tokyo", at(geoip.Info{Country: "JP", RegionName: "Tokyo", City: "Chiyoda City", Confidence: 0.5}, 35.69, 139.75), "TYO"},
+		{"Newark, New Jersey", at(geoip.Info{Country: "US", RegionName: "New Jersey", City: "Newark", Confidence: 0.5}, 40.74, -74.17), "NYC"},
+		{"Santa Clara, next to San Jose", at(place("US", "CA", "Santa Clara"), 37.35, -121.96), "SJC"},
+		{"Fornebu, Oslo", at(geoip.Info{Country: "NO", City: "Fornebu", Confidence: 0.5}, 59.90, 10.63), "OSL"},
+		// A city of the table's name somewhere else, but next to another
+		// city of the table.
+		{"Richmond, California, 20 km from San Francisco", at(place("US", "CA", "Richmond"), 37.94, -122.35), "SFO"},
+		// A doubtful city stays a subdivision, suburb or not.
+		{"Eschborn in a mobile network", func() geoip.Info {
+			info := at(place("DE", "HE", "Eschborn"), 50.14, 8.57)
+			info.Confidence = 0.25
+			return info
+		}(), "HE"},
+		// The border holds for suburbs too.
+		{"Kehl, 5 km from Strasbourg", at(place("DE", "BW", "Kehl"), 48.57, 7.81), "BW"},
+	}
+	for _, tt := range tests {
+		res := Locate(tt.info, Options{})
+		if res.Code != tt.want {
+			t.Errorf("%s: %s (%s), want %s", tt.name, res.Code, res.Reason, tt.want)
+		}
 	}
 }
 
@@ -640,7 +678,9 @@ func TestLocationCodeRegionFallback(t *testing.T) {
 		{"Mexico City", geoip.Info{Country: "MX", RegionName: "Mexico City", City: "Mexico City", Confidence: 0.5}, "MEX"},
 		{"code wins over name", geoip.Info{Country: "DE", RegionCode: "BY", RegionName: "Hesse", City: "Hof", Confidence: 0.5}, "BY"},
 		{"region name the table does not know", geoip.Info{Country: "DE", RegionName: "Franken", City: "Hof", Confidence: 0.5}, "UNK"},
-		{"country without region table", geoip.Info{Country: "SE", RegionName: "Skåne", City: "Lund", Confidence: 0.5}, "UNK"},
+		{"country without region table", geoip.Info{Country: "FI", RegionName: "Lapland", City: "Rovaniemi", Confidence: 0.5}, "UNK"},
+		{"single-letter code by name", geoip.Info{Country: "SE", RegionName: "Skåne", City: "Lund", Confidence: 0.5}, "RM"},
+		{"database spelling of a region", geoip.Info{Country: "KR", RegionName: "Gyeonggi-do", City: "Suwon", Confidence: 0.5}, "R41"},
 		{"country only", geoip.Info{Country: "DE", Confidence: 0.8}, "UNK"},
 		{"no country", geoip.Info{City: "Frankfurt am Main", RegionCode: "HE", Confidence: 0.9}, "UNK"},
 		{"placeholder country", geoip.Info{Country: "XX", City: "Frankfurt am Main", Confidence: 0.9}, "UNK"},

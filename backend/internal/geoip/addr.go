@@ -145,11 +145,12 @@ func NormalizePlace(s string) string {
 			continue
 		}
 		switch {
+		case r == '\'' || r == '`' || r == '’' || r == '‘' || r == 'ʻ' || r == 'ʼ' || r == '´':
+			// "Xi'an" and "Xian" are the same place, and databases write
+			// the apostrophe in several ways ("Kazan’", "Nukuʻalofa").
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r > 0x7f:
 			b.WriteRune(r)
 			space = false
-		case r == '\'' || r == '’' || r == '`':
-			// "Xi'an" and "Xian" are the same place.
 		default:
 			if !space && b.Len() > 0 {
 				b.WriteByte(' ')

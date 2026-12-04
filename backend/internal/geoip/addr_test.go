@@ -83,6 +83,8 @@ func TestNormalizePlace(t *testing.T) {
 		{"Amsterdam (Amsterdam-Centrum)", "amsterdam"},
 		{"Saint-Étienne", "saint etienne"},
 		{"Xi'an", "xian"},
+		{"Kazan’", "kazan"}, // DB-IP's spelling, with a typographic apostrophe
+		{"Nukuʻalofa", "nukualofa"},
 		{"Kraków", "krakow"},
 		{"Łódź", "lodz"},
 		{"Reykjavík", "reykjavik"},
