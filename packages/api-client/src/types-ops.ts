@@ -31,6 +31,7 @@ export type {
   Job,
   JobCreate,
   NodeActionResult,
+  NodeCommand,
   NodeGroup,
   NodeGroupInput,
   NodeGroupPatch,

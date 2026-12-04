@@ -17,6 +17,7 @@ import type {
   Entity,
   Job,
   JobCreate,
+  NodeCommand,
   NodeGroup,
   NodeGroupInput,
   NodeGroupPatch,
@@ -161,6 +162,9 @@ export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
         post<EnrollmentTokenCreated>(`${ADMIN}/enrollment-tokens`, body, o),
       revoke: (id: string, o?: RequestOptions) => del(`${ADMIN}/enrollment-tokens/${seg(id)}`, o),
     },
+    /** Commands queued for a node that it has not fetched with a heartbeat yet, oldest first. */
+    nodeCommands: (id: string, o?: RequestOptions) =>
+      get<NodeCommand[]>(`${ADMIN}/nodes/${seg(id)}/commands`, undefined, o),
     /** Nodes waiting for approval and unverified accounts. */
     registrations: (params?: ListParams, o?: RequestOptions) => get<Registrations>(`${ADMIN}/registrations`, params, o),
     regions: (params?: RegionListParams, o?: RequestOptions) => get<RegionSummary[]>(`${ADMIN}/regions`, params, o),

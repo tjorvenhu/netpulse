@@ -800,6 +800,12 @@ export interface NodeBulkResult {
   node_ids: string[];
 }
 
+export interface NodeCommand {
+  id: string;
+  reason: string;
+  type: string;
+}
+
 export interface NodeGroup {
   created_at: string;
   description: string;

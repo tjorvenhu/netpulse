@@ -81,7 +81,7 @@ verified second factor. Every mutation writes an audit log entry.
 |---|---|
 | Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/mfa/setup`, `/auth/mfa/enable` |
 | Overview | GET `/overview` (`AdminOverview`), GET `/system/health` (`SystemHealth`), GET `/stream` (SSE), GET `/search?q=` |
-| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/export.csv` |
+| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/commands` (`NodeCommand[]`: commands queued for the node that it has not fetched yet, oldest first, one page), GET `/nodes/export.csv` |
 | Enrollment | GET/POST/DELETE `/enrollment-tokens` |
 | Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
 | Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |
