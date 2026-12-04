@@ -196,6 +196,12 @@ type KeySignature struct {
 
 // KeyList is the signed content of SignedKeyList. NodeID binds the list to
 // one node, so a list fetched by another node cannot be replayed.
+//
+// ControllerKeys names the valid keys and may also name retired or
+// deactivated keys with a NotAfter in the past (added 2026-12, additive). An
+// agent takes an earlier NotAfter for a key it pinned, never a later one, and
+// drops pinned keys whose NotAfter has passed as long as another pinned key
+// stays valid. A key missing from the list is not dropped.
 type KeyList struct {
 	NodeID         string          `json:"node_id"`
 	IssuedAt       time.Time       `json:"issued_at"`

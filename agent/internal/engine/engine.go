@@ -679,9 +679,10 @@ func (e *Engine) enroll(ctx context.Context) error {
 //
 // A key is pinned only from a list signed for this node by a key that is
 // already pinned, so whoever answers in the controller's name cannot add a
-// key without a pinned private key. Pinned keys are never removed or
-// replaced, and keys pinned from the operator's configuration are never
-// extended from the network.
+// key without a pinned private key. The same list can end a pinned key
+// earlier (retirement), never later; expired keys are dropped as long as one
+// valid key stays. A pinned key is never replaced, and keys pinned from the
+// operator's configuration are never changed from the network.
 func (e *Engine) refreshKeys(ctx context.Context) bool {
 	e.keysFetchedAt = e.o.Now()
 	e.mu.Lock()
@@ -713,8 +714,9 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 		return false
 	}
 	e.mu.Lock()
-	merged, m := mergeKeys(e.st.ControllerKeys, validKeys(list.ControllerKeys), e.clock.Expiry())
-	if len(m.added) > 0 {
+	merged, m := mergeKeys(e.st.ControllerKeys, decodableKeys(list.ControllerKeys, maxListedKeys), e.clock.Expiry())
+	changed := m.changed()
+	if changed {
 		e.st.ControllerKeys, e.dirty = merged, true
 	}
 	e.mu.Unlock()
@@ -724,48 +726,114 @@ func (e *Engine) refreshKeys(ctx context.Context) bool {
 	if m.noRoom > 0 {
 		e.log.Warn("no room to pin more controller keys", "dropped", m.noRoom, "pinned", maxPinnedKeys)
 	}
-	if len(m.added) == 0 {
-		return false
+	if m.keptLast {
+		e.log.Error("the controller key list would end every pinned key: the pinned keys stay as they are. " +
+			"If the controller's keys were replaced after a compromise, this node needs the new key out of band (NETPULSE_CONTROLLER_KEY or a new enrollment)")
 	}
-	e.log.Warn("new controller plan signing keys pinned in addition to the existing ones", "key_ids", m.added)
-	e.save()
-	return true
+	if len(m.shortened) > 0 {
+		e.log.Warn("the controller retired pinned plan signing keys: they end earlier", "key_ids", m.shortened)
+	}
+	if len(m.removed) > 0 {
+		e.log.Info("expired controller plan signing keys unpinned", "key_ids", m.removed)
+	}
+	if len(m.added) > 0 {
+		e.log.Warn("new controller plan signing keys pinned in addition to the existing ones", "key_ids", m.added)
+	}
+	if changed {
+		e.save()
+	}
+	return len(m.added) > 0
+}
+
+// maxListedKeys bounds how many entries of a key list are looked at: the
+// valid keys and the retired ones the controller still names.
+const maxListedKeys = 64
+
+// decodableKeys returns the first limit keys with a readable public key.
+func decodableKeys(keys []protocol.ControllerKey, limit int) []protocol.ControllerKey {
+	var out []protocol.ControllerKey
+	for _, k := range keys {
+		if _, err := protocol.DecodePublicKey(k.PublicKey); err == nil && len(out) < limit {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 type keyMerge struct {
 	added     []string
 	conflicts []string
 	noRoom    int
+	shortened []string
+	removed   []string
+	// keptLast is set when the list would have left no valid key; the
+	// pinned keys were then kept unchanged.
+	keptLast bool
 }
 
-// mergeKeys adds the offered keys that are new to the pinned ones. A pinned
-// key stays as it is. An offered key that is expired, or that reuses the ID
-// of a pinned key with another public key, is not taken. When the list is
-// full, an expired pinned key makes room; otherwise the new key is dropped.
+func (m keyMerge) changed() bool {
+	return len(m.added) > 0 || len(m.shortened) > 0 || len(m.removed) > 0
+}
+
+// mergeKeys applies a verified key list to the pinned keys.
+//
+//   - A pinned key named in the list with an earlier NotAfter takes that
+//     NotAfter. A later one, or none, changes nothing: a list can end a key,
+//     never extend it.
+//   - Pinned keys past their NotAfter are dropped.
+//   - Offered keys that are new are added. One that is expired, or that
+//     reuses the ID of a pinned key with another public key, is not taken.
+//     When maxPinnedKeys are pinned, the new key is dropped.
+//   - A pinned key missing from the list stays: whoever signs the list must
+//     name a key to end it.
+//   - If the result had no valid key left, the pinned keys stay unchanged:
+//     the agent never ends its last valid key by itself.
 func mergeKeys(pinned, offered []protocol.ControllerKey, now time.Time) ([]protocol.ControllerKey, keyMerge) {
-	out := slices.Clone(pinned)
 	var m keyMerge
-	for _, k := range offered {
-		if slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.PublicKey == k.PublicKey }) {
+	valid := func(k protocol.ControllerKey) bool { return k.NotAfter == nil || !now.After(*k.NotAfter) }
+	out := make([]protocol.ControllerKey, 0, len(pinned))
+	for _, p := range pinned {
+		for _, k := range offered {
+			if k.PublicKey != p.PublicKey || k.NotAfter == nil || (p.NotAfter != nil && !k.NotAfter.Before(*p.NotAfter)) {
+				continue
+			}
+			end := *k.NotAfter
+			p.NotAfter = &end
+			if !slices.Contains(m.shortened, p.KeyID) {
+				m.shortened = append(m.shortened, p.KeyID)
+			}
+		}
+		if !valid(p) {
+			m.removed = append(m.removed, p.KeyID)
 			continue
 		}
-		if k.KeyID != "" && slices.ContainsFunc(out, func(p protocol.ControllerKey) bool { return p.KeyID == k.KeyID }) {
+		out = append(out, p)
+	}
+	// A key that was pinned and dropped above is known too: it does not come
+	// back.
+	known := func(f func(protocol.ControllerKey) bool) bool {
+		return slices.ContainsFunc(pinned, f) || slices.ContainsFunc(out, f)
+	}
+	for _, k := range offered {
+		if known(func(p protocol.ControllerKey) bool { return p.PublicKey == k.PublicKey }) {
+			continue
+		}
+		if k.KeyID != "" && known(func(p protocol.ControllerKey) bool { return p.KeyID == k.KeyID }) {
 			m.conflicts = append(m.conflicts, k.KeyID)
 			continue
 		}
-		if k.NotAfter != nil && now.After(*k.NotAfter) {
+		if !valid(k) {
 			continue
 		}
 		if len(out) >= maxPinnedKeys {
-			i := slices.IndexFunc(out, func(p protocol.ControllerKey) bool { return p.NotAfter != nil && now.After(*p.NotAfter) })
-			if i < 0 {
-				m.noRoom++
-				continue
-			}
-			out = slices.Delete(out, i, i+1)
+			m.noRoom++
+			continue
 		}
 		out = append(out, k)
 		m.added = append(m.added, k.KeyID)
+	}
+	if !slices.ContainsFunc(out, valid) {
+		return slices.Clone(pinned), keyMerge{keptLast: true}
 	}
 	return out, m
 }

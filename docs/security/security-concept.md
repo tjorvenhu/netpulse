@@ -151,9 +151,13 @@ server container. Servers pick up changes within a minute. Every command writes 
    old key is still valid.
 3. `netpulse-server controller-key retire <old key_id>` sets the end of validity of the old key
    to 30 days ahead (a second argument sets another number of days). Until then it signs the
-   key list for late nodes.
-4. After that date, `netpulse-server controller-key deactivate <old key_id>` removes it from
-   the list. The command refuses to retire or deactivate the last valid key.
+   key list for late nodes. The key list names the old key with that end, and agents take it
+   for their pinned copy (only ever earlier, never later).
+4. After that date, or at once with `netpulse-server controller-key deactivate <old key_id>`,
+   the old key stops signing. The signed key list keeps naming it as ended (the 16 newest
+   retired keys), and agents drop it at their next key list fetch, at most 12 hours later. A key
+   missing from the list is not dropped by agents. The command refuses to retire or deactivate
+   the last valid key.
 5. `netpulse-server controller-key list` shows all keys with fingerprints and dates. Publish the
    new fingerprint where operators who pin keys by hand will see it.
 
@@ -170,7 +174,10 @@ A key list signed by a stolen key proves nothing. The clean path does not use th
 3. Create a new controller key and deactivate the old one at once
    (`netpulse-server controller-key create`, then `controller-key deactivate <old key_id>`).
    The stolen key could still sign a key list for the attacker, so agents must not learn the
-   new key from the network: continue with the steps below.
+   new key from the network: continue with the steps below. Agents that already pinned the new
+   key drop the old one when the key list names it as deactivated. Before that, a party holding
+   the stolen key can sign a list that ends the new key on the nodes it reaches. Such nodes
+   need the out of band steps below.
 4. Publish the new fingerprint out of band: release notes, the website, the repository.
 5. Ship an agent release that pins the new key. Nodes that update automatically recover by
    themselves, because releases are verified with the release key, not the controller key.

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,7 +32,16 @@ type KeyRing struct {
 	signer  signingKey
 	signers []signingKey // every valid key that could be opened, newest first
 	publics []protocol.ControllerKey
+	// retired are keys past their end of validity or deactivated, newest
+	// first. The signed key list names them with their end of validity so
+	// that agents which pinned them stop trusting them.
+	retired []protocol.ControllerKey
 }
+
+// maxRetiredAnnounced bounds how many retired keys the key list names. An
+// agent pins at most 8 keys; older retirements reached it long ago or never
+// will.
+const maxRetiredAnnounced = 16
 
 type signingKey struct {
 	id   string
@@ -72,12 +82,14 @@ func LoadOrCreateKeys(ctx context.Context, pool *pgxpool.Pool, sealer *platform.
 	return k, nil
 }
 
-// Reload reads the active keys again. The newest key that is still valid
-// signs; all active keys are announced to agents so a rotation can overlap.
+// Reload reads the keys again. The newest key that is still valid signs; all
+// active keys are announced to agents so a rotation can overlap, and retired
+// or deactivated keys are announced with their end of validity so that
+// agents drop them.
 func (k *KeyRing) Reload(ctx context.Context) error {
 	rows, err := k.pool.Query(ctx, `
-		SELECT key_id, public_key, private_key_enc, not_after FROM controller_keys
-		WHERE active ORDER BY created_at DESC, key_id`)
+		SELECT key_id, public_key, private_key_enc, not_after, active FROM controller_keys
+		ORDER BY created_at DESC, key_id`)
 	if err != nil {
 		return fmt.Errorf("agentapi: load controller keys: %w", err)
 	}
@@ -85,16 +97,30 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 	now := k.clock.Now()
 	var signer signingKey
 	var signers []signingKey
-	var publics []protocol.ControllerKey
+	var publics, retired []protocol.ControllerKey
 	var openErr error
 	for rows.Next() {
 		var id string
 		var pub, enc []byte
 		var notAfter *time.Time
-		if err := rows.Scan(&id, &pub, &enc, &notAfter); err != nil {
+		var active bool
+		if err := rows.Scan(&id, &pub, &enc, &notAfter, &active); err != nil {
 			return fmt.Errorf("agentapi: load controller keys: %w", err)
 		}
-		if len(pub) != ed25519.PublicKeySize || (notAfter != nil && !notAfter.After(now)) {
+		if len(pub) != ed25519.PublicKeySize {
+			continue
+		}
+		if !active || (notAfter != nil && !notAfter.After(now)) {
+			// A deactivated key ends now at the latest, whatever its
+			// row says.
+			end := now
+			if notAfter != nil && notAfter.Before(now) {
+				end = *notAfter
+			}
+			end = end.UTC()
+			if len(retired) < maxRetiredAnnounced {
+				retired = append(retired, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub), NotAfter: &end})
+			}
 			continue
 		}
 		publics = append(publics, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub), NotAfter: notAfter})
@@ -123,7 +149,7 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 		return errors.New("agentapi: no usable controller key")
 	}
 	k.mu.Lock()
-	k.signer, k.signers, k.publics = signer, signers, publics
+	k.signer, k.signers, k.publics, k.retired = signer, signers, publics, retired
 	k.mu.Unlock()
 	return nil
 }
@@ -148,12 +174,15 @@ func (k *KeyRing) SignPlan(planJSON []byte) protocol.SignedPlan {
 }
 
 // SignKeyList signs the announced keys for one node with every valid key, so
-// an agent that pinned any of them accepts the list during a rotation.
+// an agent that pinned any of them accepts the list during a rotation. The
+// list names the valid keys and, after them, the retired ones with their end
+// of validity in the past.
 func (k *KeyRing) SignKeyList(nodeID string, now time.Time) (*protocol.SignedKeyList, error) {
 	k.mu.RLock()
-	signers, publics := k.signers, k.publics
+	signers := k.signers
+	keys := append(slices.Clone(k.publics), k.retired...)
 	k.mu.RUnlock()
-	raw, err := json.Marshal(protocol.KeyList{NodeID: nodeID, IssuedAt: now.UTC(), ControllerKeys: publics})
+	raw, err := json.Marshal(protocol.KeyList{NodeID: nodeID, IssuedAt: now.UTC(), ControllerKeys: keys})
 	if err != nil {
 		return nil, fmt.Errorf("agentapi: key list: %w", err)
 	}

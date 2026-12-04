@@ -161,19 +161,25 @@ Plans are signed by the controller. The agent verifies the signature before it d
 
 Key rotation, for keys pinned on first use: every 12 hours, and when a plan names a key ID that
 is not pinned (at most once in 10 minutes), the agent asks `GET /agent/v1/controller-keys` with
-a signed request. A key from that list is pinned in addition to the pinned keys. Nothing is ever
-removed or replaced: a pinned key ID that comes back with another public key is refused, an
-expired key is not taken, and at most 8 keys are pinned. When the list is full, only a pinned key
-past its `not_after` makes room.
+a signed request. The answer counts only if its key list is signed for this node by a key the
+agent already pins (`protocol.VerifyKeyList`). From such a list:
 
-Residual risk: the controller does not sign the key list, so the agent cannot check it against
-a pinned key. The list is trusted as much as the first enrollment: it arrives over TLS in answer
-to a signed request. Whoever can answer in the controller's name over TLS (a stolen controller
-TLS certificate, a compromised controller) can add a plan signing key to every node that pinned
-on first use, and then sign plans for it. What such a plan can do is still bounded by the
-agent's own rules: address policy, port lists, limits, closed command list. Nodes with
-`NETPULSE_CONTROLLER_KEY` are not affected. Once the controller signs the list with a pinned key,
-the agent should require that signature and drop this fallback.
+- a new key is pinned in addition to the pinned keys, at most 8 in total. A pinned key ID that
+  comes back with another public key is refused, an expired key is not taken.
+- a pinned key that the list names with an earlier `not_after` (the controller retired or
+  deactivated it) takes that end. A later end, or none, changes nothing: a list can end a key,
+  never extend it.
+- pinned keys past their end are dropped, as long as another pinned key stays valid. If the list
+  would end every pinned key, nothing changes and the agent logs an error.
+- a pinned key the list does not name stays pinned. Ending a key needs an entry in the signed
+  list, not just its absence.
+
+Residual risk: whoever holds a pinned private key (a stolen controller key) can sign a list that
+adds a key or ends the other keys. Such a party can sign plans anyway. Recovery after a
+compromise does not use the network: a new release or `NETPULSE_CONTROLLER_KEY`
+(`docs/security/security-concept.md`). What a plan can do is bounded by the agent's own rules:
+address policy, port lists, limits, closed command list. Nodes with `NETPULSE_CONTROLLER_KEY`
+never change their keys from the network.
 
 ### Changing the controller, revocation
 
