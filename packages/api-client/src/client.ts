@@ -92,19 +92,10 @@ import type {
   MFADisableRequest,
   MFAEnabledResponse,
   MFAStatus,
-  MyInvitation,
-  Organization,
-  OrganizationDetail,
-  OrganizationInvitation,
-  OrganizationMember,
-  OrganizationNode,
-  OrganizationToken,
-  OrganizationTokenCreated,
   Passkey,
   PasskeyAssertion,
   PasskeyOptions,
   PasskeyRegistered,
-  PublicOrganization,
   RecoveryCodesRequest,
   RecoveryCodesResponse,
   RegisterRequest,
@@ -115,7 +106,18 @@ import type {
 import type {
   AdminOrganization,
   AdminOrganizationDetail,
-} from './types-admin';
+  MyInvitation,
+  Organization,
+  OrganizationDetail,
+  OrganizationInvitation,
+  OrganizationKind,
+  OrganizationMember,
+  OrganizationNode,
+  OrganizationStatus,
+  OrganizationToken,
+  OrganizationTokenCreated,
+  PublicOrganization,
+} from './types-organizations';
 import type {
   AchievementDefinition,
   CommunityOverview,
@@ -134,15 +136,15 @@ import type {
 
 export interface AdminOrganizationListParams extends ListParams {
   q?: string | undefined;
-  status?: Many<'active' | 'suspended'>;
-  kind?: Many<'platform' | 'community' | 'enterprise'>;
+  status?: Many<OrganizationStatus>;
+  kind?: Many<OrganizationKind>;
 }
 
 export interface AdminOrganizationUpdate {
   name?: string | undefined;
-  kind?: 'platform' | 'community' | 'enterprise' | undefined;
+  kind?: OrganizationKind | undefined;
   is_public?: boolean | undefined;
-  status?: 'active' | 'suspended' | undefined;
+  status?: OrganizationStatus | undefined;
   suspended_reason?: string | undefined;
 }
 
