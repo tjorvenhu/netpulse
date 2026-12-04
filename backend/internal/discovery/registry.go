@@ -1,6 +1,6 @@
 package discovery
 
-// DefaultConnectors returns every connector of the platform, stubs included.
+// DefaultConnectors returns every connector of the platform.
 // Which of them run is decided by external_sources.enabled, see
 // Runner.EnsureSources and docs/data-sources.md for the defaults.
 func DefaultConnectors() []Connector {
@@ -11,7 +11,7 @@ func DefaultConnectors() []Connector {
 		IANA{},
 		CloudRegions{},
 		StatusPages{},
-		NewIODAStub(),
-		NewCloudflareRadarStub(),
+		IODA{},
+		CloudflareRadar{},
 	}
 }

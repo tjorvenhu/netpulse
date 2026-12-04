@@ -328,13 +328,23 @@ func TestRequiredSecretAndSyncContext(t *testing.T) {
 	ctx := context.Background()
 	mustExec(t, pool, `UPDATE external_sources SET enabled = true, config = '{"limit": 9}' WHERE id='keyed'`)
 
+	// Without the secret the source is not configured: no run, no failure.
 	res, err := r.SyncNow(ctx, "keyed")
-	if !errors.Is(err, ErrMissingSecret) || res.Status != "failed" || !strings.Contains(res.Error, "NETPULSE_FAKE_TOKEN") {
+	if !errors.Is(err, ErrMissingSecret) || !strings.Contains(err.Error(), "NETPULSE_FAKE_TOKEN") || res.Status != "" {
 		t.Fatalf("missing secret: %+v, %v", res, err)
 	}
+	if started, err := r.RunDue(ctx); err != nil || len(started) != 0 {
+		t.Fatalf("scheduled without its secret: %v %v", started, err)
+	}
+	if got := queryOne[string](t, pool, `SELECT health||'|'||last_error||'|'||(SELECT count(*) FROM source_sync_runs WHERE source_id='keyed') FROM external_sources WHERE id='keyed'`); got != "unknown|not configured: NETPULSE_FAKE_TOKEN is not set|0" {
+		t.Errorf("not configured row: %s", got)
+	}
 	st, _ := r.Status(ctx)
-	if len(st[0].MissingSecrets) != 1 || st[0].MissingSecrets[0] != "NETPULSE_FAKE_TOKEN" {
-		t.Errorf("MissingSecrets = %v", st[0].MissingSecrets)
+	if len(st[0].MissingSecrets) != 1 || st[0].MissingSecrets[0] != "NETPULSE_FAKE_TOKEN" || !st[0].NotConfigured || st[0].NextDueAt != nil {
+		t.Errorf("status = %+v", st[0])
+	}
+	if h := judgeSources(st); h.State != "ok" || !strings.Contains(h.Detail, "not configured") || !strings.Contains(h.Detail, "keyed") {
+		t.Errorf("health %+v", h)
 	}
 	env["NETPULSE_FAKE_TOKEN"] = "tok-123"
 	if _, err := r.SyncNow(ctx, "keyed"); err != nil {
@@ -350,7 +360,7 @@ func TestRequiredSecretAndSyncContext(t *testing.T) {
 		t.Error("secret found in the database")
 	}
 	st, _ = r.Status(ctx)
-	if len(st[0].MissingSecrets) != 0 {
-		t.Errorf("MissingSecrets = %v", st[0].MissingSecrets)
+	if len(st[0].MissingSecrets) != 0 || st[0].NotConfigured || st[0].LastError != "" {
+		t.Errorf("status = %+v", st[0])
 	}
 }

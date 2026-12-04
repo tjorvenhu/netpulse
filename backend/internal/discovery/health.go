@@ -20,9 +20,13 @@ func (r *Runner) Health(ctx context.Context) obshealth.Status {
 
 func judgeSources(sources []SourceStatus) obshealth.Status {
 	var active, ok int
-	var failing, degraded []string
+	var failing, degraded, unconfigured []string
 	for _, s := range sources {
 		if !s.Enabled || !s.Implemented {
+			continue
+		}
+		if s.NotConfigured {
+			unconfigured = append(unconfigured, s.ID)
 			continue
 		}
 		active++
@@ -38,6 +42,7 @@ func judgeSources(sources []SourceStatus) obshealth.Status {
 	st := obshealth.Status{State: obshealth.StateOK, Metrics: map[string]float64{
 		"sources_enabled": float64(active), "sources_ok": float64(ok),
 		"sources_degraded": float64(len(degraded)), "sources_failing": float64(len(failing)),
+		"sources_not_configured": float64(len(unconfigured)),
 	}}
 	switch {
 	case active > 0 && len(failing) == active:
@@ -46,6 +51,13 @@ func judgeSources(sources []SourceStatus) obshealth.Status {
 		st.State, st.Detail = obshealth.StateDegraded, "failing sources: "+strings.Join(failing, ", ")
 	case len(degraded) > 0:
 		st.State, st.Detail = obshealth.StateDegraded, "sources with errors in their last sync: "+strings.Join(degraded, ", ")
+	}
+	if len(unconfigured) > 0 {
+		note := "enabled but not configured (secret missing): " + strings.Join(unconfigured, ", ")
+		if st.Detail != "" {
+			note = st.Detail + "; " + note
+		}
+		st.Detail = note
 	}
 	return st
 }
