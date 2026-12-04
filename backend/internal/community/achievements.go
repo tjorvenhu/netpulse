@@ -462,7 +462,8 @@ type AchievementProgress struct {
 // does not hold yet. held maps a key to the highest grade on record.
 func Progress(f OperatorFacts, st Settings, now time.Time, held map[string]int) []AchievementProgress {
 	values := measure(f, st, now)
-	var out []AchievementProgress
+	// Not nil: the dashboard sends [] when every grade is held, not null.
+	out := []AchievementProgress{}
 	for _, d := range Catalog(st) {
 		if !d.Graded() {
 			continue
