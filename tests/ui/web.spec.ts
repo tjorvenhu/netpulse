@@ -31,6 +31,8 @@ test.describe('website', () => {
     '/coverage',
     '/community',
     '/status',
+    '/about/measurements',
+    '/about/measurements/report',
   ];
   for (const route of pages) {
     test(`${route} answers and renders`, async ({ page, problems }) => {
