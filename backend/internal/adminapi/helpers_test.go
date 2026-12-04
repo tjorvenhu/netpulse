@@ -191,6 +191,12 @@ func (e *env) request(method, path, token string, body any) response {
 // session middleware had resolved it.
 func (e *env) send(method, path, token string, identity *auth.Identity, body any) response {
 	e.t.Helper()
+	return e.sendCtx(context.Background(), method, Prefix+path, token, identity, body)
+}
+
+// sendCtx is send with a request context and the full path.
+func (e *env) sendCtx(ctx context.Context, method, fullPath, token string, identity *auth.Identity, body any) response {
+	e.t.Helper()
 	var rd *bytes.Reader
 	switch b := body.(type) {
 	case nil:
@@ -204,7 +210,7 @@ func (e *env) send(method, path, token string, identity *auth.Identity, body any
 		}
 		rd = bytes.NewReader(raw)
 	}
-	r := httptest.NewRequest(method, Prefix+path, rd)
+	r := httptest.NewRequest(method, fullPath, rd).WithContext(ctx)
 	r.RemoteAddr = "198.51.100.77:4000"
 	if method != http.MethodGet {
 		r.Header.Set(httpx.HeaderCSRF, "1")
