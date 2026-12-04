@@ -8,7 +8,7 @@ State of the pieces when this was written:
 | Piece | State |
 |---|---|
 | `backend/Dockerfile`, `infrastructure/docker/compose.yml` (server, stores, web, admin), `.env.example` | exist |
-| `apps/web/Dockerfile`, `apps/admin/Dockerfile` | exist. Built and started locally (amd64), web also for arm64 |
+| `apps/web/Dockerfile`, `apps/admin/Dockerfile` | exist. Built for amd64 (web also for arm64), and the whole Compose stack started with them: all six services healthy, `/api/v1/meta` answered through web |
 | Agent image and install script | not there yet. See `../community/contributing-a-node.md` |
 
 Where this document and the files disagree, the files are right. `.env.example` is the
@@ -204,7 +204,7 @@ docker build -f apps/admin/Dockerfile -t netpulse-admin .
 | Health check | in the Dockerfile: Node.js asks its own `/healthz` |
 | Compression | off (`compress: false`). The proxy compresses |
 | Platforms | `linux/amd64`, `linux/arm64`. Native modules are built on the target platform |
-| Size | about 260 MB unpacked, of which about 215 MB is the base image and 45 MB the application |
+| Size | about 260 MB unpacked (65 MB compressed), of which about 215 MB is the base image and 45 MB the application |
 
 Build arguments: `NEXT_PUBLIC_NETPULSE_DEMO` and `NETPULSE_API_INTERNAL_URL` (see above). The
 images published by the release workflow are built without the demo.
