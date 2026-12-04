@@ -167,6 +167,12 @@ export function demoInstalledVersion(world: World, now: number): string {
   return s.installed;
 }
 
+/** The release the overview names when it is newer than the installed version, else null. */
+export function demoAvailableUpdate(world: World, now: number): { version: string; installed: string } | null {
+  const installed = demoInstalledVersion(world, now);
+  return newer(DEMO_AVAILABLE_VERSION, installed) ? { version: DEMO_AVAILABLE_VERSION, installed } : null;
+}
+
 function release(world: World): ServerUpdateRelease {
   return {
     version: DEMO_AVAILABLE_VERSION,

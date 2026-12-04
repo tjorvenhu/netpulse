@@ -38,6 +38,8 @@ describe('demo server update', () => {
   it('plays an update through every step and installs the new version', async () => {
     let now = TEST_NOW;
     const client = demoClient(42, signedInJar(), () => now);
+    const codes = async () => (await client.admin.overview()).data.alerts.map((alert) => alert.code);
+    expect(await codes()).toContain('update_available');
     const job = (await client.admin.update.request({ version: DEMO_AVAILABLE_VERSION })).data;
     expect(job.state).toBe('requested');
     expect(job.from_version).toBe(DEMO_INSTALLED_VERSION);
@@ -66,6 +68,7 @@ describe('demo server update', () => {
     expect(after.job?.state).toBe('done');
     expect(after.job?.backup).toMatch(/^v0\.9\.0-to-v0\.10\.0/);
     expect((await client.admin.health()).data.version).toBe(DEMO_AVAILABLE_VERSION);
+    expect(await codes()).not.toContain('update_available');
   });
 
   it('accepts only the available or the installed version, like the server', async () => {

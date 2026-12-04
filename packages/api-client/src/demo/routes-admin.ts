@@ -59,7 +59,7 @@ import {
 } from './routes-public';
 import { nodeMetrics, parseRange } from './timeseries';
 import { queueDiagnosticJob } from './ops-planning';
-import { demoInstalledVersion } from './server-update';
+import { demoAvailableUpdate, demoInstalledVersion } from './server-update';
 import { buildLive, emptyLive, isReporting, nextId, touch } from './world';
 
 const MEASUREMENT_TYPES: readonly MeasurementType[] = [
@@ -1769,6 +1769,19 @@ function alerts(world: World, now: number): AdminOverview['alerts'] {
       title: `${quarantined} ${quarantined === 1 ? 'node is' : 'nodes are'} quarantined`,
       detail: 'Their results are not used until an operator releases them.',
       href: '/nodes?status=quarantined',
+    });
+  }
+  // Before the pending nodes: the list keeps 7 alerts, and a newer server release is rarer news.
+  const update = demoAvailableUpdate(world, now);
+  if (update) {
+    out.push({
+      level: 'info',
+      scope: 'platform',
+      code: 'update_available',
+      params: { version: update.version, installed: update.installed },
+      title: `Version ${update.version} is available`,
+      detail: `Installed: ${update.installed}.`,
+      href: '/update',
     });
   }
   if (pending > 0) {
