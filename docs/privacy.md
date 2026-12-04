@@ -7,7 +7,7 @@ This is an engineering description. It is not legal advice and it is not the pri
 any installation. Whoever operates an installation is responsible for its notice and can use
 this document as the factual basis.
 
-"Proposed" marks designs the contracts leave open. "Planned" names a phase of `roadmap.md`.
+"Proposed" marks designs that are not in the code. "Planned" names a phase of `roadmap.md`.
 
 ## Summary in plain language
 
@@ -267,8 +267,8 @@ the node is the one who can inform the people they share a connection with.
 
 - Data minimisation, Article 5(1)(c): the wire contract has no fields for host identity, the
   agent reads nothing outside its own process, bodies are discarded.
-- Storage limitation, Article 5(1)(e): TTLs on every measurement table, proposed limits for
-  everything else.
+- Storage limitation, Article 5(1)(e): TTLs on every measurement table, and the cleanup job
+  (`backend/internal/cleanup`) for the PostgreSQL tables listed under "Retention".
 - Pseudonymisation: ClickHouse holds no node address in any table.
 - Aggregation before publication.
 
@@ -276,14 +276,14 @@ the node is the one who can inform the people they share a connection with.
 
 | Right | For node operators | For account holders | Status |
 |---|---|---|---|
-| Access (Article 15) and portability (Article 20) | `GET /api/v1/me/contributor/export` returns everything stored about the contributor as JSON: profile, nodes, scores, history, awards, pledges | `GET /api/v1/me/export` | in the contract. A node without an account has no self service: the request goes to the contact of the installation and is answered by an operator, who must check that the requester controls the node. Proposed check: the requester pauses the agent at a time the operator names |
+| Access (Article 15) and portability (Article 20) | `GET /api/v1/me/contributor/export` returns the community data as JSON: profile, account, nodes, score, node addresses, contributions, uptime, daily statistics, awards, firsts, pledges, events, released handles | `GET /api/v1/me/export` (6 per hour): profile, organizations, passkeys, sessions, API keys, nodes, notification channels and rules, saved views, own audit entries | implemented. A node without an account has no self service: the request goes to the contact of the installation and is answered by an operator, who must check that the requester controls the node. Proposed check: the requester pauses the agent at a time the operator names |
 | Rectification (Article 16) | the owner corrects the estimated location down to city level (`ContributorNodePatch.location`), sets the display name | profile settings | in the contract |
-| Erasure (Article 17) | `DELETE /api/v1/me/contributor/nodes/{id}`, or uninstalling and asking the contact | `DELETE /api/v1/me`, `DELETE /api/v1/me/contributor/profile` | routes in the contract. Procedures below |
+| Erasure (Article 17) | `DELETE /api/v1/me/contributor/nodes/{id}`, or uninstalling and asking the contact | `DELETE /api/v1/me`, `DELETE /api/v1/me/contributor/profile` | implemented. Procedures below |
 | Objection (Article 21) and withdrawal of consent | pause, hide from the map, uninstall | switch off each publication | available |
 | Restriction | `public_visibility = 'hidden'`, pause | switches | available |
 
-The two export routes come from two contract documents and overlap. Which one is the complete
-export is an open point between `api/contract.md` and `api/contract-community.md`.
+The two export routes come from two contract documents and cover different parts. Neither is
+complete alone: a contributor who wants everything calls both.
 
 ### Processors and recipients
 
@@ -330,9 +330,12 @@ Implemented for `DELETE /api/v1/me/contributor/nodes/{id}`: steps 1 to 4 run in 
 once, it does not wait for the next scheduler run. The final event is a `status_change` to
 `retired` with `personal_data: deleted`. Deviations and open points:
 
-- `node_trust_scores` is not deleted in step 4. The table belongs to the trust engine, which is
-  being reworked separately; deleting its rows is left to it.
-- Step 6 (ClickHouse) has no route yet. The statements are in `architecture/data-retention.md`.
+- `node_trust_scores` and `node_trust_state` are not deleted in step 4 (`nodes.DeleteHistory`
+  leaves them to the trust engine). The trust engine keeps hourly score rows for 90 days and
+  level changes for 400 days (`trust.history_days`, `trust.level_change_days`), then deletes
+  them. It has no deletion for a single node.
+- Step 6 (ClickHouse) has no route or command. An operator runs the statements in
+  `architecture/data-retention.md` by hand.
 - Region code and name are cleared with the city. The location code in the node name (for
   example `FRA`) stays, because the name stays.
 
@@ -343,32 +346,35 @@ They expire with the cleanup job. A node that an operator retires or revokes in 
 center gets steps 1 and 2 at once and step 3 from the cleanup job 30 days later.
 
 Uninstalling the agent without telling the platform deletes nothing on the server. The node goes
-offline and stays in the database. Proposed: a node that has been offline for 90 days is retired
-automatically and then treated as above.
+offline and stays in the database. Proposed and not implemented: a node that has been offline
+for 90 days is retired automatically and then treated as above.
 
 ## Deleting an account
 
-Triggered by `DELETE /api/v1/me`. The procedure is proposed. The route is in the contract.
+Triggered by `DELETE /api/v1/me` (`backend/internal/publicapi/account/delete.go`). It runs in
+one transaction:
 
-1. The user confirms with password or second factor.
-2. The user decides what happens to their nodes. Default: every owned node is deleted as
-   described above. Alternative: the nodes keep running without an owner, as nodes enrolled
-   without an account do.
-3. The contributor profile is deleted as described in the next section.
-4. Deleted with the user row (`ON DELETE CASCADE`): sessions, passkeys, tokens, API keys, own
-   notification channels and rules, saved views, scores, daily statistics, awards, pledges,
-   organization memberships.
-5. Set to "nobody" (`ON DELETE SET NULL`): `owner_user_id` of nodes that keep running,
-   authorship of reviews and blocklist entries, `community_events.user_id`.
-6. Audit log entries about the account's own actions keep the actor ID and label until they
-   expire. For a contributor these are few. For staff they are the purpose of the log.
+1. The user confirms with the current password. An account without a password sets one with
+   the password reset first. Only accounts with the role `contributor` can delete themselves.
+   Staff accounts are removed by an administrator, so the last super administrator cannot
+   delete itself.
+2. Every owned node is detached (`owner_user_id` cleared) and loses the texts the owner set
+   (display name, tags, pause reason). Nodes still in service are retired: their identity is
+   revoked and the agent receives `revoked`. The personal fields of the node rows are cleared by
+   the cleanup job 30 days later, as for a node retired by an operator. There is no choice to
+   keep the nodes running without an owner.
+3. Enrollment tokens of the account are revoked.
+4. In the audit log the email address is replaced by "deleted user", in the actor label and in
+   the details of entries about the account. The rows stay with the user ID until they expire.
+5. The user row is deleted. Deleted with it (`ON DELETE CASCADE`): sessions, passkeys, tokens,
+   API keys, own notification channels and rules, saved views, the contributor profile, scores,
+   daily statistics, awards, pledges, organization memberships.
+6. Set to "nobody" (`ON DELETE SET NULL`): authorship of reviews and blocklist entries,
+   `community_events.user_id`, the user of a quarantined handle.
 7. The email address is not kept. A new account with the same address is a new account.
 
-The schema has a `users.deleted_at` column. A period of 14 days in which the account is
-disabled and marked before the row is removed is proposed, so that a mistaken or hostile
-deletion can be undone. During that period nothing of the account is public.
-
-The last super administrator cannot delete their account.
+The deletion is immediate. The schema has a `users.deleted_at` column, but no grace period is
+implemented: a mistaken deletion cannot be undone.
 
 ## Contributor accounts and public profiles
 
@@ -432,7 +438,7 @@ Each switch is harmless alone. Together they can describe one household: a list 
 list of networks, the month of joining and the time of a distinction such as "first node in
 country X" can match the moment a cell appeared on the public map. Somebody who opts in fully
 can be found by a determined observer. The interface should warn before a switch exposes a
-group of one (proposed). `threat-model.md` lists this as threat C-5.
+group of one (proposed). `security/threat-model.md` lists this as threat C-5.
 
 The member number is sequential. It shows the order in which contributors joined.
 
@@ -448,8 +454,8 @@ The member number is sequential. It shows the order in which contributors joined
 3. The score keeps being computed privately.
 4. The handle is released after 90 days. Until then nobody can take it, including the former
    owner under another account. This prevents somebody from taking over a name others still
-   associate with the former owner. The schema has no column for this waiting period yet. It
-   needs a record of released handles with a date (open point for the community workstream).
+   associate with the former owner. Released handles are recorded in `handle_quarantine`
+   (migration `0009_community_ext.sql`) with the date from which they are free again.
 5. The member number is not reused.
 6. Nodes are not affected.
 
@@ -479,7 +485,8 @@ Stated here so that nobody has to find them out.
    narrow down which requests came from nodes.
 5. **Staff can see addresses.** Everyone with the role `analyst` or higher sees node addresses,
    locations and owners. Access is logged for changes, not for reads.
-6. **Deletion of PostgreSQL history depends on a job that does not exist yet.** See "Retention".
+6. **Deletion of PostgreSQL history depends on the cleanup job.** It runs with the `scheduler`
+   role. An installation without that role running deletes nothing. See "Retention".
 7. **Backups** keep deleted data until they expire.
 8. **The location is an estimate** and can be wrong in both directions: too coarse to be
    useful, or by accident close to the real place.

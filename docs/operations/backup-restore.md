@@ -88,8 +88,8 @@ backups until they expire, so the backup retention is part of your answer to a d
 
 `BACKUP` and `RESTORE` in ClickHouse write to and read from a destination that the server
 configuration allows. Without it the scripts stop with "ClickHouse has no disk named
-'backups'". The Compose file of the repository does not configure it yet (open point for
-integration), so it is added with an override file.
+'backups'". The Compose file of the repository (`infrastructure/docker/compose.yml`) does not
+configure it, so it is added with an override file.
 
 1. Create the file `infrastructure/docker/clickhouse/backup_disk.xml`:
 
@@ -409,7 +409,9 @@ sealed key cannot be opened.
 
 - A fresh database gets a fresh plan signing key.
 - Every installed agent has pinned the old key and refuses plans signed with another one. The
-  agent under construction does not replace its pin on a later enrollment.
+  agent takes a new key only from a key list signed by a key it already pins
+  (`GET /agent/v1/controller-keys`), and a later enrollment answer does not change the pin
+  (`../../agent/README.md`, section "Controller key"). A fresh key cannot sign such a list.
 - The agents keep sending heartbeats, and they stop measuring when their last plan expires,
   6 hours at the latest. They do not recover by themselves.
 - Every operator has to act: reinstall the agent with an empty state directory, or set the new

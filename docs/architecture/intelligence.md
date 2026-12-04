@@ -462,7 +462,7 @@ absolute and minimum relative change mean the same for a 2 ms and a 200 ms path.
 
 ## Benchmark
 
-`backend/internal/intelligence/benchmark` measures one detector pass at the planned volume: 2,000
+`backend/internal/intelligence/benchmark` measures one detector pass at a synthetic volume: 2,000
 targets observed from 50 country and network combinations (25 countries, 2 ASNs each, 2 nodes per
 ASN). It seeds a throwaway PostgreSQL and ClickHouse database (`testdb`, skipped when they are not
 reachable), seven days of history around noon and one row per pair and minute around the test

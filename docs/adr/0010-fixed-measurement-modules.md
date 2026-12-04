@@ -16,8 +16,10 @@ the agent more flexible. The question is where that flexibility stops.
 
 The agent contains a fixed set of measurement modules, compiled in: ping, DNS, HTTP, TCP, TLS,
 traceroute, NTP and QUIC. Each implements one interface (`measure.Module` in
-`agent/internal/measure`). The contract also names a throughput type with its parameters. Its
-result shape is not defined yet, and the module is planned for phase 4.
+`agent/internal/measure`). The contract also names a throughput type with its parameters
+(`protocol.ThroughputParams`). Its result shape is not defined, and `agent/internal/modules`
+has no throughput module. The agent refuses such a task (`local_limit` when the node does
+not allow throughput, `unsupported` otherwise). The module is planned for phase 4.
 
 The controller can only:
 

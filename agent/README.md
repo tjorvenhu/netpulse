@@ -396,6 +396,11 @@ for memory, CPU, tasks and open files. The limits fit `minimal` and `balanced`. 
 and `CPUQuota` for `high_performance` and `anchor`. Exit status 3 is the restart after an update
 was staged; keep `SuccessExitStatus=3` and `RestartForceExitStatus=3` when you change the unit.
 
+The install script that the controller serves at `/install.sh` (`backend/internal/installer`)
+creates the user `netpulse`, writes `/usr/local/bin/netpulse-agent`, `/etc/netpulse/agent.conf`
+and this unit (an embedded copy, kept equal by a test), and starts the service. `--help` lists
+its options, `--dry-run` shows what it would do.
+
 A release build carries its release keys and download hosts, set at build time:
 
 ```bash
@@ -498,15 +503,17 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
 
 ## Known limitations
 
-- No deregistration call. The protocol path `/agent/v1/deregister` is not used.
+- No deregistration call. The agent never calls `/agent/v1/deregister`, although the controller
+  implements it (`backend/internal/agentapi/heartbeat.go`).
 - Automatic update only on Linux under systemd. It was tested with unit tests and a real
   `execve` in a Linux container, not yet on a host under systemd.
 - A release staged before it was withdrawn on the controller still starts.
-- The controller key list is not signed, see "Controller key".
 - A revoked identity cannot be reactivated. Removing the state directory creates a new node.
 - Results that are only in memory are lost when the process is killed without a signal.
-- A resend after a lost acknowledgement delivers results twice. The controller has to drop
-  duplicates by result ID.
+- A resend after a lost acknowledgement delivers results twice. The controller drops the copy by
+  node and result ID: the result stream rejects a message ID it saw within
+  `NETPULSE_INGEST_DEDUP_WINDOW` (default 10 minutes), and the ingest worker remembers recently
+  stored IDs. A resend later than that window can be stored twice.
 - The error class `packet_loss` is never produced. Partial loss is part of a successful ping
   result.
 - Windows: the system clock is coarse, timings below a millisecond are less precise than on

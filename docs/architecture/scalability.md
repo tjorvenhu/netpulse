@@ -4,8 +4,8 @@ How the platform grows from a handful of nodes to a global network, what has to 
 stage, and where the current design will hurt first.
 
 **Every number in this document is a design target or plain arithmetic. None is a measured
-capacity.** No load test has been run. The section "Load tests" describes the planned method and
-ends with a results table that is empty on purpose.
+capacity.** No load test has been run. The section "Load tests" describes the method and ends
+with a results table that is empty on purpose.
 
 ## The three stages
 
@@ -17,7 +17,7 @@ ends with a results table that is empty on purpose.
 | ClickHouse | one instance | one shard, two replicas | several shards, two replicas each |
 | NATS | one instance | three node cluster | three or five node cluster, regional leaf nodes |
 | Deployment | Docker Compose or Coolify on one server | several servers, same images | several regions |
-| Status | being built (phases 1 to 4) | planned, the design allows it | planned (phase 5), not started by design |
+| Status | implemented (phases 1 to 4), not load tested | not tried, the design allows it | planned (phase 5), not started by design |
 
 ## Load arithmetic
 
@@ -124,8 +124,9 @@ Ordered by when they are expected to hurt.
 
 ### 1. The `nodes` row is updated on every heartbeat
 
-`nodes` is wide (71 columns) and has seven secondary indexes next to its three unique ones. One
-of the seven is on `last_heartbeat_at`.
+`nodes` is wide (71 columns from migration 0001, three more from 0002) and has nine secondary
+indexes next to its unique ones (seven from 0001, `nodes_registered_idx` from 0004,
+`nodes_retired_idx` from 0011). One of them is on `last_heartbeat_at`.
 Every heartbeat changes that column, so every heartbeat is an update that touches indexes.
 At 222 heartbeats per second that is constant churn and table bloat on the most important table.
 
@@ -171,20 +172,23 @@ listed in `../security/threat-model.md` as a residual risk.
 
 ### 5. Deduplication across long gaps
 
-JetStream rejects a second message with the same ID only within its duplicate window (default
-10 minutes here). An agent that resends a batch after an hour of outage passes the window.
-`MergeTree` does not remove duplicates. The worker has to look up result IDs, which the bloom
-filter index `idx_result` supports, at a cost that grows with the table.
+JetStream rejects a second message with the same ID only within its duplicate window
+(`NETPULSE_INGEST_DEDUP_WINDOW`, default 10 minutes). An agent that resends a batch after an
+hour of outage passes the window. `MergeTree` does not remove duplicates. The worker keeps an
+in-memory set of the result IDs it stored in the last 10 to 20 minutes (`recentIDs` in
+`backend/internal/ingest/worker.go`). That set catches a redelivery after a lost
+acknowledgement, not a late resend. The worker does not look up older result IDs in ClickHouse.
 
-Mitigations: check only batches whose `sent_at` is far from the results' `started_at` (the mark
-of a resend). Keep an in-memory set of recent result IDs per worker. Accept that a duplicate that
-slips through changes a count by one and nothing else.
+Mitigations: look up result IDs, which the bloom filter index `idx_result` supports, but only
+for batches whose `sent_at` is far from the results' `started_at` (the mark of a resend). Accept
+that a duplicate that slips through changes a count by one and nothing else.
 
-### 6. Six materialized views per insert
+### 6. Eight materialized views per insert
 
-Every insert into `measurements` feeds `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`, `agg_node_1h` and
-`agg_global_1m`. Insert cost is roughly seven times that of a plain table, and each view creates
-its own parts.
+Every insert into `measurements` feeds `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`, `agg_node_1h`,
+`agg_global_1m` (ClickHouse migration 0001), `agg_node_target_1m` (0002) and
+`agg_perspective_1m` (0005). Insert cost is roughly nine times that of a plain table, and each
+view creates its own parts.
 
 Mitigations: large batches (already the default), and, at stage 3, building coarser rollups from
 finer ones on a schedule instead of from raw rows.
@@ -220,14 +224,21 @@ Details belong to `scheduler.md`.
 
 ### 10. Single-instance roles
 
-`scheduler`, `intelligence`, `routing`, `discovery` and `notify` must each have exactly one
-active instance. Two schedulers would fight over assignments. Two RIS Live clients would store
-every routing event twice.
+`scheduler`, `intelligence`, `routing`, `discovery` and `notify` were designed with exactly one
+active instance in mind. Two schedulers would fight over assignments. Two RIS Live clients would
+store every routing event twice.
 
-Mitigation (proposed): each role takes a PostgreSQL advisory lock on start and only works while
-it holds the lock. A second process with the same role then is a warm standby instead of a
-conflict. The unique index on open incidents (`incidents_open_key_idx`) and the unique delivery
-key of notifications already limit the damage if two instances do run.
+What the code does: every pass of a periodic job takes a PostgreSQL advisory lock and skips the
+pass when another process holds it. That covers the scheduler run (`scheduler/service.go`),
+the detectors, the correlator, trust and cleanup (`intelligence/loop`), each discovery connector
+(`discovery/runner.go`), the notification workers (`notify/poll.go`, `notify/worker.go`) and
+the community recompute (`community/recompute.go`). Two processes with these roles therefore
+take turns instead of doing the same pass twice.
+
+Still open: the `routing` role has no such lock. Two processes with `routing` each open a RIS
+Live connection and store every event twice. Run `routing` in one process only. The unique index
+on open incidents (`incidents_open_key_idx`) and the unique delivery key of notifications limit
+the damage elsewhere.
 
 ### 11. Server-sent events
 
@@ -235,7 +246,15 @@ Each open browser tab holds one connection for `/api/v1/stream`. In Go that is c
 the Next.js proxy it is two connections and a Node process in between. With a few thousand
 visitors the Node process becomes the limit long before the Go server does.
 
-Mitigation: route `/api/*` at the reverse proxy directly to the server from stage 2 on.
+The broker in `backend/internal/sse` does not read the bus. Its events come from pollers that
+query PostgreSQL and ClickHouse while at least one client is connected: public stats, cell
+activity and incidents every 5 seconds, routing every 10 seconds (`publicapi/stream.go`), admin
+nodes every 3 seconds and measurements every 5 seconds (`adminapi/stream.go`). The broker has an
+`Attach` method for a NATS source, but nothing calls it. Each `api` process polls on its own, so
+the database load grows with the number of `api` processes, not with the number of clients.
+
+Mitigation: route `/api/*` at the reverse proxy directly to the server from stage 2 on. Feed the
+broker from the `NP_EVENTS` stream instead of polling when several `api` processes run.
 
 ### 12. In-process rate limiters
 
@@ -249,8 +268,9 @@ a shared store. Acceptable at stage 1.
 
 ### Status
 
-Planned for phase 4 (end-to-end tests and hardening). Not run. No tool exists in the repository
-yet. `scripts/` is the planned home of the load generator according to the repository layout.
+Not run. No load generator exists in the repository: `scripts/` holds only `backup.sh` and
+`restore.sh`. The end-to-end test in `tests/e2e` checks the whole chain on a small stack and says
+nothing about capacity.
 
 ### Tools (proposed)
 

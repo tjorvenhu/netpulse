@@ -35,6 +35,8 @@ expires them by TTL. Values marked "cleanup job" are PostgreSQL rows that the cl
 | `routing_notable` | notable routing events | unlimited | schema | none |
 | `coverage_snapshots` | state of the measurement network | 5 years (1825 days) | schema | none, fixed |
 | `incident_snapshots` | incident state over time | unlimited | schema | none |
+| `agg_node_target_1m` | success per node and target, for the node state machine | 2 days | schema (0002) | none, fixed |
+| `agg_perspective_1m` | per node perspective, for the detectors | 3 days | schema (0005) | none, fixed |
 
 These are the final keys. `PATCH /api/admin/v1/storage/retention` accepts all of them (see the
 limits below). Tables with "none" in the last column keep the TTL of the schema.
@@ -99,11 +101,12 @@ changes) can be exported before they expire with `GET /api/admin/v1/audit-logs`.
 
 | Stream | Retention | Note |
 |---|---|---|
-| `NP_RESULTS` | 72 hours and a size limit (default 2 GiB) | a buffer, not a store. Normally empty within seconds |
-| `NP_EVENTS` | 24 hours | fan-out to SSE and notifications |
-| `NP_DLQ` | 14 days | results the ingest worker could not process |
+| `NP_RESULTS` | 72 hours and a size limit (`NETPULSE_RESULTS_STREAM_MAX_MB`, default 2048) | a buffer, not a store. Normally empty within seconds |
+| `NP_EVENTS` | 24 hours, 256 MiB | fan-out between roles: scheduler triggers and notification hints. The SSE streams poll the databases and do not read it |
+| `NP_DLQ` | 14 days, 512 MiB | results the ingest worker could not process |
 
-Values from the controller core workstream at the time of writing (`backend/internal/bus`).
+The ages and the sizes of `NP_EVENTS` and `NP_DLQ` are constants in `bus.EnsureStreams`
+(`backend/internal/bus/bus.go`).
 
 ## Logs
 
@@ -113,14 +116,17 @@ requests, node IDs. How long they live is decided by the log system of the deplo
 
 ## Changing retention at runtime
 
-### Through the operations center
+### Through the admin API
 
-1. An administrator opens Operations, Storage in the operations center
-   (`GET /api/admin/v1/storage`). The page shows the size, row count and current retention of
-   every table.
-2. The administrator changes a value. The app sends `PATCH /api/admin/v1/storage/retention`.
+The operations center has no storage page. Retention is read and changed through the admin API
+with a session of an administrator.
+
+1. `GET /api/admin/v1/storage` returns the size and row count of every table and, per setting,
+   the stored value (`days`) and the TTL in effect in ClickHouse (`applied_days`).
+2. `PATCH /api/admin/v1/storage/retention` with the keys to change.
 3. The server validates the value (see limits below), stores it in `system_settings`, writes an
-   audit log entry, and the retention manager runs the matching statement:
+   audit log entry, and runs the matching statement
+   (`backend/internal/adminapi/intel/storage.go`):
 
 ```sql
 ALTER TABLE measurements MODIFY TTL toDateTime(started_at) + INTERVAL 14 DAY
@@ -131,8 +137,8 @@ ALTER TABLE measurements MODIFY TTL toDateTime(started_at) + INTERVAL 14 DAY
    that mutation takes time and I/O.
 
 Shortening a retention deletes data. That cannot be undone. Lengthening a retention does not
-bring back what already expired. The user interface must ask for confirmation and state the
-number of days of data that will be removed.
+bring back what already expired. The API asks for no confirmation. The answer lists every
+altered table with `from_days` and `to_days`.
 
 ### Limits the server enforces
 
@@ -165,9 +171,9 @@ FROM system.tables
 WHERE database = currentDatabase() AND engine LIKE '%MergeTree'
 ```
 
-A value changed by hand is not written to `system_settings`. The operations center then shows a
-different value than the one in effect until the retention manager reconciles them. Prefer the
-API.
+A value changed by hand is not written to `system_settings`. `GET /api/admin/v1/storage` then
+shows a `days` that differs from `applied_days`. Nothing reconciles the two by itself: the next
+`PATCH` of that key sets the TTL again. Prefer the API.
 
 ### Dropping whole parts
 
@@ -299,8 +305,10 @@ The procedure is described step by step in `../privacy.md`. In retention terms:
 1. PostgreSQL: the personal fields of the `nodes` row are cleared at once. The history rows are
    deleted. The row itself stays with its name, country and ASN, so that old incidents and
    assignments still resolve.
-2. ClickHouse rows that carry the node ID are deleted with mutations. These statements were run
-   against ClickHouse 26.8:
+2. ClickHouse rows that carry the node ID are deleted with mutations. No code runs them: neither
+   the deletion of a node by its owner nor the cleanup job touches ClickHouse. An operator runs
+   them by hand. They were run against ClickHouse 26.8. `agg_node_target_1m` and
+   `agg_perspective_1m` also carry the node ID and expire after 2 and 3 days:
 
 ```sql
 ALTER TABLE measurements DELETE WHERE node_id = {node:UUID}

@@ -7,10 +7,9 @@ Implementation: `backend/internal/auth`. Routes: `docs/api/contract.md`, machine
 
 There is no default account and no default password.
 
-1. Configure the address of the first administrator (option `auth.Options.BootstrapEmail`; the
-   server bootstrap fills it from a `NETPULSE_*` variable, the suggested name is
-   `NETPULSE_BOOTSTRAP_EMAIL`) and start the server. The server bootstrap calls
-   `auth.Service.EnsureBootstrapAdmin` once after the migrations.
+1. Set `NETPULSE_BOOTSTRAP_EMAIL` to the address of the first administrator and start the server.
+   The server reads it into `auth.Options.BootstrapEmail` (`backend/cmd/netpulse-server/api.go`)
+   and calls `auth.Service.EnsureBootstrapAdmin` once after the migrations.
 2. When the `users` table is empty, the server creates one account with the role
    `super_administrator` and a random one-time password (24 characters, 120 bits). The password is
    written to the server log exactly once, at level WARN, in the attribute `one_time_password` of the
@@ -76,6 +75,9 @@ GET; credentials are only allowed for the configured origins.
   enable it; once enabled it is required at every login.
 - An administrator who lost the device is reset by someone allowed to manage the account
   (`POST /api/admin/v1/users/{id}/reset-mfa`).
+- There is no endpoint to switch off the own second factor and none to create new recovery codes.
+  A user who used up the codes, or wants to leave TOTP, needs an administrator to run
+  `reset-mfa` and then sets the factor up again.
 - Passkeys (WebAuthn) are not implemented. The table `webauthn_credentials` is unused.
 
 ## Registration, verification, password reset

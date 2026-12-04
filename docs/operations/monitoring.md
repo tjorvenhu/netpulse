@@ -91,7 +91,7 @@ With several server processes, scrape each one. Counters are per process.
 
 ### Categories
 
-| Category | Metrics at the time of writing | What it tells |
+| Category | Metrics | What it tells |
 |---|---|---|
 | HTTP | `netpulse_http_requests_total{route, method, code}`, `netpulse_http_request_duration_seconds{route, method}` | traffic, errors and latency per route, for the agent API and the other APIs |
 | Agent API | `netpulse_agent_requests_rejected_total{code}`, `netpulse_enrollments_total{outcome}`, `netpulse_heartbeats_total`, `netpulse_plans_served_total` | whether agents get through, and why not |
@@ -99,7 +99,9 @@ With several server processes, scrape each one. Counters are per process.
 | Ingest worker | `netpulse_ingest_results_total{outcome}` (stored, duplicate, retried, dead_lettered), `netpulse_ingest_batches_total{outcome}` (ok, failed), `netpulse_ingest_insert_seconds`, `netpulse_ingest_lag_seconds`, `netpulse_ingest_backlog`, `netpulse_ingest_last_batch_rows` | whether results reach ClickHouse, and how late |
 | Nodes | `netpulse_nodes{status}`, `netpulse_node_transitions_total{to}` | size and state of the network |
 | Process | `go_*`, `process_*` | memory, goroutines, file descriptors, CPU |
-| Scheduler, intelligence, incidents, routing, discovery, notifications | owned by those roles. Not listed here because the names were not final | run duration, last successful run, queue sizes, errors per source or channel |
+| Intelligence loops | `netpulse_intelligence_loop_runs_total{loop}`, `netpulse_intelligence_loop_errors_total{loop}`, `netpulse_intelligence_loop_skipped_locked_total{loop}`, `netpulse_intelligence_loop_last_duration_seconds{loop}`, `netpulse_intelligence_loop_items{loop}`. `loop` is `intelligence.detector`, `intelligence.baselines`, `incidents` or `trust`. Exported by the `intelligence` role | whether detection, baselines, incidents and trust run, and how long a pass takes. A process that waits for the lock counts `skipped_locked` |
+| PostgreSQL cleanup | `netpulse_cleanup_rows_total{table}`, `netpulse_cleanup_last_duration_seconds`. Exported by the `scheduler` role | whether expired rows are removed |
+| Scheduler, routing, discovery, notifications | no Prometheus metrics of their own. Their state is in the health checks of the operations center (`GET /api/admin/v1/system/health`) and in their run tables (`scheduler_runs`, `source_sync_runs`, `notification_deliveries`) | run duration, last successful run, errors per source or channel |
 
 The codes of `netpulse_agent_requests_rejected_total` are the error codes of the agent
 protocol: `bad_signature`, `clock_skew`, `replay`, `revoked`, `rate_limited`, `too_large`,

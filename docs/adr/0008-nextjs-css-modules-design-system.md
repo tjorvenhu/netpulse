@@ -28,9 +28,9 @@ Requirements that drive the choice:
 - An own design system in `packages/ui`: the primitives, tables and charts listed in the design
   concept. Colours and spacing come from tokens only.
 
-At the time of writing the package under construction builds its interactive primitives on a
-headless accessibility library and draws charts with a small canvas chart library. Those are
-implementation choices of the design system workstream, not part of this decision.
+`packages/ui` builds its interactive primitives on `react-aria-components`, its tables on
+`@tanstack/react-table` and its time series charts on `uplot` (canvas). Those are implementation
+choices of the package, not part of this decision.
 
 ## Alternatives considered
 
