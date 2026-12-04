@@ -102,12 +102,17 @@ type QUICParams struct {
 }
 
 // ThroughputParams configures a bandwidth measurement. It only ever runs
-// against anchors, and only when the operator set AllowThroughput.
+// against anchors whose host the plan lists in Plan.Throughput, and only when
+// the operator set AllowThroughput. The agent lowers MaxBytes further to its
+// own per-test cap and to what is left of its daily throughput budget.
 type ThroughputParams struct {
 	Direction   string `json:"direction"`              // download, upload
 	DurationSec int    `json:"duration_sec,omitempty"` // default 5, max 15
 	MaxBytes    int64  `json:"max_bytes,omitempty"`    // default 25 MB, max 200 MB
 	Streams     int    `json:"streams,omitempty"`      // default 1, max 4
+	// HTTPVersion forces a version: "" (negotiate), "1.1", "2". Added
+	// 2026-12. Every stream is its own TCP connection in either case.
+	HTTPVersion string `json:"http_version,omitempty"`
 }
 
 // Hard limits shared by controller-side validation and agent-side enforcement.
@@ -125,6 +130,8 @@ const (
 	ThroughputMaxSec      = 15
 	ThroughputMaxBytes    = 200 << 20
 	ThroughputMaxStreams  = 4
+	ThroughputDefaultSec  = 5
+	ThroughputDefaultSize = 25 << 20
 	MinTaskIntervalSec    = 30
 	MaxTaskTimeoutMs      = 60000
 	MinTracerouteInterval = 300
