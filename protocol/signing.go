@@ -16,6 +16,7 @@ const (
 	domainRequest = "NP1-REQUEST"
 	domainEnroll  = "NP1-ENROLL"
 	domainPlan    = "NP1-PLAN"
+	domainKeys    = "NP1-KEYS"
 )
 
 // ErrBadSignature is returned when a signature does not verify.
@@ -63,6 +64,15 @@ func EnrollProofMessage(audience, publicKeyB64 string, timestampMs int64, nonce 
 func PlanSigningMessage(planJSON []byte) []byte {
 	sum := sha256.Sum256(planJSON)
 	return []byte(domainPlan + "\n" + hex.EncodeToString(sum[:]))
+}
+
+// KeyListSigningMessage builds the byte string the controller signs for a
+// key list.
+//
+//	NP1-KEYS \n HEX(SHA256(KEY_LIST_JSON))
+func KeyListSigningMessage(keyListJSON []byte) []byte {
+	sum := sha256.Sum256(keyListJSON)
+	return []byte(domainKeys + "\n" + hex.EncodeToString(sum[:]))
 }
 
 // Sign signs msg and returns the base64 signature.

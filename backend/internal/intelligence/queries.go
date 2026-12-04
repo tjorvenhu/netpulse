@@ -637,8 +637,12 @@ func (e *Engine) loadExternalEvents(ctx context.Context, now time.Time, cfg Conf
 	return out, rows.Err()
 }
 
+// loadOpenAnomalies reads the open anomalies this engine owns. Rows without
+// details.family come from other writers (the routing observatory) and keep
+// their own life cycle: this engine has no signal for them and would close
+// them as no_data and drop their details.
 func (e *Engine) loadOpenAnomalies(ctx context.Context) (map[string]*anomaly.Anomaly, error) {
-	rows, err := e.pool.Query(ctx, `SELECT `+anomaly.Columns+` FROM anomalies WHERE status = 'open'`)
+	rows, err := e.pool.Query(ctx, `SELECT `+anomaly.Columns+` FROM anomalies WHERE status = 'open' AND details ? 'family'`)
 	if err != nil {
 		return nil, fmt.Errorf("intelligence: load open anomalies: %w", err)
 	}

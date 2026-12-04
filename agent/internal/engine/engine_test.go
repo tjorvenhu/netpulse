@@ -1097,6 +1097,29 @@ func TestControllerKeyRotation(t *testing.T) {
 		}
 	})
 
+	for _, tc := range []struct {
+		name string
+		mode testcontroller.KeyListMode
+	}{
+		{"an unsigned key list pins nothing", testcontroller.KeyListUnsigned},
+		{"a key list signed by an unpinned key pins nothing", testcontroller.KeyListForeign},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctl := testcontroller.New()
+			defer ctl.Close()
+			a := startAgent(t, ctl, t.TempDir(), setup{knobs: func(k *engine.TestKnobs) { k.KeyRefreshEvery = 100 * time.Millisecond }})
+			node(t, ctl)
+			ctl.SetKeyListMode(tc.mode)
+			pub, _, _ := ed25519.GenerateKey(rand.Reader)
+			ctl.SetEnrollKeys([]protocol.ControllerKey{{KeyID: ctl.KeyID, PublicKey: ctl.PublicKey()}, {KeyID: "k4", PublicKey: protocol.EncodePublicKey(pub)}})
+			waitFor(t, "several key list fetches", func() bool { return ctl.Requests(protocol.PathControllerKey) >= 3 })
+			if st := a.eng.Snapshot(); len(st.ControllerKeys) != 1 || st.ControllerKeys[0].PublicKey != ctl.PublicKey() {
+				t.Errorf("pinned keys = %+v, want only the enrollment key", st.ControllerKeys)
+			}
+		})
+	}
+
 	t.Run("keys from the configuration are not extended from the network", func(t *testing.T) {
 		t.Parallel()
 		ctl := testcontroller.New()
