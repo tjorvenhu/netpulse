@@ -69,44 +69,29 @@ targets:
       for diagnosis by hand; no rate limit or terms for automated requests are
       published. Answered from the Cloudflare anycast edge with 200 text/plain.
 
-  - slug: fastly-debug
-    name: Fastly debug connection test (www.fastly-debug.com)
-    provider: fastly
-    entity: cdn/fastly-cdn
-    host: www.fastly-debug.com
-    ip_version: 0
-    measurement_config:
-      http:
-        params: {path: /, expect_status: [200]}
-        interval_sec: 300
-    source_url: https://www.fastly.com/documentation/reference/tools/
-    approval_note: >-
-      Fastly lists https://www.fastly-debug.com/ among its tools as the page
-      that tests a client's connection to Fastly (ISP, closest POP, connection
-      performance) and that support asks users to open when they cannot reach
-      Fastly. Documented for diagnosis by hand; no terms for automated requests
-      are published. Only the HTML page is requested, served from the Fastly
-      edge with 200.
-
-  - slug: gcore-cdn-debug
-    name: Gcore CDN debug endpoint (gcore.com/.well-known/cdn-debug/json)
-    provider: gcore
-    entity: cdn/gcore-cdn
-    host: gcore.com
-    ip_version: 0
-    measurement_config:
-      http:
-        params: {path: /.well-known/cdn-debug/json, expect_status: [200]}
-        interval_sec: 300
-    source_url: https://docs.gcore.com/cdn/troubleshooting/content-delivery-speed-is-low-how-to-solve-the-issue
-    approval_note: >-
-      Gcore's CDN troubleshooting guide tells users to open
-      https://gcore.com/.well-known/cdn-debug/json and to send the JSON (client
-      address, serving edge server) to support. Documented for diagnosis by
-      hand; no terms for automated requests are published. Answered by the
-      Gcore CDN edge with 200 application/json.
-
 excluded:
+  - name: Fastly debug connection test
+    host: www.fastly-debug.com
+    reason: >-
+      Fastly lists https://www.fastly-debug.com/ among its tools as the page
+      that support asks a user to open when they cannot reach Fastly. That is
+      a page for one person diagnosing their own connection. Nothing says that
+      recurring automated requests from many networks are welcome, so the
+      entity is kept and the endpoint is not measured. Answered 200 on the day
+      of the research.
+    source_url: https://www.fastly.com/documentation/reference/tools/
+
+  - name: Gcore CDN debug endpoint
+    host: gcore.com
+    reason: >-
+      Gcore's CDN troubleshooting guide tells a user to open
+      https://gcore.com/.well-known/cdn-debug/json and to send the JSON to
+      support. Documented for a single diagnosis by hand, no terms for
+      automated requests are published. The entity is kept, the endpoint is
+      not measured. Answered 200 on the day of the research.
+    source_url: https://docs.gcore.com/cdn/troubleshooting/content-delivery-speed-is-low-how-to-solve-the-issue
+
+
   - name: Cloudflare trace on one.one.one.one and 1.1.1.1
     host: one.one.one.one
     reason: >-
