@@ -2,15 +2,15 @@
 
 Index of every document under `docs/`, one line each.
 
-Documents are written by several workstreams in parallel and arrive with their branches. A link
-that does not resolve yet belongs to a workstream that has not been merged. The column "From"
-names the workstream that owns the document, so that corrections go to the right place.
+The documents were written by several workstreams in parallel. All of them are merged on branch
+`build/v1`, and every relative link in `docs/` resolves. The column "From" names the workstream
+that wrote the document, so that corrections go to the right place. What the code contains
+today, per roadmap item, is in `implementation-plan.md`, section "State of the build".
 
 Conventions in all documents:
 
 - "planned" names something that is designed and not built, with the phase from `roadmap.md`.
-- "proposed" marks a design that the contracts leave open and that the implementing workstream
-  must confirm or replace.
+- "proposed" marks a design that the contracts leave open and that the code does not implement.
 - Code and contracts are authoritative. Where a document and the code differ, the code is right
   and the document needs a fix.
 
@@ -125,4 +125,4 @@ consequences.
 | Document | Content | From |
 |---|---|---|
 | [roadmap.md](roadmap.md) | Five phases with their items and status, product ideas, and the seams kept open for them | documentation |
-| [implementation-plan.md](implementation-plan.md) | Stages, workstreams with scope, owned paths, dependencies, and definition of done | documentation |
+| [implementation-plan.md](implementation-plan.md) | Stages, workstreams with scope, owned paths, dependencies, definition of done, and the state of the build per roadmap item | documentation |

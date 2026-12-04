@@ -12,7 +12,8 @@ How to read this document:
   values: "in progress" for phases 1 to 4, which are being built together, and "not started, by
   design" for phase 5.
 - "In progress" says that work on the phase has begun. It does not say that an item works. What
-  is finished is recorded by the workstreams (`implementation-plan.md`).
+  the code contains per item, and what is missing, is recorded in `implementation-plan.md`,
+  section "State of the build".
 
 ## Phase 1: Core Foundation
 

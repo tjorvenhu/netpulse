@@ -4,13 +4,14 @@ The work breakdown as it is executed: contracts first, then parallel workstreams
 contracts, then integration, then the features that need the integrated system, then tests and
 hardening.
 
-This document describes the plan and the boundaries. It does not track progress. Each
-workstream reports what is finished, what is tested and what is open in its own closing report,
-and the project lead updates `roadmap.md`.
+The stages below describe the plan and the boundaries. Each workstream reports what is finished,
+what is tested and what is open in its own closing report, and the project lead updates the
+status column of `roadmap.md`. The last section, "State of the build", records what the code on
+branch `build/v1` contains per roadmap item, checked against the code on 2026-12-04.
 
-Paths named under "owned paths" are those observed in the workstream branches when this was
-written, or the paths the overview assigns. Where a path was not there yet, it is marked
-"expected".
+Paths named under "owned paths" are those observed in the workstream branches, or the paths the
+overview assigns. Paths that were marked "expected" when the plan was written now exist, except
+where a row says otherwise.
 
 ## Order of work
 
@@ -73,9 +74,14 @@ need separate numbers. The ranges in use:
 | 0006 | | `0006_routing.sql` | routing |
 | 0007 | `0007_discovery.sql` | | discovery and notifications |
 | 0008, 0009 | `0008_community.sql`, `0009_community_ext.sql` | | community |
+| 0010 | `0010_trust.sql` | | trust engine |
+| 0011 | `0011_cleanup.sql` | | retention cleanup |
+| 0012 | `0012_component_health.sql` | | health of server components |
+| 0013 | `0013_agent_updates.sql` | | agent releases and rollouts |
 
-A later migration must not depend on an earlier number of another workstream unless that
-dependency is real and stated. New files after integration continue from 0010.
+PostgreSQL 0006 and ClickHouse 0003, 0004 and 0007 onwards are not used. A later migration must
+not depend on an earlier number of another workstream unless that dependency is real and stated.
+The next new file takes number 0014.
 
 ## Stage 0: foundation contracts
 
@@ -95,7 +101,7 @@ One sequential piece of work, finished before anything else starts.
 | | |
 |---|---|
 | Scope | the agent process: configuration from file, environment and flags, state directory with key and lock, enrollment, heartbeat loop, clock offset, plan fetch and verification, executor with jitter and priorities, limits (profile, operator, plan), result queue with disk buffer, upload with backoff, pause, emergency stop, revocation. Capability detection. The modules ping, HTTP, TCP and TLS. A test controller for agent tests |
-| Owned paths | `agent/internal/client`, `config`, `executor`, `limits`, `plan`, `queue`, `state`, `sysinfo`, `testcontroller`, `agent/internal/modules/ping`, `http`, `tcp`, `tls`, `all`, `modtest`. Expected: `agent/cmd/netpulse-agent`, `agent/Dockerfile`, `agent/README.md`, the install script template in `scripts/` |
+| Owned paths | `agent/internal/client`, `config`, `executor`, `limits`, `plan`, `queue`, `state`, `sysinfo`, `testcontroller`, `agent/internal/modules/ping`, `http`, `tcp`, `tls`, `all`, `modtest`, `agent/cmd/netpulse-agent`, `agent/Dockerfile`, `agent/README.md`. The install script template is not in `scripts/` but in `backend/internal/installer/install.sh.tmpl`, because the server renders it |
 | Dependencies | `protocol/`, `agent/internal/measure`, `agent/internal/netguard` |
 | Done when | an agent enrolls at the test controller, runs a signed plan within all three levels of limits, survives a controller outage until the plan expires and then stops, resends unacknowledged results without duplicates in the count, refuses a plan with a bad signature or a foreign node ID, and reports refusals as results. Raw socket code is tested in a Linux container |
 
@@ -176,7 +182,7 @@ One sequential piece of work, finished before anything else starts.
 | | |
 |---|---|
 | Scope | `packages/ui` with all primitives, table and charts of the design concept. The dictionary in English and German. The public website and the operations center with every page of the contract, against the typed client |
-| Owned paths | `packages/ui`, `packages/i18n`, `apps/web`, `apps/admin`, `docs/design/components.md`. Expected: `apps/web/Dockerfile`, `apps/admin/Dockerfile` |
+| Owned paths | `packages/ui`, `packages/i18n`, `apps/web`, `apps/admin`, `docs/design/components.md`, `apps/web/Dockerfile`, `apps/admin/Dockerfile` |
 | Dependencies | `docs/design/concept.md`, tokens, `packages/api-client`, the globe package for the overview |
 | Done when | type check, lint and tests pass, both languages are complete, every page handles loading, empty, error and `null` values, no state is shown by colour alone, keyboard use works on every interactive component, and no raw colour value exists outside the tokens |
 
@@ -195,7 +201,7 @@ One sequential piece of work, finished before anything else starts.
 |---|---|
 | Scope | the documents indexed in `README.md` that are not owned by a workstream above, the ADRs, and the backup and restore scripts |
 | Owned paths | `docs/README.md`, `docs/architecture/components.md`, `data-model.md`, `data-retention.md`, `scalability.md`, `docs/security/`, `docs/privacy.md`, `docs/trust.md`, `docs/adr/`, `docs/roadmap.md`, `docs/implementation-plan.md`, `docs/operations/`, `docs/community/contributing-a-node.md`, `scripts/backup.sh`, `scripts/restore.sh` |
-| Dependencies | the contracts. Code under construction is read for facts and is authoritative where it differs |
+| Dependencies | the contracts. The code is read for facts and is authoritative where it differs |
 | Done when | every document is specific to this system, marks open designs as proposed, lists the contract inconsistencies it found, and the scripts were run against a throwaway stack |
 
 ## Stage 2: integration
@@ -207,15 +213,19 @@ One sequential piece of work, finished before anything else starts.
 | Dependencies | all of stage 1 |
 | Done when | on a clean machine `docker compose up` with a filled `.env` gives a running system, an agent started with the generated command appears in the operations center, its results appear on the website, and the contract inconsistencies reported by the workstreams are decided and closed |
 
-Known topics for integration, from the documentation workstream:
+Known topics for integration, from the documentation workstream, and how they ended:
 
 - the open points listed as contract inconsistencies in its closing report,
 - one package for the address policy that both the agent and the server can import
-  (`security/threat-model.md`, B6-1),
+  (`security/threat-model.md`, B6-1). Not done: the server has its own copy,
+  `backend/internal/notify/safedial`, used by notifications and discovery,
 - single-instance roles and what happens when two processes run one
-  (`architecture/scalability.md`),
+  (`architecture/scalability.md`). The scheduler, the intelligence loops, cleanup, discovery,
+  notify and the community recompute take a PostgreSQL advisory lock per pass. `routing` takes
+  none, so two processes with that role would both consume RIS Live,
 - a `config.d` file for the ClickHouse backup disk in the Compose stack
-  (`operations/backup-restore.md`).
+  (`operations/backup-restore.md`). Not done: `infrastructure/docker/compose.yml` has no backup
+  disk, and the document adds it with an override file.
 
 ## Stage 3: features on the integrated system
 
@@ -254,3 +264,96 @@ Known topics for integration, from the documentation workstream:
 | Owned paths | across the repository, by issue |
 | Dependencies | stage 4 |
 | Done when | the residual risks in the threat model are either closed or confirmed as accepted by the project lead, the load test table in `architecture/scalability.md` holds measured numbers, and the checklist in `security/security-concept.md` can be ticked for the reference deployment |
+
+## State of the build
+
+What the code on branch `build/v1` contains per item of `roadmap.md`, phases 1 to 4, checked
+against the code on 2026-12-04. It does not change the status column of the roadmap, which the
+project lead maintains. "Tested" means test files in the named package. Integration tests run
+against throwaway databases and skip without them. `tests/e2e` runs only with
+`NETPULSE_TEST_E2E=1`.
+
+### Across all phases
+
+- Lists: server-side sorting (`?sort=`) exists only on the admin lists `/nodes`,
+  `/nodes/export.csv`, `/node-groups/{id}/members`, `/targets`, `/targets/pending`,
+  `/community/contributors` and on the public `/measurements`. Every other list has a fixed
+  order (`api/contract.md` is more general than the code).
+- Event streams poll the database instead of reading the bus: `GET /api/v1/stream` every 5 s, and
+  every 10 s for routing (`backend/internal/publicapi/stream.go`), the admin stream every 3 and
+  5 s (`backend/internal/adminapi/stream.go`). `sse.Broker.Attach` is never called.
+- Organizations exist only in the schema (`organizations`, `organization_members` in
+  `0001_init.sql`). Enrollment copies a token's `organization_id` to the node
+  (`backend/internal/agentapi/enroll.go`), but no route creates or manages an organization.
+- Load tests: none. `scripts/` holds only `backup.sh` and `restore.sh`.
+- No deployment was tested on a real Coolify instance or with the agent on a host under systemd.
+- Releases need the GitHub environment `release` with the secret
+  `NETPULSE_RELEASE_SIGNING_KEY` (`.github/workflows/release.yml`). The operator of the
+  repository has to create both. Without the secret the workflow fails.
+
+### Phase 1: Core Foundation
+
+| Item | In the code and tested | Missing |
+|---|---|---|
+| Wire protocol | `protocol/` with enrollment, heartbeat, signed plans, result upload, the signed controller key list, the release manifest and the closed command list `protocol.CommandType`. Tests in `protocol/` (key list, release manifest), and signing is exercised by the tests of `agent/internal/client` and `backend/internal/agentapi` | heartbeat responses are not signed (`security/threat-model.md`, B2-7). No result type for throughput |
+| Agent runtime | `agent/cmd/netpulse-agent` and `agent/internal/config`, `state`, `client`, `engine`, `executor`, `limits`, `plan`, `queue`, `update`, each with tests. The engine tests run against `agent/internal/testcontroller`. `tests/e2e` runs five real agents | not run on a host under systemd (`../agent/README.md`) |
+| Measurement modules | ping, DNS, HTTP, TCP, TLS, traceroute, NTP and QUIC in `agent/internal/modules`, each with tests. Raw socket code of ping and traceroute has Linux-only tests (`linux_test.go`) | no fuzz test in the repository, although workstream 2 named fuzzed parsers |
+| Address guard | `agent/internal/netguard` (`policy.go`, `guard.go`) with tests, used by every module and by the update download | none known in the agent. The server has a separate copy (B6-1) |
+| Controller core | `backend/internal/agentapi` (signature check, nonce cache, rate limits in `limits.go`, enrollment limits `NETPULSE_ENROLL_*`), `nodes` (lifecycle, offline and mass offline monitor), `bus`, `observability`, all with tests | the nonce cache and the rate limiters live in one process (`architecture/scalability.md`) |
+| Naming and geolocation | `backend/internal/naming` and the providers in `backend/internal/geoip` (DB-IP and MaxMind databases through `mmdb.go`, RIPEstat, PeeringDB, a fixed table for tests and `tests/e2e`), with tests | none found |
+| Target registry | `backend/internal/registry` with the seed catalog `registry/catalog`, parameter checks `registry/params` and address checks `registry/netpolicy`, all with tests. Review through the admin pages `targets/pending` and `targets` | none found |
+| Scheduler | `backend/internal/scheduler` with tests, among them `TestSimulationEqualsRealRun` and `TestEmergencyStop`. Emergency stop and reset in the admin API | none found |
+| Ingestion | `backend/internal/ingest` (validation, enrichment, quality, deduplication, batches of 5,000 rows or 1 s, dead letters) with tests, streams in `backend/internal/bus` | deduplication covers the JetStream window and the worker memory (`NETPULSE_INGEST_DEDUP_WINDOW`), not older resends |
+| Storage | PostgreSQL migrations 0001 to 0013 without 0006, ClickHouse migrations 0001, 0002, 0005 and 0006, applied by `backend/internal/migrate`. That package has no test file of its own. Every integration test applies all migrations through `backend/internal/testdb` | no checksum check of applied migration files (ADR 0012) |
+| Public API and website | `backend/internal/publicapi` with tests, among them `TestPrivacyScan` over every mounted GET route. The pages of `apps/web` for overview, services, countries, networks, DNS, exchanges, cloud, routing, incidents, coverage, Explore and status | the event stream polls (see above). No info page for the agent's User-Agent link `/about/measurements` |
+| Operations center | `apps/admin` with pages for nodes, targets, plans, scheduler, pipeline, queues, settings, audit log and more, against `backend/internal/adminapi` with tests | no page for storage and retention: `/api/admin/v1/storage/retention` exists without a user interface. Most lists cannot be sorted on the server |
+| Accounts and access | `backend/internal/auth`: sessions, TOTP with 10 recovery codes, roles and permissions (`rbac.go`), CSRF, rate limits, API keys (`/api/v1/me/api-keys`, admin `/api-keys`). First administrator through `NETPULSE_BOOTSTRAP_EMAIL`. Tested in `auth/integration_test.go` and others | passkeys. No endpoint to switch TOTP off or to generate new recovery codes: only an administrator can reset the second factor (`/users/{id}/reset-mfa`). The website has no page for a user's own API keys. Organizations (see above) |
+| Deployment | `backend/Dockerfile`, `agent/Dockerfile`, `apps/web/Dockerfile`, `apps/admin/Dockerfile`, `infrastructure/docker/compose.yml`, proxy examples in `operations/deployment.md`, `scripts/backup.sh` and `scripts/restore.sh`, run against throwaway stacks (`operations/backup-restore.md`). CI builds every image (`.github/workflows/ci.yml`) | no test on a real Coolify instance. The Compose file has no ClickHouse backup disk, it is added with an override file |
+| Documentation | the set indexed in `README.md`, checked against the code on 2026-12-04 | `SECURITY.md` in the repository root is not created (`security/security-concept.md`) |
+
+### Phase 2: Internet Intelligence
+
+| Item | In the code and tested | Missing |
+|---|---|---|
+| Baselines and anomaly detection | `backend/internal/intelligence` and `backend/internal/stats` with tests. A synthetic benchmark in `intelligence/benchmark` | baselines of type `hour_of_week` are not built for `target_country` and `target_asn` (`architecture/intelligence.md`) |
+| Incident correlation | `backend/internal/incidents` with recorded scenarios (`incidents/scenario`, `scenarios_test.go` and others). `tests/e2e` turns a simulated outage into a confirmed incident and resolves it | none found |
+| Incident pages and feed | `apps/web` pages `incidents` and `incidents/[id]` with replay, feed `GET /api/v1/incidents.rss` | none found |
+| Routing observatory | `backend/internal/routing` (RIS Live, RPKI, the event kinds of the contract) with tests and recorded samples in `testdata` | no advisory lock: two processes with role `routing` would both consume RIS Live. No RouteViews connector |
+| Discovery connectors | `backend/internal/discovery` with PeeringDB, RIPEstat, RIR statistics, IANA, cloud regions and status pages, with tests. Fetches go through `notify/safedial` | IODA and Cloudflare Radar are stubs that make no request (`data-sources.md`) |
+| External status pages | `discovery/statuspage.go` for Statuspage.io providers, stored next to observations | other status page formats are not read |
+| Notifications | `backend/internal/notify` with channels email, webhook, Discord, Slack and Matrix, rules, templates and delivery log, with tests. Admin page `notifications` | the website has no page for a user's own channels and rules, only the API (`/api/v1/me/notifications/...`). No event for new abuse reports |
+| Data quality scoring | quality score per result in `backend/internal/ingest`, rules in `architecture/data-quality.md` | none found |
+| Platform self-diagnosis | rule `platform_health` in `backend/internal/intelligence` (`TestAssessPlatform`), mass offline in `backend/internal/nodes/monitor.go`, component health in `backend/internal/observability/health` | no code hands a `platform.problem` event to the notification engine (`busEvents` in `backend/cmd/netpulse-server/modules.go`), so rules for platform problems never send (`trust.md`) |
+
+### Phase 3: Community
+
+| Item | In the code and tested | Missing |
+|---|---|---|
+| Public enrollment | install script `backend/internal/installer/install.sh.tmpl`, served as `GET /install.sh`, tested in a Debian container with a stub for `systemctl` (`TestInstallInContainer`, needs `NETPULSE_TEST_DOCKER=1`). Enrollment limits and the `pending` state in `agentapi` | the install script has not run on a host with systemd |
+| Claiming | `POST /api/v1/me/contributor/nodes/claim` in `backend/internal/community`, rate limited, page `claim` in `apps/web` | no way to get a new claim code for an expired one, except a new node |
+| Trust system | `backend/internal/trust` (score, levels, Sybil indicators I1 to I4, physical latency floor), migration 0010, admin page `trust`, with tests | indicator I5 is not evaluated. Sybil groups are not shown in the admin API (`trust.md`) |
+| Contributor dashboard | `apps/web` pages under `account` with own nodes, statistics, visibility and location correction, routes in `backend/internal/community` | none found |
+| Privacy aggregation | grid cells with merge steps in `backend/internal/publicapi` (`cells_test.go`), hidden nodes, `TestPrivacyScan` | no minimum group size across every public breakdown (`security/threat-model.md`, B8-1) |
+| Opt-out and abuse handling | `POST /api/v1/reports`, admin pages `reports` and `blocklist`, the plan blocklist enforced by the agent guard | no report form and no information page in `apps/web`. No notification of new reports. Deleting stored measurements of an opted-out network is a manual step |
+| Data rights | `GET /api/v1/me/export`, `GET /api/v1/me/contributor/export`, `DELETE /api/v1/me` in `backend/internal/publicapi/account` with tests, node deletion with `nodes.DeleteHistory` | account deletion has no grace period. Deleting a node keeps its rows in `node_trust_state` and `node_trust_scores` and its measurements in ClickHouse |
+| Contributor profiles, contribution score, distinctions, rankings, coverage needs and pledges, coverage map, community feed, moderation | `backend/internal/community` with tests, migrations 0008 and 0009, `apps/web` pages `community`, `community/leaderboard`, `community/achievements`, `community/contributors/[handle]` and `coverage`, `apps/admin` pages `contributors` and `community/*` | no warning before a profile switch exposes a group of one. Reserved words are not refused in `display_name` (`security/threat-model.md`, C-3 and C-5) |
+
+### Phase 4: Advanced Observatory
+
+| Item | In the code and tested | Missing |
+|---|---|---|
+| Explore | `GET /api/v1/measurements` with fixed dimensions and CSV (`backend/internal/publicapi/explore.go`), caps in `backend/internal/chq`, page `explore` in `apps/web` | saved views exist only in the admin API (`/api/admin/v1/saved-views`, used by the node list), not for Explore |
+| Replay and archive | `GET /api/v1/replay?at=`, used by the overview globe and the incident page (`apps/web/src/lib/replay.ts`, with tests) | none found |
+| Latency matrix | `GET /api/v1/latency-matrix`, tab in `apps/web/src/app/explore/MatrixTab.tsx` | none found |
+| Campaigns and diagnostic jobs | admin routes `/campaigns` and `/jobs`, pages `campaigns` and `jobs`, jobs with a lease in the plan | none found |
+| Agent releases and rollouts | `backend/internal/releases`, migration 0013, admin pages `releases` and `rollouts`, `agent/internal/update`, `.github/workflows/release.yml` for `linux/amd64`, `linux/arm64` and `linux/arm` | the environment `release` and its secret (see above). Self-update with rollback is tested in a Linux container, not on a host under systemd. No Windows release build |
+| Coverage score | `backend/internal/coverage` with tests, page `coverage` in `apps/web` | none found |
+| Node groups and policies | admin routes `/node-groups` and `/policies`, page `groups` | none found |
+| Throughput measurements | `protocol.ThroughputParams` and the operator switch `AllowThroughput` | no module in the agent and no result type in the protocol. The agent refuses such tasks |
+| End-to-end tests | `tests/e2e` (`TestEndToEnd`): enrollment, scheduler, measurements in ClickHouse, admin and public API, an outage that becomes an incident and is resolved, a node offline and back, emergency stop. Measured runs are in `tests/e2e/README.md` | no scenario for claim, blocklist, revocation, controller outage or a platform failure. The time from a blocklist entry to the last agent stopping is not measured |
+| Load tests | none | everything, see `architecture/scalability.md` |
+| Retention jobs | `backend/internal/cleanup` (hourly, in role `scheduler`, migration 0011) with tests. ClickHouse TTLs through `/api/admin/v1/storage/retention` | no user interface for retention. No tool that removes one node's measurements from ClickHouse |
+| Key management | controller key rotation with `netpulse-server controller-key list`, `create`, `retire` and `deactivate` (`backend/cmd/netpulse-server/keys_cmd.go`, with tests) | no rotation tool for `NETPULSE_SECRET_KEY`. One identity per node, no node key rotation |
+| Supply chain | the release workflow writes SPDX bills of materials and build provenance and signs with Sigstore `cosign`. Agent builds use `CGO_ENABLED=0` and `-trimpath` | base images are pinned by tag, not by digest. No reproducibility check. No dependency vulnerability scan |
+| Web hardening | Content-Security-Policy with a nonce per request in both applications (`packages/api-client/src/security.ts`, with tests) | no `security.txt`. No test that feeds hostile strings through every view |
+| Design QA | Playwright smoke tests in demo mode (`tests/ui`, run by CI): pages load without console errors. Browser tests of the globe in `packages/globe/e2e`. Screenshots in `design/screenshots` | the smoke tests run in English only. No automated accessibility or keyboard test |
