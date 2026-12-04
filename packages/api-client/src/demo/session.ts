@@ -14,19 +14,24 @@ import type {
 } from '../types-public';
 import {
   DEMO_ADMIN_COOKIE,
+  DEMO_ADMIN_SETUP_COOKIE,
   DEMO_LOGIN_EMAIL,
   DEMO_MFA_CODE,
+  DEMO_SETUP_EMAIL,
   DEMO_WEB_COOKIE,
   DEMO_WEB_MFA_COOKIE,
   type DemoOptions,
   type DemoSessionState,
+  type DemoSetupState,
 } from './contract';
 import {
   bodyObject,
   conflict,
   mfaRequired,
+  mfaSetupRequired,
   notFound,
   param,
+  passwordChangeRequired,
   stringField,
   unauthenticated,
   validation,
@@ -122,8 +127,52 @@ function webMfaEnabled(options: DemoOptions): boolean {
   return readCookie(options, DEMO_WEB_MFA_COOKIE) === 'on';
 }
 
-/** Every admin endpoint except the session endpoints needs a session with a verified second factor. */
+/** The first sign-in of DEMO_SETUP_EMAIL, or null for the demo operator. */
+export function readSetup(options: DemoOptions): DemoSetupState | null {
+  const value = readCookie(options, DEMO_ADMIN_SETUP_COOKIE);
+  return value === 'password-factor' || value === 'password' || value === 'factor' || value === 'done'
+    ? value
+    : null;
+}
+
+/** Steps the first sign-in still needs. */
+export function setupSteps(options: DemoOptions): { password: boolean; factor: boolean } {
+  const setup = readSetup(options);
+  return {
+    password: setup === 'password-factor' || setup === 'password',
+    factor: setup === 'password-factor' || setup === 'factor',
+  };
+}
+
+function writeSetup(options: DemoOptions, steps: { password: boolean; factor: boolean }): void {
+  const value: DemoSetupState =
+    steps.password && steps.factor
+      ? 'password-factor'
+      : steps.password
+        ? 'password'
+        : steps.factor
+          ? 'factor'
+          : 'done';
+  writeCookie(options, DEMO_ADMIN_SETUP_COOKIE, value, MAX_AGE_SEC);
+}
+
+function endSetup(options: DemoOptions): void {
+  if (readSetup(options) !== null) writeCookie(options, DEMO_ADMIN_SETUP_COOKIE, null, 0);
+}
+
+/**
+ * Every admin endpoint except the session endpoints needs a session with a verified second
+ * factor, and no step of a first sign-in left. Like the API, a missing factor comes first.
+ */
 export function requireAdmin(options: DemoOptions): void {
+  requireAdminSession(options);
+  const steps = setupSteps(options);
+  if (steps.factor) throw mfaSetupRequired();
+  if (steps.password) throw passwordChangeRequired();
+}
+
+/** A session of the operations center that is not waiting for the code of its second factor. */
+export function requireAdminSession(options: DemoOptions): void {
   const state = readSession(options, DEMO_ADMIN_COOKIE);
   if (state === null) throw unauthenticated();
   if (state === 'mfa') throw mfaRequired();
@@ -138,19 +187,31 @@ export function requireWeb(options: DemoOptions): void {
 
 function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): SessionInfo {
   const admin = surface === 'admin';
-  return {
+  const first = admin && readSetup(ctx.options) !== null;
+  const steps = admin ? setupSteps(ctx.options) : { password: false, factor: false };
+  const ready = mfaVerified && !steps.password && !steps.factor;
+  const info: SessionInfo = {
     user: {
-      id: admin ? rngFor(ctx.world.seed, 'operator').uuid() : ctx.world.community.me.user_id,
-      email: DEMO_LOGIN_EMAIL,
-      display_name: admin ? 'Demo Operator' : ctx.world.community.me.profile.display_name,
+      id: admin
+        ? rngFor(ctx.world.seed, first ? 'first-admin' : 'operator').uuid()
+        : ctx.world.community.me.user_id,
+      email: first ? DEMO_SETUP_EMAIL : DEMO_LOGIN_EMAIL,
+      display_name: admin
+        ? first
+          ? 'Demo Administrator'
+          : 'Demo Operator'
+        : ctx.world.community.me.profile.display_name,
       role: admin ? 'administrator' : 'contributor',
       locale: 'en',
-      mfa_enabled: admin || webMfaEnabled(ctx.options),
+      mfa_enabled: admin ? !steps.factor : webMfaEnabled(ctx.options),
     },
     mfa_verified: mfaVerified,
-    permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
+    permissions: admin ? (ready ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
     expires_at: iso(ctx.now + 8 * HOUR),
   };
+  if (steps.password) info.password_change_required = true;
+  if (steps.factor) info.mfa_setup_required = true;
+  return info;
 }
 
 function checkCredentials(ctx: Ctx): void {
@@ -169,6 +230,13 @@ function checkCredentials(ctx: Ctx): void {
 
 export function adminLogin(ctx: Ctx): Reply<SessionInfo> {
   checkCredentials(ctx);
+  if (stringField(bodyObject(ctx), 'email').toLowerCase() === DEMO_SETUP_EMAIL) {
+    // Without a factor there is no code to ask for: the session may only finish the setup.
+    writeSession(ctx.options, DEMO_ADMIN_COOKIE, 'ok');
+    writeSetup(ctx.options, { password: true, factor: true });
+    return { data: sessionInfo(ctx, 'admin', false) };
+  }
+  endSetup(ctx.options);
   writeSession(ctx.options, DEMO_ADMIN_COOKIE, 'mfa');
   return { data: sessionInfo(ctx, 'admin', false) };
 }
@@ -184,12 +252,46 @@ export function adminMfaVerify(ctx: Ctx): Reply<SessionInfo> {
 
 export function adminLogout(ctx: Ctx): Reply<undefined> {
   writeSession(ctx.options, DEMO_ADMIN_COOKIE, null);
+  endSetup(ctx.options);
   return { data: undefined };
 }
 
 export function adminSession(ctx: Ctx): Reply<SessionInfo> {
-  requireAdmin(ctx.options);
-  return { data: sessionInfo(ctx, 'admin', true) };
+  requireAdminSession(ctx.options);
+  return { data: sessionInfo(ctx, 'admin', !setupSteps(ctx.options).factor) };
+}
+
+/** Like the API: also the way out of a first sign-in. The new password must differ from the old. */
+export function adminPasswordChange(ctx: Ctx): Reply<SessionInfo> {
+  requireAdminSession(ctx.options);
+  checkPasswordChange(ctx);
+  const steps = setupSteps(ctx.options);
+  if (steps.password) writeSetup(ctx.options, { ...steps, password: false });
+  return { data: sessionInfo(ctx, 'admin', !steps.factor) };
+}
+
+/** Only the first administrator has no authenticator app yet. The demo operator has one. */
+export function adminMfaSetup(ctx: Ctx): Reply<TOTPSetup> {
+  requireAdminSession(ctx.options);
+  if (!setupSteps(ctx.options).factor) {
+    throw conflict('An authenticator app is already enabled for this account.');
+  }
+  return { data: totpSetup(DEMO_SETUP_EMAIL) };
+}
+
+export function adminMfaEnable(ctx: Ctx): Reply<MFAEnabledResponse> {
+  requireAdminSession(ctx.options);
+  const steps = setupSteps(ctx.options);
+  if (!steps.factor) throw conflict('An authenticator app is already enabled for this account.');
+  enableCode(ctx);
+  writeSetup(ctx.options, { ...steps, factor: false });
+  return { data: { recovery_codes: recoveryCodes(ctx), session: sessionInfo(ctx, 'admin', true) } };
+}
+
+/** A TOTP code replaces all recovery codes. The guard of the transport checked the session. */
+export function adminMfaRecoveryCodes(ctx: Ctx): Reply<RecoveryCodesResponse> {
+  demoCode(ctx);
+  return { data: { recovery_codes: recoveryCodes(ctx) } };
 }
 
 export function webLogin(ctx: Ctx): Reply<SessionInfo> {
@@ -255,8 +357,8 @@ export function webPasswordReset(ctx: Ctx): Reply<undefined> {
   return { data: undefined };
 }
 
-export function webPasswordChange(ctx: Ctx): Reply<SessionInfo> {
-  requireWeb(ctx.options);
+/** The checks of the API: the current password, the length of the new one, and a new value. */
+function checkPasswordChange(ctx: Ctx): void {
   const body = bodyObject(ctx);
   const current = typeof body.current_password === 'string' ? body.current_password : '';
   const next = typeof body.new_password === 'string' ? body.new_password : '';
@@ -265,31 +367,49 @@ export function webPasswordChange(ctx: Ctx): Reply<SessionInfo> {
   }
   const weak = passwordProblem('new_password', next);
   if (weak) throw validation([weak]);
+  if (next === current) {
+    throw validation(
+      [{ field: 'new_password', message: 'must be different' }],
+      'The new password must differ from the current one.',
+    );
+  }
+}
+
+export function webPasswordChange(ctx: Ctx): Reply<SessionInfo> {
+  requireWeb(ctx.options);
+  checkPasswordChange(ctx);
   return { data: sessionInfo(ctx, 'web', webMfaEnabled(ctx.options)) };
 }
 
 /** A fixed secret: the demo accepts only DEMO_MFA_CODE anyway. */
 const DEMO_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
+function totpSetup(account: string): TOTPSetup {
+  const issuer = 'NetPulse Demo';
+  const label = encodeURIComponent(`${issuer}:${account}`);
+  return {
+    secret: DEMO_TOTP_SECRET,
+    provisioning_uri: `otpauth://totp/${label}?secret=${DEMO_TOTP_SECRET}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
+  };
+}
+
+/** The first code of a new authenticator app. */
+function enableCode(ctx: Ctx): void {
+  const code = stringField(bodyObject(ctx), 'code');
+  if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
+  if (code !== DEMO_MFA_CODE) throw validation([{ field: 'code', message: 'is not valid' }], 'The code is not valid.');
+}
+
 export function webMfaSetup(ctx: Ctx): Reply<TOTPSetup> {
   requireWeb(ctx.options);
   if (webMfaEnabled(ctx.options)) throw conflict('A second factor is already enabled for this account.');
-  const issuer = 'NetPulse Demo';
-  const label = encodeURIComponent(`${issuer}:${DEMO_LOGIN_EMAIL}`);
-  return {
-    data: {
-      secret: DEMO_TOTP_SECRET,
-      provisioning_uri: `otpauth://totp/${label}?secret=${DEMO_TOTP_SECRET}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
-    },
-  };
+  return { data: totpSetup(DEMO_LOGIN_EMAIL) };
 }
 
 export function webMfaEnable(ctx: Ctx): Reply<MFAEnabledResponse> {
   requireWeb(ctx.options);
   if (webMfaEnabled(ctx.options)) throw conflict('A second factor is already enabled for this account.');
-  const code = stringField(bodyObject(ctx), 'code');
-  if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
-  if (code !== DEMO_MFA_CODE) throw validation([{ field: 'code', message: 'is not valid' }], 'The code is not valid.');
+  enableCode(ctx);
   writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, 'on', 30 * 24 * 3600);
   return { data: { recovery_codes: recoveryCodes(ctx), session: sessionInfo(ctx, 'web', true) } };
 }

@@ -26,6 +26,21 @@ export const DEMO_MFA_CODE = '000000';
 export const DEMO_LOGIN_EMAIL = 'operator@demo.example';
 export const DEMO_LOGIN_PASSWORD = 'demo-password';
 
+/**
+ * Signing in to the operations center with this address plays the first sign-in of a fresh
+ * installation: a new password, then a second factor (see DEMO_ADMIN_SETUP_COOKIE).
+ */
+export const DEMO_SETUP_EMAIL = 'first-admin@demo.example';
+
+/**
+ * What the first sign-in of DEMO_SETUP_EMAIL still needs. Set by the sign-in with that address,
+ * changed by the password change and by turning the authenticator app on, gone after sign-out.
+ */
+export const DEMO_ADMIN_SETUP_COOKIE = 'np_demo_admin_setup';
+
+/** Values of DEMO_ADMIN_SETUP_COOKIE. "done" keeps the identity of the first administrator. */
+export type DemoSetupState = 'password-factor' | 'password' | 'factor' | 'done';
+
 export interface DemoOptions {
   /** Returns the Cookie header (server) or document.cookie (browser). Default: document.cookie. */
   getCookie?: () => string;
