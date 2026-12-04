@@ -47,7 +47,7 @@ import (
 //
 // Seams those packages replace or use:
 //
-//	ingest.Deps.ASNLookup   maps traceroute hops to origin ASNs
+//	ingest.Deps.ASNLookup   maps traceroute hops to origin ASNs (geoip.ASNCache)
 //	app.bus                 bus.Publisher and bus.Subscriber for events
 //	app.settings            cached system_settings reader
 //	app.sealer              encryption of *_enc columns
@@ -218,8 +218,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	}
 
 	if a.cfg.Has(config.RoleIngest) {
+		// Hop ASNs come from the local databases of the geoip service that
+		// every process starts above, never from the online routing source:
+		// see geoip.Service.LookupASN.
+		asns := geoip.NewASNCache(geo.LookupASN, geoip.ASNCacheConfig{Now: a.clock.Now})
 		worker, err := ingest.New(ingest.Deps{
-			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock,
+			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN,
 			Logger: a.logger.With("module", "ingest"), Metrics: a.metrics, Health: a.health,
 			Config: ingest.Config{
 				BatchSize:     a.cfg.Ingest.BatchSize,

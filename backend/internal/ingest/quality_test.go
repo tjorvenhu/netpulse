@@ -177,6 +177,57 @@ func TestBuildTrace(t *testing.T) {
 	}
 }
 
+func TestBuildTraceUnknownHops(t *testing.T) {
+	asns := map[string]uint32{"198.51.100.1": 64500, "203.0.113.9": 64501}
+	lookup := func(a netip.Addr) uint32 { return asns[a.String()] }
+	hops := func(addrs ...string) *protocol.TracerouteResult {
+		tr := &protocol.TracerouteResult{Method: "udp"}
+		for i, a := range addrs {
+			h := protocol.TracerouteHop{TTL: i + 1}
+			if a != "" {
+				h.Addrs = []string{a}
+			}
+			tr.Hops = append(tr.Hops, h)
+		}
+		return tr
+	}
+	reference := buildTrace(hops("198.51.100.1", "203.0.113.9"), lookup)
+	cases := []struct {
+		name     string
+		in       *protocol.TracerouteResult
+		wantPath []uint32
+		sameHash bool
+	}{
+		{"home router in front", hops("192.168.1.1", "198.51.100.1", "203.0.113.9"), []uint32{64500, 64501}, true},
+		{"unknown hop in between", hops("198.51.100.1", "100.64.0.1", "203.0.113.9"), []uint32{64500, 64501}, true},
+		{"unknown hop splits the same AS", hops("198.51.100.1", "192.0.2.77", "198.51.100.1", "203.0.113.9"), []uint32{64500, 64501}, true},
+		{"only unknown hops", hops("10.0.0.1", "192.0.2.1"), []uint32{}, false},
+		{"other AS", hops("203.0.113.9", "198.51.100.1"), []uint32{64501, 64500}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := buildTrace(tc.in, lookup)
+			if len(tr.asPath) != len(tc.wantPath) {
+				t.Fatalf("as path = %v, want %v", tr.asPath, tc.wantPath)
+			}
+			for i := range tc.wantPath {
+				if tr.asPath[i] != tc.wantPath[i] {
+					t.Fatalf("as path = %v, want %v", tr.asPath, tc.wantPath)
+				}
+			}
+			if len(tr.asn) != len(tc.in.Hops) {
+				t.Fatalf("hop asns = %v, want one per hop", tr.asn)
+			}
+			if (tr.asPathHash == reference.asPathHash) != tc.sameHash {
+				t.Fatalf("hash %q vs reference %q, same wanted: %v", tr.asPathHash, reference.asPathHash, tc.sameHash)
+			}
+			if len(tc.wantPath) == 0 && tr.asPathHash != "" {
+				t.Fatalf("an empty path must have no hash, got %q", tr.asPathHash)
+			}
+		})
+	}
+}
+
 func TestClampDateTime(t *testing.T) {
 	if got := clampDateTime(time.Time{}); !got.Equal(minDateTime) {
 		t.Fatalf("zero time -> %s", got)
