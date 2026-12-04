@@ -77,6 +77,8 @@ export interface TimeSeriesChartProps {
 }
 
 const FALLBACK_WIDTH = 640;
+// Distance between the tick labels and the plot. The unit above an axis lines up with its labels.
+const AXIS_GAP = 6;
 const ZONES = ['utc', 'local'] as const;
 const KEY_MOVES: Record<string, CursorMove> = {
   ArrowLeft: 'previous',
@@ -138,6 +140,7 @@ export function TimeSeriesChart({
     right: null,
   });
   const [plot, setPlot] = useState<uPlot | null>(null);
+  const [axisWidth, setAxisWidth] = useState<Record<AxisSide, number> | null>(null);
 
   const mountRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<uPlot | null>(null);
@@ -227,6 +230,10 @@ export function TimeSeriesChart({
             setScaleMax((previous) =>
               previous[side] === maxAbs ? previous : { ...previous, [side]: maxAbs },
             ),
+          onLayout: (left, right) =>
+            setAxisWidth((previous) =>
+              previous?.left === left && previous.right === right ? previous : { left, right },
+            ),
         });
         instance = new UPlot(options, dataRef.current, mount);
         appliedRef.current = dataRef.current;
@@ -315,8 +322,9 @@ export function TimeSeriesChart({
     if (!unit) return '';
     return chooseAxisFormat(unit, scaleMax[side] ?? dataMax[side], formatters).unit;
   };
-  const leftUnitLabel = unitLabel('left');
-  const rightUnitLabel = unitLabel('right');
+  const sideShown = (side: AxisSide) => plotSeries.some((s) => s.side === side && s.show);
+  const leftUnitLabel = sideShown('left') ? unitLabel('left') : '';
+  const rightUnitLabel = sideShown('right') ? unitLabel('right') : '';
 
   const firstTime = aligned.times[0];
   const lastTime = aligned.times[aligned.times.length - 1];
@@ -446,8 +454,18 @@ export function TimeSeriesChart({
 
       {leftUnitLabel || rightUnitLabel ? (
         <div className={styles.units} aria-hidden="true">
-          <span className={shared.axisText}>{leftUnitLabel}</span>
-          <span className={shared.axisText}>{rightUnitLabel}</span>
+          <span
+            className={cx(shared.axisText, styles.unitLeft)}
+            style={axisWidth ? { width: Math.max(0, axisWidth.left - AXIS_GAP) } : undefined}
+          >
+            {leftUnitLabel}
+          </span>
+          <span
+            className={shared.axisText}
+            style={axisWidth ? { width: Math.max(0, axisWidth.right - AXIS_GAP) } : undefined}
+          >
+            {rightUnitLabel}
+          </span>
         </div>
       ) : null}
 

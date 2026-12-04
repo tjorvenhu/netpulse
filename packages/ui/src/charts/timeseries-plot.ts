@@ -104,6 +104,8 @@ export interface PlotSpec {
   onZoom: (zoomed: boolean) => void;
   /** Largest absolute value of a y scale, so the unit label can follow the axis. */
   onScale: (side: AxisSide, maxAbs: number) => void;
+  /** Width of the axis areas left and right of the plot, in CSS pixels. */
+  onLayout: (left: number, right: number) => void;
 }
 
 const AXIS_FONT_PX = 11;
@@ -284,7 +286,12 @@ export function buildPlotOptions(UPlot: typeof uPlot, spec: PlotSpec): uPlot.Opt
       return Math.max(28, Math.ceil(longest * AXIS_CHAR_PX) + 12);
     },
     values: (u, splits) => {
-      const format = chooseAxisFormat(unitOf(side), scaleMaxAbs(u, scaleKey(side)), formatters);
+      const key = scaleKey(side);
+      // With every series of this axis hidden there is no scale to label.
+      if (!u.series.some((series, i) => i > 0 && series.scale === key && series.show)) {
+        return splits.map(() => '');
+      }
+      const format = chooseAxisFormat(unitOf(side), scaleMaxAbs(u, key), formatters);
       return splits.map(format.format);
     },
     // One grid only. Lines of a second scale would not line up with the first.
@@ -367,7 +374,15 @@ export function buildPlotOptions(UPlot: typeof uPlot, spec: PlotSpec): uPlot.Opt
       drag: { x: true, y: false, setScale: !spec.brush, dist: 4 },
     },
     hooks: {
-      drawAxes: [(u) => drawBackdrop(u, UPlot.pxRatio, tokens, spec.live())],
+      drawAxes: [
+        (u) => {
+          const ratio = UPlot.pxRatio || 1;
+          const left = Math.round(u.bbox.left / ratio);
+          const right = Math.round(u.width - (u.bbox.left + u.bbox.width) / ratio);
+          if (Number.isFinite(left) && Number.isFinite(right)) spec.onLayout(left, right);
+          drawBackdrop(u, ratio, tokens, spec.live());
+        },
+      ],
       setCursor: [
         (u) => {
           const index = u.cursor.idx;

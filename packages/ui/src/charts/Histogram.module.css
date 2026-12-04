@@ -9,13 +9,14 @@
   overflow: visible;
 }
 
+/* A density, so the bars take a middle step of the sequential ramp: a calm mass, not a signal. */
 .bar {
-  fill: var(--np-chart-1);
+  fill: var(--np-seq-4);
 }
 
 /* The bin under the pointer or with focus lifts one step. */
 .barActive {
-  fill: var(--np-accent-strong);
+  fill: var(--np-seq-5);
 }
 
 .markerRule {

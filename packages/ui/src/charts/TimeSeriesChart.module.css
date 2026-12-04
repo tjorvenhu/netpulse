@@ -113,6 +113,10 @@
   margin-bottom: calc(var(--np-space-1) * -1);
 }
 
+.unitLeft {
+  text-align: right;
+}
+
 .plot {
   position: relative;
   width: 100%;
