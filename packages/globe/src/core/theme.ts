@@ -94,7 +94,7 @@ export const FALLBACK_THEME: GlobeTheme = {
   lineStrong: hex("#2a3a4c"),
   text: hex("#e9eef4"),
   text2: hex("#a3b2c2"),
-  text3: hex("#6f8094"),
+  text3: hex("#7d90a4"),
   atmosphere: hex("#5fb8e6"),
   border: hex("rgb(190 214 235 / 0.28)"),
   graticule: hex("rgb(190 214 235 / 0.06)"),
