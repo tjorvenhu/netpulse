@@ -1,7 +1,7 @@
 name: Supply chain
 
-# Known vulnerabilities in the dependencies, and whether the agent builds
-# reproducibly. Runs for every change and once a week, because new advisories
+# Known vulnerabilities in the dependencies, and whether the agent and the
+# images of agent and server build reproducibly. Runs for every change and once a week, because new advisories
 # appear without a change in this repository. The tools are pinned:
 # govulncheck in .github/tools/go.mod, the actions by commit. Dependabot keeps
 # both current (.github/dependabot.yml).
@@ -69,3 +69,15 @@ jobs:
           cache: false
       - name: Build twice and compare
         run: .github/scripts/reproducible-agent.sh
+
+  reproducible-images:
+    name: Reproducible images (agent, server)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The docker-container builder of this action can export OCI layouts.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build twice and compare
+        env:
+          IMAGES: agent/Dockerfile backend/Dockerfile
+        run: .github/scripts/reproducible-images.sh

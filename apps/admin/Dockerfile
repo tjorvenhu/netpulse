@@ -48,6 +48,11 @@ RUN --mount=type=cache,id=netpulse-pnpm-store,target=/pnpm/store \
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/admin apps/admin
+# The first install ran without the sources, so pnpm could not link the
+# commands of workspace packages (netpulse-globe-assets). Linking again
+# reads only the store and downloads nothing.
+RUN --mount=type=cache,id=netpulse-pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --offline --store-dir /pnpm/store --filter "@netpulse/admin..." --filter netpulse
 
 ARG NEXT_PUBLIC_NETPULSE_DEMO=
 ARG NETPULSE_API_INTERNAL_URL=http://server:8080

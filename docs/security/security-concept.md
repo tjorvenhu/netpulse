@@ -692,8 +692,13 @@ Limits:
 - The image used only by tests in Go code (`buildpack-deps:bookworm-curl` in
   `backend/internal/installer/container_test.go`) is pinned by digest in the code. Dependabot
   does not see it; update it by hand like the `# syntax=` lines.
-- The check covers the agent binaries. Container images are not checked for reproducibility:
-  BuildKit attestations and layer timestamps differ between builds.
+- The images of agent and server are built twice per check and compared byte for byte
+  (`.github/scripts/reproducible-images.sh`, time stamps from `SOURCE_DATE_EPOCH` with
+  `rewrite-timestamp`, without attestations). The release workflow uses the same time stamps; its
+  attestations (SBOM, provenance) describe the build and are not reproducible. The images of
+  website and operations center are not reproducible: Next.js writes a random build ID and a
+  random key for Server Actions into each build, and a key derived from public source would
+  protect nothing.
 - A release built with another Go patch version than a rebuild gives different bytes.
   `go version -m netpulse-agent-linux-amd64` shows the version used.
 - Security updates of Dependabot are a repository setting, not part of this file.
