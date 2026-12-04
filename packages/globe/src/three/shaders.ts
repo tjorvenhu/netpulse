@@ -566,7 +566,8 @@ varying vec4 vParams;
 vec3 arcPoint(float t) {
   float omega = iParams.x;
   vec3 p = (sin((1.0 - t) * omega) * iFrom + sin(t * omega) * iTo) / sin(omega);
-  return normalize(p) * (1.002 + iParams.y * sin(3.14159265 * t));
+  // Ends at the height of the marks (markVertex), so they meet in every view angle.
+  return normalize(p) * (1.0012 + iParams.y * sin(3.14159265 * t));
 }
 
 void main() {
