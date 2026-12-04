@@ -1,6 +1,7 @@
-// Package geo holds the geographic helpers of the controller: great-circle
-// distance, the embedded country dataset, continents, and the grid cells used
-// for public aggregation of node positions.
+// Package geo holds what the controller knows about geography without asking
+// anybody: great-circle distance, a country table (continent, area,
+// population, Internet users), a grid over the globe, and the helper that
+// makes node positions safe to publish (k-anonymity).
 package geo
 
 import "math"
