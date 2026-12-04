@@ -1,4 +1,6 @@
-import { account, apiDocs, community, coverage, join } from './community';
+import { account, auth } from './account';
+import { apiDocs, community, coverage } from './community';
+import { join } from './join';
 import { overview } from './overview';
 import { cloud, dns, explore, incidents, networks, routing, status } from './pages';
 import { errors, footer, meta, nav, privacy, sources } from './site';
@@ -24,6 +26,7 @@ export const en = {
   explore,
   join,
   apiDocs,
+  auth,
   account,
   community,
   coverage,
