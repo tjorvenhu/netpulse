@@ -260,10 +260,14 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	}
 
 	if a.cfg.Has(config.RoleThroughput) {
+		limiter, err := a.limiter(ctx)
+		if err != nil {
+			return nil, err
+		}
 		tp, err := throughput.New(throughput.Config{
 			TokenKey: a.cfg.Throughput.TokenKey, MaxStreams: a.cfg.Throughput.MaxStreams,
 			NodeBytesDay: int64(a.cfg.Throughput.NodeMBDay) << 20, TrustedProxies: a.cfg.TrustedProxies,
-		}, throughput.Deps{Logger: a.logger.With("module", "throughput"), Now: a.clock.Now, Metrics: a.metrics})
+		}, throughput.Deps{Logger: a.logger.With("module", "throughput"), Now: a.clock.Now, Metrics: a.metrics, Limiter: limiter})
 		if err != nil {
 			return nil, err
 		}

@@ -248,5 +248,6 @@ rule, with a quarter of a group's nodes counted as testing nodes.
   sets `NETPULSE_METERED=0`.
 - No congestion-aware measurement (BBR probing, latency under load). The number is the goodput of
   one to four HTTPS streams over a few seconds.
-- The endpoint's rate limits are per process. Several throughput processes behind one name share
-  no counters.
+- With `NETPULSE_SHARED_STATE=nats` the requests per address count for all throughput processes.
+  Streams per address and node and the daily volume of a node are counted per process; the daily
+  volume is also bounded by the token the controller grants and by the agent's own budget.

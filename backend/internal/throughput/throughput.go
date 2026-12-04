@@ -66,6 +66,11 @@ type Deps struct {
 	Now    func() time.Time
 	// Metrics, when set, receives the counters of the endpoint.
 	Metrics prometheus.Registerer
+	// Limiter, when set, counts the requests per address. Shared between
+	// processes (NETPULSE_SHARED_STATE=nats), it makes the limit one for all
+	// throughput processes. Streams and the daily volume of a node stay per
+	// process.
+	Limiter *httpx.Limiter
 }
 
 // Service serves the routes.
@@ -116,8 +121,11 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
+	if deps.Limiter == nil {
+		deps.Limiter = httpx.NewLimiter(deps.Now)
+	}
 	s := &Service{
-		cfg: cfg, log: deps.Logger, now: deps.Now, rate: httpx.NewLimiter(deps.Now),
+		cfg: cfg, log: deps.Logger, now: deps.Now, rate: deps.Limiter,
 		perNode: map[string]int{}, perAddr: map[string]int{}, dayBytes: map[string]int64{}, warned: map[string]bool{},
 		bytesTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "netpulse_throughput_bytes_total", Help: "Payload bytes moved by the throughput endpoint.",
