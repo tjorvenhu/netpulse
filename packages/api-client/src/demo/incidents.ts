@@ -115,7 +115,7 @@ function ispOutage(world: World): DemoIncident {
         `Route collectors see ${Math.max(4, Math.round(network.prefixes_v4 * 0.7))} of ${network.prefixes_v4} IPv4 prefixes of AS${network.asn} withdrawn.`,
       ],
       hypotheses: [
-        'A fault on the backbone of the operator separates most customers from the upstream.',
+        'A fault on the backbone of the operator separates a large part of the customers from the upstream.',
         'A failed configuration change on the border routers would explain the withdrawn prefixes.',
       ],
       confirmed_cause: `The operator reports a fiber cut on its backbone on its status page (entry from ${utcTime(startMs + 42 * MINUTE)}).`,
@@ -308,7 +308,7 @@ const TEMPLATES: Template[] = [
         lon: place?.lon ?? null,
         observation: `${counts.affected} nodes in AS${network.asn} stopped reporting, and probes from ${counts.observing} nodes in ${counts.asns} other networks did not reach the network.`,
         hypothesis: 'A fault inside the network of the operator separated its customers from the upstream.',
-        rule: `Rule "node loss in one network": most nodes of AS${network.asn} went silent within 2 minutes.`,
+        rule: `Rule "node loss in one network": the majority of the nodes of AS${network.asn} went silent within 2 minutes.`,
       };
     },
   },

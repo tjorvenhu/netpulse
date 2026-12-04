@@ -27,7 +27,7 @@ import {
   NETWORK_SUFFIXES,
   REAL_NETWORKS,
   staticTargetSeeds,
-  TAGS,
+  TAGS_BY_TYPE,
   type NetworkRow,
   type TargetSeed,
 } from './catalog';
@@ -445,9 +445,11 @@ function buildNodes(
 
       const live = buildLive(rng, status, profile);
       const tagCount = rng.weighted([0, 1, 2, 3], (entry) => [45, 30, 18, 7][entry] ?? 1);
+      // A tag says something about the line of the node, so it has to fit the network type.
+      const tagPool = TAGS_BY_TYPE[type].filter((tag) => hasV6 || tag !== 'dual-stack');
       const tags: string[] = [];
       while (tags.length < tagCount) {
-        const tag = rng.pick(TAGS);
+        const tag = rng.pick(tagPool);
         if (!tags.includes(tag)) tags.push(tag);
       }
 
@@ -455,7 +457,7 @@ function buildNodes(
       const node: AdminNode = {
         id: rng.uuid(),
         name: `${key}-${pad(sequence, 3)}`,
-        display_name: rng.chance(0.22) ? `${rng.pick(TAGS)}-${location.code.toLowerCase()}-${rng.int(1, 99)}` : '',
+        display_name: rng.chance(0.22) ? `${rng.pick(tagPool)}-${location.code.toLowerCase()}-${rng.int(1, 99)}` : '',
         public_id: `np-${rng.hex(10)}`,
         status,
         status_reason: reason,

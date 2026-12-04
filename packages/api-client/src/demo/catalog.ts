@@ -35,7 +35,7 @@ export const REAL_NETWORKS: readonly NetworkRow[] = [
   [1103, 'SURF', 'SURF B.V.', 'NL', 'EDU'],
   [3215, 'Orange', 'Orange S.A.', 'FR', 'RES'],
   [12322, 'Free', 'Free SAS', 'FR', 'RES'],
-  [15557, 'SFR', 'Societe Francaise Du Radiotelephone - SFR SA', 'FR', 'RES'],
+  [15557, 'SFR', 'Societe Francaise du Radiotelephone SA', 'FR', 'RES'],
   [5410, 'Bouygues Telecom', 'Bouygues Telecom SA', 'FR', 'MOB'],
   [16276, 'OVHcloud', 'OVH SAS', 'FR', 'DC'],
   [12876, 'Scaleway', 'Scaleway S.A.S.', 'FR', 'DC'],
@@ -97,7 +97,7 @@ export const REAL_NETWORKS: readonly NetworkRow[] = [
   [5483, 'Magyar Telekom', 'Magyar Telekom Plc.', 'HU', 'RES'],
   [5610, 'O2 Czech Republic', 'O2 Czech Republic, a.s.', 'CZ', 'RES'],
   [6799, 'OTE', 'Ote SA (Hellenic Telecommunications Organisation)', 'GR', 'RES'],
-  [3243, 'MEO', 'MEO - Servicos de Comunicacoes e Multimedia S.A.', 'PT', 'RES'],
+  [3243, 'MEO', 'MEO Servicos de Comunicacoes e Multimedia S.A.', 'PT', 'RES'],
   [5466, 'Eir', 'Eircom Limited', 'IE', 'RES'],
   [5384, 'Etisalat', 'Emirates Telecommunications Group Company PJSC', 'AE', 'RES'],
   [4771, 'Spark', 'Spark New Zealand Trading Ltd.', 'NZ', 'RES'],
@@ -147,6 +147,15 @@ export const TAGS: readonly string[] = [
   'fiber', 'dsl', 'cable', 'lte', '5g', 'colo', 'homelab', 'raspberry-pi', 'vm', 'bare-metal',
   'dual-stack', 'cgnat', 'starlink', 'university', 'office', 'low-power',
 ];
+
+export const TAGS_BY_TYPE: Record<NetworkType, readonly string[]> = {
+  DC: ['colo', 'vm', 'bare-metal', 'dual-stack', 'low-power'],
+  RES: ['fiber', 'dsl', 'cable', 'homelab', 'raspberry-pi', 'dual-stack', 'cgnat', 'starlink', 'low-power'],
+  MOB: ['lte', '5g', 'cgnat', 'raspberry-pi', 'low-power'],
+  ENT: ['office', 'fiber', 'vm', 'bare-metal', 'dual-stack'],
+  EDU: ['university', 'fiber', 'vm', 'homelab', 'dual-stack'],
+  UNK: TAGS,
+};
 
 export const AGENT_VERSIONS: readonly { version: string; weight: number }[] = [
   { version: '1.4.2', weight: 62 },

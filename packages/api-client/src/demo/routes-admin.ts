@@ -741,14 +741,27 @@ const ASSIGNMENT_LIST: ListSpec<NodeAssignment> = {
 export function nodeAssignments(ctx: Ctx): Reply<NodeAssignment[]> {
   const { world, now } = ctx;
   const { node } = findNode(ctx);
-  const targets = measuringTargets(world);
+  // A plan with a distance limit hands a target only to nodes within reach.
+  const pairs = measuringTargets(world).flatMap((target) => {
+    const plan = planFor(world, target);
+    if (!plan) return [];
+    const { admin } = target;
+    const limited =
+      plan.max_distance_km !== null &&
+      !admin.anycast &&
+      admin.latitude !== null &&
+      admin.longitude !== null &&
+      node.latitude !== null &&
+      node.longitude !== null &&
+      distanceKm(node.latitude, node.longitude, admin.latitude, admin.longitude) > plan.max_distance_km;
+    return limited ? [] : [{ target, plan }];
+  });
   const rows: NodeAssignment[] = [];
   if (!world.scheduler.emergency_stop) {
-    for (let i = 0; i < node.live.assignments && targets.length > 0; i += 1) {
+    for (let i = 0; i < node.live.assignments && pairs.length > 0; i += 1) {
       const rng = rngFor(world.seed, `assignment:${node.id}`, i);
-      const target = rng.pick(targets);
-      const plan = planFor(world, target);
-      if (plan) rows.push(buildAssignment(world, rng, node, target, plan, now));
+      const { target, plan } = rng.pick(pairs);
+      rows.push(buildAssignment(world, rng, node, target, plan, now));
     }
   }
   return listReply(rows, ctx.query, ASSIGNMENT_LIST);
@@ -1399,7 +1412,10 @@ function alerts(world: World): AdminOverview['alerts'] {
       level: alertLevel(summary.severity),
       scope: 'internet',
       title: summary.title,
-      detail: `${summary.public_id}: ${summary.nodes_affected} of ${summary.nodes_observing} observing nodes are affected. Status: ${summary.status}.`,
+      detail:
+        summary.nodes_observing > 0
+          ? `${summary.public_id}: ${summary.nodes_affected} of ${summary.nodes_observing} observing nodes are affected. Status: ${summary.status}.`
+          : `${summary.public_id}: seen in routing data, no node measures it. Status: ${summary.status}.`,
       href: `/incidents/${summary.public_id}`,
     });
   }

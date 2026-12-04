@@ -111,7 +111,7 @@ function platformStatus(world: World): PlatformStatus {
   }
   const coverage = `${derived.online} nodes in ${derived.asnsOnline} networks and ${derived.countriesCovered} countries report.`;
   const basis = top
-    ? `${open.length} ${open.length === 1 ? 'incident is' : 'incidents are'} open. The most severe: ${top.text.summary.split('. ')[0]}. ${coverage}`
+    ? `${open.length} ${open.length === 1 ? 'incident is' : 'incidents are'} open. First by severity: ${top.text.summary.split('. ')[0]}. ${coverage}`
     : `No incident is open. ${coverage}`;
   return {
     platform: { state: 'operational', message: null },

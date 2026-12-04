@@ -12,7 +12,7 @@ import { DEMO_LOGIN_EMAIL } from './contract';
 import { notFound, type Ctx, type Reply } from './http';
 import { listReply, type SortValue } from './lists';
 import { arrivedSlot, measurementAt } from './measurements';
-import type { World } from './model';
+import type { IncidentKind, World } from './model';
 import { DAY, HOUR, iso, MINUTE, noise, rngFor, round, type Rng } from './rng';
 import { freshness } from './routes-public';
 import { ADMIN_PERMISSIONS } from './session';
@@ -101,6 +101,15 @@ const AUDIT_ACTIONS: [action: string, object: string][] = [
   ['saved_view.create', 'saved-view'],
 ];
 
+const ANOMALY_KINDS = ['latency_above_baseline', 'loss_above_baseline', 'node_loss', 'dns_error_share', 'ipv6_below_ipv4'];
+
+/** The anomaly that opens an incident of this kind. Other incidents can start from any of them. */
+const ANOMALY_KIND: Partial<Record<IncidentKind, string>> = {
+  isp_outage: 'node_loss',
+  dns_degradation: 'dns_error_share',
+  routing_anomaly: 'origin_change',
+};
+
 const docAddress = (rng: Rng): string => `${rng.pick(['192.0.2', '198.51.100', '203.0.113'])}.${rng.int(1, 254)}`;
 
 const BUILDERS: Record<string, Builder> = {
@@ -178,19 +187,23 @@ const BUILDERS: Record<string, Builder> = {
     }));
   },
 
-  jobs: (world) =>
+  jobs: (world, now) =>
     rows(12, world, 'jobs', (rng, index) => {
-      const status = index < 2 ? 'queued' : index < 4 ? 'running' : rng.chance(0.15) ? 'failed' : 'done';
-      const created = (index * 5 + 1) * HOUR + rng.int(0, 59) * MINUTE;
-      const target = rng.pick(world.targets);
+      const open = index < 4;
+      const status = index < 2 ? 'queued' : open ? 'running' : rng.chance(0.15) ? 'failed' : 'done';
+      // A job that waits or runs is minutes old. Finished jobs lie before the start of the day.
+      const created = open
+        ? Math.floor(now / MINUTE) * MINUTE - (index * 6 + rng.int(1, 5)) * MINUTE
+        : world.dayStart - (index * 5 + 1) * HOUR - rng.int(0, 59) * MINUTE;
+      const target = rng.pick(world.targets.filter((entry) => entry.admin.status === 'approved'));
       return {
         id: `job-${rng.hex(8)}`,
         name: `${rng.pick(['Traceroute', 'DNS check', 'TLS check', 'Ping burst'])} to ${target.admin.name}`,
         status,
         nodes: rng.int(5, 80),
         results: status === 'queued' ? 0 : rng.int(20, 900),
-        created_at: ago(world, created),
-        finished_at: status === 'done' || status === 'failed' ? ago(world, created - rng.int(2, 20) * MINUTE) : null,
+        created_at: iso(created),
+        finished_at: open ? null : iso(created + rng.int(2, 20) * MINUTE),
         created_by: rng.pick(STAFF)[0],
       };
     }),
@@ -330,7 +343,7 @@ const BUILDERS: Record<string, Builder> = {
       return {
         id: `ano-${rng.hex(10)}`,
         at: ago(world, index * 37 * MINUTE + rng.int(0, 30) * MINUTE),
-        kind: rng.pick(['latency_above_baseline', 'loss_above_baseline', 'node_loss', 'dns_error_share', 'ipv6_below_ipv4']),
+        kind: (incident ? ANOMALY_KIND[incident.kind] : undefined) ?? rng.pick(ANOMALY_KINDS),
         subject: incident?.summary.title ?? `AS${network.asn} ${network.name}`,
         country: incident?.summary.affected_countries[0] ?? network.country,
         asn: incident?.summary.affected_asns[0] ?? network.asn,
@@ -554,7 +567,7 @@ const BUILDERS: Record<string, Builder> = {
 export const RECORD_RESOURCES: readonly string[] = Object.keys(BUILDERS);
 
 /** Resources that follow the clock or the live state of the world. They are built per request. */
-const LIVE = new Set(['queues', 'logs', 'regions', 'networks', 'registrations', 'node-groups', 'releases']);
+const LIVE = new Set(['queues', 'logs', 'jobs', 'regions', 'networks', 'registrations', 'node-groups', 'releases']);
 
 function scalars(row: AdminRecord): SortValue[] {
   return Object.values(row).filter(
