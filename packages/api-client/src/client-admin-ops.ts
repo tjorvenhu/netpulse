@@ -6,7 +6,15 @@
  */
 
 import type { ListParams, ModerationAction, RequestOptions, SortableListParams } from './client';
-import type { Envelope, IncidentCategory, IncidentStatus, Severity } from './types';
+import type {
+  CreatedOperatorToken,
+  Envelope,
+  IncidentCategory,
+  IncidentStatus,
+  OperatorToken,
+  OperatorTokenCreate,
+  Severity,
+} from './types';
 import type { AchievementDefinition, AdminAchievementAction, AdminContributor } from './types-community';
 import type {
   AdminAPIKey,
@@ -418,6 +426,15 @@ export function createAdminOpsApi({ get, post, patch, del }: AdminCallHelpers) {
       rotate: (id: string, o?: RequestOptions) =>
         post<CreatedAPIKey>(`${ADMIN}/api-keys/${seg(id)}/rotate`, undefined, o),
       revoke: (id: string, o?: RequestOptions) => del(`${ADMIN}/api-keys/${seg(id)}`, o),
+    },
+    /** Tokens of the signed-in account for the read-only MCP endpoint (POST /api/admin/v1/mcp). */
+    operatorTokens: {
+      /** Newest first, revoked and expired ones included, at most 100. */
+      list: (o?: RequestOptions) => get<OperatorToken[]>(`${ADMIN}/operator-tokens`, undefined, o),
+      /** The answer carries the full token. The server shows it this one time only. */
+      create: (body: OperatorTokenCreate, o?: RequestOptions) =>
+        post<CreatedOperatorToken>(`${ADMIN}/operator-tokens`, body, o),
+      revoke: (id: string, o?: RequestOptions) => del(`${ADMIN}/operator-tokens/${seg(id)}`, o),
     },
     audit: (params?: AuditListParams, o?: RequestOptions) => get<AuditLog[]>(`${ADMIN}/audit-logs`, params, o),
     notifications: {
