@@ -95,6 +95,10 @@ export const ui: Shape<typeof en> = {
     verify: 'Bestätigen',
     codeFailed: 'Der Code stimmt nicht.',
     back: 'Anderes Konto verwenden',
+    passkey: 'Mit Passkey anmelden',
+    usePasskey: 'Passkey verwenden',
+    or: 'oder',
+    passkeyOnly: 'Dieses Konto bestätigt die Anmeldung mit einem Passkey.',
   },
   score: {
     total: 'Beitragswert',

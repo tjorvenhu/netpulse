@@ -93,6 +93,10 @@ export const ui = {
     verify: 'Verify',
     codeFailed: 'The code is not correct.',
     back: 'Use another account',
+    passkey: 'Sign in with a passkey',
+    usePasskey: 'Use a passkey',
+    or: 'or',
+    passkeyOnly: 'This account confirms the sign-in with a passkey.',
   },
   score: {
     total: 'Contribution score',
