@@ -171,6 +171,48 @@ test.describe('signed in', () => {
     expectClean(problems);
   });
 
+  test('an access token for AI assistants is created, shown once and revoked by keyboard', async ({
+    page,
+    problems,
+  }) => {
+    const tokens = en.security.tokens;
+    await page.goto('/security');
+    await settle(page);
+    const create = page.getByRole('button', { name: tokens.create, exact: true });
+    await create.focus();
+    await page.keyboard.press('Enter');
+    const form = page.getByRole('dialog', { name: tokens.createTitle });
+    await expect(form).toBeVisible();
+    await form.getByRole('textbox', { name: tokens.name }).focus();
+    await page.keyboard.type('Keyboard token');
+    await page.keyboard.press('Enter');
+
+    const shown = page.getByRole('dialog', {
+      name: tokens.secretTitle.replace('{name}', 'Keyboard token'),
+    });
+    await expect(shown).toBeVisible();
+    await expect(shown.getByLabel(tokens.secretLabel, { exact: true })).toHaveText(
+      /^npo_demo\d{4}_demo-/,
+    );
+    await expect(shown.getByLabel(tokens.commandLabel, { exact: true })).toHaveText(
+      /^claude mcp add --transport http netpulse \S+\/api\/admin\/v1\/mcp --header "Authorization: Bearer npo_demo\d{4}_/,
+    );
+    await shown.getByRole('button', { name: tokens.secretDone }).focus();
+    await page.keyboard.press('Enter');
+    await expect(shown).toBeHidden();
+
+    const revoke = page.getByRole('button', {
+      name: tokens.revoke.replace('{name}', 'Keyboard token'),
+    });
+    await revoke.focus();
+    await page.keyboard.press('Enter');
+    const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    await confirm.getByRole('button', { name: tokens.revokeSubmit, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(revoke).toBeHidden();
+    expectClean(problems);
+  });
+
   test.describe('small screen', () => {
     test.use({ viewport: { width: 375, height: 740 } });
 
