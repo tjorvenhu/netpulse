@@ -7,17 +7,13 @@
 
 import type { ListParams, ModerationAction, RequestOptions } from './client';
 import type { Envelope, IncidentCategory, IncidentStatus, Severity } from './types';
-import type {
-  AchievementAward,
-  AchievementDefinition,
-  AdminAchievementAction,
-  AdminContributor,
-  CommunitySettings,
-  CoverageNeed,
-  NeedLevel,
-} from './types-community';
+import type { AchievementDefinition, AdminAchievementAction, AdminContributor } from './types-community';
 import type {
   AdminAPIKey,
+  AdminAward,
+  AdminCommunitySettings,
+  AdminContributorDetail,
+  AdminCoverageNeed,
   AdminIncident,
   AdminIncidentDetail,
   AdminIncidentEvent,
@@ -27,6 +23,7 @@ import type {
   AuditLog,
   ChannelCreate,
   ChannelPatch,
+  CommunityRecomputeStarted,
   CommunityStats,
   Correlation,
   CreatedAPIKey,
@@ -198,11 +195,9 @@ export interface ContributorListParams extends ListParams {
   flag?: Text;
 }
 
+/** The admin list of needs filters by status only. */
 export interface AdminNeedListParams extends ListParams {
-  country?: Many<string>;
-  scope_type?: Many<CoverageNeed['scope_type']>;
-  level?: Many<Exclude<NeedLevel, 'none'>>;
-  status?: Many<string>;
+  status?: 'open' | 'closed' | undefined;
 }
 
 function seg(value: string | number): string {
@@ -284,22 +279,24 @@ export function createAdminOpsApi({ get, post, patch, del }: AdminCallHelpers) {
         list: (params?: ContributorListParams, o?: RequestOptions) =>
           get<AdminContributor[]>(`${ADMIN}/community/contributors`, params, o),
         get: (userId: string, o?: RequestOptions) =>
-          get<AdminContributor>(`${ADMIN}/community/contributors/${seg(userId)}`, undefined, o),
+          get<AdminContributorDetail>(`${ADMIN}/community/contributors/${seg(userId)}`, undefined, o),
+        /** Answers every award row of the contributor, revoked ones included. */
         achievement: (userId: string, body: AdminAchievementAction, o?: RequestOptions) =>
-          post<AchievementAward[]>(`${ADMIN}/community/contributors/${seg(userId)}/achievements`, body, o),
+          post<AdminAward[]>(`${ADMIN}/community/contributors/${seg(userId)}/achievements`, body, o),
         moderate: (userId: string, body: { action: ModerationAction; reason: string }, o?: RequestOptions) =>
-          post<AdminContributor>(`${ADMIN}/community/contributors/${seg(userId)}/moderation`, body, o),
+          post<AdminContributorDetail>(`${ADMIN}/community/contributors/${seg(userId)}/moderation`, body, o),
       },
       achievements: (o?: RequestOptions) =>
         get<(AchievementDefinition & { holders?: number })[]>(`${ADMIN}/community/achievements`, undefined, o),
       settings: {
-        get: (o?: RequestOptions) => get<CommunitySettings>(`${ADMIN}/community/settings`, undefined, o),
-        update: (body: Partial<CommunitySettings>, o?: RequestOptions) =>
-          patch<CommunitySettings>(`${ADMIN}/community/settings`, body, o),
+        get: (o?: RequestOptions) => get<AdminCommunitySettings>(`${ADMIN}/community/settings`, undefined, o),
+        update: (body: Partial<AdminCommunitySettings>, o?: RequestOptions) =>
+          patch<AdminCommunitySettings>(`${ADMIN}/community/settings`, body, o),
       },
       needs: (params?: AdminNeedListParams, o?: RequestOptions) =>
-        get<CoverageNeed[]>(`${ADMIN}/community/needs`, params, o),
-      recompute: (o?: RequestOptions) => post<{ run_id: string }>(`${ADMIN}/community/recompute`, undefined, o),
+        get<AdminCoverageNeed[]>(`${ADMIN}/community/needs`, params, o),
+      recompute: (o?: RequestOptions) =>
+        post<CommunityRecomputeStarted>(`${ADMIN}/community/recompute`, undefined, o),
       stats: (o?: RequestOptions) => get<CommunityStats>(`${ADMIN}/community/stats`, undefined, o),
       reservedHandles: {
         list: (params?: ListParams & { q?: Text }, o?: RequestOptions) =>

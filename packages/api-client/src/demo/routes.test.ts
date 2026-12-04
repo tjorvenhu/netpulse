@@ -128,13 +128,28 @@ async function walk(client: Client): Promise<void> {
   const adminIncidents = await adm.incidents.list();
   await adm.incidents.get(adminIncidents.data[0]?.id ?? '');
   await adm.routing.events();
+  const watch = await adm.routing.watchlist.list();
+  await adm.routing.watchlist.get(watch.data[0]?.id ?? '');
+  await adm.anomalies();
+  await adm.correlation();
+  await adm.externalStatus();
   await adm.savedViews.list('nodes');
   const contributors = await adm.community.contributors.list({ limit: 5 });
   await adm.community.contributors.get(contributors.data[0]?.user_id ?? '');
   await adm.community.achievements();
   await adm.community.settings.get();
   await adm.community.needs();
-  for (const resource of RECORDS) await adm.records(resource, { limit: 20 });
+  await adm.community.stats();
+  await adm.community.reservedHandles.list();
+  await adm.reports.list();
+  await adm.trust();
+  const releases = await adm.releases.list();
+  await adm.releases.get(releases.data[0]?.id ?? '');
+  const rollouts = await adm.rollouts.list();
+  await adm.rollouts.get(rollouts.data[0]?.id ?? '');
+  await adm.logs({ source: 'node' });
+  // Like the server, the demo has no message bus behind the queues and answers 503.
+  for (const resource of RECORDS) if (resource !== 'queues') await adm.records(resource, { limit: 20 });
   for (const resource of DOCUMENTS) await adm.document(resource);
 }
 
@@ -182,8 +197,12 @@ describe('routes', () => {
     await walk(createApiClient(transport));
 
     const walked = [...new Set(log.filter((entry) => entry.method === 'GET').map((entry) => entry.path))];
-    const missing = getPatterns().filter((pattern) => !walked.some((path) => pattern.test(path)));
+    const answered = [...walked, '/api/admin/v1/queues'];
+    const missing = getPatterns().filter((pattern) => !answered.some((path) => pattern.test(path)));
     expect(missing.map(String)).toEqual([]);
+    const queues = await createApiClient(transport).admin.queues().catch((caught: unknown) => caught);
+    expect((queues as ApiError).status).toBe(503);
+    expect((queues as ApiError).code).toBe('unavailable');
 
     const envelopes = log.flatMap((entry) => (entry.envelope ? [{ path: entry.path, envelope: entry.envelope }] : []));
     expect(new Set(envelopes.map((entry) => entry.path)).size).toBeGreaterThanOrEqual(25);

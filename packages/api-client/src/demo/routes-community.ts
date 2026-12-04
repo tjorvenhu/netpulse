@@ -359,7 +359,7 @@ export function need(ctx: Ctx): Reply<CoverageNeed> {
 
 const ALL_TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp'];
 
-function contributorNode(world: World, index: number, earlier: AdminNode[]): ContributorNode | null {
+export function contributorNode(world: World, index: number, earlier: AdminNode[]): ContributorNode | null {
   const node = world.nodes[index];
   const clock = world.clocks[index];
   if (!node || !clock) return null;

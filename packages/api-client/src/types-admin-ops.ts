@@ -5,6 +5,16 @@
  * The rest are written by hand for handlers whose Go types are not generated.
  */
 
+import type { Series } from './types';
+import type {
+  AchievementAward,
+  AdminContributor,
+  CommunitySettings,
+  ContributorNode,
+  CoverageNeed,
+  ScoreComponent,
+} from './types-community';
+
 export type {
   AdminAPIKey,
   AdminIncident,
@@ -123,11 +133,55 @@ export interface CommunityStats {
   recompute: CommunityRecomputeStatus;
 }
 
+/** POST /api/admin/v1/community/recompute */
+export interface CommunityRecomputeStarted {
+  run_id: string;
+  status: CommunityRecomputeStatus;
+}
+
+/** An award row as the administration sees it, revoked ones included. */
+export interface AdminAward extends AchievementAward {
+  /** "automatic" or "manual". */
+  origin: string;
+  note: string;
+  revoked_at: string | null;
+  revoked_reason: string;
+}
+
+/** GET /api/admin/v1/community/contributors/{user_id}: the list row plus detail and moderation state. */
+export interface AdminContributorDetail extends AdminContributor {
+  leaderboard_excluded: boolean;
+  moderation_reason: string;
+  eligible?: boolean;
+  not_eligible_reason?: string | null;
+  components?: ScoreComponent[];
+  nodes?: ContributorNode[];
+  history?: Series[];
+  all_awards?: AdminAward[];
+}
+
+/** GET /api/admin/v1/community/needs: a need with its state. */
+export interface AdminCoverageNeed extends CoverageNeed {
+  scope_key: string;
+  /** "open" or "closed". */
+  status: string;
+  opened_at: string;
+  closed_at: string | null;
+  closed_by_node_id: string | null;
+  cleared_since: string | null;
+  origin: string;
+}
+
+/** GET and PATCH /api/admin/v1/community/settings. `recompute_interval_sec` is additive to the contract type. */
+export type AdminCommunitySettings = CommunitySettings & { recompute_interval_sec?: number };
+
 /** A handle nobody can choose (GET /api/admin/v1/community/reserved-handles). */
 export interface ReservedHandle {
   handle: string;
   /** Why it is reserved: role, brand, route, reserved or the text of an operator. */
   reason: string;
+  /** An entry of the platform (migration 0008). It cannot be released. */
+  system: boolean;
 }
 
 export interface ReservedHandleCreate {

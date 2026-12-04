@@ -59,6 +59,12 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | GET `/community/needs` | `CoverageNeed[]` including closed, with pledges | `community.read` |
 | POST `/community/recompute` | run id | `community.write`. Recomputes scores, awards and needs now |
 | GET `/community/stats` | totals, growth per week, score distribution | `community.read` |
+| GET `/community/reserved-handles?q=` | `ReservedHandle[]`, paginated | `community.read`. `q` searches handle and reason |
+| POST `/community/reserved-handles` | `ReservedHandle` (201) | `community.write`. Body `{handle, reason}`. Same format rule as a profile handle. `409 conflict` when reserved already or used by a profile. The reasons `role`, `brand`, `route`, `reserved` are kept for the platform. Audit logged |
+| DELETE `/community/reserved-handles/{handle}` | 204 | `community.write`. Entries of the platform (`system: true`) answer `409 conflict`. Audit logged |
+
+`ReservedHandle` is `{handle, reason, system}`; `system` marks the entries of migration 0008.
+`GET /community/needs` filters by `status` (`open`, `closed`) only.
 
 Roles: `analyst` and above hold `community.read`; `operator` and above hold `community.write`.
 
