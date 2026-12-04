@@ -398,6 +398,128 @@ func TestLinuxProberDoesNotProbeHops(t *testing.T) {
 	}
 }
 
+// TestNetnsPath traces over a real path of two Linux routers. The path is
+// built from network namespaces by testdata/netns.sh, which also starts this
+// test; the addresses here are the ones of that script.
+//
+// The Guard exempts only the destinations. The routers answer from addresses
+// it would refuse, which is fine: they are recorded, nothing is sent to them.
+func TestNetnsPath(t *testing.T) {
+	if os.Getenv("NETPULSE_TEST_NETNS") != "1" {
+		t.Skip("needs the network namespaces of testdata/netns.sh")
+	}
+	env := localEnv(
+		netip.MustParsePrefix("192.0.2.10/32"), netip.MustParsePrefix("192.0.2.65/32"), netip.MustParsePrefix("192.0.2.129/32"),
+		netip.MustParsePrefix("2001:db8:3::2/128"), netip.MustParsePrefix("2001:db8:f::1/128"),
+	)
+	type variant struct {
+		name   string
+		module *Module
+		method string
+		paris  bool
+	}
+	var variants []variant
+	for _, paris := range []bool{true, false} {
+		suffix := ""
+		if paris {
+			suffix = "/paris"
+		}
+		for _, mode := range icmpModes(t) {
+			variants = append(variants, variant{"icmp/" + mode + suffix, forcedICMP(mode), "icmp", paris})
+		}
+		variants = append(variants, variant{"udp" + suffix, &Module{}, "udp", paris}, variant{"tcp" + suffix, &Module{}, "tcp", paris})
+	}
+	if len(variants) != 8 {
+		t.Errorf("%d variants, the namespace should offer all 8", len(variants))
+	}
+
+	type hop struct {
+		addr    string // "" for a silent hop
+		icmpErr string
+	}
+	cases := []struct {
+		name    string
+		dst     string
+		params  protocol.TracerouteParams
+		hops    []hop
+		reached bool
+		// pause before each trace, for errors the routers send at most once
+		// per second whatever the ICMP rate limit says (IPv4 route errors).
+		pause time.Duration
+	}{
+		{"reached", "192.0.2.10", protocol.TracerouteParams{ProbesPerHop: 3},
+			[]hop{{"192.0.2.1", ""}, {"192.0.2.6", ""}, {"192.0.2.10", ""}}, true, 0},
+		{"reached ipv6", "2001:db8:3::2", protocol.TracerouteParams{ProbesPerHop: 3},
+			[]hop{{"2001:db8:1::1", ""}, {"2001:db8:2::2", ""}, {"2001:db8:3::2", ""}}, true, 0},
+		{"refused by a router", "192.0.2.129", protocol.TracerouteParams{ProbesPerHop: 1},
+			[]hop{{"192.0.2.1", ""}, {"192.0.2.6", "admin_prohibited"}}, false, 1100 * time.Millisecond},
+		{"refused by a router ipv6", "2001:db8:f::1", protocol.TracerouteParams{ProbesPerHop: 2},
+			[]hop{{"2001:db8:1::1", ""}, {"2001:db8:2::2", "admin_prohibited"}}, false, 0},
+		{"dropped by a router", "192.0.2.65", protocol.TracerouteParams{ProbesPerHop: 2, MaxSilentHops: 2, HopTimeoutMs: 200},
+			[]hop{{"192.0.2.1", ""}, {}, {}}, false, 0},
+		{"hop limit too small", "192.0.2.10", protocol.TracerouteParams{ProbesPerHop: 1, MaxTTL: 2},
+			[]hop{{"192.0.2.1", ""}, {"192.0.2.6", ""}}, false, 0},
+	}
+	for _, tc := range cases {
+		// The first packets on a fresh path wait for neighbour discovery,
+		// which would show up as round trip time.
+		warmUp := tc.params
+		warmUp.Method, warmUp.ProbesPerHop = "udp", 1
+		runModule(t, &Module{}, env, protocol.Target{Host: tc.dst}, warmUp, 30*time.Second)
+
+		hashes := map[string]bool{}
+		for _, v := range variants {
+			t.Run(tc.name+"/"+v.name, func(t *testing.T) {
+				time.Sleep(tc.pause)
+				p := tc.params
+				p.Method, p.Paris = v.method, &v.paris
+				res := runModule(t, v.module, env, protocol.Target{Host: tc.dst}, p, 30*time.Second)
+				logTrace(t, v.name+" to "+tc.dst, res)
+				if !res.Success {
+					t.Fatalf("failed: %s %s", res.ErrorClass, res.ErrorDetail)
+				}
+				d := res.Traceroute
+				if d.Reached != tc.reached || len(d.Hops) != len(tc.hops) {
+					t.Fatalf("reached=%v with %d hops, want %v with %d", d.Reached, len(d.Hops), tc.reached, len(tc.hops))
+				}
+				answered := 0
+				for i, want := range tc.hops {
+					got := d.Hops[i]
+					if got.TTL != i+1 || got.ICMPErr != want.icmpErr {
+						t.Errorf("hop %d: %+v, want error %q", i+1, got, want.icmpErr)
+					}
+					if want.addr == "" {
+						if got.Replies != 0 || len(got.Addrs) != 0 || len(got.RTTsMs) != 0 {
+							t.Errorf("hop %d: %+v, want a silent hop", i+1, got)
+						}
+						continue
+					}
+					answered = i + 1
+					if len(got.Addrs) != 1 || got.Addrs[0] != want.addr || got.Replies != p.ProbesPerHop || len(got.RTTsMs) != p.ProbesPerHop {
+						t.Errorf("hop %d: %+v, want %d replies from %s", i+1, got, p.ProbesPerHop, want.addr)
+					}
+					for _, rtt := range got.RTTsMs {
+						if rtt < 0 || rtt > 100 {
+							t.Errorf("hop %d: rtt %v ms", i+1, rtt)
+						}
+					}
+				}
+				if d.HopCount != answered {
+					t.Errorf("hop count %d, want %d", d.HopCount, answered)
+				}
+				if len(d.PathHash) != 32 {
+					t.Errorf("path hash %q", d.PathHash)
+				}
+				hashes[d.PathHash] = true
+			})
+		}
+		// One path, whatever the method.
+		if len(hashes) > 1 {
+			t.Errorf("%s: %d different path hashes for the same path", tc.name, len(hashes))
+		}
+	}
+}
+
 // TestLinuxCancel checks that a wait in poll ends when the context does. The
 // probes go to a loopback UDP socket that never answers, so without the
 // cancellation the run would wait three seconds per probe.
