@@ -376,7 +376,9 @@ This section is about the order of the checks and who can change what.
    are rejected with `invalid_params`. This runs when a plan is accepted and again before every
    run.
 3. **Port.** `Guard.CheckPort` compares the port with `protocol.AllowedPorts` for the type.
-4. **Hostname.** `Guard.CheckHost` refuses local names and names on the plan blocklist.
+4. **Hostname.** `Guard.CheckHost` refuses local names and names on the plan blocklist. A DNS
+   measurement also passes its query name through `Guard.CheckName`: a resolver is never asked
+   for a blocked name or a name below a blocked suffix.
 5. **Resolution.** `Guard.Resolve` looks the name up and keeps only addresses that pass
    `Guard.CheckAddr`. If every address is refused, the measurement ends with
    `blocked_by_policy`.
@@ -413,7 +415,7 @@ is a gap against a hostile controller and what is proposed.
 
 | Actor | Can | Cannot |
 |---|---|---|
-| Controller | add blocklist entries through the plan: CIDR, single address, exact hostname, domain suffix written as `.example.org` | allow anything the static policy refuses, change port lists, raise limits |
+| Controller | add blocklist entries through the plan: CIDR, single address, exact hostname, domain suffix written as `.example.org`. Opt-outs of an AS arrive as the prefixes the controller knows for it | allow anything the static policy refuses, change port lists, raise limits |
 | Operator | exempt prefixes in the local configuration (`AllowPrivate`), for private measurement networks and tests. Lower every limit | be overridden by the controller |
 | Nobody at runtime | | change the static policy. It is compiled in |
 

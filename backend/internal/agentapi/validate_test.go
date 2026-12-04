@@ -133,9 +133,30 @@ func TestBlocklist(t *testing.T) {
 			t.Errorf("blocks(%q) = %v, want %v", tc.host, got, tc.want)
 		}
 	}
-	want := []string{"198.51.100.0/24", "2001:db8:dead::/48", "203.0.113.9/32", "blocked.example", "optout.example"}
+	want := []string{"198.51.100.0/24", "2001:db8:dead::/48", "203.0.113.9/32", "blocked.example", ".optout.example"}
 	if strings.Join(b.wire, ",") != strings.Join(want, ",") {
 		t.Errorf("wire list = %v, want %v", b.wire, want)
+	}
+
+	qnames := []struct {
+		mtype, params string
+		want          bool
+	}{
+		{"dns", `{"qname":"blocked.example"}`, true},
+		{"dns", `{"qname":"Blocked.Example."}`, true},
+		{"dns", `{"qname":"www.optout.example","qtype":"AAAA"}`, true},
+		{"dns", `{"qname":"optout.example."}`, true},
+		{"dns", `{"qname":"sub.blocked.example"}`, false},
+		{"dns", `{"qname":"fine.example"}`, false},
+		{"dns", `{"qname":"."}`, false},
+		{"dns", `{}`, false},
+		{"dns", `not json`, false},
+		{"http", `{"qname":"blocked.example"}`, false},
+	}
+	for _, tc := range qnames {
+		if got := b.blocksQName(tc.mtype, []byte(tc.params)); got != tc.want {
+			t.Errorf("blocksQName(%s, %s) = %v, want %v", tc.mtype, tc.params, got, tc.want)
+		}
 	}
 }
 

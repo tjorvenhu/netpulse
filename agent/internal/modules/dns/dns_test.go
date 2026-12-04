@@ -594,6 +594,29 @@ func TestBlockedDestinations(t *testing.T) {
 		}
 	})
 
+	// The resolver is allowed, the name it is asked for is not: it would
+	// query the name servers of whoever opted out. Neither the exact name nor
+	// a name below a blocked suffix is sent, with or without random prefix.
+	t.Run("blocked query name", func(t *testing.T) {
+		env := loopbackEnv()
+		env.Guard.SetBlocklist([]string{"exact.example.org", ".optout.example.org"})
+		for _, p := range []protocol.DNSParams{
+			{QName: "exact.example.org."},
+			{QName: "optout.example.org"},
+			{QName: "www.OptOut.example.org"},
+			{QName: "optout.example.org", RandomPrefix: true},
+		} {
+			before := s.zone.queries.Load()
+			res := run(t, m, env, localTarget(s.udp), p, 2*time.Second)
+			if res.ErrorClass != protocol.ErrBlockedByPolicy || s.zone.queries.Load() != before {
+				t.Errorf("%+v: class %q (%s), queries sent %d", p, res.ErrorClass, res.ErrorDetail, s.zone.queries.Load()-before)
+			}
+		}
+		if res := run(t, m, env, localTarget(s.udp), protocol.DNSParams{QName: "ok.example.org"}, 2*time.Second); !res.Success {
+			t.Errorf("unblocked name: %s %s", res.ErrorClass, res.ErrorDetail)
+		}
+	})
+
 	t.Run("port outside the list at run time", func(t *testing.T) {
 		before := s.zone.queries.Load()
 		res := run(t, m, loopbackEnv(), protocol.Target{Host: "127.0.0.1", Port: s.udp}, protocol.DNSParams{QName: "ok.example.org"}, 2*time.Second)

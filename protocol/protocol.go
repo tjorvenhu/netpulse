@@ -416,7 +416,11 @@ type Plan struct {
 	Limits PlanLimits `json:"limits"`
 
 	// Blocklist is checked by the agent before every measurement, in addition
-	// to its built-in address policy. Entries are CIDRs or exact hostnames.
+	// to its built-in address policy. Entries are CIDRs, exact hostnames, or
+	// domain suffixes with a leading dot (".example.org": the name and every
+	// name below it). Opt-outs of whole AS numbers arrive as the CIDRs the
+	// controller knows for them. Hostnames and suffixes also apply to the
+	// query name of DNS measurements.
 	Blocklist []string `json:"blocklist,omitempty"`
 }
 

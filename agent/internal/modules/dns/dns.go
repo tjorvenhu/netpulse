@@ -132,6 +132,13 @@ func (m *Module) Run(ctx context.Context, env *measure.Env, req measure.Request)
 		modutil.Fail(&res, protocol.ErrBlockedByPolicy, err.Error())
 		return res
 	}
+	// A resolver asked for a blocked name queries the name servers of
+	// whoever opted out. A random label goes in front of the name, so
+	// checking the name covers it.
+	if err := env.Guard.CheckName(cfg.qname); err != nil {
+		modutil.Fail(&res, protocol.ErrBlockedByPolicy, "qname: "+err.Error())
+		return res
+	}
 
 	deadline := modutil.Budget(ctx, req.Timeout, defaultTimeout)
 	ctx, cancel := context.WithDeadline(ctx, deadline)

@@ -96,9 +96,13 @@ func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*
 		if err != nil {
 			return err
 		}
-		block, err := loadBlocklist(ctx, tx, now)
+		block, err := loadBlocklist(ctx, tx, now, a.asns)
 		if err != nil {
 			return err
+		}
+		if block.asnDropped > 0 {
+			a.logger.Warn("blocked autonomous systems have more known prefixes than a plan carries: the agents enforce part of them, the controller keeps their targets out of the plan",
+				"prefixes_left_out", block.asnDropped)
 		}
 		plan = &protocol.Plan{
 			Version: version, NodeID: nodeID.String(), IssuedAt: now, ExpiresAt: now.Add(a.planValidity()),
@@ -203,7 +207,7 @@ func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 			&t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
 			return nil, fmt.Errorf("load assignments: %w", err)
 		}
-		if !knownTypes[mtype] || block.blocks(t.host, t.asn) {
+		if !knownTypes[mtype] || block.blocks(t.host, t.asn) || block.blocksQName(mtype, params) {
 			continue
 		}
 		if configVersion <= 0 {
@@ -266,7 +270,7 @@ func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 			&notBefore, &notAfter, &status, &t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
 			return nil, fmt.Errorf("load jobs: %w", err)
 		}
-		if !knownTypes[mtype] || block.blocks(t.host, t.asn) {
+		if !knownTypes[mtype] || block.blocks(t.host, t.asn) || block.blocksQName(mtype, params) {
 			continue
 		}
 		job := protocol.Job{
@@ -376,10 +380,17 @@ type blocklist struct {
 	hosts    map[string]bool
 	suffixes []string
 	asns     map[int64]bool
-	wire     []string // CIDRs and exact hostnames, as protocol.Plan.Blocklist
+	// wire is protocol.Plan.Blocklist: CIDRs, exact hostnames, suffixes as
+	// ".example.org", and the prefixes known for blocked AS numbers.
+	wire []string
+	// asnDropped counts known prefixes of blocked AS numbers that did not
+	// fit into the plan (maxExpandedPrefixes).
+	asnDropped int
 }
 
-func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time) (*blocklist, error) {
+// loadBlocklist reads the entries in force. Entries of kind asn are expanded
+// into prefixes by expander, when there is one.
+func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time, expander *asnExpander) (*blocklist, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT kind, value FROM target_blocklist
 		WHERE expires_at IS NULL OR expires_at > $1 ORDER BY kind, value`, now)
@@ -395,7 +406,47 @@ func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time) (*blocklist, e
 		}
 		b.add(kind, value)
 	}
-	return b, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("load blocklist: %w", err)
+	}
+	if expander == nil || len(b.asns) == 0 {
+		return b, nil
+	}
+	asns := make([]int64, 0, len(b.asns))
+	for asn := range b.asns {
+		asns = append(asns, asn)
+	}
+	slices.Sort(asns)
+	known, err := expander.expand(ctx, tx, asns, now)
+	if err != nil {
+		return nil, err
+	}
+	expanded := 0
+	for _, asn := range asns {
+		for _, p := range known[asn] {
+			if expanded >= maxExpandedPrefixes {
+				b.asnDropped++
+				continue
+			}
+			if b.addPrefix(p) {
+				expanded++
+			}
+		}
+	}
+	return b, nil
+}
+
+// addPrefix adds a prefix unless it is listed already, and reports whether it
+// was added.
+func (b *blocklist) addPrefix(p netip.Prefix) bool {
+	p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
+	if slices.Contains(b.cidrs, p) {
+		return false
+	}
+	b.cidrs = append(b.cidrs, p)
+	b.wire = append(b.wire, p.String())
+	return true
 }
 
 func (b *blocklist) add(kind, value string) {
@@ -410,9 +461,7 @@ func (b *blocklist) add(kind, value string) {
 			}
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		}
-		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
-		b.cidrs = append(b.cidrs, p)
-		b.wire = append(b.wire, p.String())
+		b.addPrefix(p)
 	case "hostname":
 		value = strings.TrimSuffix(value, ".")
 		if value != "" {
@@ -423,9 +472,9 @@ func (b *blocklist) add(kind, value string) {
 		value = strings.Trim(value, ".")
 		if value != "" {
 			b.suffixes = append(b.suffixes, value)
-			// The wire format knows exact names only: the apex is sent, the
-			// names below it are kept out of the plan by the controller.
-			b.wire = append(b.wire, value)
+			// A leading dot makes it a suffix for the agent's guard: the
+			// name itself and every name below it.
+			b.wire = append(b.wire, "."+value)
 		}
 	case "asn":
 		var n int64
@@ -449,13 +498,36 @@ func (b *blocklist) blocks(host string, asn *int64) bool {
 		}
 		return false
 	}
-	if b.hosts[host] {
+	return b.blocksName(host)
+}
+
+// blocksName reports whether a lower-case name without trailing dot is
+// blocked by a hostname or domain_suffix entry.
+func (b *blocklist) blocksName(name string) bool {
+	if b.hosts[name] {
 		return true
 	}
 	for _, s := range b.suffixes {
-		if host == s || strings.HasSuffix(host, "."+s) {
+		if name == s || strings.HasSuffix(name, "."+s) {
 			return true
 		}
 	}
 	return false
+}
+
+// blocksQName reports whether a DNS measurement asks for a blocked name. The
+// resolver that is measured would query the name servers of whoever opted
+// out. The agent checks the same, this keeps such tasks out of the plan.
+func (b *blocklist) blocksQName(mtype string, params []byte) bool {
+	if mtype != string(protocol.TypeDNS) || len(params) == 0 {
+		return false
+	}
+	var p struct {
+		QName string `json:"qname"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return false
+	}
+	name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(p.QName)), ".")
+	return name != "" && b.blocksName(name)
 }

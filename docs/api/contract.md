@@ -149,3 +149,20 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
   `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
+
+### Agent API (`/agent/v1`)
+
+The shapes are in `protocol/`. These are additive: an older agent ignores or tolerates them.
+
+- `KeyList.controller_keys` (signed key list) also names retired and deactivated controller keys
+  with a `not_after` in the past, at most 16. An agent only ever shortens the validity of a key it
+  pinned from such an entry and drops keys whose validity has passed, never the last valid one.
+- `Plan.blocklist` carries, next to CIDRs and exact hostnames:
+  - blocklist entries of kind `domain_suffix` as `.example.org` (leading dot): the name and every
+    name below it. Older controllers sent the bare apex. The admin API keeps the stored value
+    without the dot.
+  - for entries of kind `asn`, the prefixes the controller knows for the AS as CIDRs: the routing
+    watchlist (expected origins) and the announcements in `routing_events`. At most 512 prefixes
+    per AS and 4096 per plan, nothing shorter than /8 (IPv4) or /16 (IPv6).
+  - The agent also checks the query name of DNS measurements against the hostnames and suffixes;
+    the controller leaves DNS tasks and jobs with a blocked query name out of the plan.

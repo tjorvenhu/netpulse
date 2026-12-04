@@ -372,17 +372,40 @@ func (g *Guard) CheckHost(host string) error {
 	if name == "" {
 		return nil // literal
 	}
+	if g.blockedName(name) {
+		return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+	}
+	return nil
+}
+
+// CheckName refuses a DNS name that the plan blocklist names, exactly or
+// below a blocked suffix. It is for names that are not destinations, such as
+// the query name of a DNS measurement: a resolver asked for a blocked name
+// sends traffic to the name servers of whoever asked not to be measured.
+// The rules of CheckHost for destinations (single labels, special-use
+// domains) do not apply here.
+func (g *Guard) CheckName(name string) error {
+	n := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+	if n != "" && g.blockedName(n) {
+		return &BlockedError{Addr: name, Reason: ReasonBlocklist}
+	}
+	return nil
+}
+
+// blockedName reports whether a lower-case name without trailing dot is on
+// the blocklist.
+func (g *Guard) blockedName(name string) bool {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	if _, ok := g.blockHosts[name]; ok {
-		return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+		return true
 	}
 	for _, s := range g.blockSufx {
 		if strings.HasSuffix(name, s) || name == s[1:] {
-			return &BlockedError{Addr: host, Reason: ReasonBlocklist}
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 // CheckAddr applies the static address policy, the operator exemptions and
