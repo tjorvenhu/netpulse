@@ -36,6 +36,21 @@ export async function launch(renderer = "swiftshader") {
 export async function waitForGlobe(page, { settle = 1200 } = {}) {
   await page.waitForSelector('[data-globe-ready="true"]', { timeout: 60_000 });
   await page.waitForFunction(() => window.__harness?.data !== undefined || new URLSearchParams(location.search).get("data") === "loading", null, { timeout: 60_000 });
-  await page.waitForFunction(() => window.__harness?.renderer()?.world?.countries.length > 200, null, { timeout: 90_000 }).catch(() => undefined);
+  // The 2D map and the low tier stay at 1:110m (177 countries); the others
+  // switch to 1:50m (241) once it has loaded.
+  await page
+    .waitForFunction(
+      () => {
+        const renderer = window.__harness?.renderer();
+        const detailed = renderer?.profile
+          ? renderer.profile.geo !== "110m"
+          : new URLSearchParams(location.search).get("quality") !== "low" && !matchMedia("(pointer: coarse)").matches;
+        const wanted = detailed ? 200 : 150;
+        return renderer?.world?.countries.length > wanted;
+      },
+      null,
+      { timeout: 90_000 },
+    )
+    .catch(() => undefined);
   await page.waitForTimeout(settle);
 }

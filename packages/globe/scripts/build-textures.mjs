@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import sharp from "sharp";
+import { geoEquirectangular, geoPath } from "d3-geo";
 import { feature } from "topojson-client";
 import { sourceDir } from "./fetch-sources.mjs";
 
@@ -78,22 +79,18 @@ async function buildNight() {
   }
 }
 
+// d3-geo cuts the land polygons at the antimeridian. Drawing the raw rings
+// instead lets Chukotka's ring jump from +180 to -180, which under the
+// even-odd rule paints horizontal bands of "land" across the oceans.
 function landSvg(width, height) {
   const topology = require("world-atlas/land-50m.json");
   const land = feature(topology, topology.objects.land);
-  const parts = [];
-  const x = (lon) => (((lon + 180) / 360) * width).toFixed(2);
-  const y = (lat) => (((90 - lat) / 180) * height).toFixed(2);
-  const geometries = land.type === "FeatureCollection" ? land.features.map((f) => f.geometry) : [land.geometry];
-  for (const geometry of geometries) {
-    const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-    for (const polygon of polygons) {
-      for (const ring of polygon) {
-        parts.push("M" + ring.map(([lon, lat]) => `${x(lon)} ${y(lat)}`).join("L") + "Z");
-      }
-    }
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#000"/><path fill="#fff" fill-rule="evenodd" d="${parts.join("")}"/></svg>`;
+  const projection = geoEquirectangular()
+    .scale(width / (2 * Math.PI))
+    .translate([width / 2, height / 2])
+    .precision(0.1);
+  const d = geoPath(projection)(land);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="black"/><path fill="white" fill-rule="nonzero" d="${d}"/></svg>`;
 }
 
 async function buildAux() {
