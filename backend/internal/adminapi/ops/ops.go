@@ -51,6 +51,8 @@ func New(d core.Deps) *API {
 func (a *API) Mount(rt *httpx.Router) {
 	a.mountTargets(rt)
 	a.mountProviders(rt)
+	a.mountBlocklist(rt)
+	a.mountDiscovery(rt)
 }
 
 // route registers one handler behind a permission.

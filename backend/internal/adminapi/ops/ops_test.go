@@ -304,16 +304,23 @@ func TestMountWithoutDependencies(t *testing.T) {
 func TestHandlersWithoutDatabase(t *testing.T) {
 	a := New(core.Deps{})
 	for name, h := range map[string]httpx.HandlerFunc{"targets": a.listTargets, "pending": a.pendingTargets, "providers": a.listProviders,
-		"entities": a.listEntities} {
+		"entities": a.listEntities, "blocklist": a.listBlocklist, "sources": a.listSources, "runs": a.listRuns} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 		if rec.Code != 503 {
 			t.Errorf("%s: status %d", name, rec.Code)
 		}
 	}
-	for name, h := range map[string]httpx.HandlerFunc{"create target": a.createTarget, "create provider": a.createProvider} {
+	for name, c := range map[string]struct {
+		h    httpx.HandlerFunc
+		body string
+	}{
+		"create target":   {a.createTarget, `{"name":"X","slug":"xx","category":"service","host":"www.example.org","protocols":["ping"]}`},
+		"create provider": {a.createProvider, `{"name":"X","slug":"xx"}`},
+		"create block":    {a.createBlock, `{"kind":"hostname","value":"www.example.org","reason":"test"}`},
+	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader(`{"name":"X","slug":"xx","category":"service","host":"www.example.org","protocols":["ping"]}`)))
+		c.h.ServeHTTP(rec, httptest.NewRequest("POST", "/", strings.NewReader(c.body)))
 		if rec.Code != 503 {
 			t.Errorf("%s: status %d: %s", name, rec.Code, rec.Body.String())
 		}

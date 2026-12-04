@@ -696,11 +696,15 @@ func (a *API) updateTarget(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		before, oldHost, oldASN := snapshot(in), in.Host, in.ASN
+		// apply writes through the pointers of in, so the old ASN is copied.
+		before, oldHost, oldASN := snapshot(in), in.Host, int64(0)
+		if in.ASN != nil {
+			oldASN = *in.ASN
+		}
 		if err := apply(raw, &in); err != nil {
 			return err
 		}
-		moved := in.Host != oldHost || (in.ASN == nil) != (oldASN == nil) || (in.ASN != nil && *in.ASN != *oldASN)
+		moved := in.Host != oldHost || (in.ASN == nil) != (oldASN == 0) || (in.ASN != nil && *in.ASN != oldASN)
 		if err := a.checkTarget(ctx, tx, &in, moved); err != nil {
 			return err
 		}
