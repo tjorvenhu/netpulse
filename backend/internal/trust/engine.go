@@ -247,7 +247,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time, cfg Config, res *P
 
 	// Latency floors: pairs whose fastest result is below the floor are
 	// looked at closely; that is rarely more than a handful.
-	pairs, err := e.queryPairs(ctx, from7, from24, end)
+	pairs, err := e.queryPairs(ctx, from7, from24, end, refs)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +263,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time, cfg Config, res *P
 		if !ok {
 			continue
 		}
-		if p.Min7d >= 0 && p.Min7d < floor {
+		if p.Min >= 0 && p.Min < floor {
 			floors.add(pairKey(k[0].String(), k[1].String()), floor)
 			suspicious[k[1].String()] = true
 		}

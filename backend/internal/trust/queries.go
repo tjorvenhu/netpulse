@@ -349,20 +349,27 @@ func (e *Engine) queryAgreement(ctx context.Context, from, to time.Time, refs []
 
 // pairStat is what one node measured on one target.
 type pairStat struct {
-	Min7d    float64 // fastest successful result over the agreement window, -1 none
+	Min      float64 // fastest successful result, -1 none: over the agreement period for reference targets, 24 hours otherwise
 	Lat24h   int     // successful results with a latency in the last 24 hours
 	Stddev24 float64 // standard deviation of their latency
 }
 
-func (e *Engine) queryPairs(ctx context.Context, from7, from24, to time.Time) (map[[2]uuid.UUID]pairStat, error) {
+// queryPairs reads the agreement period only for reference targets, which
+// the primary key (target_id first) keeps cheap; everything else needs 24
+// hours.
+func (e *Engine) queryPairs(ctx context.Context, from7, from24, to time.Time, refs []string) (map[[2]uuid.UUID]pairStat, error) {
+	if len(refs) == 0 {
+		refs = []string{uuid.Nil.String()}
+	}
 	rows, err := e.ch.Query(ctx, `
 		SELECT toString(node_id), toString(target_id),
 		       toFloat64(ifNull(minIf(latency_ms, success = 1), -1)),
 		       countIf(started_at >= ? AND success = 1 AND isNotNull(latency_ms)),
 		       toFloat64(ifNull(stddevPopIf(latency_ms, started_at >= ? AND success = 1 AND isNotNull(latency_ms)), -1))
 		FROM measurements
-		WHERE started_at >= ? AND started_at < ?
-		GROUP BY node_id, target_id`, from24, from24, from7, to)
+		WHERE started_at < ? AND (started_at >= ?
+		      OR started_at >= ? AND target_id IN (SELECT toUUID(arrayJoin(?))))
+		GROUP BY node_id, target_id`, from24, from24, to, from24, from7, refs)
 	if err != nil {
 		return nil, fmt.Errorf("trust: node and target pairs: %w", err)
 	}
@@ -372,7 +379,7 @@ func (e *Engine) queryPairs(ctx context.Context, from7, from24, to time.Time) (m
 		var n, t string
 		var p pairStat
 		var lat uint64
-		if err := rows.Scan(&n, &t, &p.Min7d, &lat, &p.Stddev24); err != nil {
+		if err := rows.Scan(&n, &t, &p.Min, &lat, &p.Stddev24); err != nil {
 			return nil, fmt.Errorf("trust: scan pairs: %w", err)
 		}
 		p.Lat24h = int(lat)
