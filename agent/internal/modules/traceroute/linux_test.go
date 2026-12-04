@@ -267,6 +267,9 @@ func firstHopTrace(t *testing.T, m *Module, method string, paris bool) protocol.
 // default gateway. This exercises the socket error queue (and the raw socket
 // parser) with real ICMP errors.
 func TestLinuxTimeExceeded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits a second per variant for the ICMP rate limit of the router")
+	}
 	gw := defaultGateway(t)
 	type variant struct {
 		name   string
@@ -309,6 +312,9 @@ func TestLinuxTimeExceeded(t *testing.T) {
 // case on the Internet and must give a hop with fewer replies than probes, not
 // a wrong responder and not a wrong round trip time.
 func TestLinuxRateLimitedHop(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits a second per variant for the ICMP rate limit of the router")
+	}
 	gw := defaultGateway(t)
 	for _, method := range []string{"icmp", "udp", "tcp"} {
 		for _, paris := range []bool{true, false} {
