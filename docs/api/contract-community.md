@@ -59,6 +59,8 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | GET `/community/needs` | `CoverageNeed[]` including closed, with pledges | `community.read` |
 | POST `/community/recompute` | run id | `community.write`. Recomputes scores, awards and needs now |
 | GET `/community/stats` | totals, growth per week, score distribution | `community.read` |
+| GET `/community/runs?limit=&cursor=` | `CommunityRun[]`, newest first | `community.read` |
+| GET `/community/runs/{id}` | `CommunityRun` for the run id of POST `/community/recompute`. 404 for an unknown id. A run is listed once it has ended | `community.read` |
 
 Roles: `analyst` and above hold `community.read`; `operator` and above hold `community.write`.
 

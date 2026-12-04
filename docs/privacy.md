@@ -182,7 +182,9 @@ statement for their installation.
 - Blocklist entries and reports.
 
 These are visible to signed-in staff of the installation with the role `analyst` or higher, and
-to the owner for their own nodes.
+to the owner for their own nodes. Staff with `nodes.read` also see the address and location
+history of a node (`GET /api/admin/v1/nodes/{id}/networks` and `/locations`), for Sybil analysis
+and abuse handling. The owner does not get the history through the contributor API.
 
 ### Public
 
@@ -205,22 +207,22 @@ Full tables: `architecture/data-retention.md`. The values that matter for person
 
 | Data | Kept |
 |---|---|
-| Current address and location of a node | while the node is active. Cleared when the owner deletes the node, and 30 days after retirement or revocation (proposed) |
-| Address history (`node_networks`) | 90 days (proposed) |
-| Location history (`node_locations`) | 400 days (proposed) |
+| Current address and location of a node | while the node is active. Cleared when the owner deletes the node, and 30 days after retirement or revocation (cleanup job) |
+| Address history (`node_networks`) | 90 days |
+| Location history (`node_locations`) | 400 days, the newest row of a node always |
 | Raw results with node ID | 7 days |
 | Traceroutes | 30 days |
 | Agent metrics per heartbeat | 30 days |
 | Hourly statistics per node | 2 years |
 | Aggregates without node ID | 30 days to unlimited, depending on resolution |
-| Sessions | 30 days after expiry (proposed) |
-| Audit log | 400 days (proposed) |
-| Reports | 2 years after resolution (proposed) |
+| Sessions | 30 days after expiry or revocation |
+| Audit log | 400 days, `retention.audit_log_days` (90 to 3650) |
+| Reports | 2 years after resolution |
 | Account | until deleted |
 
-The expiry of ClickHouse data is enforced by table TTLs and works today in the schema. The
-expiry of PostgreSQL rows needs a cleanup job that is planned for phase 4. Until it exists,
-PostgreSQL rows are removed only by the deletion procedures below. Backups keep data until they
+The expiry of ClickHouse data is enforced by table TTLs. PostgreSQL rows expire through the
+cleanup job of the scheduler role (`backend/internal/cleanup`), once an hour, and through the
+deletion procedures below. Backups keep data until they
 expire themselves (`operations/backup-restore.md`).
 
 ## Legal basis: an engineering view

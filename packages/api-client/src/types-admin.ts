@@ -891,11 +891,40 @@ export interface NodeLoad {
   requests_per_min: number;
 }
 
+export interface NodeLocationObservation {
+  accuracy_km: number | null;
+  city: string;
+  confidence: number;
+  continent: string | null;
+  country: string | null;
+  id: string;
+  latitude: number | null;
+  longitude: number | null;
+  observed_at: string;
+  region_code: string;
+  region_name: string;
+  source: string;
+  timezone: string;
+}
+
 export interface NodeNameEntry {
   name: string;
   reason: string;
   valid_from: string;
   valid_to: string | null;
+}
+
+export interface NodeNetworkObservation {
+  as_name: string;
+  asn: number | null;
+  id: string;
+  ip: string;
+  ip_version: number;
+  isp: string;
+  network_type: string;
+  observed_at: string;
+  prefix: string | null;
+  source: string;
 }
 
 export interface NodeOverBudget {
