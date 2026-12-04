@@ -134,9 +134,16 @@ func AsError(err error) *Error {
 func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 	e := AsError(err)
 	log := LoggerFrom(r.Context())
-	if e.Status >= 500 && !errors.Is(err, context.Canceled) {
+	switch {
+	case e.Status >= 500 && !errors.Is(err, context.Canceled):
 		log.LogAttrs(r.Context(), slog.LevelError, "request failed", slog.String("code", e.Code),
 			slog.String("path", r.URL.Path), slog.Any("error", err))
+	case e.Err != nil:
+		// A client error with a cause from below (a ClickHouse cap, for
+		// example): the client sees only the detail, the operator needs the
+		// cause to tell a heavy query from a struggling server.
+		log.LogAttrs(r.Context(), slog.LevelWarn, "request refused", slog.String("code", e.Code),
+			slog.String("path", r.URL.Path), slog.Any("error", e.Err))
 	}
 	if sw, ok := w.(*statusWriter); ok && sw.status != 0 {
 		return // the response has started (stream); nothing sensible can be written

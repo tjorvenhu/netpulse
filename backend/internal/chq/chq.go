@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -76,13 +77,15 @@ func (c *Client) context(ctx context.Context) (context.Context, context.CancelFu
 	})), cancel
 }
 
+const codeMemoryLimitExceeded = 241
+
 // ClickHouse exception codes that mean "the query hit a cap".
 var capCodes = map[int32]bool{
-	158: true, // TOO_MANY_ROWS
-	159: true, // TIMEOUT_EXCEEDED
-	241: true, // MEMORY_LIMIT_EXCEEDED
-	307: true, // TOO_MANY_BYTES
-	396: true, // TOO_MANY_ROWS_OR_BYTES
+	158:                     true, // TOO_MANY_ROWS
+	159:                     true, // TIMEOUT_EXCEEDED
+	codeMemoryLimitExceeded: true,
+	307:                     true, // TOO_MANY_BYTES
+	396:                     true, // TOO_MANY_ROWS_OR_BYTES
 }
 
 // ErrTooExpensive is the answer to a query that hit a cap.
@@ -97,8 +100,19 @@ func Err(err error) error {
 	}
 	var ex *clickhouse.Exception
 	if errors.As(err, &ex) {
+		// "Memory limit (total) exceeded" is the whole server running out of
+		// memory, not this query being too big: the same request works a
+		// moment later. Telling the client to narrow its query would be wrong.
+		if ex.Code == codeMemoryLimitExceeded && strings.Contains(ex.Message, "(total)") {
+			u := httpx.Unavailable("The measurement store is busy. Try again in a moment.")
+			u.RetryAfter = 5
+			u.Err = err
+			return u
+		}
 		if capCodes[ex.Code] {
-			return ErrTooExpensive
+			e := *ErrTooExpensive
+			e.Err = err
+			return &e
 		}
 		return fmt.Errorf("chq: %w", err)
 	}
