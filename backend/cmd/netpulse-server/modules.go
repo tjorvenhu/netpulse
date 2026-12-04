@@ -3,16 +3,23 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
+	"github.com/tjorvenhu/netpulse/backend/internal/incidents"
 	"github.com/tjorvenhu/netpulse/backend/internal/ingest"
 	"github.com/tjorvenhu/netpulse/backend/internal/installer"
+	"github.com/tjorvenhu/netpulse/backend/internal/intelligence"
+	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/loop"
 	"github.com/tjorvenhu/netpulse/backend/internal/naming"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
@@ -109,6 +116,30 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		a.notify = engine
 		mods = append(mods, module{name: "notify", run: engine.Run})
 	}
+
+	// Detectors and incident correlation. Both read their thresholds from
+	// system_settings (intelligence.*, incidents.*) at every pass and run
+	// single-flight across processes through PostgreSQL advisory locks.
+	// Platform health is derived from the data (age of the newest
+	// measurement, nodes that went offline together). Diagnostics stay off
+	// until the scheduler implements incidents.Diagnostics.
+	if a.cfg.Has(config.RoleIntelligence) {
+		instance, _ := os.Hostname()
+		det := intelligence.New(intelligence.Deps{
+			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "intelligence"),
+			Now: a.clock.Now, Events: a.bus, Instance: instance,
+		})
+		eng := incidents.New(incidents.Deps{
+			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "incidents"),
+			Now: a.clock.Now, Events: a.bus, Instance: instance,
+		})
+		a.intelligence, a.incidents = det, eng
+		a.health.Register("intelligence", loopHealth(a.clock.Now, det.Status, func() time.Duration { return det.Config().Interval }))
+		a.health.Register("incidents", loopHealth(a.clock.Now, eng.Status, func() time.Duration { return eng.Config().Interval }))
+		a.metrics.MustRegister(loopCollector{det.Status, det.BaselineStatus, eng.Status})
+		mods = append(mods, module{name: "intelligence", run: det.Run}, module{name: "incidents", run: eng.Run})
+	}
+
 	var (
 		resolver     geoip.Resolver         = geo
 		locationCode nodes.LocationCodeFunc = naming.LocationCode
@@ -208,6 +239,67 @@ func geoHealth(geo *geoip.Service) health.Check {
 			return health.Status{State: health.StateDegraded, Detail: strings.Join(problems, "; "), Metrics: map[string]float64{"providers_ok": float64(ok)}}
 		}
 		return health.Status{State: health.StateOK, Metrics: map[string]float64{"providers_ok": float64(ok)}}
+	}
+}
+
+// loopHealth reports a loop of the intelligence role. A process that does
+// not hold the advisory lock skips its passes; that is normal while another
+// process evaluates.
+func loopHealth(now func() time.Time, status func() loop.Status, interval func() time.Duration) health.Check {
+	return func(context.Context) health.Status {
+		s := status()
+		m := map[string]float64{"runs": float64(s.Runs), "errors": float64(s.Errors), "skipped_locked": float64(s.SkippedLocked),
+			"items": float64(s.Items), "last_duration_seconds": s.LastDuration.Seconds()}
+		if v, ok := s.Details["open_anomalies"].(int); ok {
+			m["open_anomalies"] = float64(v)
+		}
+		if v, ok := s.Details["open_incidents"].(int); ok {
+			m["open_incidents"] = float64(v)
+		}
+		late := 3 * interval()
+		switch {
+		case s.Runs == 0:
+			if s.SkippedLocked > 0 {
+				return health.Status{State: health.StateOK, Detail: "another process holds the lock", Metrics: m}
+			}
+			return health.Status{State: health.StateUnknown, Detail: "no pass yet", Metrics: m}
+		case s.LastError != "" && s.LastRunAt.After(s.LastSuccessAt):
+			return health.Status{State: health.StateFailing, Detail: "last pass failed: " + s.LastError, Metrics: m}
+		case now().Sub(s.LastRunAt) > late && s.SkippedLocked == 0:
+			return health.Status{State: health.StateDegraded, Detail: "no pass for more than three intervals", Metrics: m}
+		}
+		if paused, _ := s.Details["paused"].(bool); paused {
+			return health.Status{State: health.StateDegraded, Detail: "detectors paused by a platform problem", Metrics: m}
+		}
+		return health.Status{State: health.StateOK, Metrics: m}
+	}
+}
+
+var (
+	loopRunsDesc     = prometheus.NewDesc("netpulse_intelligence_loop_runs_total", "Passes run by this process.", []string{"loop"}, nil)
+	loopErrorsDesc   = prometheus.NewDesc("netpulse_intelligence_loop_errors_total", "Passes that failed.", []string{"loop"}, nil)
+	loopSkippedDesc  = prometheus.NewDesc("netpulse_intelligence_loop_skipped_locked_total", "Passes skipped because another process held the lock.", []string{"loop"}, nil)
+	loopDurationDesc = prometheus.NewDesc("netpulse_intelligence_loop_last_duration_seconds", "Duration of the last pass.", []string{"loop"}, nil)
+	loopItemsDesc    = prometheus.NewDesc("netpulse_intelligence_loop_items", "Items evaluated in the last pass.", []string{"loop"}, nil)
+)
+
+// loopCollector exports the state of the intelligence loops.
+type loopCollector []func() loop.Status
+
+func (c loopCollector) Describe(ch chan<- *prometheus.Desc) {
+	for _, d := range []*prometheus.Desc{loopRunsDesc, loopErrorsDesc, loopSkippedDesc, loopDurationDesc, loopItemsDesc} {
+		ch <- d
+	}
+}
+
+func (c loopCollector) Collect(ch chan<- prometheus.Metric) {
+	for _, status := range c {
+		s := status()
+		ch <- prometheus.MustNewConstMetric(loopRunsDesc, prometheus.CounterValue, float64(s.Runs), s.Name)
+		ch <- prometheus.MustNewConstMetric(loopErrorsDesc, prometheus.CounterValue, float64(s.Errors), s.Name)
+		ch <- prometheus.MustNewConstMetric(loopSkippedDesc, prometheus.CounterValue, float64(s.SkippedLocked), s.Name)
+		ch <- prometheus.MustNewConstMetric(loopDurationDesc, prometheus.GaugeValue, s.LastDuration.Seconds(), s.Name)
+		ch <- prometheus.MustNewConstMetric(loopItemsDesc, prometheus.GaugeValue, float64(s.Items), s.Name)
 	}
 }
 
