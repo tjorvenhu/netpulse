@@ -19,6 +19,7 @@ import type {
   LeaderboardEntry,
   LeaderboardPeriod,
   NeedLevel,
+  ProfileExposure,
   PublicContributor,
 } from '../types-community';
 import { achievementProgress, achievementRules, orderAwards, publicContext } from './achievements';
@@ -38,6 +39,8 @@ import { countryByCode, countryName, distanceKm } from './geo';
 import { bodyObject, conflict, invalid, notFound, param, problem, stringField, validation, type Ctx, type Reply } from './http';
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoContributor, World } from './model';
+import { nameProblem } from './names';
+import { isMember, operators } from './privacy';
 import { emptyLive, nextId, touch } from './world';
 import { DAY, iso, MINUTE, rngFor, round } from './rng';
 import { dailySeries } from './timeseries';
@@ -601,7 +604,30 @@ export function dashboard(ctx: Ctx): Reply<ContributorDashboard> {
         return entry ? [{ need: withPledge(ctx, entry), created_at: pledge.created_at, status: pledge.status }] : [];
       }),
       history,
+      exposure: exposure(world, me),
     },
+  };
+}
+
+/** Countries and networks of the public nodes of a contributor in which nobody else runs a community node. */
+function exposure(world: World, contributor: DemoContributor): ProfileExposure {
+  const operatorOf = operators(world);
+  const own = ownNodes(world, contributor).filter(
+    (node) => node.status !== 'retired' && node.status !== 'revoked' && !isHiddenNode(world, node.id),
+  );
+  const mine = new Set(own.map((node) => operatorOf.get(node.id)));
+  const others = new Set<string>();
+  for (const node of world.nodes) {
+    if (node.ownership === 'platform' || !isMember(node) || mine.has(operatorOf.get(node.id))) continue;
+    if (node.country) others.add(`c:${node.country}`);
+    if (node.asn !== null) others.add(`a:${node.asn}`);
+  }
+  const { countries, asns } = places(own);
+  return {
+    countries: countries.filter((code) => !others.has(`c:${code}`)),
+    networks: asns
+      .filter((asn) => !others.has(`a:${asn}`))
+      .map((asn) => ({ asn, name: world.networkByAsn.get(asn)?.name ?? `AS${asn}` })),
   };
 }
 
@@ -613,13 +639,21 @@ export function saveProfile(ctx: Ctx): Reply<ContributorProfileSettings> {
   const body = bodyObject(ctx);
   const handle = stringField(body, 'handle').toLowerCase();
   const displayName = stringField(body, 'display_name');
-  const errors: { field: string; message: string }[] = [];
+  const errors: { field: string; message: string; code?: string }[] = [];
   if (!/^[a-z0-9-]{3,30}$/.test(handle)) {
     errors.push({ field: 'handle', message: 'Use 3 to 30 characters: a to z, 0 to 9 and the hyphen.' });
   } else if (RESERVED_HANDLES.has(handle)) {
     errors.push({ field: 'handle', message: 'This handle is reserved.' });
   }
-  if (displayName.length > 60) errors.push({ field: 'display_name', message: 'Use at most 60 characters.' });
+  const nameRefused =
+    displayName !== '' && displayName !== me.profile.display_name
+      ? nameProblem(displayName, 'display name', [...RESERVED_HANDLES])
+      : null;
+  if (displayName.length > 60) {
+    errors.push({ field: 'display_name', message: 'Use at most 60 characters.' });
+  } else if (nameRefused) {
+    errors.push({ field: 'display_name', message: nameRefused.message, code: nameRefused.fieldCode });
+  }
   if (stringField(body, 'bio').length > 280) errors.push({ field: 'bio', message: 'Use at most 280 characters.' });
   const website = stringField(body, 'website');
   if (website !== '' && !/^https:\/\/[^\s]+$/.test(website)) {

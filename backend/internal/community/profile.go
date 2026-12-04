@@ -17,6 +17,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/namecheck"
 )
 
 const (
@@ -28,27 +30,8 @@ const (
 
 var handlePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$`)
 
-// Words that suggest an official role. A handle or display name may not
-// contain them as a word, and may not start or end with them.
-var impersonationWords = []string{
-	"admin", "administrator", "moderator", "mod", "official", "support", "staff", "team", "security",
-	"sysop", "root", "system", "helpdesk", "abuse", "noc", "postmaster", "webmaster", "hostmaster",
-}
-
-// A short list of words that are refused anywhere in a handle.
-var abuseWords = []string{"nazi", "hitler", "fuck", "shit", "porn", "rape", "kkk", "nigg", "faggot", "cunt"}
-
-func squash(s string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// handleProblem returns why a handle cannot be used, or "".
+// handleProblem returns why a handle cannot be used, or "". The table
+// reserved_handles is checked later, by exact match.
 func (s *Service) handleProblem(handle string) string {
 	if !handlePattern.MatchString(handle) {
 		return "The handle must have 3 to 30 characters: a to z, 0 to 9 and hyphens, with a letter or digit at both ends."
@@ -56,39 +39,21 @@ func (s *Service) handleProblem(handle string) string {
 	if strings.Contains(handle, "--") {
 		return "The handle must not contain two hyphens in a row."
 	}
-	return s.nameProblem(handle, "handle")
+	return s.nameProblem(handle, "handle", nil).Message
 }
 
-// nameProblem checks a handle or a display name against the brand name and
-// the embedded lists.
-func (s *Service) nameProblem(name, what string) string {
-	flat := squash(name)
-	brands := []string{"netpulse"}
-	if b := squash(s.opts.BrandName); len(b) >= 3 {
-		brands = append(brands, b)
+// nameProblem checks a handle or a display name against the brand name, the
+// role words, the refused words and the reserved names, look-alikes folded.
+func (s *Service) nameProblem(name, what string, reserved []string) namecheck.Problem {
+	return namecheck.Check(name, namecheck.Options{Subject: what, BrandName: s.opts.BrandName, Reserved: reserved})
+}
+
+func reservedNames(ctx context.Context, q rowQuerier) ([]string, error) {
+	var names []string
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(handle::text), '{}') FROM reserved_handles`).Scan(&names); err != nil {
+		return nil, fmt.Errorf("community: reserved names: %w", err)
 	}
-	for _, b := range brands {
-		if strings.Contains(flat, b) {
-			return fmt.Sprintf("The %s must not contain the name of the platform.", what)
-		}
-	}
-	for _, w := range abuseWords {
-		if strings.Contains(flat, w) {
-			return fmt.Sprintf("This %s is not allowed.", what)
-		}
-	}
-	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	for _, w := range impersonationWords {
-		for _, word := range words {
-			if word == w {
-				return fmt.Sprintf("The %s must not suggest an official role.", what)
-			}
-		}
-		if len(w) >= 5 && (strings.HasPrefix(flat, w) || strings.HasSuffix(flat, w)) {
-			return fmt.Sprintf("The %s must not suggest an official role.", what)
-		}
-	}
-	return ""
+	return names, nil
 }
 
 // cleanText removes control characters. Line breaks survive only where
@@ -232,8 +197,8 @@ func (s *Service) handlePutProfile(w http.ResponseWriter, r *http.Request, u Use
 	if old != nil {
 		next = *old
 	}
-	var errs []fieldError
-	bad := func(field, msg string) { errs = append(errs, fieldError{field, msg}) }
+	var errs []codedFieldError
+	bad := func(field, msg string) { errs = append(errs, codedFieldError{Field: field, Message: msg}) }
 
 	if in.Handle != nil {
 		next.Handle = strings.ToLower(strings.TrimSpace(*in.Handle))
@@ -256,10 +221,20 @@ func (s *Service) handlePutProfile(w http.ResponseWriter, r *http.Request, u Use
 			bad("display_name", "The display name must be plain text without markup.")
 		case utf8.RuneCountInString(v) > maxDisplayNameLen:
 			bad("display_name", fmt.Sprintf("The display name must have at most %d characters.", maxDisplayNameLen))
-		case v != "" && s.nameProblem(v, "display name") != "":
-			bad("display_name", s.nameProblem(v, "display name"))
-		default:
+		case v == "" || (old != nil && v == old.DisplayName):
+			// unchanged names stay, also when the lists grew since
 			next.DisplayName = v
+		default:
+			reserved, err := reservedNames(ctx, tx)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if p := s.nameProblem(v, "display name", reserved); !p.OK() {
+				errs = append(errs, codedFieldError{Field: "display_name", Message: p.Message, Code: p.FieldCode()})
+			} else {
+				next.DisplayName = v
+			}
 		}
 	}
 	if in.Bio != nil {
@@ -295,7 +270,7 @@ func (s *Service) handlePutProfile(w http.ResponseWriter, r *http.Request, u Use
 		bad("on_leaderboard", "A profile must be public to be listed in the rankings.")
 	}
 	if len(errs) > 0 {
-		invalid(w, "The profile is not valid.", errs...)
+		writeCodedProblem(w, http.StatusBadRequest, "validation", "The profile is not valid.", errs...)
 		return
 	}
 

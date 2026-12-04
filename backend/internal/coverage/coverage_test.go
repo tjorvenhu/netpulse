@@ -419,7 +419,11 @@ func TestBuildSnapshot(t *testing.T) {
 		Node{ID: "h", Online: true, Country: "DE", Lat: 50.2, Lon: 8.7, HasLocation: true, ASN: 2, NetworkType: "RES", Hidden: true},
 		Node{ID: "i", Online: true, Country: "DE", Lat: 50.11, Lon: 8.68, HasLocation: true, ASN: 6, NetworkType: "DC", HasIPv6: true, Anchor: true},
 	)
-	rows := BuildSnapshot(nodes)
+	rows := BuildSnapshot(nodes, nil)
+	// The privacy columns have their own test.
+	for i := range rows {
+		rows[i].PrivacyVersion, rows[i].CommunityNodes, rows[i].Operators, rows[i].CellCommunity, rows[i].CellOperators = 0, 0, nil, nil, nil
+	}
 	// Raw 1 degree cells (row from the south pole times 360 plus column
 	// from the date line), online nodes only, no merge: Iceland's single
 	// node is in its cell. Frankfurt (50.1, 8.6) is row 140, column 188.
@@ -444,12 +448,47 @@ func TestBuildSnapshot(t *testing.T) {
 	}
 
 	// Several online nodes in one cell are one entry with their count.
-	two := BuildSnapshot([]Node{
+	two := BuildSnapshot(nil, nil)
+	if len(two) != 0 {
+		t.Errorf("an empty fleet has rows: %+v", two)
+	}
+	two = BuildSnapshot([]Node{
 		{ID: "x", Online: true, Country: "DE", Lat: 50.1, Lon: 8.6, HasLocation: true, NetworkType: "RES"},
 		{ID: "y", Online: true, Country: "DE", Lat: 50.9, Lon: 8.1, HasLocation: true, NetworkType: "RES"},
-	})
+	}, nil)
 	if len(two) != 1 || !slices.Equal(two[0].Cells, []uint32{140*360 + 188}) || !slices.Equal(two[0].CellCounts, []uint16{2}) {
 		t.Errorf("two nodes in one cell: %+v", two)
+	}
+}
+
+func TestBuildSnapshotPrivacyColumns(t *testing.T) {
+	key := []byte("snapshot key")
+	node := func(id, operator string, platform, online bool, lat float64) Node {
+		return Node{ID: id, Online: online, Country: "DE", Lat: lat, Lon: 8.6, HasLocation: true, NetworkType: "RES",
+			Operator: operator, Platform: platform, Member: true}
+	}
+	rows := BuildSnapshot([]Node{
+		node("a", "u:1", false, true, 50.1), node("b", "u:1", false, true, 50.2), node("c", "u:2", false, true, 52.5),
+		node("d", "", true, true, 50.3), node("e", "u:3", false, false, 50.4),
+	}, key)
+	if len(rows) != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	r := rows[0]
+	t1, t2, t3 := OperatorToken(key, "u:1"), OperatorToken(key, "u:2"), OperatorToken(key, "u:3")
+	if r.PrivacyVersion != SnapshotPrivacyVersion || r.CommunityNodes != 4 || len(r.Operators) != 3 ||
+		!slices.Contains(r.Operators, t1) || !slices.Contains(r.Operators, t2) || !slices.Contains(r.Operators, t3) {
+		t.Errorf("row: version %d, community %d, operators %v", r.PrivacyVersion, r.CommunityNodes, r.Operators)
+	}
+	// Online nodes per cell: Frankfurt holds a, b and the platform node d,
+	// Berlin holds c. The offline node e is in no cell.
+	if !slices.Equal(r.CellCounts, []uint16{3, 1}) || !slices.Equal(r.CellCommunity, []uint16{2, 1}) ||
+		!slices.Equal(r.CellOperators[0], []uint64{t1}) || !slices.Equal(r.CellOperators[1], []uint64{t2}) {
+		t.Errorf("cells %v counts %v community %v operators %v", r.Cells, r.CellCounts, r.CellCommunity, r.CellOperators)
+	}
+	// Another key gives other tokens: snapshots cannot be matched.
+	if OperatorToken([]byte("another key"), "u:1") == t1 {
+		t.Error("tokens do not depend on the key")
 	}
 }
 
@@ -634,6 +673,10 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'ping', 60, 5000, 'global_refere
 		fmt.Sprintf("DE EU RES online=2 total=2 v6=1 asns=1 cells=[%d %d] counts=[1 1]", 140*360+188, 140*360+189),
 		fmt.Sprintf("FR EU MOB online=1 total=2 v6=1 asns=1 cells=[%d] counts=[1]", 138*360+182),
 		"US NA UNK online=1 total=1 v6=0 asns=0 cells=[] counts=[]",
+	}
+	var version uint8
+	if err := ch.QueryRow(ctx, `SELECT min(privacy_version) FROM coverage_snapshots`).Scan(&version); err != nil || version != SnapshotPrivacyVersion {
+		t.Errorf("snapshot rows carry privacy version %d (%v), want %d", version, err, SnapshotPrivacyVersion)
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("snapshot rows:\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))

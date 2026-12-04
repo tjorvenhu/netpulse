@@ -33,6 +33,17 @@ export interface Meta {
   sources?: SourceRef[];
   /** True only when the server runs with NETPULSE_DEMO_MODE. The UI must label all data. */
   demo?: boolean;
+  /** Set when the response withholds groups that are too small to publish. */
+  privacy?: PrivacyNote;
+}
+
+/**
+ * Groups below `min_group` nodes or `min_group` operators are left out of a breakdown or merged
+ * into a coarser one (docs/api/privacy-aggregation.md). `suppressed` counts them for one response.
+ */
+export interface PrivacyNote {
+  min_group: number;
+  suppressed: number;
 }
 
 export interface Freshness {
@@ -72,7 +83,8 @@ export interface Problem {
   detail?: string;
   /** Stable machine code, e.g. "not_found", "validation", "rate_limited", "unauthenticated", "forbidden", "mfa_required". */
   code: string;
-  errors?: { field: string; message: string }[];
+  /** `code` is set where clients translate the message, e.g. "reserved_name", "name_not_allowed". */
+  errors?: { field: string; message: string; code?: string }[];
   retry_after_sec?: number;
 }
 
@@ -304,6 +316,8 @@ export interface CountryState {
   loss_pct: number | null;
   ipv6_node_share: number | null;
   incidents: number;
+  /** True when the country is too small to describe: counts are 0 and mean withheld. */
+  suppressed?: boolean;
 }
 
 export interface GlobeBgpEvent {
@@ -473,6 +487,8 @@ export interface NetworkSummary {
   loss_pct: number | null;
   prefixes_v4: number | null;
   prefixes_v6: number | null;
+  /** True when the network is too small to describe: nodes_online is 0 and means withheld. */
+  suppressed?: boolean;
 }
 
 export interface NetworkDetail extends NetworkSummary {

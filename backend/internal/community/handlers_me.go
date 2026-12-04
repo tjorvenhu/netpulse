@@ -21,6 +21,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 type nodeStatsJSON struct {
@@ -708,7 +709,12 @@ func (s *Service) handleCreatePledge(w http.ResponseWriter, r *http.Request, u U
 		return
 	}
 	s.cache.clear()
-	s.writeJSON(w, http.StatusCreated, pledgeJSON{Need: needView(needs[0], counts, map[string]bool{needID: true}), CreatedAt: createdAt, Status: "open"}, nil)
+	g, err := s.gate(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeJSON(w, http.StatusCreated, pledgeJSON{Need: needView(needs[0], counts, map[string]bool{needID: true}, g), CreatedAt: createdAt, Status: "open"}, nil)
 }
 
 func (s *Service) handleDeletePledge(w http.ResponseWriter, r *http.Request, u User) {
@@ -731,7 +737,7 @@ func (s *Service) handleDeletePledge(w http.ResponseWriter, r *http.Request, u U
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Service) ownPledges(ctx context.Context, userID string, counts map[string]int) ([]pledgeJSON, error) {
+func (s *Service) ownPledges(ctx context.Context, userID string, counts map[string]int, g *privacy.Gate) ([]pledgeJSON, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+needCols("n.")+`, p.created_at, p.status
 		FROM coverage_pledges p JOIN coverage_needs n ON n.id = p.need_id
 		WHERE p.user_id = $1::uuid ORDER BY p.created_at DESC LIMIT 100`, userID)
@@ -746,7 +752,7 @@ func (s *Service) ownPledges(ctx context.Context, userID string, counts map[stri
 		if err != nil {
 			return nil, fmt.Errorf("community: own pledges: %w", err)
 		}
-		p.Need = needView(need, counts, map[string]bool{need.ID: p.Status == "open"})
+		p.Need = needView(need, counts, map[string]bool{need.ID: p.Status == "open"}, g)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -803,6 +809,9 @@ type dashboardJSON struct {
 	Suggestions  []needJSON            `json:"suggestions"`
 	Pledges      []pledgeJSON          `json:"pledges"`
 	History      []series              `json:"history"`
+	// Exposure names the groups in which the contributor is the only
+	// operator: the website warns before the profile lists them.
+	Exposure *exposureJSON `json:"exposure"`
 }
 
 func (s *Service) handleDashboard(w http.ResponseWriter, r *http.Request, u User) {
@@ -822,6 +831,9 @@ func (s *Service) dashboard(ctx context.Context, userID string) (*dashboardJSON,
 	}
 	d := &dashboardJSON{}
 	if d.Profile, err = s.loadProfile(ctx, s.pool, userID, st, false); err != nil {
+		return nil, err
+	}
+	if d.Exposure, err = s.exposure(ctx, userID); err != nil {
 		return nil, err
 	}
 	if d.Nodes, err = s.ownNodes(ctx, userID, ""); err != nil {
@@ -972,12 +984,16 @@ func (s *Service) dashboard(ctx context.Context, userID string) (*dashboardJSON,
 	if err != nil {
 		return nil, err
 	}
+	g, err := s.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
 	closed, err := queryNeeds(ctx, s.pool, `WHERE status = 'closed' AND closed_by_node_id IN (SELECT id FROM nodes WHERE owner_user_id = $1::uuid)
 		ORDER BY closed_at DESC LIMIT 50`, userID)
 	if err != nil {
 		return nil, err
 	}
-	d.Impact.NeedsClosed = needViews(closed, counts, mine)
+	d.Impact.NeedsClosed = needViews(closed, counts, mine, g)
 
 	// Suggestions: own countries first, then near, then the top priorities.
 	open, err := queryNeeds(ctx, s.pool, `WHERE status = 'open'`)
@@ -989,8 +1005,8 @@ func (s *Service) dashboard(ctx context.Context, userID string) (*dashboardJSON,
 		own = append(own, c)
 	}
 	sort.Strings(own)
-	d.Suggestions = needViews(SuggestNeeds(open, own, 8), counts, mine)
-	if d.Pledges, err = s.ownPledges(ctx, userID, counts); err != nil {
+	d.Suggestions = needViews(SuggestNeeds(open, own, 8), counts, mine, g)
+	if d.Pledges, err = s.ownPledges(ctx, userID, counts, g); err != nil {
 		return nil, err
 	}
 

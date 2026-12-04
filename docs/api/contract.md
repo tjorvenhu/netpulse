@@ -36,6 +36,13 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 - API keys: `Authorization: Bearer np_<prefix>_<secret>`.
 - Public responses never contain node IP addresses, hostnames, exact coordinates of community
   nodes, owner data or internal node names. Public node data is aggregated (`ProbeCell`).
+- Minimum group: a breakdown by country, region, continent, network or network type leaves out
+  groups below `NETPULSE_PRIVACY_MIN_GROUP` community nodes or operators. `meta.privacy =
+  {min_group, suppressed}` says how many groups an answer withheld. `CountryState.suppressed` and
+  `NetworkSummary.suppressed` mark entries that are listed without their numbers: their counts are
+  0 and mean withheld, never "no nodes" (`privacy-aggregation.md`).
+- Field errors of a `Problem` may carry a `code` for messages that clients translate, today
+  `reserved_name` and `name_not_allowed` for handles and display names.
 
 ## Public API (`/api/v1`)
 

@@ -438,6 +438,7 @@ export interface PasswordResetRequest {
 }
 
 export interface ProblemField {
+  code?: string;
   field: string;
   message: string;
 }

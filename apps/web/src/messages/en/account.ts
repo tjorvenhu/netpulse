@@ -61,6 +61,9 @@ export const auth = {
     tooLong: 'Use at most 128 characters.',
     required: 'This field is required.',
     email: 'Enter a valid email address.',
+    reservedName:
+      'This name is reserved. It must not look like the name of the platform or an official role such as admin or support.',
+    nameNotAllowed: 'This name is not allowed.',
   },
 };
 
@@ -321,6 +324,12 @@ export const account = {
     publishConfirm: 'Publish your profile?',
     publishText: 'Your handle and the details you switched on become visible to everyone. You can switch them off at any time.',
     publish: 'Publish',
+    exposureConfirm: 'Show where you are the only operator?',
+    exposureCountries:
+      'You are the only operator in {list}. With the list of countries public, everyone can tell that the nodes there are yours.',
+    exposureNetworks:
+      'You are the only operator in {list}. With the list of networks public, everyone can tell that the nodes there are yours.',
+    exposureShow: 'Show anyway',
     previewTitle: 'What others see',
     previewPrivate: 'Nothing. The profile is private.',
     previewHandle: 'Handle and display name',

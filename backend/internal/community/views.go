@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // SQL conditions on the alias n of table nodes. They mirror
@@ -64,14 +66,38 @@ type needJSON struct {
 	Lat          *float64 `json:"lat"`
 	Lon          *float64 `json:"lon"`
 	PledgedByMe  *bool    `json:"pledged_by_me,omitempty"`
+	// Suppressed is true when the nodes of the scope are a group below the
+	// minimum (package privacy): nodes_current is then 0 and means withheld.
+	Suppressed bool `json:"suppressed,omitempty"`
 }
 
-// needView converts a row. mine is nil for anonymous callers.
-func needView(r NeedRow, pledges map[string]int, mine map[string]bool) needJSON {
+// needGroup is the privacy group of the scope of a need.
+func needGroup(r NeedRow) privacy.Key {
+	switch r.ScopeType {
+	case "region":
+		return privacy.Region(r.Country, r.RegionCode)
+	case "asn":
+		if r.Country == "" {
+			return privacy.ASN(r.ASN)
+		}
+		return privacy.CountryASN(r.Country, r.ASN)
+	case "access_type":
+		return privacy.CountryType(r.Country, r.NetworkType)
+	}
+	return privacy.Country(r.Country)
+}
+
+// needView converts a row. mine is nil for anonymous callers. g withholds
+// the node count of a scope below the minimum group; nil shows everything
+// (admin).
+func needView(r NeedRow, pledges map[string]int, mine map[string]bool, g *privacy.Gate) needJSON {
 	n := needJSON{
 		ID: r.ID, ScopeType: r.ScopeType, RegionName: r.RegionName, ASName: r.ASName, NetworkType: r.NetworkType,
 		Level: r.Level, Priority: r.Priority, ReasonCode: r.ReasonCode, NodesCurrent: r.NodesCurrent,
 		NodesWanted: r.NodesWanted, Pledges: pledges[r.ID], Lat: r.Lat, Lon: r.Lon,
+	}
+	if r.NodesCurrent > 0 && !g.Allows(needGroup(r)) {
+		n.NodesCurrent, n.Suppressed = 0, true
 	}
 	if r.Country != "" {
 		c := r.Country
@@ -88,12 +114,21 @@ func needView(r NeedRow, pledges map[string]int, mine map[string]bool) needJSON 
 	return n
 }
 
-func needViews(rows []NeedRow, pledges map[string]int, mine map[string]bool) []needJSON {
+func needViews(rows []NeedRow, pledges map[string]int, mine map[string]bool, g *privacy.Gate) []needJSON {
 	out := make([]needJSON, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, needView(r, pledges, mine))
+		out = append(out, needView(r, pledges, mine, g))
 	}
 	return out
+}
+
+// gate loads the privacy gate of the fleet as it is now.
+func (s *Service) gate(ctx context.Context) (*privacy.Gate, error) {
+	g, err := privacy.LoadGate(ctx, s.pool, s.now(), s.opts.MinGroup)
+	if err != nil {
+		return nil, fmt.Errorf("community: %w", err)
+	}
+	return g, nil
 }
 
 // pledgeCounts returns the number of open pledges per need.

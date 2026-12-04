@@ -15,6 +15,7 @@ export default async function CountriesPage() {
   const { t } = await getI18n();
   const api = await getApi();
   const first = await settle(api.public.countries.list());
+  const withheld = first.envelope?.meta.privacy;
 
   return (
     <div className="np-page np-stack">
@@ -31,6 +32,9 @@ export default async function CountriesPage() {
           ) : undefined
         }
       />
+      {withheld && withheld.suppressed > 0 ? (
+        <p className={styles.quiet}>{t('data.privacyNote', { count: withheld.suppressed, k: withheld.min_group })}</p>
+      ) : null}
       <CountriesTable initial={first.envelope} />
     </div>
   );

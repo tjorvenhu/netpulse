@@ -64,12 +64,14 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
   );
 
   const countryText = (country: CoverageCountry, name: string) =>
-    t('coverage.map.tooltipCountry', {
-      country: name,
-      level: t(`state.need.${country.need_level}`),
-      nodes: fmt.integer(country.nodes_online),
-      wanted: fmt.integer(country.nodes_wanted),
-    });
+    country.suppressed
+      ? t('coverage.map.tooltipCountryWithheld', { country: name, level: t(`state.need.${country.need_level}`) })
+      : t('coverage.map.tooltipCountry', {
+          country: name,
+          level: t(`state.need.${country.need_level}`),
+          nodes: fmt.integer(country.nodes_online),
+          wanted: fmt.integer(country.nodes_wanted),
+        });
 
   return (
     <figure className={styles.figure}>

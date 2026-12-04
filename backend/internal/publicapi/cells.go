@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // The public grid (docs/api/privacy-aggregation.md). Nodes are never
@@ -121,6 +123,12 @@ type Placement struct {
 	Hidden bool
 	// Weight is the number of nodes this placement stands for. 0 means 1.
 	Weight int
+	// Community is how many of these nodes are not owned by the platform,
+	// and Operators are the distinct operators of those
+	// (package privacy). A cell needs no operators when it holds platform
+	// nodes only.
+	Community int
+	Operators []string
 }
 
 func (p Placement) weight() int {
@@ -130,54 +138,108 @@ func (p Placement) weight() int {
 	return p.Weight
 }
 
+// cellCount is what one candidate cell would hold.
+type cellCount struct {
+	nodes, community int
+	operators        map[string]struct{}
+}
+
+func (c *cellCount) add(p Placement) {
+	if c.operators == nil {
+		c.operators = map[string]struct{}{}
+	}
+	c.nodes += p.weight()
+	c.community += p.Community
+	for _, op := range p.Operators {
+		c.operators[op] = struct{}{}
+	}
+}
+
+func (c *cellCount) passes(minNodes, minGroup int) bool {
+	return c != nil && c.nodes >= minNodes && privacy.Passes(minGroup, c.community, len(c.operators))
+}
+
 // AssignCells places nodes on the public grid and returns one cell id per
-// placement, "" for a node that appears in no cell.
+// placement, "" for a node that appears in no cell. A cell is published when
+// it holds at least minNodes nodes and, unless all of them belong to the
+// platform, at least minGroup community nodes of at least minGroup distinct
+// operators (privacy.Passes).
 //
-//  1. A node goes into its 1 degree cell if at least minNodes nodes are in it.
-//  2. The others go into their 5 degree cell if at least minNodes of these
-//     remaining nodes are in it.
-//  3. What is still left goes to the centroid of its country.
+//  1. A node goes into its 1 degree cell if that cell passes.
+//  2. The others go into their 5 degree cell if the remaining nodes of that
+//     cell pass.
+//  3. What is still left goes to the centroid of its country if the nodes
+//     left in that country pass the group rule. minNodes does not apply
+//     there: the country names no place.
 //
 // Hidden nodes get no cell and do not count towards any threshold. A node
-// without a position skips the grid and goes to its country. A node that is
-// too isolated for the grid and has no known country gets no cell. Every node
-// is in at most one cell, so counts of different cells never overlap and
-// cannot be subtracted from each other to isolate a node.
-func AssignCells(nodes []Placement, minNodes int) []string {
+// without a position skips the grid and goes to its country. A node that
+// fits nowhere gets no cell. Every node is in at most one cell, so counts of
+// different cells never overlap and cannot be subtracted from each other to
+// isolate a node.
+func AssignCells(nodes []Placement, minNodes, minGroup int) []string {
 	if minNodes < minCellNodesFloor {
 		minNodes = minCellNodesFloor
 	}
+	minGroup = privacy.Normalize(minGroup)
 	out := make([]string, len(nodes))
 	placed := make([]bool, len(nodes))
 	onGrid := func(i int) bool {
 		p := nodes[i]
 		return !p.Hidden && p.HasPosition && validPosition(p.Lat, p.Lon)
 	}
-	for _, cellOf := range []func(lat, lon float64) string{fineCellID, coarseCellID} {
-		count := map[string]int{}
-		for i, p := range nodes {
-			if !placed[i] && onGrid(i) {
-				count[cellOf(p.Lat, p.Lon)] += p.weight()
+	place := func(minNodes int, cellOf func(i int) string) {
+		count := map[string]*cellCount{}
+		for i := range nodes {
+			if id := cellOf(i); id != "" {
+				c := count[id]
+				if c == nil {
+					c = &cellCount{}
+					count[id] = c
+				}
+				c.add(nodes[i])
 			}
 		}
-		for i, p := range nodes {
-			if placed[i] || !onGrid(i) {
-				continue
-			}
-			if id := cellOf(p.Lat, p.Lon); count[id] >= minNodes {
+		for i := range nodes {
+			if id := cellOf(i); id != "" && count[id].passes(minNodes, minGroup) {
 				out[i], placed[i] = id, true
 			}
 		}
 	}
-	for i, p := range nodes {
+	for _, grid := range []func(lat, lon float64) string{fineCellID, coarseCellID} {
+		place(minNodes, func(i int) string {
+			if placed[i] || !onGrid(i) {
+				return ""
+			}
+			return grid(nodes[i].Lat, nodes[i].Lon)
+		})
+	}
+	// A country cell needs no node count of its own: it names no place
+	// finer than the country, whose own group decides.
+	place(1, func(i int) string {
+		p := nodes[i]
 		if placed[i] || p.Hidden {
-			continue
+			return ""
 		}
-		if _, known := countryTable[p.Country]; known {
-			out[i] = countryCellID(p.Country)
+		if _, known := countryTable[p.Country]; !known {
+			return ""
+		}
+		return countryCellID(p.Country)
+	})
+	return out
+}
+
+// withheldCells counts the groups that AssignCells left out: one per
+// country (or one for nodes without a known country) that has visible nodes
+// in no cell.
+func withheldCells(nodes []Placement, ids []string) int {
+	seen := map[string]bool{}
+	for i, p := range nodes {
+		if ids[i] == "" && !p.Hidden {
+			seen[p.Country] = true
 		}
 	}
-	return out
+	return len(seen)
 }
 
 // cityPrecision rounds a coordinate to one decimal (about 11 km), which names

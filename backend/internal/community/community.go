@@ -20,6 +20,8 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // Permissions checked on the admin routes.
@@ -86,6 +88,10 @@ type Options struct {
 	// per account. Each change can touch public pages and the handle
 	// registry. Default 20.
 	ProfileWritesPerMinute int
+	// MinGroup is the minimum group of public breakdowns (package privacy,
+	// NETPULSE_PRIVACY_MIN_GROUP). Counts per country, region, network or
+	// access type of a smaller group are withheld. Default 3.
+	MinGroup int
 }
 
 // Deps are the dependencies of the service. Pool is required. ClickHouse may
@@ -173,6 +179,7 @@ func New(deps Deps) *Service {
 	if o.ProfileWritesPerMinute <= 0 {
 		o.ProfileWritesPerMinute = 20
 	}
+	o.MinGroup = privacy.Normalize(o.MinGroup)
 	deps.Options = o
 	return &Service{
 		pool:   deps.Pool,

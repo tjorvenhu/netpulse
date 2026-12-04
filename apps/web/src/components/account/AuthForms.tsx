@@ -15,7 +15,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function useKnownErrors() {
   const t = useT();
-  return { tooShort: t('auth.errors.tooShort'), tooLong: t('auth.errors.tooLong') };
+  return {
+    tooShort: t('auth.errors.tooShort'),
+    tooLong: t('auth.errors.tooLong'),
+    reservedName: t('auth.errors.reservedName'),
+    nameNotAllowed: t('auth.errors.nameNotAllowed'),
+  };
 }
 
 /** Registration: name, email, password. The account stays inactive until the address is confirmed. */

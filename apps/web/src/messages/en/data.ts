@@ -9,6 +9,10 @@ export const data = {
   resolved: 'Resolved',
   region: 'Region',
   noRows: 'No data.',
+  withheld: 'Withheld',
+  withheldHint: 'Fewer nodes or operators than the minimum group.',
+  privacyNote:
+    '{count, plural, one {# group is} other {# groups are}} not shown. A group is shown only with at least {k} nodes of at least {k} operators.',
   facts: 'Facts',
   yes: 'yes',
   no: 'no',

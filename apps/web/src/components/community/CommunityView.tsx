@@ -140,10 +140,12 @@ export function NeedList({ needs }: { needs: CoverageNeed[] }) {
           </div>
           <div className={styles.needNumbers}>
             <span>
-              {t('community.needs.nodes', {
-                current: fmt.integer(need.nodes_current),
-                wanted: fmt.integer(need.nodes_wanted),
-              })}
+              {need.suppressed
+                ? t('community.needs.nodesWithheld', { wanted: fmt.integer(need.nodes_wanted) })
+                : t('community.needs.nodes', {
+                    current: fmt.integer(need.nodes_current),
+                    wanted: fmt.integer(need.nodes_wanted),
+                  })}
             </span>
             <span className={styles.quiet}>{t('community.needs.pledges', { count: need.pledges })}</span>
           </div>

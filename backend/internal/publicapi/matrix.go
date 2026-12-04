@@ -11,6 +11,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/api"
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // MatrixRegion is a region of the latency matrix (a continent).
@@ -79,6 +80,11 @@ func (a *API) latencyMatrix(ctx context.Context, r *http.Request) (httpx.Result,
 		}
 	}
 	var total chq.Row
+	note := privacy.Note{}
+	view, err := a.nodeView(ctx)
+	if err != nil {
+		return httpx.Result{}, err
+	}
 	if len(tids) > 0 {
 		var countries, continents []string
 		for code, c := range countryTable {
@@ -119,6 +125,12 @@ func (a *API) latencyMatrix(ctx context.Context, r *http.Request) (httpx.Result,
 				continue
 			}
 			row.Nodes, row.ASNs, row.Countries = int(nodes), int(asns), int(countries)
+			// The row of a continent is its nodes: a continent with few
+			// operators is withheld like a country.
+			if !view.Gate.AllowsMeasured(privacy.Continent(src), row.Nodes) {
+				note.Withhold()
+				continue
+			}
 			if latN > 0 && len(quant) == 4 {
 				row.P50, row.P95 = finiteF(quant[0]), finiteF(quant[2])
 			}
@@ -144,6 +156,7 @@ func (a *API) latencyMatrix(ctx context.Context, r *http.Request) (httpx.Result,
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, view.Gate.K(), note.Suppressed)
 	return httpx.Result{Data: out, Meta: m}, nil
 }
 

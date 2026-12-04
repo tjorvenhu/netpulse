@@ -22,6 +22,8 @@ export const countries = {
   back: 'All countries',
   insufficient:
     'Too few nodes report from this country. Values are withheld until coverage is enough to describe it.',
+  suppressed:
+    'Too few operators run nodes in this country. Its figures are withheld so that no node can be tied to a person.',
   asnsNote: 'with a reporting node',
   networksKnown: 'Networks registered',
   openIncidents: 'Open incidents',

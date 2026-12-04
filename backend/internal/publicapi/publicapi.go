@@ -28,6 +28,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
 )
@@ -65,6 +66,10 @@ type Options struct {
 	// AnonRatePerMin bounds requests per client address without an API key.
 	// Default 120.
 	AnonRatePerMin int
+	// MinGroup is the privacy threshold k (NETPULSE_PRIVACY_MIN_GROUP): no
+	// public breakdown describes a group of fewer than k community nodes or
+	// k operators. Values below 2 select privacy.DefaultMinGroup.
+	MinGroup int
 }
 
 // CoverageScorer completes a coverage report (GET /coverage). The API fills
@@ -115,6 +120,7 @@ func New(d Deps) *API {
 	if d.Options.AnonRatePerMin <= 0 {
 		d.Options.AnonRatePerMin = 120
 	}
+	d.Options.MinGroup = privacy.Normalize(d.Options.MinGroup)
 	if d.Broker == nil {
 		d.Broker = sse.NewBroker(sse.Options{Logger: d.Logger, Clock: d.Clock})
 	}

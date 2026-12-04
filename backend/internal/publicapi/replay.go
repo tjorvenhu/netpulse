@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // Replay is GET /replay: the globe and the platform statistics as of a past
@@ -35,13 +37,18 @@ const (
 
 type snapCountry struct {
 	Online, Total, IPv6, ASNs int
+	// Community nodes and the tokens of their operators.
+	Community int
+	Operators map[string]bool
 }
 
 type snapCell struct {
-	index   uint32
-	country string
-	netType string
-	count   int
+	index     uint32
+	country   string
+	netType   string
+	count     int
+	community int
+	operators []string
 }
 
 // fleetSnap is one snapshot of coverage_snapshots.
@@ -50,12 +57,41 @@ type fleetSnap struct {
 	Online, Total, IPv6 int
 	Countries           map[string]*snapCountry
 	cells               []snapCell
+	// Legacy is true when a row predates the privacy columns (ClickHouse
+	// migration 0011). Such a snapshot cannot tell operators apart, so its
+	// cells and its counts per country are not published.
+	Legacy bool
+}
+
+// gate is the privacy gate over the countries of the snapshot.
+func (s *fleetSnap) gate(k int) *privacy.Gate {
+	g := privacy.NewGate(k)
+	for code, c := range s.Countries {
+		if code == "" {
+			continue
+		}
+		ops := make([]string, 0, len(c.Operators))
+		for op := range c.Operators {
+			ops = append(ops, op)
+		}
+		g.AddCounts(privacy.Country(code), max(c.Total-c.Community, 0), c.Community, ops)
+	}
+	return g
+}
+
+func tokenStrings(tokens []uint64) []string {
+	out := make([]string, len(tokens))
+	for i, t := range tokens {
+		out[i] = strconv.FormatUint(t, 16)
+	}
+	return out
 }
 
 // fleetSnapshot returns the newest fleet snapshot in [at-tolerance, at], nil
 // when there is none.
 func (a *API) fleetSnapshot(ctx context.Context, at time.Time, tolerance time.Duration) (*fleetSnap, error) {
-	rows, err := a.ch.Query(ctx, `SELECT at, toString(country), toString(network_type), nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts
+	rows, err := a.ch.Query(ctx, `SELECT at, toString(country), toString(network_type), nodes_online, nodes_total, nodes_ipv6, asns, cells, cell_counts,
+			privacy_version, community_nodes, operators, cell_community, cell_operators
 		FROM coverage_snapshots WHERE at = (SELECT max(at) FROM coverage_snapshots
 			WHERE at <= toDateTime(@t_at, 'UTC') AND at >= toDateTime(@t_min, 'UTC')) AND at >= toDateTime(@t_min, 'UTC') LIMIT 5000`,
 		chq.Named("t_at", at.Unix()), chq.Named("t_min", at.Add(-tolerance).Unix()))
@@ -71,8 +107,14 @@ func (a *API) fleetSnapshot(ctx context.Context, at time.Time, tolerance time.Du
 			online, total, ipv6, asns uint32
 			cells                     []uint32
 			counts                    []uint16
+			version                   uint8
+			community                 uint32
+			operators                 []uint64
+			cellCommunity             []uint16
+			cellOperators             [][]uint64
 		)
-		if err := rows.Scan(&t, &country, &ntype, &online, &total, &ipv6, &asns, &cells, &counts); err != nil {
+		if err := rows.Scan(&t, &country, &ntype, &online, &total, &ipv6, &asns, &cells, &counts,
+			&version, &community, &operators, &cellCommunity, &cellOperators); err != nil {
 			return nil, chq.Err(err)
 		}
 		if s == nil {
@@ -81,13 +123,22 @@ func (a *API) fleetSnapshot(ctx context.Context, at time.Time, tolerance time.Du
 		s.Online, s.Total, s.IPv6 = s.Online+int(online), s.Total+int(total), s.IPv6+int(ipv6)
 		c := s.Countries[country]
 		if c == nil {
-			c = &snapCountry{}
+			c = &snapCountry{Operators: map[string]bool{}}
 			s.Countries[country] = c
 		}
 		c.Online, c.Total, c.IPv6, c.ASNs = c.Online+int(online), c.Total+int(total), c.IPv6+int(ipv6), c.ASNs+int(asns)
+		if version == 0 || len(cellCommunity) != len(cells) || len(cellOperators) != len(cells) {
+			s.Legacy = true
+			continue
+		}
+		c.Community += int(community)
+		for _, op := range tokenStrings(operators) {
+			c.Operators[op] = true
+		}
 		for i, idx := range cells {
 			if i < len(counts) && counts[i] > 0 {
-				s.cells = append(s.cells, snapCell{index: idx, country: country, netType: ntype, count: int(counts[i])})
+				s.cells = append(s.cells, snapCell{index: idx, country: country, netType: ntype, count: int(counts[i]),
+					community: int(cellCommunity[i]), operators: tokenStrings(cellOperators[i])})
 			}
 		}
 	}
@@ -95,10 +146,14 @@ func (a *API) fleetSnapshot(ctx context.Context, at time.Time, tolerance time.Du
 }
 
 // probeCells runs the snapshot through the privacy merge. A snapshot stores
-// counts per 1 degree cell, so those go through the same steps as live nodes.
-// What a snapshot does not hold per cell (IPv6, result age, latency) stays
-// empty.
-func (s *fleetSnap) probeCells(minCell int) []contract.ProbeCell {
+// counts, community counts and operator tokens per 1 degree cell, so those go
+// through the same steps as live nodes. What a snapshot does not hold per
+// cell (IPv6, result age, latency) stays empty. The second result counts the
+// groups left out. A legacy snapshot has no cells.
+func (s *fleetSnap) probeCells(minCell, minGroup int) ([]contract.ProbeCell, int) {
+	if s.Legacy {
+		return []contract.ProbeCell{}, len(s.Countries)
+	}
 	place := make([]Placement, 0, len(s.cells))
 	kept := make([]snapCell, 0, len(s.cells))
 	for _, c := range s.cells {
@@ -106,10 +161,11 @@ func (s *fleetSnap) probeCells(minCell int) []contract.ProbeCell {
 		if !ok {
 			continue
 		}
-		place = append(place, Placement{Lat: lat, Lon: lon, HasPosition: true, Country: c.country, Weight: c.count})
+		place = append(place, Placement{Lat: lat, Lon: lon, HasPosition: true, Country: c.country, Weight: c.count,
+			Community: c.community, Operators: c.operators})
 		kept = append(kept, c)
 	}
-	ids := AssignCells(place, minCell)
+	ids := AssignCells(place, minCell, minGroup)
 	type agg struct {
 		cell    contract.ProbeCell
 		country string
@@ -142,7 +198,7 @@ func (s *fleetSnap) probeCells(minCell int) []contract.ProbeCell {
 		out = append(out, a.cell)
 	}
 	sortCells(out)
-	return out
+	return out, withheldCells(place, ids)
 }
 
 type incidentAt struct {
@@ -247,9 +303,18 @@ func (a *API) replay(ctx context.Context, r *http.Request) (httpx.Result, error)
 			rowOf[row.Country] = row
 		}
 	}
+	// The groups of the past are judged by the snapshot of that time, not
+	// by the fleet of today (threat B8-2). Without a snapshot nothing is
+	// known about them, and a measured value needs k nodes behind it.
+	k := a.d.Options.MinGroup
+	gate := privacy.NewGate(k)
+	if snap != nil && !snap.Legacy {
+		gate = snap.gate(k)
+	}
+	note := privacy.Note{}
 	states := map[string]contract.CountryState{}
 	for code, row := range rowOf {
-		states[code] = countryState(code, nil, row, incidents[code])
+		states[code] = countryState(gate, code, nil, row, incidents[code])
 	}
 	if snap != nil {
 		minCell, err := a.minCellNodes(ctx)
@@ -257,22 +322,32 @@ func (a *API) replay(ctx context.Context, r *http.Request) (httpx.Result, error)
 			return httpx.Result{}, fmt.Errorf("publicapi: read public.min_cell_nodes: %w", err)
 		}
 		out.SnapshotAt = contract.TP(&snap.At)
-		out.Globe.Cells = snap.probeCells(minCell)
+		var withheld int
+		out.Globe.Cells, withheld = snap.probeCells(minCell, k)
+		note.Add(withheld)
 		out.Stats.NodesOnline, out.Stats.NodesTotal = snap.Online, snap.Total
 		out.Stats.IPv6NodeShare = ratio(snap.IPv6, snap.Online)
 		for code, c := range snap.Countries {
 			if c.Online > 0 {
 				out.Stats.CountriesCovered++
 			}
-			if code == "" {
+			if code == "" || snap.Legacy {
 				continue
 			}
-			s := countryState(code, nil, rowOf[code], incidents[code])
-			s.NodesOnline, s.ASNs, s.IPv6NodeShare = c.Online, c.ASNs, ratio(c.IPv6, c.Online)
+			s := countryState(gate, code, nil, rowOf[code], incidents[code])
+			if !s.Suppressed {
+				s.NodesOnline, s.ASNs, s.IPv6NodeShare = c.Online, c.ASNs, ratio(c.IPv6, c.Online)
+			}
 			states[code] = s
 		}
 	}
-	out.Globe.Countries = (&countryPicture{States: states}).sorted()
+	picture := &countryPicture{States: states}
+	for _, s := range states {
+		if s.Suppressed {
+			note.Withhold()
+		}
+	}
+	out.Globe.Countries = picture.sorted()
 	// Networks and targets as the rollups saw them: distinct networks that
 	// reported and distinct targets measured in the hour before At.
 	hourRes := chq.Pick(at.Add(-time.Hour), at, now, chq.MaxPoints)
@@ -305,9 +380,11 @@ func (a *API) replay(ctx context.Context, r *http.Request) (httpx.Result, error)
 		out.Stats.MeasurementsToday = contract.I(int64(today.Total))
 	}
 
-	if out.Globe.Links, err = a.globeLinks(ctx, now, from, at); err != nil {
+	var linksWithheld int
+	if out.Globe.Links, linksWithheld, err = a.globeLinks(ctx, now, from, at, gate); err != nil {
 		return httpx.Result{}, err
 	}
+	note.Add(linksWithheld)
 	if out.Globe.Facilities, err = a.globeFacilities(ctx, now, &at); err != nil {
 		return httpx.Result{}, err
 	}
@@ -331,5 +408,6 @@ func (a *API) replay(ctx context.Context, r *http.Request) (httpx.Result, error)
 		f = chq.FreshnessOf(at, &newest)
 	}
 	m.Freshness = &f
+	withholding(&m, gate.K(), note.Suppressed)
 	return httpx.Result{Data: out, Meta: m}, nil
 }

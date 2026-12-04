@@ -10,6 +10,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 const (
@@ -107,5 +108,44 @@ func (a *API) coverage(ctx context.Context, _ *http.Request) (httpx.Result, erro
 	if err := a.d.Coverage.Score(ctx, &rep); err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: coverage score: %w", err)
 	}
-	return a.fleetResult(ctx, view, rep)
+	withheld := gateGaps(view.Gate, &rep.Gaps)
+	res, err := a.fleetResult(ctx, view, rep)
+	withholding(&res.Meta, view.Gate.K(), withheld)
+	return res, err
+}
+
+// gateGaps removes the entries of the gap lists that describe a group the
+// gate withholds, whoever computed them, and returns how many groups that
+// were. A small country stays out of the lists entirely: naming the network
+// types it lacks would say that it has nodes.
+func gateGaps(gate *privacy.Gate, gaps *contract.CoverageGaps) int {
+	withheld := map[privacy.Key]bool{}
+	under := gaps.UnderrepresentedCountries[:0]
+	for _, c := range gaps.UnderrepresentedCountries {
+		if key := privacy.Country(c.Code); !gate.Allows(key) {
+			withheld[key] = true
+			continue
+		}
+		under = append(under, c)
+	}
+	gaps.UnderrepresentedCountries = under
+	over := gaps.OverrepresentedASNs[:0]
+	for _, o := range gaps.OverrepresentedASNs {
+		if key := privacy.ASN(o.ASN); !gate.Allows(key) {
+			withheld[key] = true
+			continue
+		}
+		over = append(over, o)
+	}
+	gaps.OverrepresentedASNs = over
+	missing := gaps.MissingNetworkTypes[:0]
+	for _, m := range gaps.MissingNetworkTypes {
+		if key := privacy.Country(m.Country); !gate.Allows(key) {
+			withheld[key] = true
+			continue
+		}
+		missing = append(missing, m)
+	}
+	gaps.MissingNetworkTypes = missing
+	return len(withheld)
 }

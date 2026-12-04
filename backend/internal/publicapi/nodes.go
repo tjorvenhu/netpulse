@@ -13,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // pubNode is what the public API reads of a node. Nothing of it is ever
@@ -37,6 +38,13 @@ type pubNode struct {
 	displayName   string
 	city          string
 	cell          string
+	// operator, platform and member feed the privacy gate (package
+	// privacy). member is false for a node that is quarantined or has been
+	// silent for longer than privacy.MemberWindow: it is in no group and on
+	// no cell.
+	operator string
+	platform bool
+	member   bool
 }
 
 func (n pubNode) online() bool { return n.status == "online" || n.status == "degraded" }
@@ -68,14 +76,18 @@ type asnNodes struct {
 
 // nodeView is the aggregated picture of the node fleet at one moment.
 type nodeView struct {
-	At        time.Time
-	MinCell   int
-	Cells     []contract.ProbeCell
-	CellNodes map[string]int
-	Anchors   []contract.GlobePoint
-	Totals    nodeTotals
-	Countries map[string]*countryNodes
-	ASNs      map[int64]*asnNodes
+	At      time.Time
+	MinCell int
+	// Gate decides which groups of the fleet may be published, and
+	// CellsWithheld is the number of groups the grid left out.
+	Gate          *privacy.Gate
+	CellsWithheld int
+	Cells         []contract.ProbeCell
+	CellNodes     map[string]int
+	Anchors       []contract.GlobePoint
+	Totals        nodeTotals
+	Countries     map[string]*countryNodes
+	ASNs          map[int64]*asnNodes
 	// nodes stay inside the package: they carry node IDs.
 	nodes []pubNode
 }
@@ -84,16 +96,25 @@ const massOfflineWindow = 10 * time.Minute
 
 // buildNodeView aggregates nodes. It is a pure function of its arguments.
 // Hidden nodes count in every total but are in no cell. Platform anchors are
-// listed on their own at city precision and are in no cell either.
-func buildNodeView(nodes []pubNode, minCell int, now time.Time) *nodeView {
+// listed on their own at city precision and are in no cell either. minGroup
+// is the privacy threshold k (package privacy).
+func buildNodeView(nodes []pubNode, minCell, minGroup int, now time.Time) *nodeView {
 	v := &nodeView{At: now, MinCell: max(minCell, minCellNodesFloor), CellNodes: map[string]int{},
-		Countries: map[string]*countryNodes{}, ASNs: map[int64]*asnNodes{}, nodes: nodes}
+		Countries: map[string]*countryNodes{}, ASNs: map[int64]*asnNodes{}, nodes: nodes, Gate: privacy.NewGate(minGroup)}
 
 	place := make([]Placement, len(nodes))
 	for i, n := range nodes {
-		place[i] = Placement{Lat: n.lat, Lon: n.lon, HasPosition: n.hasPos, Country: n.country, Hidden: n.hidden || n.anchor}
+		place[i] = Placement{Lat: n.lat, Lon: n.lon, HasPosition: n.hasPos, Country: n.country, Hidden: n.hidden || n.anchor || !n.member}
+		if !n.platform {
+			place[i].Community, place[i].Operators = 1, []string{n.operator}
+		}
+		if n.member {
+			v.Gate.AddNode(privacy.Node{ID: n.id.String(), Operator: n.operator, Platform: n.platform, Country: n.country,
+				Continent: continentOf(n.country), Region: n.regionCode, ASN: n.asn, NetworkType: n.netType})
+		}
 	}
-	cellIDs := AssignCells(place, v.MinCell)
+	cellIDs := AssignCells(place, v.MinCell, v.Gate.K())
+	v.CellsWithheld = withheldCells(place, cellIDs)
 
 	type cellAgg struct {
 		cell       contract.ProbeCell
@@ -252,16 +273,18 @@ func (v *nodeView) coverage() contract.CoverageSummary {
 }
 
 // loadNodes reads the registered nodes. Names and public IDs of community
-// nodes are not even selected.
-func (a *API) loadNodes(ctx context.Context) ([]pubNode, error) {
+// nodes are not even selected. The operator is an opaque key that stays in
+// the process (privacy.OperatorSQL).
+func (a *API) loadNodes(ctx context.Context, now time.Time) ([]pubNode, error) {
 	rows, err := a.d.Pool.Query(ctx, `
 		SELECT id, status, (ownership = 'platform' AND role = 'anchor') AS anchor, public_visibility = 'hidden',
 			coalesce(country::text, ''), coalesce(asn, 0), network_type, has_ipv6, latitude, longitude,
 			last_result_at, status_changed_at, region_code, region_name,
 			CASE WHEN ownership = 'platform' AND role = 'anchor' THEN public_id ELSE '' END,
 			CASE WHEN ownership = 'platform' AND role = 'anchor' THEN display_name ELSE '' END,
-			CASE WHEN ownership = 'platform' AND role = 'anchor' THEN city ELSE '' END
-		FROM nodes WHERE status NOT IN ('pending', 'revoked', 'retired')`)
+			CASE WHEN ownership = 'platform' AND role = 'anchor' THEN city ELSE '' END,
+			`+privacy.OperatorSQL("nodes")+`, `+privacy.PlatformSQL("nodes")+`, `+privacy.MemberSQL("nodes", "$1")+`
+		FROM nodes WHERE status NOT IN ('pending', 'revoked', 'retired')`, now.Add(-privacy.MemberWindow))
 	if err != nil {
 		return nil, fmt.Errorf("publicapi: load nodes: %w", err)
 	}
@@ -272,7 +295,8 @@ func (a *API) loadNodes(ctx context.Context) ([]pubNode, error) {
 		var lat, lon *float64
 		var lastResult *time.Time
 		if err := rows.Scan(&n.id, &n.status, &n.anchor, &n.hidden, &n.country, &n.asn, &n.netType, &n.ipv6, &lat, &lon,
-			&lastResult, &n.statusChanged, &n.regionCode, &n.regionName, &n.publicID, &n.displayName, &n.city); err != nil {
+			&lastResult, &n.statusChanged, &n.regionCode, &n.regionName, &n.publicID, &n.displayName, &n.city,
+			&n.operator, &n.platform, &n.member); err != nil {
 			return nil, fmt.Errorf("publicapi: scan node: %w", err)
 		}
 		if lat != nil && lon != nil {
@@ -338,11 +362,11 @@ func (a *API) nodeView(ctx context.Context) (*nodeView, error) {
 		if err != nil {
 			return nil, fmt.Errorf("publicapi: read public.min_cell_nodes: %w", err)
 		}
-		nodes, err := a.loadNodes(ctx)
+		nodes, err := a.loadNodes(ctx, now)
 		if err != nil {
 			return nil, err
 		}
-		view := buildNodeView(nodes, minCell, now)
+		view := buildNodeView(nodes, minCell, a.d.Options.MinGroup, now)
 		if a.ch.Ready() {
 			// A failing rollup query leaves the latencies unknown. The cells
 			// themselves come from PostgreSQL and are still correct.
@@ -383,7 +407,9 @@ func (a *API) probes(ctx context.Context, _ *http.Request) (httpx.Result, error)
 	if err != nil {
 		return httpx.Result{}, err
 	}
-	return a.fleetResult(ctx, v, v.Cells)
+	res, err := a.fleetResult(ctx, v, v.Cells)
+	withholding(&res.Meta, v.Gate.K(), v.CellsWithheld)
+	return res, err
 }
 
 func (a *API) anchors(ctx context.Context, _ *http.Request) (httpx.Result, error) {

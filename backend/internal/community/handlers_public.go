@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 const (
@@ -111,7 +113,11 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) {
 		if measured > 0 {
 			o.Totals.Measurements30d = sum
 		}
-		if o.Feed, err = s.feed(ctx, st, feedSize); err != nil {
+		g, err := s.gate(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		if o.Feed, err = s.feed(ctx, st, feedSize, g); err != nil {
 			return nil, nil, err
 		}
 		if o.RecentAchievements, err = s.recentAchievements(ctx, st); err != nil {
@@ -128,14 +134,16 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, nil, err
 		}
-		o.TopNeeds = needViews(top, counts, nil)
+		o.TopNeeds = needViews(top, counts, nil, g)
 		return o, nil, nil
 	})
 }
 
 // feed returns the newest public events. A handle is attached only when the
 // profile is public and the event does not tell more than the owner shows.
-func (s *Service) feed(ctx context.Context, st Settings, limit int) ([]eventJSON, error) {
+// Unnamed news about a country whose nodes are a group below the minimum (g)
+// is left out: "the first node in X" describes a group of one.
+func (s *Service) feed(ctx context.Context, st Settings, limit int, g *privacy.Gate) ([]eventJSON, error) {
 	rows, err := s.pool.Query(ctx, `SELECT e.id::text, e.at, e.kind, e.message_key, e.params, e.user_id IS NOT NULL,
 			p.handle::text, COALESCE(`+sqlPublicProfile+`, false), COALESCE(p.show_countries,false), COALESCE(p.show_networks,false),
 			COALESCE(p.show_since,false)
@@ -175,9 +183,16 @@ func (s *Service) feed(ctx context.Context, st Settings, limit int) ([]eventJSON
 			e.Params = filterContext(params, contextFilter{showCountries: true}, false)
 			// A closed network need tells in which network the node sits,
 			// so it also needs the switch for networks.
-			named := public && showCountries && !anon
+			named := public && hasUser && handle != nil && showCountries && !anon
 			if params["scope_type"] == "asn" {
 				named = named && showNetworks
+			}
+			// Without a name the event describes the nodes of its country.
+			// While they are a group below the minimum it is left out. With
+			// a name the owner has chosen to show the country (and was
+			// warned when that names a group of one, profile.go).
+			if cc, _ := params["country"].(string); !named && cc != "" && !g.Allows(privacy.Country(cc)) {
+				continue
 			}
 			if named {
 				e.Handle = handle
@@ -699,6 +714,9 @@ type coverageCountryJSON struct {
 	NodesWanted  int            `json:"nodes_wanted"`
 	NeedLevel    string         `json:"need_level"`
 	OpenNeeds    int            `json:"open_needs"`
+	// Suppressed is true when the nodes of the country are a group below
+	// the minimum (package privacy): the counts are then 0 and mean withheld.
+	Suppressed bool `json:"suppressed,omitempty"`
 }
 
 type coverageMapJSON struct {
@@ -716,10 +734,16 @@ type coverageMapJSON struct {
 }
 
 // coverageMap builds the map. Everything in it is a count per country or a
-// need: no place finer than a country says where a node is.
+// need: no place finer than a country says where a node is. Counts of a
+// country or access type whose nodes are a group below the minimum are
+// withheld (package privacy).
 func (s *Service) coverageMap(ctx context.Context, mine map[string]bool) (*coverageMapJSON, error) {
 	now := s.now()
 	m := &coverageMapJSON{ComputedAt: now}
+	g, err := s.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
 	cutoff := now.Add(-activeWindow)
 	type agg struct {
 		active, online, asns, v6 int
@@ -804,9 +828,18 @@ func (s *Service) coverageMap(ctx context.Context, mine map[string]bool) (*cover
 		cc := coverageCountryJSON{Code: c.Code, Name: c.Name, Continent: c.Continent, NodesWanted: NodesWanted(c.Population),
 			NetworkTypes: map[string]int{}, NeedLevel: "none", OpenNeeds: openBy[c.Code]}
 		if a := byCountry[c.Code]; a != nil {
-			cc.NodesOnline, cc.ASNs, cc.IPv6Nodes, cc.NetworkTypes = a.online, a.asns, a.v6, a.types
 			if a.active > 0 {
 				m.Summary.CountriesWithNodes++
+			}
+			if g.Allows(privacy.Country(c.Code)) {
+				cc.NodesOnline, cc.ASNs, cc.IPv6Nodes = a.online, a.asns, a.v6
+				for nt, n := range a.types {
+					if g.Allows(privacy.CountryType(c.Code, nt)) {
+						cc.NetworkTypes[nt] = n
+					}
+				}
+			} else {
+				cc.Suppressed = true
 			}
 		}
 		if l := level[c.Code]; l != "" {
@@ -829,7 +862,7 @@ func (s *Service) coverageMap(ctx context.Context, mine map[string]bool) (*cover
 		}
 		open = shown
 	}
-	m.Needs = needViews(open, counts, mine)
+	m.Needs = needViews(open, counts, mine, g)
 	return m, nil
 }
 
@@ -912,7 +945,11 @@ func (s *Service) handleNeeds(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return needViews(rows, counts, nil), page, nil
+		g, err := s.gate(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return needViews(rows, counts, nil, g), page, nil
 	})
 }
 
@@ -935,6 +972,10 @@ func (s *Service) handleNeed(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return needView(rows[0], counts, nil), nil, nil
+		g, err := s.gate(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return needView(rows[0], counts, nil, g), nil, nil
 	})
 }

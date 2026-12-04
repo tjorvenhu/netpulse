@@ -13,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // MaxSeries is the cap on series per response of the public API.
@@ -67,12 +68,17 @@ type seriesResult struct {
 	Resolution chq.Resolution
 	// Total is the aggregate over the whole window, for meta.coverage.
 	Total chq.Row
+	// Withheld counts series left empty because they would describe a group
+	// below the privacy threshold.
+	Withheld int
 }
 
 // metricSeries returns the series of the given metrics over tr, one point per
 // rollup bucket and null where nothing was measured. When the window as a
 // whole has insufficient coverage, measured values are withheld entirely.
-func (a *API) metricSeries(ctx context.Context, now time.Time, tr httpx.TimeRange, f chq.Filter, singleASN bool, metrics ...string) (seriesResult, error) {
+// When it rests on fewer than minNodes distinct nodes (see minNodesFor),
+// everything is withheld, counts included, and Total is cleared.
+func (a *API) metricSeries(ctx context.Context, now time.Time, tr httpx.TimeRange, f chq.Filter, singleASN bool, minNodes int, metrics ...string) (seriesResult, error) {
 	res := chq.Pick(tr.From, tr.To, now, chq.MaxPoints)
 	tr.From = tr.From.Truncate(res.Step())
 	out := seriesResult{Resolution: res}
@@ -86,10 +92,14 @@ func (a *API) metricSeries(ctx context.Context, now time.Time, tr httpx.TimeRang
 		return out, err
 	}
 	withhold := insufficient(total, singleASN)
+	private := total.Total > 0 && total.Nodes < minNodes
+	if private {
+		out.Total, out.Withheld = chq.Row{}, 1
+	}
 	for _, metric := range metrics {
 		for _, def := range metricDefs(metric) {
 			values := map[int64]*float64{}
-			if def.fact || !withhold {
+			if !private && (def.fact || !withhold) {
 				for _, r := range rows {
 					values[r.Time.Unix()] = def.value(r)
 				}
@@ -101,7 +111,8 @@ func (a *API) metricSeries(ctx context.Context, now time.Time, tr httpx.TimeRang
 }
 
 // targetSeries returns one series per target (the first line of the metric).
-func (a *API) targetSeries(ctx context.Context, now time.Time, tr httpx.TimeRange, f chq.Filter, targets []targetRef, singleASN bool, metric string) (seriesResult, error) {
+// A target measured by fewer than minNodes nodes gets an empty series.
+func (a *API) targetSeries(ctx context.Context, now time.Time, tr httpx.TimeRange, f chq.Filter, targets []targetRef, singleASN bool, minNodes int, metric string) (seriesResult, error) {
 	res := chq.Pick(tr.From, tr.To, now, chq.MaxPoints)
 	tr.From = tr.From.Truncate(res.Step())
 	out := seriesResult{Resolution: res}
@@ -115,9 +126,16 @@ func (a *API) targetSeries(ctx context.Context, now time.Time, tr httpx.TimeRang
 	if err != nil {
 		return out, err
 	}
-	withhold := map[uuid.UUID]bool{}
+	withhold, private := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	for _, r := range perTarget {
 		withhold[r.Target] = insufficient(r, singleASN)
+		if r.Nodes < minNodes {
+			private[r.Target] = true
+			out.Withheld++
+		}
+	}
+	if total.Nodes < minNodes {
+		out.Total = chq.Row{}
 	}
 	rows, err := a.ch.Aggregate(ctx, chq.Query{Res: res, From: tr.From, To: tr.To, Filter: f, GroupBy: []chq.Dim{chq.DimTime, chq.DimTarget},
 		Limit: MaxSeries * 2 * chq.MaxPoints})
@@ -126,7 +144,7 @@ func (a *API) targetSeries(ctx context.Context, now time.Time, tr httpx.TimeRang
 	}
 	values := map[uuid.UUID]map[int64]*float64{}
 	for _, r := range rows {
-		if !def.fact && withhold[r.Target] {
+		if private[r.Target] || (!def.fact && withhold[r.Target]) {
 			continue
 		}
 		if values[r.Target] == nil {
@@ -286,11 +304,21 @@ func (a *API) timeseries(ctx context.Context, r *http.Request) (httpx.Result, er
 	if metric == "dns_latency" {
 		f.Filter.Types = []string{"dns"}
 	}
+	minNodes := 0
+	var gate *privacy.Gate
+	if !f.scope().empty() {
+		view, err := a.nodeView(ctx)
+		if err != nil {
+			return httpx.Result{}, err
+		}
+		gate = view.Gate
+		minNodes = minNodesFor(gate, f.scope())
+	}
 	var res seriesResult
 	if len(f.Named) > 1 {
-		res, err = a.targetSeries(ctx, now, tr, f.Filter, f.Named, f.SingleASN, metric)
+		res, err = a.targetSeries(ctx, now, tr, f.Filter, f.Named, f.SingleASN, minNodes, metric)
 	} else {
-		res, err = a.metricSeries(ctx, now, tr, f.Filter, f.SingleASN, metric)
+		res, err = a.metricSeries(ctx, now, tr, f.Filter, f.SingleASN, minNodes, metric)
 	}
 	if err != nil {
 		return httpx.Result{}, err
@@ -303,5 +331,6 @@ func (a *API) timeseries(ctx context.Context, r *http.Request) (httpx.Result, er
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, gate.K(), res.Withheld)
 	return httpx.Result{Data: contract.TimeseriesResponse{Range: tr.Label, Resolution: string(res.Resolution), Series: res.Series, Annotations: ann}, Meta: m}, nil
 }

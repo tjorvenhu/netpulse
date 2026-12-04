@@ -3,7 +3,7 @@
 import { Check, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-import type { ContributorProfileSettings } from '@netpulse/api-client';
+import type { ContributorProfileSettings, ProfileExposure } from '@netpulse/api-client';
 import { useMutation } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
@@ -111,17 +111,41 @@ export function ProfileView() {
       <ProfileForm
         key={data.profile ? `${data.profile.handle}:${data.profile.is_public}` : 'none'}
         profile={data.profile}
+        exposure={data.exposure ?? null}
         onChange={() => void reload()}
       />
     </>
   );
 }
 
+/**
+ * The lists the form would newly make public in which the user is the only operator (threat
+ * C-5): a public list of countries or networks then ties every node there to the profile.
+ */
+function newExposure(
+  form: Editable,
+  profile: ContributorProfileSettings | null,
+  exposure: ProfileExposure | null,
+): { countries: string[]; networks: string[] } {
+  const shown = (key: 'show_countries' | 'show_networks') =>
+    Boolean(profile?.is_public && profile[key] && !profile.hidden_by_admin);
+  const showing = (key: 'show_countries' | 'show_networks') => form.is_public && form[key];
+  return {
+    countries: showing('show_countries') && !shown('show_countries') ? (exposure?.countries ?? []) : [],
+    networks:
+      showing('show_networks') && !shown('show_networks')
+        ? (exposure?.networks ?? []).map((network) => `AS${network.asn} ${network.name}`.trim())
+        : [],
+  };
+}
+
 function ProfileForm({
   profile,
+  exposure,
   onChange,
 }: {
   profile: ContributorProfileSettings | null;
+  exposure: ProfileExposure | null;
   onChange: () => void;
 }) {
   const t = useT();
@@ -154,6 +178,32 @@ function ProfileForm({
         title: t('account.profile.publishConfirm'),
         description: t('account.profile.publishText'),
         confirmLabel: t('account.profile.publish'),
+      });
+      if (!confirmed) return;
+    }
+    const alone = newExposure(form, profile, exposure);
+    if (alone.countries.length > 0 || alone.networks.length > 0) {
+      const lines = [
+        alone.countries.length > 0
+          ? t('account.profile.exposureCountries', {
+              list: fmt.list(alone.countries.map((code) => fmt.countryName(code))),
+            })
+          : null,
+        alone.networks.length > 0
+          ? t('account.profile.exposureNetworks', { list: fmt.list(alone.networks) })
+          : null,
+      ].filter((line): line is string => line !== null);
+      const confirmed = await confirm({
+        title: t('account.profile.exposureConfirm'),
+        description: (
+          <>
+            {lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </>
+        ),
+        confirmLabel: t('account.profile.exposureShow'),
+        tone: 'danger',
       });
       if (!confirmed) return;
     }
@@ -237,7 +287,10 @@ function ProfileForm({
               value={form.display_name}
               onChange={(value) => set('display_name', value)}
               maxLength={60}
-              errorMessage={fieldError('display_name')}
+              errorMessage={fieldMessage(save.error, 'display_name', {
+                reservedName: t('auth.errors.reservedName'),
+                nameNotAllowed: t('auth.errors.nameNotAllowed'),
+              })}
             />
             <Textarea
               label={t('account.profile.bio')}

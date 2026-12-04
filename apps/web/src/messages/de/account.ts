@@ -62,6 +62,9 @@ export const auth: typeof enAuth = {
     tooLong: 'Höchstens 128 Zeichen.',
     required: 'Dieses Feld ist erforderlich.',
     email: 'Geben Sie eine gültige E-Mail-Adresse ein.',
+    reservedName:
+      'Dieser Name ist reserviert. Er darf nicht wie der Name der Plattform oder eine offizielle Rolle wie Admin oder Support aussehen.',
+    nameNotAllowed: 'Dieser Name ist nicht erlaubt.',
   },
 };
 
@@ -322,6 +325,12 @@ export const account: typeof en = {
     publishConfirm: 'Profil veröffentlichen?',
     publishText: 'Ihre Kennung und die eingeschalteten Angaben werden für alle sichtbar. Sie können sie jederzeit wieder ausschalten.',
     publish: 'Veröffentlichen',
+    exposureConfirm: 'Zeigen, wo Sie der einzige Betreiber sind?',
+    exposureCountries:
+      'Sie sind der einzige Betreiber in {list}. Mit der öffentlichen Länderliste kann jeder erkennen, dass die Knoten dort Ihnen gehören.',
+    exposureNetworks:
+      'Sie sind der einzige Betreiber in {list}. Mit der öffentlichen Netzliste kann jeder erkennen, dass die Knoten dort Ihnen gehören.',
+    exposureShow: 'Trotzdem zeigen',
     previewTitle: 'Was andere sehen',
     previewPrivate: 'Nichts. Das Profil ist privat.',
     previewHandle: 'Kennung und Anzeigename',

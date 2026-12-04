@@ -9,6 +9,10 @@ export const data = {
   resolved: 'Behoben',
   region: 'Region',
   noRows: 'Keine Daten.',
+  withheld: 'Zurückgehalten',
+  withheldHint: 'Weniger Knoten oder Betreiber als die Mindestgruppe.',
+  privacyNote:
+    '{count, plural, one {# Gruppe wird} other {# Gruppen werden}} nicht gezeigt. Eine Gruppe erscheint erst ab {k} Knoten von {k} Betreibern.',
   facts: 'Fakten',
   yes: 'ja',
   no: 'nein',

@@ -150,6 +150,17 @@ type Meta struct {
 	Coverage    *CoverageSummary `json:"coverage,omitempty"`
 	Sources     []SourceRef      `json:"sources,omitempty"`
 	Demo        bool             `json:"demo,omitempty"`
+	// Privacy is set when the response withholds groups that are too small
+	// to publish (docs/api/privacy-aggregation.md).
+	Privacy *PrivacyNote `json:"privacy,omitempty"`
+}
+
+// PrivacyNote says how many groups a response withholds: entries of a
+// breakdown with fewer than MinGroup nodes or operators, which are left out
+// or merged into a coarser one instead of being shown.
+type PrivacyNote struct {
+	MinGroup   int `json:"min_group"`
+	Suppressed int `json:"suppressed"`
 }
 
 // Freshness states.
@@ -201,6 +212,9 @@ type Page struct {
 type ProblemField struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+	// Code is a stable code for messages that clients translate, for
+	// example reserved_name. Message stays the English text.
+	Code string `json:"code,omitempty"`
 }
 
 // Problem is the RFC 9457 error body.

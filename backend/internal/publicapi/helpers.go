@@ -13,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 const (
@@ -62,6 +63,18 @@ func (a *API) freshness(ctx context.Context, now time.Time) (contract.Freshness,
 		return contract.Freshness{State: contract.FreshNoData}, err
 	}
 	return v.(contract.Freshness), nil
+}
+
+// withholding notes in meta that a response left out count groups below the
+// privacy threshold k. Nothing withheld, nothing noted.
+func withholding(m *contract.Meta, k, count int) {
+	if count <= 0 {
+		return
+	}
+	if m.Privacy == nil {
+		m.Privacy = &contract.PrivacyNote{MinGroup: k}
+	}
+	m.Privacy.Suppressed += count
 }
 
 // aggMeta is the meta block of an aggregate response.
@@ -133,6 +146,20 @@ func numbersOf(r chq.Row, singleASN bool) rowNumbers {
 		return n
 	}
 	n.P50, n.P95, n.SuccessRate, n.Loss = r2(r.P50), r2(r.P95), r4(r.SuccessRate()), r2(r.LossPct)
+	return n
+}
+
+// gatedNumbers is numbersOf for an aggregate that describes the group key: a
+// group the gate withholds, or an aggregate that rests on fewer than k
+// nodes, keeps its coverage but loses every number.
+func gatedNumbers(gate *privacy.Gate, key privacy.Key, r chq.Row, singleASN bool) rowNumbers {
+	if gate.AllowsMeasured(key, r.Nodes) {
+		return numbersOf(r, singleASN)
+	}
+	n := rowNumbers{State: contract.StateInsufficient, Coverage: r.Coverage()}
+	if r.Total == 0 {
+		n.State = contract.StateUnknown
+	}
 	return n
 }
 

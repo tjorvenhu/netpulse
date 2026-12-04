@@ -13,6 +13,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/privacy"
 )
 
 // countryPicture is the state of all countries at one moment: node counts
@@ -23,12 +24,19 @@ type countryPicture struct {
 	Rows   map[string]chq.Row
 	// Total is the aggregate over all countries.
 	Total chq.Row
+	// Withheld are the countries that hold too few nodes or operators to be
+	// described (privacy.Gate). They are in States with Suppressed set.
+	Withheld int
 }
 
+// sorted lists the countries that may be described. The others are left
+// out: Withheld counts them.
 func (p *countryPicture) sorted() []contract.CountryState {
 	out := make([]contract.CountryState, 0, len(p.States))
 	for _, s := range p.States {
-		out = append(out, s)
+		if !s.Suppressed {
+			out = append(out, s)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].NodesOnline != out[j].NodesOnline {
@@ -39,14 +47,23 @@ func (p *countryPicture) sorted() []contract.CountryState {
 	return out
 }
 
-// countryState builds the state of one country. c may be nil (no nodes).
-func countryState(code string, c *countryNodes, row chq.Row, incidents int) contract.CountryState {
-	n := numbersOf(row, false)
+// countryState builds the state of one country. c may be nil (no nodes). A
+// country the gate withholds keeps only its code and its incidents, which
+// describe the Internet and not the nodes.
+func countryState(gate *privacy.Gate, code string, c *countryNodes, row chq.Row, incidents int) contract.CountryState {
+	if !gate.Allows(privacy.Country(code)) {
+		return suppressedCountry(code, incidents)
+	}
+	n := gatedNumbers(gate, privacy.Country(code), row, false)
 	s := contract.CountryState{Code: code, State: n.State, MedianLatencyMs: n.P50, LossPct: n.Loss, Incidents: incidents}
 	if c != nil {
 		s.NodesOnline, s.ASNs, s.IPv6NodeShare = c.Online, len(c.ASNsOnline), ratio(c.IPv6Online, c.Online)
 	}
 	return s
+}
+
+func suppressedCountry(code string, incidents int) contract.CountryState {
+	return contract.CountryState{Code: code, State: contract.StateInsufficient, Incidents: incidents, Suppressed: true}
 }
 
 func (a *API) countryPicture(ctx context.Context) (*countryPicture, error) {
@@ -82,11 +99,16 @@ func (a *API) countryPicture(ctx context.Context) (*countryPicture, error) {
 			}
 		}
 		for code, c := range view.Countries {
-			p.States[code] = countryState(code, c, p.Rows[code], incidents[code])
+			p.States[code] = countryState(view.Gate, code, c, p.Rows[code], incidents[code])
 		}
 		for code, r := range p.Rows {
 			if _, ok := p.States[code]; !ok {
-				p.States[code] = countryState(code, nil, r, incidents[code])
+				p.States[code] = countryState(view.Gate, code, nil, r, incidents[code])
+			}
+		}
+		for _, s := range p.States {
+			if s.Suppressed {
+				p.Withheld++
 			}
 		}
 		return p, nil
@@ -98,6 +120,9 @@ func (a *API) countryPicture(ctx context.Context) (*countryPicture, error) {
 }
 
 func countrySummary(s contract.CountryState, c *countryNodes, row chq.Row) contract.CountrySummary {
+	if s.Suppressed {
+		c, row = nil, chq.Row{}
+	}
 	out := contract.CountrySummary{CountryState: s, Name: countryName(s.Code), Continent: continentOf(s.Code),
 		CoverageLevel: chq.CoverageOf(row.Nodes, row.ASNs, row.Countries).Level}
 	if c != nil {
@@ -127,6 +152,7 @@ func (a *API) countries(ctx context.Context, _ *http.Request) (httpx.Result, err
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, view.Gate.K(), p.Withheld)
 	return httpx.Result{Data: out, Meta: m}, nil
 }
 
@@ -180,19 +206,29 @@ func (a *API) countryDetail(ctx context.Context, r *http.Request) (httpx.Result,
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	gate, note := view.Gate, privacy.Note{}
 	c, row := view.Countries[code], p.Rows[code]
 	state, ok := p.States[code]
 	if !ok {
 		// A country nobody measures from: the state is unknown, not an error.
-		state = countryState(code, nil, chq.Row{}, 0)
+		state = countryState(gate, code, nil, chq.Row{}, 0)
+	}
+	if state.Suppressed {
+		// Too few nodes or operators: nothing below the country is said
+		// either, and meta.coverage must not count them.
+		c, row = nil, chq.Row{}
+		note.Withhold()
 	}
 	d := contract.CountryDetail{CountrySummary: countrySummary(state, c, row)}
 
 	if c != nil {
 		for rc, reg := range c.Regions {
-			// A region with fewer nodes than a cell may hold would point at them.
-			if reg.Total >= view.MinCell {
+			// A region with fewer nodes than a cell may hold would point at
+			// them, and so would one with too few operators.
+			if reg.Total >= view.MinCell && gate.Allows(privacy.Region(code, rc)) {
 				d.Regions = append(d.Regions, contract.CountryRegion{Code: rc, Name: reg.Name, NodesOnline: reg.Online})
+			} else {
+				note.Withhold()
 			}
 		}
 		sort.Slice(d.Regions, func(i, j int) bool { return d.Regions[i].Code < d.Regions[j].Code })
@@ -216,7 +252,12 @@ func (a *API) countryDetail(ctx context.Context, r *http.Request) (httpx.Result,
 			byASN[int64(r.ASN)] = r
 		}
 		for _, asn := range asns {
-			n := numbersOf(byASN[asn], true)
+			key := privacy.CountryASN(code, asn)
+			if !gate.Allows(key) {
+				note.Withhold()
+				continue
+			}
+			n := gatedNumbers(gate, key, byASN[asn], true)
 			name, ntype := info[asn].Name, info[asn].NetworkType
 			if ntype == "" {
 				ntype = "UNK"
@@ -239,8 +280,20 @@ func (a *API) countryDetail(ctx context.Context, r *http.Request) (httpx.Result,
 	if err != nil {
 		return httpx.Result{}, err
 	}
-	if d.DNS, _, err = a.targetStats(ctx, now, dns, []string{code}); err != nil {
-		return httpx.Result{}, err
+	if !state.Suppressed {
+		all, _, err := a.targetStats(ctx, now, dns, []string{code})
+		if err != nil {
+			return httpx.Result{}, err
+		}
+		// A resolver measured by fewer than k nodes of the country is the
+		// view of those nodes.
+		for _, s := range all {
+			if gate.AllowsMeasured(privacy.Country(code), s.NodesReporting) {
+				d.DNS = append(d.DNS, s)
+			} else if s.Measurements > 0 {
+				note.Withhold()
+			}
+		}
 	}
 	if d.IncidentsOpen, err = a.queryIncidents(ctx, incidentOpen+" AND $1 = ANY(i.affected_countries)", incidentBySever, 20, code); err != nil {
 		return httpx.Result{}, err
@@ -253,5 +306,6 @@ func (a *API) countryDetail(ctx context.Context, r *http.Request) (httpx.Result,
 	if err != nil {
 		return httpx.Result{}, err
 	}
+	withholding(&m, gate.K(), note.Suppressed)
 	return httpx.Result{Data: d, Meta: m}, nil
 }

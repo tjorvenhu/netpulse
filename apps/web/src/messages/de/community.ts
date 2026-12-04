@@ -42,6 +42,7 @@ export const community: typeof enCommunity = {
     emptyTitle: 'Kein offener Bedarf',
     emptyText: 'Jeder erfasste Ort und jedes erfasste Netz hat genug Knoten.',
     nodes: '{current} von {wanted} Knoten',
+    nodesWithheld: 'Anzahl zurückgehalten, {wanted} Knoten gewünscht',
     pledges: '{count, plural, =0 {keine Zusage} one {# Zusage} other {# Zusagen}}',
     ipv6: 'IPv6',
   },
@@ -173,6 +174,7 @@ export const coverage: typeof enCoverage = {
     needs: 'Offener Bedarf, in der Mitte seines Landes oder seiner Region',
     hint: 'Zeigen Sie auf ein Land oder eine Markierung für Einzelheiten. Die Tabellen unten enthalten dieselben Daten.',
     tooltipCountry: '{country}: {level}, {nodes} von {wanted} Knoten online',
+    tooltipCountryWithheld: '{country}: {level}, Knotenzahl zurückgehalten',
   },
   needs: {
     title: 'Offener Bedarf',
@@ -182,6 +184,7 @@ export const coverage: typeof enCoverage = {
     reason: 'Grund',
     nodes: 'Knoten',
     nodesValue: '{current} von {wanted}',
+    nodesWithheld: 'Zurückgehalten, {wanted} gewünscht',
     pledges: 'Zusagen',
     action: 'Ihre Zusage',
     scope: {

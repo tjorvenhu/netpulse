@@ -635,7 +635,7 @@ func (s *Service) handleAdminNeeds(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]adminNeedJSON, 0, len(rows))
 	for _, n := range rows {
-		a := adminNeedJSON{needJSON: needView(n, counts, nil), ScopeKey: n.ScopeKey, Status: n.Status, OpenedAt: n.OpenedAt,
+		a := adminNeedJSON{needJSON: needView(n, counts, nil, nil), ScopeKey: n.ScopeKey, Status: n.Status, OpenedAt: n.OpenedAt,
 			ClosedAt: n.ClosedAt, ClearedSince: n.ClearedSince, Origin: n.Origin}
 		if n.ClosedByNodeID != "" {
 			id := n.ClosedByNodeID

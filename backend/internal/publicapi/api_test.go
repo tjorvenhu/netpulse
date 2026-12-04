@@ -69,6 +69,7 @@ func TestPublicAPI(t *testing.T) {
 		fn   func(*testing.T, *env)
 	}{
 		{"PrivacyScan", testPrivacyScan},
+		{"SmallGroups", testSmallGroups},
 		{"Cells", testCells},
 		{"MetaAndOverview", testMetaAndOverview},
 		{"PlatformVersusObserved", testPlatformVersusObserved},
@@ -91,14 +92,15 @@ func TestPublicAPI(t *testing.T) {
 func testCells(t *testing.T, e *env) {
 	_, h := e.api(t, nil)
 	cells, meta := get[[]contract.ProbeCell](t, h, path("/probes"))
+	// The test API runs with a minimum group of 2 (env.api): a cell needs
+	// community nodes of two operators. Seattle and Sao Paulo are left with
+	// nodes of one operator each, so they are in no cell.
 	want := map[string]int{
 		fineCellID(50.5, 8.5): 4, // Frankfurt: five nodes, one of them hidden
 		fineCellID(48.5, 2.5): 4, // Paris
 		coarseCellID(42, -73): 3, // New York: two 1 degree cells merged
 		countryCellID("DE"):   4, // Berlin and Munich
-		countryCellID("US"):   2, // Seattle
 		countryCellID("JP"):   2, // Tokyo
-		countryCellID("BR"):   1, // Sao Paulo
 	}
 	got := map[string]int{}
 	total := 0
@@ -127,9 +129,13 @@ func testCells(t *testing.T, e *env) {
 	if len(got) != len(want) {
 		t.Errorf("cells = %v, want %v", got, want)
 	}
-	// 24 nodes: 2 anchors, 1 pending, 1 hidden are in no cell.
-	if total != 20 {
-		t.Errorf("cells hold %d nodes, want 20", total)
+	// 24 nodes: 2 anchors, 1 pending, 1 hidden, 1 quarantined are in no
+	// cell, Seattle and Sao Paulo are withheld.
+	if total != 17 {
+		t.Errorf("cells hold %d nodes, want 17", total)
+	}
+	if meta.Privacy == nil || meta.Privacy.MinGroup != 2 || meta.Privacy.Suppressed != 2 {
+		t.Errorf("meta.privacy of /probes = %+v, want two withheld groups", meta.Privacy)
 	}
 	if meta.Coverage == nil || meta.Freshness == nil {
 		t.Fatalf("meta of /probes lacks coverage or freshness: %+v", meta)
@@ -182,11 +188,15 @@ func testCells(t *testing.T, e *env) {
 
 func TestBuildNodeViewHiddenNodes(t *testing.T) {
 	now := time.Now()
+	op := 0
 	node := func(lat, lon float64, hidden bool) pubNode {
-		return pubNode{status: "online", country: "DE", asn: 3320, netType: "RES", lat: lat, lon: lon, hasPos: true, hidden: hidden, ipv6: true, lastResult: now}
+		op++
+		return pubNode{status: "online", country: "DE", asn: 3320, netType: "RES", lat: lat, lon: lon, hasPos: true, hidden: hidden, ipv6: true, lastResult: now,
+			operator: "u" + strconv.Itoa(op), member: true}
 	}
 	v := buildNodeView([]pubNode{node(50.1, 8.6, false), node(50.2, 8.7, false), node(50.3, 8.8, false), node(50.4, 8.9, true),
-		{status: "online", country: "DE", asn: 24940, netType: "DC", lat: 50.11, lon: 8.73, hasPos: true, anchor: true, publicID: "np-1", city: "Frankfurt"}}, 3, now)
+		{status: "online", country: "DE", asn: 24940, netType: "DC", lat: 50.11, lon: 8.73, hasPos: true, anchor: true, publicID: "np-1", city: "Frankfurt",
+			platform: true, member: true}}, 3, 3, now)
 	if v.Totals.Total != 5 || v.Totals.Online != 5 || v.Totals.ASNs != 2 || v.Totals.Countries != 1 || v.Countries["DE"].Online != 5 {
 		t.Errorf("totals = %+v: hidden nodes and anchors count in totals", v.Totals)
 	}
@@ -241,7 +251,7 @@ func testMetaAndOverview(t *testing.T, e *env) {
 	}
 
 	g, _ := get[contract.GlobeData](t, plain, path("/globe"))
-	if len(g.Cells) != 7 || len(g.Anchors) != 2 || len(g.Incidents) != 2 || len(g.Countries) != 5 || len(g.BGP) != 2 || len(g.Facilities) != 2 || len(g.Links) == 0 {
+	if len(g.Cells) != 5 || len(g.Anchors) != 2 || len(g.Incidents) != 2 || len(g.Countries) != 4 || len(g.BGP) != 2 || len(g.Facilities) != 2 || len(g.Links) == 0 {
 		t.Errorf("globe: %d cells, %d anchors, %d incidents, %d countries, %d bgp, %d facilities, %d links",
 			len(g.Cells), len(g.Anchors), len(g.Incidents), len(g.Countries), len(g.BGP), len(g.Facilities), len(g.Links))
 	}
@@ -328,25 +338,21 @@ func testPlatformVersusObserved(t *testing.T, e *env) {
 func testInsufficientAndUnknown(t *testing.T, e *env) {
 	_, h := e.api(t, nil)
 
-	// Brazil has one node: whatever it measures says nothing about Brazil.
+	// Brazil has one node of one operator: a group below the minimum. The
+	// country page says so and publishes nothing about the node.
 	br, meta := get[contract.CountryDetail](t, h, path("/countries/BR"))
-	if br.State != contract.StateInsufficient || br.MedianLatencyMs != nil || br.LossPct != nil || br.NodesOnline != 1 || br.CoverageLevel != contract.CoverageInsufficient {
+	if !br.Suppressed || br.State != contract.StateInsufficient || br.MedianLatencyMs != nil || br.LossPct != nil || br.IPv6NodeShare != nil ||
+		br.NodesOnline != 0 || br.ASNs != 0 || br.Networks != 0 || br.CoverageLevel != contract.CoverageInsufficient {
 		t.Errorf("Brazil = %+v", br.CountrySummary)
 	}
-	if meta.Coverage == nil || meta.Coverage.Level != contract.CoverageInsufficient || meta.Coverage.NodesReporting != 1 {
+	if meta.Coverage == nil || meta.Coverage.Level != contract.CoverageInsufficient || meta.Coverage.NodesReporting != 0 {
 		t.Errorf("Brazil meta.coverage = %+v", meta.Coverage)
 	}
-	if len(br.Providers) != 1 || br.Providers[0].MedianLatencyMs != nil || br.Name != "Brazil" || br.Continent != "SA" {
-		t.Errorf("Brazil providers = %+v", br.Providers)
+	if meta.Privacy == nil || meta.Privacy.Suppressed == 0 {
+		t.Errorf("Brazil meta.privacy = %+v", meta.Privacy)
 	}
-	for _, d := range br.DNS {
-		want := contract.StateInsufficient
-		if d.Measurements == 0 {
-			want = contract.StateUnknown
-		}
-		if d.State != want || d.MedianLatencyMs != nil || d.SuccessRate != nil || d.P95LatencyMs != nil {
-			t.Errorf("DNS target seen from Brazil = %+v", d)
-		}
+	if len(br.Providers) != 0 || len(br.DNS) != 0 || len(br.Regions) != 0 || br.Name != "Brazil" || br.Continent != "SA" {
+		t.Errorf("Brazil publishes parts of a withheld group: providers %+v, dns %+v, regions %+v", br.Providers, br.DNS, br.Regions)
 	}
 
 	// A country nobody measures from.
@@ -377,32 +383,38 @@ func testInsufficientAndUnknown(t *testing.T, e *env) {
 
 	q9, meta := get[contract.TargetDetail](t, h, path("/dns/quad9-dns"))
 	if q9.State != contract.StateDegraded || q9.SuccessRate == nil || *q9.SuccessRate > 0.9 || q9.NodesReporting != 21 || q9.Provider == nil ||
-		len(q9.ByRegion) != 5 || len(q9.Errors) == 0 || q9.Errors[0].ErrorClass != "timeout" || len(q9.Incidents) != 1 || len(q9.ByIPVersion) != 2 {
+		len(q9.ByRegion) != 4 || len(q9.Errors) == 0 || q9.Errors[0].ErrorClass != "timeout" || len(q9.Incidents) != 1 || len(q9.ByIPVersion) != 2 {
 		t.Errorf("quad9 = %+v", q9)
 	}
 	if meta.Coverage == nil || meta.Coverage.Level != contract.CoverageEnough {
 		t.Errorf("quad9 meta.coverage = %+v", meta.Coverage)
 	}
 	for _, r := range q9.ByRegion {
-		if r.Country != nil && *r.Country == "BR" && (r.MedianLatencyMs != nil || r.SuccessRate != nil) {
-			t.Errorf("quad9 seen from Brazil publishes numbers of one node: %+v", r)
+		if r.Country != nil && *r.Country == "BR" {
+			t.Errorf("quad9 seen from Brazil is a withheld group: %+v", r)
 		}
 	}
 
-	// Time series of a country with one node: the values are withheld, the
-	// count of measurements is a fact and stays.
-	ts, meta := get[contract.TimeseriesResponse](t, h, path("/timeseries/availability?country=BR&range=1h"))
+	// Time series of a country with fewer than three nodes: the values are
+	// withheld, the count of measurements is a fact and stays (Japan, two
+	// nodes of two operators). Brazil is below the minimum group: not even
+	// the count is given.
+	ts, meta := get[contract.TimeseriesResponse](t, h, path("/timeseries/availability?country=JP&range=1h"))
 	if meta.Coverage == nil || meta.Coverage.Level != contract.CoverageInsufficient {
-		t.Errorf("time series of Brazil meta.coverage = %+v", meta.Coverage)
+		t.Errorf("time series of Japan meta.coverage = %+v", meta.Coverage)
 	}
 	for _, p := range ts.Series[0].Points {
 		if p.V != nil {
-			t.Fatalf("time series of Brazil publishes a value: %+v", p)
+			t.Fatalf("time series of Japan publishes a value: %+v", p)
 		}
 	}
-	ts, _ = get[contract.TimeseriesResponse](t, h, path("/timeseries/measurements?country=BR&range=1h"))
+	ts, _ = get[contract.TimeseriesResponse](t, h, path("/timeseries/measurements?country=JP&range=1h"))
 	if !hasValue(ts.Series[0].Points) {
-		t.Errorf("the measurement count of Brazil is a fact and must be given")
+		t.Errorf("the measurement count of Japan is a fact and must be given")
+	}
+	ts, meta = get[contract.TimeseriesResponse](t, h, path("/timeseries/measurements?country=BR&range=1h"))
+	if hasValue(ts.Series[0].Points) || meta.Privacy == nil {
+		t.Errorf("the measurement count of Brazil is given: privacy %+v", meta.Privacy)
 	}
 	ts, meta = get[contract.TimeseriesResponse](t, h, path("/timeseries/availability?range=1h"))
 	if ts.Resolution != "1m" || ts.Range != "1h" || !hasValue(ts.Series[0].Points) || len(ts.Annotations) != 2 || meta.Coverage.Level != contract.CoverageEnough {
@@ -426,8 +438,8 @@ func testInsufficientAndUnknown(t *testing.T, e *env) {
 		t.Errorf("AS3320 with four nodes = %+v", as.NetworkSummary)
 	}
 	as, _ = get[contract.NetworkDetail](t, h, path("/networks/28573"))
-	if as.State != contract.StateInsufficient || as.MedianLatencyMs != nil || as.NodesOnline != 1 {
-		t.Errorf("AS28573 with one node = %+v", as.NetworkSummary)
+	if !as.Suppressed || as.State != contract.StateInsufficient || as.MedianLatencyMs != nil || as.NodesOnline != 0 || len(as.ByIPVersion) != 0 {
+		t.Errorf("AS28573 with one node of one operator = %+v", as.NetworkSummary)
 	}
 }
 
@@ -832,8 +844,11 @@ func testIncidents(t *testing.T, e *env) {
 func testExplore(t *testing.T, e *env) {
 	_, h := e.api(t, nil)
 	ex, meta := get[ExploreResult](t, h, path("/measurements?group_by=country&metric=measurements,success_rate,latency_p50,nodes&range=1h"))
-	if len(ex.Rows) != 5 || ex.Resolution != "1m" || len(ex.Metrics) != 4 || ex.Truncated || meta.Coverage == nil || meta.Freshness == nil {
+	if len(ex.Rows) != 4 || ex.Resolution != "1m" || len(ex.Metrics) != 4 || ex.Truncated || meta.Coverage == nil || meta.Freshness == nil {
 		t.Fatalf("explore by country = %+v, meta %+v", ex, meta)
+	}
+	if meta.Privacy == nil || meta.Privacy.Suppressed != 1 {
+		t.Errorf("explore by country: Brazil is withheld, meta.privacy = %+v", meta.Privacy)
 	}
 	for _, row := range ex.Rows {
 		if row.Country == nil || row.Time != nil || row.ASN != nil || row.Target != nil {
@@ -842,15 +857,22 @@ func testExplore(t *testing.T, e *env) {
 		if row.Values["measurements"] == nil || row.Values["nodes"] == nil {
 			t.Errorf("counts are facts and must be given: %+v", row)
 		}
-		small := *row.Country == "BR" || *row.Country == "JP"
+		if *row.Country == "BR" {
+			t.Errorf("explore lists a withheld group: %+v", row)
+		}
+		small := *row.Country == "JP"
 		if small != (row.Values["success_rate"] == nil) || small != (row.Values["latency_p50"] == nil) || small != (row.CoverageLevel == contract.CoverageInsufficient) {
 			t.Errorf("country %s with %d nodes: values %v, level %s", *row.Country, row.Nodes, row.Values, row.CoverageLevel)
 		}
 	}
 	// Grouped by network, the network threshold cannot apply: nodes decide.
-	ex, _ = get[ExploreResult](t, h, path("/measurements?group_by=asn&sort=-nodes"))
-	if len(ex.Rows) != 12 || *ex.Rows[0].ASN != 3320 || ex.Rows[0].Values["success_rate"] == nil {
+	// Only three networks have nodes of two operators.
+	ex, meta = get[ExploreResult](t, h, path("/measurements?group_by=asn&sort=-nodes"))
+	if len(ex.Rows) != 3 || *ex.Rows[0].ASN != 3320 || ex.Rows[0].Values["success_rate"] == nil {
 		t.Errorf("explore by network: %d rows, first %+v", len(ex.Rows), ex.Rows[0])
+	}
+	if meta.Privacy == nil || meta.Privacy.Suppressed != 9 {
+		t.Errorf("explore by network: meta.privacy = %+v, want nine withheld networks", meta.Privacy)
 	}
 	// Targets that are not public never appear by name.
 	ex, _ = get[ExploreResult](t, h, path("/measurements?group_by=target,type"))
@@ -878,15 +900,16 @@ func testExplore(t *testing.T, e *env) {
 	if got := strings.Join(records[0], ","); got != "ip_version,country,measurements,success_rate,nodes,coverage_level" {
 		t.Errorf("CSV header = %s", got)
 	}
-	if len(records) != 10 {
-		t.Errorf("CSV has %d rows, want 9 and the header", len(records)-1)
+	// Japan over IPv6 is one node: a row needs as many nodes as the group.
+	if len(records) != 8 {
+		t.Errorf("CSV has %d rows, want 7 and the header", len(records)-1)
 	}
 	for _, r := range records[1:] {
 		if len(r) != 6 || (r[0] != "4" && r[0] != "6") || len(r[1]) != 2 || r[2] == "" {
 			t.Errorf("CSV row = %v", r)
 		}
-		if r[1] == "BR" && r[3] != "" {
-			t.Errorf("CSV publishes the success rate of one node: %v", r)
+		if r[1] == "BR" {
+			t.Errorf("CSV publishes a withheld group: %v", r)
 		}
 	}
 	// JSON and CSV of the same query are separate cache entries.
@@ -909,8 +932,8 @@ func testExplore(t *testing.T, e *env) {
 				t.Errorf("EU to EU = %+v", c)
 			}
 		}
-		if c.From == "SA" && (c.MedianLatencyMs != nil || c.State != contract.StateInsufficient) {
-			t.Errorf("South America has one node: %+v", c)
+		if c.From == "SA" {
+			t.Errorf("South America has one node of one operator: %+v", c)
 		}
 	}
 	if !found {
@@ -947,7 +970,8 @@ func testCoverage(t *testing.T, e *env) {
 	for _, m := range rep.Gaps.MissingNetworkTypes {
 		missing[m.Country+"/"+m.NetworkType] = true
 	}
-	if !missing["BR/MOB"] || !missing["BR/DC"] || !missing["FR/MOB"] || !missing["US/MOB"] || !missing["JP/DC"] || len(missing) != 5 {
+	// Brazil is a withheld group: its gaps would describe it.
+	if !missing["FR/MOB"] || !missing["US/MOB"] || !missing["JP/DC"] || len(missing) != 3 {
 		t.Errorf("missing network types = %v", missing)
 	}
 	under := map[string]int{}
@@ -976,7 +1000,7 @@ func testCoverage(t *testing.T, e *env) {
 func testRegistry(t *testing.T, e *env) {
 	_, h := e.api(t, nil)
 	countries, meta := get[[]contract.CountrySummary](t, h, path("/countries"))
-	if len(countries) != 5 || countries[0].Code != "DE" || countries[0].Name != "Germany" || countries[0].Continent != "EU" || countries[0].Networks != 3 {
+	if len(countries) != 4 || countries[0].Code != "DE" || countries[0].Name != "Germany" || countries[0].Continent != "EU" || countries[0].Networks != 3 {
 		t.Errorf("countries = %+v", countries)
 	}
 	if meta.Coverage == nil || meta.Freshness == nil {
@@ -986,10 +1010,22 @@ func testRegistry(t *testing.T, e *env) {
 	if len(nets) != 15 || nets[0].ASN != 3320 || nets[0].NodesOnline != 4 || nets[0].PrefixesV4 == nil || nets[len(nets)-1].NodesOnline != 0 {
 		t.Errorf("networks: %d, first %+v", len(nets), nets[0])
 	}
+	suppressed := 0
 	for _, n := range nets {
+		if n.Suppressed {
+			suppressed++
+			if n.NodesOnline != 0 || n.State != contract.StateInsufficient || n.MedianLatencyMs != nil || n.LossPct != nil {
+				t.Errorf("withheld network publishes numbers: %+v", n)
+			}
+			continue
+		}
 		if n.NodesOnline == 0 && (n.State != contract.StateUnknown || n.MedianLatencyMs != nil) {
 			t.Errorf("network without nodes = %+v", n)
 		}
+	}
+	// Networks with nodes of a single operator (alice or bob) are withheld.
+	if suppressed != 9 {
+		t.Errorf("%d networks withheld, want 9", suppressed)
 	}
 	if found, _ := get[[]contract.NetworkSummary](t, h, path("/networks?q=telekom")); len(found) != 1 || found[0].ASN != 3320 {
 		t.Errorf("search telekom = %+v", found)
@@ -1029,8 +1065,12 @@ func testRegistry(t *testing.T, e *env) {
 		t.Errorf("unknown network: %+v", p)
 	}
 	as, _ := get[contract.NetworkDetail](t, h, path("/networks/AS16509"))
-	if as.RIR != "ripencc" || len(as.Incidents) != 1 || len(as.ByIPVersion) != 2 {
+	if as.RIR != "ripencc" || len(as.Incidents) != 1 || !as.Suppressed || len(as.ByIPVersion) != 0 {
 		t.Errorf("AS16509 = %+v", as)
+	}
+	as, _ = get[contract.NetworkDetail](t, h, path("/networks/AS3320"))
+	if as.Suppressed || len(as.ByIPVersion) != 2 {
+		t.Errorf("AS3320 = %+v", as)
 	}
 	if as, _ := get[contract.NetworkDetail](t, h, path("/networks/28573")); len(as.RoutingEvents) != 1 {
 		t.Errorf("AS28573 routing events = %+v", as.RoutingEvents)
@@ -1090,7 +1130,7 @@ func testReplay(t *testing.T, e *env) {
 	// The snapshot holds online nodes per 1 degree cell. The replay must run
 	// them through the same merge as the live view.
 	want := map[string]int{fineCellID(50.5, 8.5): 4, fineCellID(48.5, 2.5): 4, coarseCellID(42, -73): 3,
-		countryCellID("DE"): 3, countryCellID("US"): 1, countryCellID("JP"): 2, countryCellID("BR"): 1}
+		countryCellID("DE"): 3, countryCellID("JP"): 2}
 	got := map[string]int{}
 	for _, c := range rp.Globe.Cells {
 		got[c.ID] = c.Nodes
@@ -1108,13 +1148,16 @@ func testReplay(t *testing.T, e *env) {
 		t.Errorf("replay stats = %+v", rp.Stats)
 	}
 	// Public incidents open at that time: the internal one has a snapshot too.
-	if len(rp.Globe.Incidents) != 2 || len(rp.Globe.Countries) != 5 || len(rp.Globe.BGP) != 2 {
+	if len(rp.Globe.Incidents) != 2 || len(rp.Globe.Countries) != 4 || len(rp.Globe.BGP) != 2 {
 		t.Errorf("replay: %d incidents, %d countries, %d bgp", len(rp.Globe.Incidents), len(rp.Globe.Countries), len(rp.Globe.BGP))
 	}
 	for _, c := range rp.Globe.Countries {
-		if c.Code == "BR" && (c.State != contract.StateInsufficient || c.MedianLatencyMs != nil || c.NodesOnline != 1) {
-			t.Errorf("replay Brazil = %+v", c)
+		if c.Code == "BR" {
+			t.Errorf("replay lists the withheld group Brazil: %+v", c)
 		}
+	}
+	if meta.Privacy == nil || meta.Privacy.Suppressed == 0 {
+		t.Errorf("replay meta.privacy = %+v", meta.Privacy)
 	}
 	if meta.Freshness == nil || meta.Freshness.State != contract.FreshLive || meta.Coverage == nil || meta.Coverage.Level != contract.CoverageEnough {
 		t.Errorf("replay meta: freshness %+v, coverage %+v", meta.Freshness, meta.Coverage)

@@ -289,7 +289,15 @@ func (a *API) incidentDetail(ctx context.Context, r *http.Request) (httpx.Result
 			tr.To = now
 		}
 		if tr.Span() > 0 && tr.Span() <= 90*day {
-			res, err := a.metricSeries(ctx, now, tr, f, false, "availability", "latency")
+			minNodes := 0
+			if len(f.Countries) > 0 {
+				view, err := a.nodeView(ctx)
+				if err != nil {
+					return httpx.Result{}, err
+				}
+				minNodes = minNodesFor(view.Gate, scope{countries: f.Countries})
+			}
+			res, err := a.metricSeries(ctx, now, tr, f, false, minNodes, "availability", "latency")
 			if err != nil {
 				return httpx.Result{}, err
 			}

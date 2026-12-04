@@ -69,6 +69,13 @@ export class ApiError extends Error {
     return out;
   }
 
+  /** Codes of the field errors that carry one (e.g. "reserved_name"), keyed by field. */
+  get fieldCodes(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const entry of this.problem.errors ?? []) if (entry.code) out[entry.field] = entry.code;
+    return out;
+  }
+
   /** Plain object for passing an error from a server component to a client component. */
   toJSON(): Problem {
     return this.problem;
