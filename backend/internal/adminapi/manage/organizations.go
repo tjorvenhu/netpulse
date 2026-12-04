@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +79,8 @@ const tagOrganizations = "Organizations"
 
 func (a *API) mountOrganizations(rt *httpx.Router) {
 	route(rt, "GET", "/organizations", auth.PermCommunityRead, a.listOrganizations, httpx.Doc{Summary: "Organizations of contributors",
-		Tag: tagOrganizations, Query: []string{"q", "status", "kind", "limit", "cursor"}, Response: []AdminOrganization{}})
+		Tag: tagOrganizations, Query: []string{"q", "status", "kind", "sort", "limit", "cursor"}, Sort: orgSorts.Values(), SortDefault: orgSorts.Default,
+		Response: []AdminOrganization{}})
 	route(rt, "GET", "/organizations/{id}", auth.PermCommunityRead, a.getOrganization, httpx.Doc{Summary: "One organization with members and nodes",
 		Tag: tagOrganizations, Response: AdminOrganizationDetail{}})
 	route(rt, "PATCH", "/organizations/{id}", auth.PermCommunityWrite, a.patchOrganization, httpx.Doc{
@@ -93,7 +93,28 @@ func (a *API) mountOrganizations(rt *httpx.Router) {
 
 var orgStatuses = []string{organizations.StatusActive, organizations.StatusSuspended}
 
-func (a *API) orgSelect(now string) string {
+var orgSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"name":         {Expr: "o.name", Kind: httpx.KeyText},
+		"slug":         {Expr: "o.slug::text", Kind: httpx.KeyText},
+		"kind":         {Expr: "o.kind", Kind: httpx.KeyText},
+		"status":       {Expr: "o.status", Kind: httpx.KeyText},
+		"members":      {Expr: "(SELECT count(*) FROM organization_members x WHERE x.organization_id = o.id)", Kind: httpx.KeyInt},
+		"active_nodes": {Expr: "(SELECT count(*) FROM nodes n WHERE n.organization_id = o.id AND n.status NOT IN ('retired','revoked'))", Kind: httpx.KeyInt},
+		"created_at":   {Expr: "o.created_at", Kind: httpx.KeyTime},
+		"updated_at":   {Expr: "o.updated_at", Kind: httpx.KeyTime},
+	},
+	Default: "-created_at",
+	ID:      "o.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+// orgSelect selects the columns of scanAdminOrg; extra columns follow them.
+func (a *API) orgSelect(now string, extra ...string) string {
+	tail := ""
+	for _, e := range extra {
+		tail += ", " + e
+	}
 	return `SELECT o.id, o.slug::text, o.name, o.kind, o.is_public, o.status, o.suspended_reason, ow.id, ow.email::text,
 		(SELECT count(*) FROM organization_members x WHERE x.organization_id = o.id),
 		(SELECT count(*) FROM nodes n WHERE n.organization_id = o.id AND n.status NOT IN ('retired','revoked')),
@@ -101,19 +122,19 @@ func (a *API) orgSelect(now string) string {
 			AND i.revoked_at IS NULL AND i.expires_at > ` + now + `),
 		(SELECT count(*) FROM enrollment_tokens t WHERE t.organization_id = o.id AND t.revoked_at IS NULL
 			AND (t.expires_at IS NULL OR t.expires_at > ` + now + `) AND (t.max_uses IS NULL OR t.uses < t.max_uses)),
-		o.created_at, o.updated_at
+		o.created_at, o.updated_at` + tail + `
 	FROM organizations o
 	LEFT JOIN organization_members om ON om.organization_id = o.id AND om.role = 'owner'
 	LEFT JOIN users ow ON ow.id = om.user_id`
 }
 
-func scanAdminOrg(row pgx.Row) (AdminOrganization, error) {
+func scanAdminOrg(row pgx.Row, extra ...any) (AdminOrganization, error) {
 	var o AdminOrganization
 	var id uuid.UUID
 	var ownerID *uuid.UUID
 	var ownerEmail *string
-	err := row.Scan(&id, &o.Slug, &o.Name, &o.Kind, &o.IsPublic, &o.Status, &o.SuspendedReason, &ownerID, &ownerEmail,
-		&o.Members, &o.ActiveNodes, &o.OpenInvitations, &o.ActiveTokens, &o.CreatedAt, &o.UpdatedAt)
+	err := row.Scan(append([]any{&id, &o.Slug, &o.Name, &o.Kind, &o.IsPublic, &o.Status, &o.SuspendedReason, &ownerID, &ownerEmail,
+		&o.Members, &o.ActiveNodes, &o.OpenInvitations, &o.ActiveTokens, &o.CreatedAt, &o.UpdatedAt}, extra...)...)
 	o.ID = id.String()
 	if ownerID != nil && ownerEmail != nil {
 		o.Owner = &contract.IDName{ID: ownerID.String(), Name: *ownerEmail}
@@ -139,6 +160,7 @@ func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) error {
 	statuses := q.Enums("status", orgStatuses...)
 	kinds := q.Enums("kind", organizations.Kinds...)
 	term := q.String("q")
+	k := q.Keyset(orgSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -155,25 +177,24 @@ func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) error {
 		c.add(`(o.name ILIKE ? ESCAPE '\' OR o.slug::text ILIKE ? ESCAPE '\' OR ow.email::text ILIKE ? ESCAPE '\')`, p, p, p)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(o.created_at, o.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), a.orgSelect(now)+c.where()+` ORDER BY o.created_at DESC, o.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), a.orgSelect(now, k.Expr())+c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []AdminOrganization{}
+	var keys []any
 	for rows.Next() {
-		o, err := scanAdminOrg(rows)
+		key := k.NewKey()
+		o, err := scanAdminOrg(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, o)
+		out, keys = append(out, o), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -181,7 +202,7 @@ func (a *API) listOrganizations(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

@@ -15,6 +15,14 @@ export interface ListSpec<T> {
   search?: (item: T) => SortValue[];
   /** Sort keys that are not a plain property of the item. */
   sort?: Record<string, (item: T) => SortValue>;
+  /**
+   * The sort fields the server accepts for this list (its whitelist in the OpenAPI document).
+   * With it, any other field is refused like the server refuses it, and rows with the same key
+   * keep the order of `tieBreak`, as the server breaks ties on the row ID.
+   */
+  sortable?: readonly string[];
+  /** Tie-breaker of `sortable` lists: compares two rows ascending. Default: the `id` property. */
+  tieBreak?: (a: T, b: T) => number;
   /** "field" or "-field". Without it the list keeps its order. */
   defaultSort?: string;
 }
@@ -58,6 +66,10 @@ function plainProperty<T>(field: string): (item: T) => SortValue {
   };
 }
 
+function byId<T>(a: T, b: T): number {
+  return compare(plainProperty<T>('id')(a), plainProperty<T>('id')(b));
+}
+
 /** Applies the filters, q and sort of the query. Returns a new array, or the input if nothing applies. */
 export function filterAndSort<T>(items: readonly T[], query: QueryReader, spec: ListSpec<T> = {}): readonly T[] {
   let out: readonly T[] = items;
@@ -86,18 +98,27 @@ export function filterAndSort<T>(items: readonly T[], query: QueryReader, spec: 
     const field = descending ? sort.slice(1) : sort;
     const first = items[0];
     const known = spec.sort?.[field];
-    if (!known && first !== undefined && !(field in (first as object))) {
+    if (spec.sortable && !spec.sortable.includes(field)) {
+      throw invalid('sort', `The list cannot be sorted by "${field}".`);
+    }
+    if (!known && !spec.sortable && first !== undefined && !(field in (first as object))) {
       throw invalid('sort', `The list cannot be sorted by "${field}".`);
     }
     const accessor = known ?? plainProperty<T>(field);
     const direction = descending ? -1 : 1;
+    const tieBreak = spec.sortable ? (spec.tieBreak ?? byId) : null;
     out = out
       .map((item) => ({ item, key: accessor(item) }))
       .sort((a, b) => {
         const missingA = isMissing(a.key);
         const missingB = isMissing(b.key);
-        if (missingA || missingB) return missingA === missingB ? 0 : missingA ? 1 : -1;
-        return compare(a.key, b.key) * direction;
+        if (missingA || missingB) {
+          if (missingA !== missingB) return missingA ? 1 : -1;
+          return tieBreak ? tieBreak(a.item, b.item) * direction : 0;
+        }
+        const order = compare(a.key, b.key) * direction;
+        if (order !== 0 || !tieBreak) return order;
+        return tieBreak(a.item, b.item) * direction;
       })
       .map((entry) => entry.item);
   }

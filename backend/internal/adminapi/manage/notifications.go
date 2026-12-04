@@ -220,7 +220,22 @@ func (a *API) mountNotifications(rt *httpx.Router) {
 	route(rt, "DELETE", "/notifications/rules/{id}", write, a.deleteRule, httpx.Doc{Summary: "Delete a platform notification rule",
 		Tag: tagNotifications, Status: 204})
 	route(rt, "GET", "/notifications/deliveries", read, a.listDeliveries, httpx.Doc{Summary: "Recent deliveries of platform channels",
-		Tag: tagNotifications, Query: []string{"channel", "status", "limit", "cursor"}, Response: []Delivery{}})
+		Tag: tagNotifications, Query: []string{"channel", "status", "sort", "limit", "cursor"}, Sort: deliverySorts.Values(),
+		SortDefault: deliverySorts.Default, Response: []Delivery{}})
+}
+
+var deliverySorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at": {Expr: "d.created_at", Kind: httpx.KeyTime},
+		"sent_at":    {Expr: "d.sent_at", Kind: httpx.KeyTime, Nullable: true},
+		"status":     {Expr: "d.status", Kind: httpx.KeyText},
+		"event_type": {Expr: "d.event_type", Kind: httpx.KeyText},
+		"subject":    {Expr: "d.subject", Kind: httpx.KeyText},
+		"attempts":   {Expr: "d.attempts", Kind: httpx.KeyInt},
+	},
+	Default: "-created_at",
+	ID:      "d.id",
+	IDKind:  httpx.KeyUUID,
 }
 
 func (a *API) needBox() error {
@@ -661,6 +676,7 @@ func (a *API) listDeliveries(w http.ResponseWriter, r *http.Request) error {
 	limit, cursor := q.Page()
 	channel := q.UUID("channel")
 	statuses := q.Enums("status", "pending", "sent", "failed", "suppressed", "digested")
+	k := q.Keyset(deliverySorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -673,31 +689,30 @@ func (a *API) listDeliveries(w http.ResponseWriter, r *http.Request) error {
 		c.add("d.status = ANY(?)", statuses)
 	}
 	if cursor != "" {
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		// IDs are UUIDv7: their order is the order of creation.
-		c.add("d.id < ?", id)
 	}
 	rows, err := pool.Query(r.Context(), `SELECT d.id, d.rule_id, d.channel_id, d.event_type, d.subject, d.status, d.attempts,
-		d.next_attempt_at, d.error, d.created_at, d.sent_at
+		d.next_attempt_at, d.error, d.created_at, d.sent_at, `+k.Expr()+`
 		FROM notification_deliveries d JOIN notification_channels ch ON ch.id = d.channel_id`+c.where()+
-		` ORDER BY d.id DESC LIMIT `+c.arg(limit+1), c.args...)
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []Delivery{}
+	var keys []any
 	for rows.Next() {
 		var d Delivery
 		var id, ch uuid.UUID
 		var rule *uuid.UUID
-		if err := rows.Scan(&id, &rule, &ch, &d.EventType, &d.Subject, &d.Status, &d.Attempts, &d.NextAttemptAt, &d.Error, &d.CreatedAt, &d.SentAt); err != nil {
+		key := k.NewKey()
+		if err := rows.Scan(&id, &rule, &ch, &d.EventType, &d.Subject, &d.Status, &d.Attempts, &d.NextAttemptAt, &d.Error, &d.CreatedAt, &d.SentAt, key); err != nil {
 			return err
 		}
 		d.ID, d.ChannelID, d.RuleID = id.String(), ch.String(), uuidString(rule)
-		out = append(out, d)
+		out, keys = append(out, d), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -705,7 +720,7 @@ func (a *API) listDeliveries(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

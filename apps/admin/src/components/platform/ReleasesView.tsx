@@ -3,7 +3,14 @@
 import { Ellipsis, Eye, Plus, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, Release, ReleaseArtifact, ReleaseCreate, ReleasePatch } from '@netpulse/api-client';
+import type {
+  Envelope,
+  Release,
+  ReleaseArtifact,
+  ReleaseCreate,
+  ReleaseListParams,
+  ReleasePatch,
+} from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   Button,
@@ -82,6 +89,9 @@ export interface ReleasesViewProps {
   initial: Envelope<Release[]> | undefined;
 }
 
+/** The order of the server without ?sort=, which the first page from the server component has. */
+const RELEASE_DEFAULT_SORT = { id: 'released_at', desc: true };
+
 export function ReleasesView({ initial }: ReleasesViewProps) {
   const t = useT();
   const api = useApiClient();
@@ -93,8 +103,9 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
   const params = useMemo(() => ({ q: q || undefined, channel: filters.channel, status: filters.status }), [q, filters]);
   const { table, list } = useListTable(
     'admin/releases',
-    (client, request, signal) => client.admin.releases.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.releases.list({ ...params, ...request, sort: request.sort as ReleaseListParams['sort'] }, { signal }),
+    { initial, params, defaultSort: RELEASE_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -181,6 +192,7 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
       {
         id: 'channel',
         header: t('platform.releases.columns.channel'),
+        sortable: true,
         accessor: (row) => row.channel,
         cell: (row) => (
           <Tag size="sm" tone={row.channel === 'stable' ? 'neutral' : 'info'}>
@@ -192,6 +204,7 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
       {
         id: 'status',
         header: t('platform.releases.columns.status'),
+        sortable: true,
         accessor: (row) => row.status,
         cell: (row) => (
           <StateLabel state={row.status} label={t.dynamic(`platform.releaseStatus.${row.status}`, undefined, row.status)} />
@@ -213,6 +226,7 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
       {
         id: 'released_at',
         header: t('platform.releases.columns.released'),
+        sortable: true,
         accessor: (row) => row.released_at,
         cell: (row) => <TimeAgo at={row.released_at} />,
         width: 150,
@@ -220,6 +234,7 @@ export function ReleasesView({ initial }: ReleasesViewProps) {
       {
         id: 'nodes',
         header: t('platform.releases.columns.nodes'),
+        sortable: true,
         accessor: (row) => row.nodes,
         cell: (row) => <Value value={row.nodes} />,
         align: 'end',

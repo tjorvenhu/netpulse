@@ -931,5 +931,22 @@
     "range",
     "resolution",
     "series"
+  ],
+  "UserSavedView": [
+    "created_at",
+    "id",
+    "name",
+    "query",
+    "scope",
+    "updated_at"
+  ],
+  "UserSavedViewCreate": [
+    "name",
+    "query",
+    "scope"
+  ],
+  "UserSavedViewPatch": [
+    "name",
+    "query"
   ]
 }

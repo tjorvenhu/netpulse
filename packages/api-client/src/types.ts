@@ -560,6 +560,41 @@ export interface SessionInfo {
   expires_at: string;
 }
 
+/** Tools a website account can save views of. */
+export type UserSavedViewScope = "explore";
+
+/**
+ * Query parameters of a saved view: for "explore" the parameters of GET /measurements and
+ * GET /timeseries plus `view` (the tab). Values are strings or lists of strings.
+ */
+export type UserSavedViewQuery = Record<string, string | string[]>;
+
+/**
+ * A saved view of a website account (GET/POST/PATCH/DELETE /api/v1/me/saved-views). Own views
+ * only, never shared. At most 50 per account, the query at most 8 KiB.
+ */
+export interface UserSavedView {
+  id: string;
+  scope: UserSavedViewScope;
+  /** 1 to 80 characters, unique per account and scope without regard to case. */
+  name: string;
+  query: UserSavedViewQuery;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserSavedViewCreate {
+  scope: UserSavedViewScope;
+  name: string;
+  query: UserSavedViewQuery;
+}
+
+/** Absent fields keep their value. */
+export interface UserSavedViewPatch {
+  name?: string;
+  query?: UserSavedViewQuery;
+}
+
 // ---------------------------------------------------------------------------
 // Admin: nodes
 // ---------------------------------------------------------------------------

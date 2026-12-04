@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { AdminCoverageNeed, Envelope } from '@netpulse/api-client';
+import type { AdminCoverageNeed, AdminNeedListParams, Envelope } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import { useSharedT } from '@netpulse/i18n/react';
 import {
@@ -27,7 +27,7 @@ export interface NeedsViewProps {
   initial: Envelope<AdminCoverageNeed[]>;
 }
 
-/** Open and met coverage needs with pledges. The API filters by state only and keeps its own order. */
+/** Open and met coverage needs with pledges. The API filters by state only and sorts on request. */
 export function NeedsView({ initial }: NeedsViewProps) {
   const t = useT();
   const shared = useSharedT();
@@ -39,8 +39,13 @@ export function NeedsView({ initial }: NeedsViewProps) {
   );
   const { table } = useListTable(
     'admin/community/needs',
-    (api, request, signal) => api.admin.community.needs({ ...params, cursor: request.cursor, limit: request.limit }, { signal }),
-    { initial, params },
+    (api, request, signal) =>
+      api.admin.community.needs(
+        { ...params, cursor: request.cursor, limit: request.limit, sort: request.sort as AdminNeedListParams['sort'] },
+        { signal },
+      ),
+    // Without a sort the API lists open needs first, then by priority: no single column.
+    { initial, params, defaultSort: null },
   );
 
   const filterDefs = useMemo<FilterDefinition[]>(
@@ -72,7 +77,7 @@ export function NeedsView({ initial }: NeedsViewProps) {
         ),
         width: 300,
       },
-      { id: 'level', header: t('community.needs.level'), cell: (row) => <NeedLevel level={row.level} />, width: 150 },
+      { id: 'level', header: t('community.needs.level'), cell: (row) => <NeedLevel level={row.level} />, sortable: true, width: 150 },
       {
         id: 'reason',
         header: t('community.needs.reason'),
@@ -84,6 +89,8 @@ export function NeedsView({ initial }: NeedsViewProps) {
         header: t('community.needs.nodes'),
         accessor: (row) => t('community.needs.nodesValue', { current: row.nodes_current, wanted: row.nodes_wanted }),
         align: 'end',
+        sortable: true,
+        sortKey: 'nodes_current',
         width: 100,
       },
       {
@@ -98,6 +105,7 @@ export function NeedsView({ initial }: NeedsViewProps) {
         header: t('community.needs.priority'),
         cell: (row) => <Value value={row.priority} unit="integer" />,
         align: 'end',
+        sortable: true,
         width: 90,
       },
       {
@@ -108,16 +116,26 @@ export function NeedsView({ initial }: NeedsViewProps) {
             {t.dynamic(`community.needs.statusValue.${row.status}`, undefined, row.status)}
           </Tag>
         ),
+        sortable: true,
         width: 100,
       },
-      { id: 'opened', header: t('community.needs.opened'), cell: (row) => <TimeAgo at={row.opened_at} />, width: 130 },
+      {
+        id: 'opened',
+        header: t('community.needs.opened'),
+        cell: (row) => <TimeAgo at={row.opened_at} />,
+        sortable: true,
+        sortKey: 'opened_at',
+        width: 130,
+      },
       {
         id: 'closed',
         header: t('community.needs.closed'),
         cell: (row) => <TimeAgo at={row.closed_at} emptyLabel={t('community.needs.notMet')} />,
+        sortable: true,
+        sortKey: 'closed_at',
         width: 130,
       },
-      { id: 'scope_key', header: t('community.needs.key'), accessor: (row) => row.scope_key, mono: true, width: 200, defaultHidden: true },
+      { id: 'scope_key', header: t('community.needs.key'), accessor: (row) => row.scope_key, mono: true, sortable: true, width: 200, defaultHidden: true },
       { id: 'origin', header: t('community.needs.origin'), accessor: (row) => row.origin, mono: true, width: 150, defaultHidden: true },
     ],
     [t, shared],

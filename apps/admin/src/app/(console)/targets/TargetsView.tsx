@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { AdminTarget, Envelope } from '@netpulse/api-client';
+import type { AdminTarget, AdminTargetListParams, Envelope } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
@@ -57,7 +57,11 @@ export function TargetsView({ initial, initialQ, initialFilters, providers }: Ta
 
   const { table, list } = useListTable(
     'admin/targets',
-    (client, request, signal) => client.admin.targets.list({ ...params, ...request }, { signal }),
+    (client, request, signal) =>
+      client.admin.targets.list(
+        { ...params, ...request, sort: request.sort as AdminTargetListParams['sort'] },
+        { signal },
+      ),
     { initial, params, defaultSort: DEFAULT_SORT, pageSize: PAGE_SIZE },
   );
 

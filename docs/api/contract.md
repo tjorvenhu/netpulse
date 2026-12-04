@@ -18,11 +18,12 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
   `mfa_required` 401, `forbidden` 403, `not_found` 404, `conflict` 409, `too_large` 413,
   `rate_limited` 429 (with `Retry-After`), `unavailable` 503.
 - Lists: `?limit=` (default 50, max 200) and `?cursor=`. Lists that sort on request take
-  `?sort=field` or `?sort=-field`; which ones do is in `backend/api/openapi.yaml` (the query
-  parameters of each operation). The others answer in a fixed order. Today: `/nodes`,
-  `/nodes/export.csv`, `/node-groups/{id}/members`, `/targets`, `/targets/pending`, the public
-  `/measurements` and `/community/contributors`. `/countries` and `/discovery/sources` are not
-  paginated. Filters are plain query parameters, repeated or comma separated for several values,
+  `?sort=field` or `?sort=-field`. The accepted values and the default of each list are the
+  `enum` and `default` of its `sort` parameter in `backend/api/openapi.yaml`; an unknown value is
+  `400 validation` with the field `sort`. Rows without a value come last in both directions, ties
+  are broken by the row ID, and a cursor belongs to the order it was issued for (another order
+  answers `400`). Which lists keep a fixed order is listed under "Additions" below.
+  `/countries` and `/discovery/sources` are not paginated. Filters are plain query parameters, repeated or comma separated for several values,
   where the route documents it; the community needs filters take one value each.
 - Time ranges: `?range=24h` (`1h, 6h, 24h, 7d, 30d, 90d`) or `?from=&to=` in RFC 3339. The server
   picks the resolution and reports it. Public queries are capped: at most 500 points per series,
@@ -81,9 +82,10 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET/POST/DELETE `/me/api-keys` | | |
 | GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
 | POST `/me/notifications/channels/{id}/verify`, POST `/me/notifications/channels/{id}/confirm` | `VerifyChannelResult`, `Channel` | own channels only. 10 attempts per hour and account. `503` without the role `notify` in the process |
-| GET `/me/export`, DELETE `/me` | data export and account deletion | DELETE: see "Data rights" below |
+| GET `/me/export`, DELETE `/me` | data export and account deletion | the export carries the website saved views as `website_saved_views` (`UserSavedView[]`). DELETE: see "Data rights" below |
 | GET `/me/deletion`, POST `/me/deletion/code`, POST `/account/deletion/cancel` | `AccountDeletionOptions`, `DeletionStatus` | see "Data rights" below |
 | GET `/me/erasures`, POST `/me/nodes/{id}/erase-measurements` | `MeasurementErasure` | see "Data rights" below |
+| GET/POST `/me/saved-views`, PATCH/DELETE `/me/saved-views/{id}` | `UserSavedView` | saved Explore views of the signed-in account. `?scope=` (today `explore`), `?sort=` (`name`, `created_at`, `updated_at`, default `name`). Name 1 to 80 characters on one line, unique per account and scope without regard to case (`409`). `query` is a JSON object of at most 8 KiB whose keys are the Explore parameters plus `view`, values a string (at most 200 characters) or a list of at most 100 strings. At most 50 views per account (`409`). Another account's view is `404`. Deleted with the account |
 | GET/POST `/me/organizations`, GET/PATCH/DELETE `/me/organizations/{id}` and the routes below it, GET `/me/organization-invitations`, POST `/me/organization-invitations/{id}/accept`, `/decline` | organizations of the account | `api/organizations.md` |
 | GET `/organizations`, `/organizations/{slug}` | `PublicOrganization` | only organizations that chose to show their name |
 | POST `/reports` | opt-out and abuse reports | rate limited |
@@ -144,10 +146,36 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
 - A route that depends on a component that is not connected answers `503 unavailable` with a detail
   that names the component. In the OpenAPI document such routes carry `x-needs`.
 - Every admin route names its permission in the OpenAPI document (`x-permission`).
-- `?sort=` is implemented only for admin `GET /nodes`, `GET /nodes/export.csv`,
-  `GET /node-groups/{id}/members`, `GET /targets`, `GET /targets/pending`,
-  `GET /community/contributors`, and public `GET /measurements` (Explore). Every other list has a
-  fixed order, and a `sort` parameter there has no effect.
+- `?sort=` on lists. Server-side sorting with keyset pagination (`httpx.Keyset`: whitelisted
+  SQL expressions only, the cursor carries order, sort key and row ID) is implemented for:
+  - Admin: `/nodes`, `/nodes/export.csv`, `/node-groups`, `/node-groups/{id}/members`,
+    `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/policies`, `/enrollment-tokens`,
+    `/regions`, `/networks`, `/targets`, `/targets/pending`, `/targets/{id}/nodes`,
+    `/providers`, `/entities`, `/blocklist`, `/plans`, `/jobs`, `/assignments`, `/campaigns`,
+    `/discovery/runs`, `/incidents`, `/anomalies`, `/external-status`, `/routing/watchlist`,
+    `/releases`, `/rollouts`, `/users`, `/api-keys`, `/audit-logs`,
+    `/notifications/deliveries`, `/organizations`, `/registrations`, `/reports`, `/saved-views`
+    (not paginated, no default: without `sort` it keeps scope, then name).
+  - Public: `/incidents`, `/networks`, `/ixps`, `/dns`, `/services`, `/measurements` (Explore,
+    directional values only), `/me/saved-views`.
+  - Community (`contract-community.md`): `/community/contributors`, public and admin
+    `/community/needs`.
+
+  The default of every list is its former fixed order, with two exceptions:
+  `/nodes/{id}/assignments` now defaults to `target` (before: assignment ID, which carried no
+  meaning), `/notifications/deliveries` to `-created_at` (before: ID, the same order unless the
+  clocks disagree). Severities and statuses of incidents, anomalies, releases and rollouts sort
+  by rank, not alphabetically; `/routing/watchlist` sorts prefixes in address order. Public
+  `/networks` sorts a network withheld by the minimum group as if it had no nodes, so the order
+  reveals nothing; measured values (state, latency, loss) of public lists are not sortable.
+  Cursors issued before this change for these lists are refused (`400`).
+
+  Fixed order, `sort` has no effect: time streams from ClickHouse (admin `/measurements`,
+  `/nodes/{id}/measurements`, `/routing/events` in both APIs), `/logs` (two tables merged by
+  time), `/nodes/{id}/networks`, `/nodes/{id}/locations`, `/targets/{id}/history` (chronologies),
+  and the lists that are not paginated (`/nodes/{id}/commands`, `/notifications/channels`,
+  `/notifications/rules`, `/countries`, `/cloud`, `/community/leaderboard`, the public
+  `/organizations`, by name).
 - `Overview.observed` (also in `GET /status`) carries `basis_code` and
   `reporting {nodes, networks, countries, window_min}` next to `basis`. `basis` stays the English
   sentence; the codes `platform_not_operational`, `no_measurements`, `insufficient_coverage`,

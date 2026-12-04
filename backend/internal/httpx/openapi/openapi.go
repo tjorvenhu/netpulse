@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -211,8 +212,21 @@ func (g *generator) operation(r httpx.Route) map[string]any {
 	for _, m := range pathParamRegexp.FindAllStringSubmatch(r.Path, -1) {
 		params = append(params, map[string]any{"name": m[1], "in": "path", "required": true, "schema": map[string]any{"type": "string"}})
 	}
-	for _, q := range r.Query {
-		params = append(params, map[string]any{"name": q, "in": "query", "required": false, "schema": map[string]any{"type": "string"}})
+	query := r.Query
+	if len(r.Sort) > 0 && !slices.Contains(query, "sort") {
+		query = append(append([]string(nil), query...), "sort")
+	}
+	for _, q := range query {
+		param := map[string]any{"name": q, "in": "query", "required": false, "schema": map[string]any{"type": "string"}}
+		if q == "sort" && len(r.Sort) > 0 {
+			schema := map[string]any{"type": "string", "enum": stringsToAny(r.Sort)}
+			if r.SortDefault != "" {
+				schema["default"] = r.SortDefault
+			}
+			param["schema"] = schema
+			param["description"] = "Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable."
+		}
+		params = append(params, param)
 	}
 	if len(params) > 0 {
 		op["parameters"] = params
@@ -273,6 +287,14 @@ func (g *generator) operation(r httpx.Route) map[string]any {
 	}
 	op["responses"] = responses
 	return op
+}
+
+func stringsToAny(in []string) []any {
+	out := make([]any, len(in))
+	for i, v := range in {
+		out[i] = v
+	}
+	return out
 }
 
 // Generate builds the document for the given routes.

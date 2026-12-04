@@ -71,6 +71,13 @@ of `GET /community` leaves out unnamed events about a country below it.
 `ReservedHandle` is `{handle, reason, system}`; `system` marks the entries of migration 0008.
 `GET /community/needs` filters by `status` (`open`, `closed`) only.
 
+Both needs lists take `?sort=field` or `?sort=-field`, ties broken by the unique scope key, rows
+without a value last. Public `GET /community/needs`: `priority`, `level`, `country`,
+`scope_type`, `nodes_wanted`, default `-priority`. `nodes_current` is refused there, because it is
+withheld for groups below the minimum. Admin `GET /community/needs`: those plus `scope_key`,
+`nodes_current`, `status`, `opened_at`, `closed_at`; without `sort` open needs come first, then
+by priority. An unknown value is `400 validation` with the field `sort`.
+
 Roles: `analyst` and above hold `community.read`; `operator` and above hold `community.write`.
 
 ## Settings (`system_settings`)

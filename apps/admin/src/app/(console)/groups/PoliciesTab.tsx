@@ -3,7 +3,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, NodePolicy } from '@netpulse/api-client';
+import type { Envelope, NodePolicy, PolicyListParams } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
   Button,
@@ -57,14 +57,21 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const enabledFilter = filters.enabled?.[0];
   const params = useMemo(
-    () => ({ q: q || undefined, enabled: enabledFilter === undefined ? undefined : enabledFilter === 'true' }),
+    () => ({
+      q: q || undefined,
+      enabled: enabledFilter === undefined ? undefined : enabledFilter === 'true',
+    }),
     [q, enabledFilter],
   );
 
   const { table, list } = useListTable(
     'admin/policies',
-    (client, request, signal) => client.admin.policies.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.policies.list(
+        { ...params, ...request, sort: request.sort as PolicyListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: { id: 'priority', desc: true } },
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(openId);
@@ -79,16 +86,26 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
 
   const columns = useMemo<DataTableColumn<NodePolicy>[]>(
     () => [
-      { id: 'name', header: t('opsNodes.policies.name'), accessor: (row) => row.name, hideable: false, width: 280 },
+      {
+        id: 'name',
+        sortable: true,
+        header: t('opsNodes.policies.name'),
+        accessor: (row) => row.name,
+        hideable: false,
+        width: 280,
+      },
       {
         id: 'group',
+        sortable: true,
         header: t('opsNodes.policies.group'),
         accessor: (row) => row.group?.name ?? null,
-        cell: (row) => row.group?.name ?? <span className={styles.quiet}>{t('opsNodes.allNodes')}</span>,
+        cell: (row) =>
+          row.group?.name ?? <span className={styles.quiet}>{t('opsNodes.allNodes')}</span>,
         width: 200,
       },
       {
         id: 'priority',
+        sortable: true,
         header: t('opsNodes.policies.priority'),
         accessor: (row) => row.priority,
         cell: (row) => <Value value={row.priority} unit="integer" />,
@@ -97,6 +114,7 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
       },
       {
         id: 'enabled',
+        sortable: true,
         header: t('opsNodes.policies.enabled'),
         accessor: (row) => (row.enabled ? 1 : 0),
         cell: (row) => <Enabled enabled={row.enabled} />,
@@ -127,6 +145,7 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
       },
       {
         id: 'updated_at',
+        sortable: true,
         header: t('opsNodes.policies.updated'),
         accessor: (row) => row.updated_at,
         cell: (row) => <TimeAgo at={row.updated_at} />,
@@ -172,13 +191,20 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
         }
         toolbarEnd={
           canWrite ? (
-            <Button size="sm" variant="primary" iconStart={<Plus />} onPress={() => setForm({ policy: null, key: Date.now() })}>
+            <Button
+              size="sm"
+              variant="primary"
+              iconStart={<Plus />}
+              onPress={() => setForm({ policy: null, key: Date.now() })}
+            >
               {t('opsNodes.policies.create')}
             </Button>
           ) : null
         }
         emptyTitle={t('opsNodes.policies.emptyTitle')}
-        emptyDescription={filtered ? t('opsNodes.policies.emptyFiltered') : t('opsNodes.policies.emptyText')}
+        emptyDescription={
+          filtered ? t('opsNodes.policies.emptyFiltered') : t('opsNodes.policies.emptyText')
+        }
       />
 
       <Drawer
@@ -194,7 +220,11 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
               <Button variant="ghost" iconStart={<Trash2 />} onPress={() => setDeleting(selected)}>
                 {t('opsNodes.policies.delete')}
               </Button>
-              <Button variant="primary" iconStart={<Pencil />} onPress={() => setForm({ policy: selected, key: Date.now() })}>
+              <Button
+                variant="primary"
+                iconStart={<Pencil />}
+                onPress={() => setForm({ policy: selected, key: Date.now() })}
+              >
                 {t('opsNodes.policies.edit')}
               </Button>
             </>
@@ -209,19 +239,45 @@ export function PoliciesTab({ initial, openId }: PoliciesTabProps) {
                 {
                   id: 'description',
                   term: t('opsNodes.policies.description'),
-                  value: selected.description || <span className={styles.quiet}>{t('opsNodes.policies.noDescription')}</span>,
+                  value: selected.description || (
+                    <span className={styles.quiet}>{t('opsNodes.policies.noDescription')}</span>
+                  ),
                 },
-                { id: 'group', term: t('opsNodes.policies.group'), value: selected.group?.name ?? t('opsNodes.allNodes') },
-                { id: 'priority', term: t('opsNodes.policies.priority'), value: <Value value={selected.priority} unit="integer" /> },
-                { id: 'enabled', term: t('opsNodes.policies.enabled'), value: <Enabled enabled={selected.enabled} /> },
-                { id: 'nodes', term: t('opsNodes.policies.nodes'), value: <Value value={selected.nodes} unit="integer" /> },
-                { id: 'updated', term: t('opsNodes.policies.updated'), value: <TimeAgo at={selected.updated_at} /> },
+                {
+                  id: 'group',
+                  term: t('opsNodes.policies.group'),
+                  value: selected.group?.name ?? t('opsNodes.allNodes'),
+                },
+                {
+                  id: 'priority',
+                  term: t('opsNodes.policies.priority'),
+                  value: <Value value={selected.priority} unit="integer" />,
+                },
+                {
+                  id: 'enabled',
+                  term: t('opsNodes.policies.enabled'),
+                  value: <Enabled enabled={selected.enabled} />,
+                },
+                {
+                  id: 'nodes',
+                  term: t('opsNodes.policies.nodes'),
+                  value: <Value value={selected.nodes} unit="integer" />,
+                },
+                {
+                  id: 'updated',
+                  term: t('opsNodes.policies.updated'),
+                  value: <TimeAgo at={selected.updated_at} />,
+                },
               ]}
             />
             {Object.keys(selected.settings).length === 0 ? (
               <p className={styles.hint}>{t('opsNodes.policies.noSettings')}</p>
             ) : (
-              <CodeBlock code={JSON.stringify(selected.settings, null, 2)} language="json" title={t('opsNodes.policies.settings')} />
+              <CodeBlock
+                code={JSON.stringify(selected.settings, null, 2)}
+                language="json"
+                title={t('opsNodes.policies.settings')}
+              />
             )}
           </div>
         ) : null}
@@ -277,7 +333,9 @@ function PolicyForm({ policy, onClose, onSaved }: PolicyFormProps) {
   const [settings, setSettings] = useState(JSON.stringify(policy?.settings ?? {}, null, 2));
   const [errors, setErrors] = useState<FieldErrors>({});
 
-  const groups = useQuery('admin/node-groups/all', (client, signal) => client.admin.groups.list({ limit: 200 }, { signal }));
+  const groups = useQuery('admin/node-groups/all', (client, signal) =>
+    client.admin.groups.list({ limit: 200 }, { signal }),
+  );
   const groupItems = [
     { id: ALL, label: t('opsNodes.allNodes') },
     ...(groups.data ?? []).map((group) => ({ id: group.id, label: group.name })),
@@ -290,14 +348,16 @@ function PolicyForm({ policy, onClose, onSaved }: PolicyFormProps) {
     const check: FieldErrors = {};
     if (name.trim() === '') check.name = t('opsNodes.groups.nameRequired');
     const number = Number(priority.trim());
-    if (!/^\d+$/.test(priority.trim()) || number > 1000) check.priority = t('opsNodes.policies.priorityInvalid');
+    if (!/^\d+$/.test(priority.trim()) || number > 1000)
+      check.priority = t('opsNodes.policies.priorityInvalid');
     let parsed: unknown;
     try {
       parsed = JSON.parse(settings);
     } catch {
       parsed = undefined;
     }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) check.settings = t('opsNodes.policies.settingsInvalid');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+      check.settings = t('opsNodes.policies.settingsInvalid');
     if (Object.keys(check).length > 0) throw new FormCheck(check);
 
     const body = {
@@ -308,11 +368,15 @@ function PolicyForm({ policy, onClose, onSaved }: PolicyFormProps) {
       enabled,
       settings: parsed,
     };
-    const saved = policy ? await api.admin.policies.update(policy.id, body) : await api.admin.policies.create(body);
+    const saved = policy
+      ? await api.admin.policies.update(policy.id, body)
+      : await api.admin.policies.create(body);
     onSaved(saved.data);
   };
 
-  const settingsError = Object.entries(errors).find(([key]) => key === 'settings' || key.startsWith('settings.'));
+  const settingsError = Object.entries(errors).find(
+    ([key]) => key === 'settings' || key.startsWith('settings.'),
+  );
 
   return (
     <FormDialog
@@ -320,7 +384,11 @@ function PolicyForm({ policy, onClose, onSaved }: PolicyFormProps) {
       onOpenChange={(isOpen) => {
         if (!isOpen) onClose();
       }}
-      title={policy ? t('opsNodes.policies.editTitle', { name: policy.name }) : t('opsNodes.policies.createTitle')}
+      title={
+        policy
+          ? t('opsNodes.policies.editTitle', { name: policy.name })
+          : t('opsNodes.policies.createTitle')
+      }
       submitLabel={policy ? t('common.save') : t('common.create')}
       size="lg"
       onSubmit={submit}
@@ -374,7 +442,13 @@ function PolicyForm({ policy, onClose, onSaved }: PolicyFormProps) {
         onChange={setSettings}
         rows={8}
         mono
-        errorMessage={settingsError ? (settingsError[0] === 'settings' ? settingsError[1] : `${settingsError[0]}: ${settingsError[1]}`) : undefined}
+        errorMessage={
+          settingsError
+            ? settingsError[0] === 'settings'
+              ? settingsError[1]
+              : `${settingsError[0]}: ${settingsError[1]}`
+            : undefined
+        }
       />
     </FormDialog>
   );

@@ -132,13 +132,32 @@ var trustThresholds = TrustThresholds{SharedPrefixMinNodes: 2, ConcentrationMinN
 
 func (a *API) mountCommunity(rt *httpx.Router) {
 	route(rt, "GET", "/registrations", auth.PermCommunityRead, a.registrations, httpx.Doc{Summary: "Registration queue: nodes waiting for approval and unverified accounts",
-		Tag: tagCommunity, Query: []string{"limit", "cursor"}, Response: Registrations{}})
+		Tag: tagCommunity, Query: []string{"sort", "limit", "cursor"}, Sort: registrationSorts.Values(), SortDefault: registrationSorts.Default,
+		Response: Registrations{}})
 	route(rt, "GET", "/reports", auth.PermCommunityRead, a.listReports, httpx.Doc{Summary: "Opt-out and abuse reports", Tag: tagCommunity,
-		Query: []string{"status", "kind", "q", "limit", "cursor"}, Response: []Report{}})
+		Query: []string{"status", "kind", "q", "sort", "limit", "cursor"}, Sort: reportSorts.Values(), SortDefault: reportSorts.Default,
+		Response: []Report{}})
 	route(rt, "PATCH", "/reports/{id}", auth.PermReportsWrite, a.patchReport, httpx.Doc{Summary: "Set status and resolution of a report",
 		Tag: tagCommunity, Body: ReportPatch{}, Response: Report{}})
 	route(rt, "GET", "/trust", auth.PermCommunityRead, a.trust, httpx.Doc{Summary: "Trust overview: levels, score distribution and Sybil indicators",
 		Tag: tagCommunity, Response: Trust{}})
+}
+
+// registrationSorts orders the nodes of the registration queue. The accounts
+// keep their order, newest first.
+var registrationSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"registered_at": {Expr: "n.registered_at", Kind: httpx.KeyTime},
+		"name":          {Expr: "n.name", Kind: httpx.KeyText},
+		"country":       {Expr: "n.country::text", Kind: httpx.KeyText, Nullable: true},
+		"asn":           {Expr: "n.asn", Kind: httpx.KeyInt, Nullable: true},
+		"network_type":  {Expr: "n.network_type", Kind: httpx.KeyText},
+		"ownership":     {Expr: "n.ownership", Kind: httpx.KeyText},
+		"agent_version": {Expr: "n.agent_version", Kind: httpx.KeyText},
+	},
+	Default: "-registered_at",
+	ID:      "n.id",
+	IDKind:  httpx.KeyUUID,
 }
 
 func (a *API) registrations(w http.ResponseWriter, r *http.Request) error {
@@ -148,40 +167,40 @@ func (a *API) registrations(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
+	k := q.Keyset(registrationSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
 	c := &conds{}
 	c.add("n.status = 'pending'")
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(n.registered_at, n.id) < (?, ?)", at, id)
 	}
 	now := c.arg(a.d.Clock())
 	rows, err := pool.Query(r.Context(), `SELECT n.id, n.name, n.display_name, n.ownership, n.country::text, n.city, n.asn, n.as_name,
 		n.network_type, n.agent_version, n.registered_at, t.label, u.email::text,
 		COALESCE((SELECT CASE WHEN c.claimed_at IS NOT NULL THEN 'claimed' WHEN c.expires_at > `+now+` THEN 'open' ELSE 'expired' END
-			FROM node_claims c WHERE c.node_id = n.id ORDER BY c.claimed_at DESC NULLS LAST, c.created_at DESC LIMIT 1), 'none')
+			FROM node_claims c WHERE c.node_id = n.id ORDER BY c.claimed_at DESC NULLS LAST, c.created_at DESC LIMIT 1), 'none'), `+k.Expr()+`
 		FROM nodes n LEFT JOIN enrollment_tokens t ON t.id = n.enrollment_token_id LEFT JOIN users u ON u.id = n.owner_user_id`+
-		c.where()+` ORDER BY n.registered_at DESC, n.id DESC LIMIT `+c.arg(limit+1), c.args...)
+		c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := Registrations{Nodes: []PendingNode{}, Accounts: []PendingAccount{}}
+	var keys []any
 	for rows.Next() {
 		var n PendingNode
 		var id uuid.UUID
+		key := k.NewKey()
 		if err := rows.Scan(&id, &n.Name, &n.DisplayName, &n.Ownership, &n.Country, &n.City, &n.ASN, &n.ASName, &n.NetworkType,
-			&n.AgentVersion, &n.RegisteredAt, &n.EnrollmentLabel, &n.OwnerEmail, &n.ClaimState); err != nil {
+			&n.AgentVersion, &n.RegisteredAt, &n.EnrollmentLabel, &n.OwnerEmail, &n.ClaimState, key); err != nil {
 			return err
 		}
 		n.ID = id.String()
-		out.Nodes = append(out.Nodes, n)
+		out.Nodes, keys = append(out.Nodes, n), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -189,7 +208,7 @@ func (a *API) registrations(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out.Nodes) > limit {
 		out.Nodes = out.Nodes[:limit]
-		next = httpx.EncodeCursor(out.Nodes[limit-1].RegisteredAt.Time, out.Nodes[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out.Nodes[limit-1].ID)
 	}
 	if cursor == "" {
 		acc, err := pool.Query(r.Context(), `SELECT id, email::text, display_name, created_at FROM users
@@ -223,11 +242,26 @@ var (
 const reportCols = `a.id, a.kind, a.status, a.contact, a.subject, a.message, a.resolution, a.handled_by,
 	COALESCE(NULLIF(h.display_name, ''), h.email::text), a.created_at, a.updated_at`
 
-func scanReport(row pgx.Row) (Report, error) {
+var reportSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at": {Expr: "a.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "a.updated_at", Kind: httpx.KeyTime},
+		"status":     {Expr: "a.status", Kind: httpx.KeyText},
+		"kind":       {Expr: "a.kind", Kind: httpx.KeyText},
+		"subject":    {Expr: "a.subject", Kind: httpx.KeyText},
+		"contact":    {Expr: "a.contact", Kind: httpx.KeyText},
+	},
+	Default: "-created_at",
+	ID:      "a.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+func scanReport(row pgx.Row, extra ...any) (Report, error) {
 	var rp Report
 	var id uuid.UUID
 	var handler *uuid.UUID
-	err := row.Scan(&id, &rp.Kind, &rp.Status, &rp.Contact, &rp.Subject, &rp.Message, &rp.Resolution, &handler, &rp.HandlerName, &rp.CreatedAt, &rp.UpdatedAt)
+	err := row.Scan(append([]any{&id, &rp.Kind, &rp.Status, &rp.Contact, &rp.Subject, &rp.Message, &rp.Resolution, &handler, &rp.HandlerName,
+		&rp.CreatedAt, &rp.UpdatedAt}, extra...)...)
 	rp.ID, rp.HandledBy = id.String(), uuidString(handler)
 	return rp, err
 }
@@ -242,6 +276,7 @@ func (a *API) listReports(w http.ResponseWriter, r *http.Request) error {
 	statuses := q.Enums("status", reportStatuses...)
 	kinds := q.Enums("kind", reportKinds...)
 	term := q.String("q")
+	k := q.Keyset(reportSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -257,26 +292,25 @@ func (a *API) listReports(w http.ResponseWriter, r *http.Request) error {
 		c.add(`(a.subject ILIKE ? ESCAPE '\' OR a.contact ILIKE ? ESCAPE '\' OR a.message ILIKE ? ESCAPE '\')`, p, p, p)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(a.created_at, a.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), `SELECT `+reportCols+` FROM abuse_reports a LEFT JOIN users h ON h.id = a.handled_by`+
-		c.where()+` ORDER BY a.created_at DESC, a.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT `+reportCols+`, `+k.Expr()+` FROM abuse_reports a LEFT JOIN users h ON h.id = a.handled_by`+
+		c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []Report{}
+	var keys []any
 	for rows.Next() {
-		rp, err := scanReport(rows)
+		key := k.NewKey()
+		rp, err := scanReport(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, rp)
+		out, keys = append(out, rp), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -284,7 +318,7 @@ func (a *API) listReports(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

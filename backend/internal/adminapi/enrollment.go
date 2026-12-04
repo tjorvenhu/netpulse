@@ -59,7 +59,8 @@ type EnrollmentTokenCreated struct {
 
 func (a *API) mountEnrollment(rt *httpx.Router) {
 	route(rt, "GET", "/enrollment-tokens", auth.PermEnrollmentRead, a.listEnrollmentTokens, httpx.Doc{Summary: "List enrollment tokens, newest first",
-		Tag: tagEnrollment, Query: []string{"state", "limit", "cursor"}, Response: []EnrollmentToken{}})
+		Tag: tagEnrollment, Query: []string{"state", "sort", "limit", "cursor"}, Sort: enrollmentSorts.Values(), SortDefault: enrollmentSorts.Default,
+		Response: []EnrollmentToken{}})
 	route(rt, "POST", "/enrollment-tokens", auth.PermEnrollmentWrite, a.createEnrollmentToken, httpx.Doc{Summary: "Create an enrollment token. The secret is part of this answer only",
 		Tag: tagEnrollment, Body: EnrollmentTokenInput{}, Response: EnrollmentTokenCreated{}, Status: http.StatusCreated})
 	route(rt, "DELETE", "/enrollment-tokens/{id}", auth.PermEnrollmentWrite, a.revokeEnrollmentToken, httpx.Doc{Summary: "Revoke an enrollment token. Enrolled nodes stay",
@@ -69,11 +70,31 @@ func (a *API) mountEnrollment(rt *httpx.Router) {
 const enrollmentStateExpr = `CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked' WHEN t.expires_at IS NOT NULL AND t.expires_at <= $1 THEN 'expired'
 	WHEN t.max_uses IS NOT NULL AND t.uses >= t.max_uses THEN 'exhausted' ELSE 'active' END`
 
-const enrollmentSelect = `SELECT t.id, t.label, ` + enrollmentStateExpr + `, t.ownership, o.id::text, o.email::text, t.auto_approve, t.is_anchor,
-		t.default_tags, t.max_uses, t.uses, t.expires_at, t.revoked_at, c.email::text, t.created_at
-	FROM enrollment_tokens t LEFT JOIN users o ON o.id = t.owner_user_id LEFT JOIN users c ON c.id = t.created_by`
+const enrollmentCols = `SELECT t.id, t.label, ` + enrollmentStateExpr + `, t.ownership, o.id::text, o.email::text, t.auto_approve, t.is_anchor,
+		t.default_tags, t.max_uses, t.uses, t.expires_at, t.revoked_at, c.email::text, t.created_at`
 
-func scanEnrollmentToken(row pgx.Row) (EnrollmentToken, error) {
+const enrollmentFrom = ` FROM enrollment_tokens t LEFT JOIN users o ON o.id = t.owner_user_id LEFT JOIN users c ON c.id = t.created_by`
+
+const enrollmentSelect = enrollmentCols + enrollmentFrom
+
+// enrollmentSorts are the orders of GET /enrollment-tokens. The state
+// expression reads the clock from $1, which every list query binds first.
+var enrollmentSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		// IDs are UUIDv7: the primary key gives the order of creation, as
+		// the list always had it. created_at can come from another clock.
+		"created_at": {Expr: "t.id", Kind: httpx.KeyUUID},
+		"label":      {Expr: "t.label", Kind: httpx.KeyText},
+		"state":      {Expr: enrollmentStateExpr, Kind: httpx.KeyText},
+		"uses":       {Expr: "t.uses", Kind: httpx.KeyInt},
+		"expires_at": {Expr: "t.expires_at", Kind: httpx.KeyTime, Nullable: true},
+	},
+	Default: "-created_at",
+	ID:      "t.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+func scanEnrollmentToken(row pgx.Row, extra ...any) (EnrollmentToken, error) {
 	var (
 		t                  EnrollmentToken
 		id                 uuid.UUID
@@ -81,8 +102,8 @@ func scanEnrollmentToken(row pgx.Row) (EnrollmentToken, error) {
 		expires, revoked   *time.Time
 		created            time.Time
 	)
-	err := row.Scan(&id, &t.Label, &t.State, &t.Ownership, &ownerID, &ownerMail, &t.AutoApprove, &t.IsAnchor, &t.DefaultTags, &t.MaxUses, &t.Uses,
-		&expires, &revoked, &t.CreatedBy, &created)
+	err := row.Scan(append([]any{&id, &t.Label, &t.State, &t.Ownership, &ownerID, &ownerMail, &t.AutoApprove, &t.IsAnchor, &t.DefaultTags, &t.MaxUses, &t.Uses,
+		&expires, &revoked, &t.CreatedBy, &created}, extra...)...)
 	if err != nil {
 		return t, err
 	}
@@ -112,6 +133,7 @@ func (a *API) listEnrollmentTokens(w http.ResponseWriter, r *http.Request) error
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
 	states := q.Enums("state", enrollmentStates...)
+	k := q.Keyset(enrollmentSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -121,34 +143,32 @@ func (a *API) listEnrollmentTokens(w http.ResponseWriter, r *http.Request) error
 		c.add(enrollmentStateExpr+" = ANY(?)", states)
 	}
 	if cursor != "" {
-		var last string
-		if err := httpx.DecodeCursor(cursor, &last); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("t.id < ?::uuid", last)
 	}
-	// IDs are UUIDv7: the primary key gives the order of creation.
-	rows, err := pool.Query(r.Context(), enrollmentSelect+c.where()+` ORDER BY t.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), enrollmentCols+", "+k.Expr()+enrollmentFrom+c.where()+` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := make([]EnrollmentToken, 0, limit)
-	next := ""
+	var keys []any
 	for rows.Next() {
-		t, err := scanEnrollmentToken(rows)
+		key := k.NewKey()
+		t, err := scanEnrollmentToken(rows, key)
 		if err != nil {
 			return err
 		}
-		if len(out) == limit {
-			next = httpx.EncodeCursor(out[limit-1].ID)
-			break
-		}
-		out = append(out, t)
+		out, keys = append(out, t), append(keys, key)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	next := ""
+	if len(out) > limit {
+		out = out[:limit]
+		next = k.Cursor(keys[limit-1], uuid.MustParse(out[limit-1].ID))
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

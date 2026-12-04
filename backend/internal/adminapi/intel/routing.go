@@ -75,7 +75,7 @@ func (a *API) mountRouting(rt *httpx.Router) {
 		Query:    []string{"kind", "severity", "rpki", "asn", "prefix", "range", "from", "to", "limit", "cursor"},
 		Response: []AdminRoutingEvent{}})
 	route(rt, "GET", "/routing/watchlist", auth.PermRoutingRead, a.listWatchlist, httpx.Doc{Summary: "List watched prefixes", Tag: tagRouting,
-		Query: []string{"q", "origin", "prefix", "asn", "limit", "cursor"}, Response: []WatchlistEntry{}})
+		Query: []string{"q", "origin", "prefix", "asn", "sort", "limit", "cursor"}, Sort: watchSorts.Values(), SortDefault: watchSorts.Default, Response: []WatchlistEntry{}})
 	route(rt, "POST", "/routing/watchlist", auth.PermRoutingWrite, a.createWatch, httpx.Doc{Summary: "Watch a prefix", Tag: tagRouting,
 		Body: WatchlistCreate{}, Response: WatchlistEntry{}, Status: 201})
 	route(rt, "GET", "/routing/watchlist/{id}", auth.PermRoutingRead, a.getWatch, httpx.Doc{Summary: "Watched prefix", Tag: tagRouting,
@@ -336,9 +336,9 @@ func (a *API) listRoutingEvents(w http.ResponseWriter, r *http.Request) error {
 
 const watchColumns = `id::text, prefix::text, expected_origins, label, origin, entity_type, entity_id, created_at, updated_at`
 
-func scanWatch(row pgx.Row) (WatchlistEntry, error) {
+func scanWatch(row pgx.Row, extra ...any) (WatchlistEntry, error) {
 	var x WatchlistEntry
-	err := row.Scan(&x.ID, &x.Prefix, &x.ExpectedOrigins, &x.Label, &x.Origin, &x.EntityType, &x.EntityID, &x.CreatedAt, &x.UpdatedAt)
+	err := row.Scan(append([]any{&x.ID, &x.Prefix, &x.ExpectedOrigins, &x.Label, &x.Origin, &x.EntityType, &x.EntityID, &x.CreatedAt, &x.UpdatedAt}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, httpx.NotFound("Watchlist entry")
 	}
@@ -347,6 +347,21 @@ func scanWatch(row pgx.Row) (WatchlistEntry, error) {
 
 func (x WatchlistEntry) audit() map[string]any {
 	return map[string]any{"prefix": x.Prefix, "expected_origins": filled(x.ExpectedOrigins), "label": x.Label}
+}
+
+// watchSorts are the orders of GET /routing/watchlist. The prefix sorts in
+// address order (cidr); its cursor value is the text form of the prefix.
+var watchSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"prefix":     {Expr: "w.prefix", Kind: httpx.KeyText},
+		"label":      {Expr: "w.label", Kind: httpx.KeyText},
+		"origin":     {Expr: "w.origin", Kind: httpx.KeyText},
+		"created_at": {Expr: "w.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "w.updated_at", Kind: httpx.KeyTime},
+	},
+	Default: "prefix",
+	ID:      "w.id",
+	IDKind:  httpx.KeyUUID,
 }
 
 func (a *API) listWatchlist(w http.ResponseWriter, r *http.Request) error {
@@ -368,6 +383,7 @@ func (a *API) listWatchlist(w http.ResponseWriter, r *http.Request) error {
 			prefix = p.Masked().String()
 		}
 	}
+	k := q.Keyset(watchSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -387,38 +403,41 @@ func (a *API) listWatchlist(w http.ResponseWriter, r *http.Request) error {
 		c.add("(prefix >>= ?::cidr OR prefix << ?::cidr)", prefix, prefix)
 	}
 	if cursor != "" {
-		var cp string
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &cp, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		if _, err := netip.ParsePrefix(cp); err != nil {
-			return httpx.Validation("The cursor is not valid.", httpx.Field("cursor", "must be a next_cursor value returned by this endpoint"))
-		}
-		c.add("(prefix, id) > (?::cidr, ?)", cp, id)
 	}
-	// The select list has prefix::text under the same name, so the order names
-	// the column of the table: the cursor compares in cidr order.
-	rows, err := pool.Query(r.Context(), `SELECT `+watchColumns+` FROM routing_watchlist w`+c.where()+` ORDER BY w.prefix, w.id LIMIT `+c.arg(limit+1), c.args...)
+	// The select list has prefix::text under the same name, so the sort
+	// expressions name the columns of the table (w.): the prefix orders and
+	// compares in cidr order. Its key is read as text, which is how the
+	// cursor carries it.
+	key := k.Expr()
+	if k.Field == "prefix" {
+		key = "w.prefix::text"
+	}
+	rows, err := pool.Query(r.Context(), `SELECT `+watchColumns+`, `+key+` FROM routing_watchlist w`+c.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
-		return err
+		return badCursor(err, cursor)
 	}
 	defer rows.Close()
 	out := []WatchlistEntry{}
+	var keys []any
 	for rows.Next() {
-		x, err := scanWatch(rows)
+		key := k.NewKey()
+		x, err := scanWatch(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, x)
+		out, keys = append(out, x), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return badCursor(err, cursor)
 	}
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].Prefix, out[limit-1].ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

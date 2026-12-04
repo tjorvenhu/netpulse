@@ -49,9 +49,9 @@ var nodeFilterParams = []string{"q", "status", "health", "country", "asn", "netw
 
 func (a *API) mountNodes(rt *httpx.Router) {
 	route(rt, "GET", "/nodes", auth.PermNodesRead, a.listNodes, httpx.Doc{Summary: "List nodes", Tag: tagNodes,
-		Query: append(append([]string(nil), nodeFilterParams...), "sort", "limit", "cursor"), Response: []contract.AdminNode{}})
+		Query: append(append([]string(nil), nodeFilterParams...), "sort", "limit", "cursor"), Sort: nodeSortValues, SortDefault: nodeSortDefault, Response: []contract.AdminNode{}})
 	route(rt, "GET", "/nodes/export.csv", auth.PermNodesRead, a.exportNodes, httpx.Doc{Summary: "Export the filtered node list as CSV (at most 50000 rows)",
-		Tag: tagNodes, Query: append(append([]string(nil), nodeFilterParams...), "sort"), Produces: "text/csv"})
+		Tag: tagNodes, Query: append(append([]string(nil), nodeFilterParams...), "sort"), Sort: nodeSortValues, SortDefault: nodeSortDefault, Produces: "text/csv"})
 	route(rt, "GET", "/nodes/{id}", auth.PermNodesRead, a.getNode, httpx.Doc{Summary: "One node with capabilities, limits, identities, groups and policy trace",
 		Tag: tagNodes, Response: contract.AdminNodeDetail{}})
 }
@@ -168,6 +168,17 @@ var nodeSorts = map[string]nodeSortDef{
 	"trust_score":       {expr: "n.trust_score", kind: 'f'},
 }
 
+const nodeSortDefault = "-registered_at"
+
+// nodeSortValues are the accepted values of ?sort=, for the OpenAPI document.
+var nodeSortValues = func() []string {
+	fields := make(map[string]httpx.SortField, len(nodeSorts))
+	for k := range nodeSorts {
+		fields[k] = httpx.SortField{}
+	}
+	return httpx.Sorts{Fields: fields}.Values()
+}()
+
 type nodeSort struct {
 	field string
 	desc  bool
@@ -179,7 +190,7 @@ func parseNodeSort(q *httpx.Query) nodeSort {
 	for k, d := range nodeSorts {
 		allowed[k] = d.expr
 	}
-	field, _, desc := q.Sort("-registered_at", allowed)
+	field, _, desc := q.Sort(nodeSortDefault, allowed)
 	return nodeSort{field: field, desc: desc, def: nodeSorts[field]}
 }
 

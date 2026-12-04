@@ -3,7 +3,7 @@
 import { BookOpen, PencilLine } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, Report } from '@netpulse/api-client';
+import type { Envelope, Report, ReportListParams } from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   Button,
@@ -39,6 +39,9 @@ function kindWord(t: Translate, value: string): string {
   return t.dynamic(`community.reports.kindValue.${value}`, undefined, value);
 }
 
+/** The order of the server without ?sort=: newest reports first. */
+const REPORT_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 export interface ReportsViewProps {
   initial: Envelope<Report[]>;
 }
@@ -60,8 +63,9 @@ export function ReportsView({ initial }: ReportsViewProps) {
   );
   const { table, list } = useListTable(
     'admin/reports',
-    (api, request, signal) => api.admin.reports.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (api, request, signal) =>
+      api.admin.reports.list({ ...params, ...request, sort: request.sort as ReportListParams['sort'] }, { signal }),
+    { initial, params, defaultSort: REPORT_DEFAULT_SORT },
   );
   const { update } = list;
 
@@ -89,19 +93,21 @@ export function ReportsView({ initial }: ReportsViewProps) {
     () => [
       {
         id: 'created_at',
+        sortable: true,
         header: t('community.reports.received'),
         cell: (row) => <TimeAgo at={row.created_at} />,
         width: 130,
       },
-      { id: 'kind', header: t('community.reports.kind'), cell: (row) => <Tag>{kindWord(t, row.kind)}</Tag>, width: 140 },
+      { id: 'kind', sortable: true, header: t('community.reports.kind'), cell: (row) => <Tag>{kindWord(t, row.kind)}</Tag>, width: 140 },
       {
         id: 'status',
+        sortable: true,
         header: t('community.reports.status'),
         cell: (row) => <Tag tone={reportTone(row.status)}>{statusWord(t, row.status)}</Tag>,
         width: 130,
       },
-      { id: 'subject', header: t('community.reports.subject'), accessor: (row) => row.subject, width: 240 },
-      { id: 'contact', header: t('community.reports.contact'), accessor: (row) => row.contact, mono: true, width: 220 },
+      { id: 'subject', sortable: true, header: t('community.reports.subject'), accessor: (row) => row.subject, width: 240 },
+      { id: 'contact', sortable: true, header: t('community.reports.contact'), accessor: (row) => row.contact, mono: true, width: 220 },
       {
         id: 'handler',
         header: t('community.reports.handler'),

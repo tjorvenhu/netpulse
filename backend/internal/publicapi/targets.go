@@ -69,6 +69,33 @@ func (a *API) loadTargets(ctx context.Context, where, order string, limit int, a
 	})
 }
 
+// loadTargetsKeyed is loadTargets in the order of k, with the sort key of
+// every row for the cursor.
+func (a *API) loadTargetsKeyed(ctx context.Context, where string, k httpx.Keyset, limit int, args ...any) ([]pubTarget, []any, error) {
+	sql := `SELECT ` + targetColumns + `, ` + k.Expr() + ` FROM targets t LEFT JOIN providers p ON p.id = t.provider_id WHERE ` + targetPublic
+	if where != "" {
+		sql += ` AND ` + where
+	}
+	sql += ` ORDER BY ` + k.OrderBy() + fmt.Sprintf(` LIMIT %d`, limit)
+	rows, err := a.d.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("publicapi: load targets: %w", err)
+	}
+	defer rows.Close()
+	var out []pubTarget
+	var keys []any
+	for rows.Next() {
+		var t pubTarget
+		key := k.NewKey()
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Category, &t.Provider, &t.ProviderSlug, &t.Host, &t.Protocols, &t.ASN,
+			&t.Country, &t.Lat, &t.Lon, &t.Anycast, &t.ApprovalBasis, &t.SourceID, &t.EntityID, key); err != nil {
+			return nil, nil, fmt.Errorf("publicapi: load targets: %w", err)
+		}
+		out, keys = append(out, t), append(keys, key)
+	}
+	return out, keys, rows.Err()
+}
+
 // targetStats computes the list row of every target over the last hour,
 // optionally as seen from some countries only. The second result is the
 // aggregate over all of them, for meta.coverage.
@@ -136,8 +163,6 @@ func (a *API) targetListResult(ctx context.Context, now time.Time, data any, tot
 	return httpx.Result{Data: data, Meta: m, Page: page}, nil
 }
 
-var pageParams = []string{"limit", "cursor"}
-
 // targetList serves a paginated list of the targets of some categories.
 func (a *API) targetList(categories []string) buildFunc {
 	return func(ctx context.Context, r *http.Request) (httpx.Result, error) {
@@ -146,27 +171,25 @@ func (a *API) targetList(categories []string) buildFunc {
 		}
 		q := httpx.Q(r)
 		limit, cursor := q.Page()
+		k := q.Keyset(targetSorts)
 		if err := q.Err(); err != nil {
 			return httpx.Result{}, err
 		}
-		where, args := "t.category = ANY($1::text[])", []any{categories}
+		c := &conds{}
+		c.add("t.category = ANY(?::text[])", categories)
 		if cursor != "" {
-			var name string
-			var id uuid.UUID
-			if err := httpx.DecodeCursor(cursor, &name, &id); err != nil {
+			if err := k.After(cursor, c.add); err != nil {
 				return httpx.Result{}, err
 			}
-			where += " AND (t.name, t.id) > ($2, $3)"
-			args = append(args, name, id)
 		}
-		targets, err := a.loadTargets(ctx, where, "t.name, t.id", limit+1, args...)
+		targets, keys, err := a.loadTargetsKeyed(ctx, strings.Join(c.parts, " AND "), k, limit+1, c.args...)
 		if err != nil {
 			return httpx.Result{}, err
 		}
 		next := ""
 		if len(targets) > limit {
 			targets = targets[:limit]
-			next = httpx.EncodeCursor(targets[limit-1].Name, targets[limit-1].ID)
+			next = k.Cursor(keys[limit-1], targets[limit-1].ID)
 		}
 		now := a.now()
 		stats, total, err := a.targetStats(ctx, now, targets, nil)

@@ -44,6 +44,10 @@ import type {
   TargetStatus,
   TimeseriesResponse,
   TrustLevel,
+  UserSavedView,
+  UserSavedViewCreate,
+  UserSavedViewPatch,
+  UserSavedViewScope,
 } from './types';
 import type {
   AccountDeletionExecuted,
@@ -142,7 +146,18 @@ import type {
   PublicContributor,
 } from './types-community';
 
-export interface AdminOrganizationListParams extends ListParams {
+/** Sort fields of GET /organizations (admin). */
+export type AdminOrganizationSortField =
+  | 'name'
+  | 'slug'
+  | 'kind'
+  | 'status'
+  | 'members'
+  | 'active_nodes'
+  | 'created_at'
+  | 'updated_at';
+
+export interface AdminOrganizationListParams extends SortableListParams<AdminOrganizationSortField> {
   q?: string | undefined;
   status?: Many<OrganizationStatus>;
   kind?: Many<OrganizationKind>;
@@ -170,15 +185,66 @@ export interface ListParams {
   cursor?: string | null | undefined;
 }
 
+/** GET /api/v1/me/saved-views. Default order: by name. */
+export interface UserSavedViewListParams extends SortableListParams<
+  'name' | 'created_at' | 'updated_at'
+> {
+  scope?: Many<UserSavedViewScope>;
+}
+
 /** Lists that the server sorts on request. The others answer in a fixed order. */
 export interface SortableListParams<Field extends string = string> extends ListParams {
   /** "field" or "-field". */
   sort?: Field | `-${Field}` | undefined;
 }
 
+/** GET /nodes/{id}/events. Severity sorts by weight, not alphabetically. */
+export interface NodeEventListParams extends SortableListParams<'at' | 'kind' | 'severity'> {
+  kind?: string | readonly string[] | undefined;
+  severity?:
+    'info' | 'warning' | 'critical' | readonly ('info' | 'warning' | 'critical')[] | undefined;
+}
+
+/** GET /nodes/{id}/assignments. */
+export interface NodeAssignmentListParams extends SortableListParams<
+  'target' | 'plan' | 'type' | 'interval_sec' | 'priority' | 'score' | 'distance_km' | 'created_at'
+> {
+  active?: boolean | undefined;
+}
+
 type Many<T> = T | readonly T[] | undefined;
 
-export interface IncidentListParams extends ListParams {
+/** Sort fields of the public GET /incidents. Default `-started_at`. */
+export type IncidentSortField =
+  | 'started_at'
+  | 'updated_at'
+  | 'resolved_at'
+  | 'severity'
+  | 'status'
+  | 'title'
+  | 'nodes_affected'
+  | 'asns_affected';
+
+/** Sort fields of GET /networks. Default `-nodes_online`. Measured values cannot be sorted. */
+export type PublicNetworkSortField =
+  | 'nodes_online'
+  | 'asn'
+  | 'name'
+  | 'country'
+  | 'network_type'
+  | 'prefixes_v4'
+  | 'prefixes_v6';
+
+/** Sort fields of GET /dns and GET /services. Default `name`. */
+export type PublicTargetSortField = 'name' | 'slug' | 'category' | 'provider';
+
+/** Sort fields of GET /ixps. Default `name`. */
+export type IxpSortField = 'name' | 'country' | 'city' | 'asn' | 'provider';
+
+/** Sort fields of GET /community/needs. Default `-priority`. */
+export type NeedSortField = 'priority' | 'level' | 'country' | 'scope_type' | 'nodes_wanted';
+
+export interface IncidentListParams extends SortableListParams<IncidentSortField> {
   status?: Many<IncidentStatus>;
   severity?: Many<Severity>;
   category?: Many<IncidentCategory>;
@@ -189,12 +255,7 @@ export interface IncidentListParams extends ListParams {
 }
 
 export type TimeseriesMetric =
-  | 'availability'
-  | 'latency'
-  | 'loss'
-  | 'measurements'
-  | 'nodes'
-  | 'dns_latency';
+  'availability' | 'latency' | 'loss' | 'measurements' | 'nodes' | 'dns_latency';
 
 export interface TimeseriesParams {
   range?: Range | undefined;
@@ -266,13 +327,7 @@ export interface ExploreParams {
 }
 
 export type GlobeLayer =
-  | 'nodes'
-  | 'anchors'
-  | 'incidents'
-  | 'links'
-  | 'facilities'
-  | 'countries'
-  | 'bgp';
+  'nodes' | 'anchors' | 'incidents' | 'links' | 'facilities' | 'countries' | 'bgp';
 
 export interface AdminNodeListParams extends SortableListParams {
   q?: string | undefined;
@@ -290,7 +345,10 @@ export interface AdminNodeListParams extends SortableListParams {
   ipv6?: boolean | undefined;
 }
 
-export interface AdminTargetListParams extends SortableListParams {
+/** Sort fields of GET /targets (default `name`) and /targets/pending (default `created_at`). */
+export type TargetSortField = 'name' | 'slug' | 'host' | 'priority' | 'created_at' | 'updated_at';
+
+export interface AdminTargetListParams extends SortableListParams<TargetSortField> {
   q?: string | undefined;
   status?: Many<TargetStatus>;
   category?: Many<TargetCategory>;
@@ -305,7 +363,36 @@ export interface AdminTargetListParams extends SortableListParams {
   anchor?: boolean | undefined;
 }
 
-export interface AdminPlanListParams extends ListParams {
+/** Sort fields of GET /plans. Default `name`. */
+export type PlanSortField =
+  | 'name'
+  | 'status'
+  | 'type'
+  | 'bucket'
+  | 'priority'
+  | 'interval_sec'
+  | 'created_at'
+  | 'updated_at'
+  | 'targets'
+  | 'nodes'
+  | 'assignments';
+
+/** Sort fields of GET /targets/{id}/nodes. Default `node`. */
+export type TargetNodeSortField =
+  | 'node'
+  | 'status'
+  | 'country'
+  | 'asn'
+  | 'network_type'
+  | 'plan'
+  | 'type'
+  | 'interval_sec'
+  | 'distance_km'
+  | 'score';
+
+export type TargetNodeListParams = SortableListParams<TargetNodeSortField>;
+
+export interface AdminPlanListParams extends SortableListParams<PlanSortField> {
   q?: string | undefined;
   status?: Many<MeasurementPlan['status']>;
   type?: Many<MeasurementType>;
@@ -328,7 +415,7 @@ export interface AdminMeasurementListParams extends ListParams {
 }
 
 /** One value per filter. */
-export interface NeedListParams extends ListParams {
+export interface NeedListParams extends SortableListParams<NeedSortField> {
   country?: string | undefined;
   scope_type?: CoverageNeed['scope_type'] | undefined;
   level?: Exclude<NeedLevel, 'none'> | undefined;
@@ -371,19 +458,10 @@ export type AdminRecordResource =
 
 /** Admin endpoints that return one object whose shape the contract does not define yet. */
 export type AdminDocumentResource =
-  | 'correlation'
-  | 'pipeline'
-  | 'storage'
-  | 'settings'
-  | 'trust'
-  | 'community/stats';
+  'correlation' | 'pipeline' | 'storage' | 'settings' | 'trust' | 'community/stats';
 
 export type ModerationAction =
-  | 'hide'
-  | 'unhide'
-  | 'reset_handle'
-  | 'exclude_from_leaderboard'
-  | 'include';
+  'hide' | 'unhide' | 'reset_handle' | 'exclude_from_leaderboard' | 'include';
 
 function seg(value: string | number): string {
   return encodeURIComponent(String(value));
@@ -404,7 +482,13 @@ export function createApiClient(transport: Transport) {
     body?: unknown,
     options?: RequestOptions,
   ): Promise<Envelope<T>> =>
-    transport.request<T>({ method, path, query: query as Query | undefined, body, signal: options?.signal });
+    transport.request<T>({
+      method,
+      path,
+      query: query as Query | undefined,
+      body,
+      signal: options?.signal,
+    });
 
   const get = <T>(path: string, query?: object, options?: RequestOptions) =>
     call<T>('GET', path, query, undefined, options);
@@ -477,13 +561,15 @@ export function createApiClient(transport: Transport) {
         get<CountryDetail>(`${PUBLIC}/countries/${seg(code)}`, undefined, o),
     },
     networks: {
-      list: (params?: ListParams & { q?: string | undefined }, o?: RequestOptions) =>
-        get<NetworkSummary[]>(`${PUBLIC}/networks`, params, o),
+      list: (
+        params?: SortableListParams<PublicNetworkSortField> & { q?: string | undefined },
+        o?: RequestOptions,
+      ) => get<NetworkSummary[]>(`${PUBLIC}/networks`, params, o),
       get: (asn: number, o?: RequestOptions) =>
         get<NetworkDetail>(`${PUBLIC}/networks/${seg(asn)}`, undefined, o),
     },
     dns: {
-      list: (params?: ListParams, o?: RequestOptions) =>
+      list: (params?: SortableListParams<PublicTargetSortField>, o?: RequestOptions) =>
         get<TargetStats[]>(`${PUBLIC}/dns`, params, o),
       get: (slug: string, o?: RequestOptions) =>
         get<TargetDetail>(`${PUBLIC}/dns/${seg(slug)}`, undefined, o),
@@ -492,11 +578,11 @@ export function createApiClient(transport: Transport) {
       list: (o?: RequestOptions) => get<CloudProviderStats[]>(`${PUBLIC}/cloud`, undefined, o),
     },
     services: {
-      list: (params?: ListParams, o?: RequestOptions) =>
+      list: (params?: SortableListParams<PublicTargetSortField>, o?: RequestOptions) =>
         get<TargetStats[]>(`${PUBLIC}/services`, params, o),
     },
     ixps: {
-      list: (params?: ListParams, o?: RequestOptions) =>
+      list: (params?: SortableListParams<IxpSortField>, o?: RequestOptions) =>
         get<RegistryEntity[]>(`${PUBLIC}/ixps`, params, o),
       get: (slug: string, o?: RequestOptions) =>
         get<RegistryEntity>(`${PUBLIC}/ixps/${seg(slug)}`, undefined, o),
@@ -511,8 +597,10 @@ export function createApiClient(transport: Transport) {
     routing: {
       events: (params?: RoutingEventListParams, o?: RequestOptions) =>
         get<RoutingEventSummary[]>(`${PUBLIC}/routing/events`, params, o),
-      stats: (params?: { range?: Range | undefined; ip_version?: 4 | 6 | undefined }, o?: RequestOptions) =>
-        get<TimeseriesResponse>(`${PUBLIC}/routing/stats`, params, o),
+      stats: (
+        params?: { range?: Range | undefined; ip_version?: 4 | 6 | undefined },
+        o?: RequestOptions,
+      ) => get<TimeseriesResponse>(`${PUBLIC}/routing/stats`, params, o),
     },
     latencyMatrix: (params?: LatencyMatrixParams, o?: RequestOptions) =>
       get<LatencyMatrix>(`${PUBLIC}/latency-matrix`, params, o),
@@ -593,6 +681,17 @@ export function createApiClient(transport: Transport) {
       /** Deletes the stored measurements of an own node (10 per hour). An open request is returned. 202. */
       eraseNodeMeasurements: (nodeId: string, o?: RequestOptions) =>
         post<MeasurementErasure>(`${PUBLIC}/me/nodes/${seg(nodeId)}/erase-measurements`, undefined, o),
+      /** Own saved views (Explore). At most 50 per account, the query at most 8 KiB. */
+      savedViews: {
+        list: (params?: UserSavedViewListParams, o?: RequestOptions) =>
+          get<UserSavedView[]>(`${PUBLIC}/me/saved-views`, params, o),
+        /** 201. 409 when the name is taken or the account has 50 views. */
+        create: (body: UserSavedViewCreate, o?: RequestOptions) =>
+          post<UserSavedView>(`${PUBLIC}/me/saved-views`, body, o),
+        update: (id: string, body: UserSavedViewPatch, o?: RequestOptions) =>
+          patch<UserSavedView>(`${PUBLIC}/me/saved-views/${seg(id)}`, body, o),
+        remove: (id: string, o?: RequestOptions) => del(`${PUBLIC}/me/saved-views/${seg(id)}`, o),
+      },
       /** Own API keys, revoked ones included, newest first. At most 10 active keys. */
       apiKeys: {
         list: (o?: RequestOptions) => get<ApiKey[]>(`${PUBLIC}/me/api-keys`, undefined, o),
@@ -646,7 +745,8 @@ export function createApiClient(transport: Transport) {
       },
       /** Organizations of the account: owner, admin or member. */
       organizations: {
-        list: (o?: RequestOptions) => get<Organization[]>(`${PUBLIC}/me/organizations`, undefined, o),
+        list: (o?: RequestOptions) =>
+          get<Organization[]>(`${PUBLIC}/me/organizations`, undefined, o),
         /** 201. Without slug one is made from the name. */
         create: (
           body: { name: string; slug?: string | undefined; is_public?: boolean | undefined },
@@ -664,8 +764,16 @@ export function createApiClient(transport: Transport) {
         remove: (id: string, password: string, o?: RequestOptions) =>
           call<void>('DELETE', `${PUBLIC}/me/organizations/${seg(id)}`, undefined, { password }, o),
         /** Owner and admins; only the owner invites admins. The address gets a mail. */
-        invite: (id: string, body: { email: string; role?: 'admin' | 'member' | undefined }, o?: RequestOptions) =>
-          post<OrganizationInvitation>(`${PUBLIC}/me/organizations/${seg(id)}/invitations`, body, o),
+        invite: (
+          id: string,
+          body: { email: string; role?: 'admin' | 'member' | undefined },
+          o?: RequestOptions,
+        ) =>
+          post<OrganizationInvitation>(
+            `${PUBLIC}/me/organizations/${seg(id)}/invitations`,
+            body,
+            o,
+          ),
         revokeInvitation: (id: string, invitationId: string, o?: RequestOptions) =>
           del(`${PUBLIC}/me/organizations/${seg(id)}/invitations/${seg(invitationId)}`, o),
         /** Owner only. Ownership moves with transfer. */
@@ -717,7 +825,11 @@ export function createApiClient(transport: Transport) {
           list: (o?: RequestOptions) =>
             get<MyInvitation[]>(`${PUBLIC}/me/organization-invitations`, undefined, o),
           accept: (id: string, o?: RequestOptions) =>
-            post<Organization>(`${PUBLIC}/me/organization-invitations/${seg(id)}/accept`, undefined, o),
+            post<Organization>(
+              `${PUBLIC}/me/organization-invitations/${seg(id)}/accept`,
+              undefined,
+              o,
+            ),
           decline: (id: string, o?: RequestOptions) =>
             post<void>(`${PUBLIC}/me/organization-invitations/${seg(id)}/decline`, undefined, o),
         },
@@ -739,8 +851,7 @@ export function createApiClient(transport: Transport) {
     },
 
     community: {
-      overview: (o?: RequestOptions) =>
-        get<CommunityOverview>(`${PUBLIC}/community`, undefined, o),
+      overview: (o?: RequestOptions) => get<CommunityOverview>(`${PUBLIC}/community`, undefined, o),
       leaderboard: (
         params?: {
           board?: LeaderboardBoard | undefined;
@@ -750,11 +861,7 @@ export function createApiClient(transport: Transport) {
         o?: RequestOptions,
       ) => get<Leaderboard>(`${PUBLIC}/community/leaderboard`, params, o),
       contributor: (handle: string, o?: RequestOptions) =>
-        get<PublicContributor>(
-          `${PUBLIC}/community/contributors/${seg(handle)}`,
-          undefined,
-          o,
-        ),
+        get<PublicContributor>(`${PUBLIC}/community/contributors/${seg(handle)}`, undefined, o),
       achievements: (o?: RequestOptions) =>
         get<AchievementDefinition[]>(`${PUBLIC}/community/achievements`, undefined, o),
       coverageMap: (o?: RequestOptions) =>
@@ -882,9 +989,9 @@ export function createApiClient(transport: Transport) {
         post<NodeActionResult>(`${ADMIN}/nodes/${seg(id)}/actions`, action, o),
       bulk: (body: BulkNodeRequest, o?: RequestOptions) =>
         post<BulkNodeResult>(`${ADMIN}/nodes/bulk`, body, o),
-      events: (id: string, params?: ListParams, o?: RequestOptions) =>
+      events: (id: string, params?: NodeEventListParams, o?: RequestOptions) =>
         get<NodeEvent[]>(`${ADMIN}/nodes/${seg(id)}/events`, params, o),
-      assignments: (id: string, params?: ListParams, o?: RequestOptions) =>
+      assignments: (id: string, params?: NodeAssignmentListParams, o?: RequestOptions) =>
         get<NodeAssignment[]>(`${ADMIN}/nodes/${seg(id)}/assignments`, params, o),
       measurements: (id: string, params?: ListParams, o?: RequestOptions) =>
         get<MeasurementRow[]>(`${ADMIN}/nodes/${seg(id)}/measurements`, params, o),
@@ -916,7 +1023,8 @@ export function createApiClient(transport: Transport) {
       get: (id: string, o?: RequestOptions) =>
         get<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, undefined, o),
       /** A new plan starts as a draft. */
-      create: (body: PlanInput, o?: RequestOptions) => post<MeasurementPlan>(`${ADMIN}/plans`, body, o),
+      create: (body: PlanInput, o?: RequestOptions) =>
+        post<MeasurementPlan>(`${ADMIN}/plans`, body, o),
       /** Changes the named fields. status takes "archived" or, for an archived plan, "draft". */
       update: (id: string, body: Partial<PlanInput>, o?: RequestOptions) =>
         patch<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, body, o),
@@ -931,7 +1039,8 @@ export function createApiClient(transport: Transport) {
     },
     scheduler: {
       status: (o?: RequestOptions) => get<SchedulerStatus>(`${ADMIN}/scheduler`, undefined, o),
-      run: (o?: RequestOptions) => post<SchedulerRunStarted>(`${ADMIN}/scheduler/run`, undefined, o),
+      run: (o?: RequestOptions) =>
+        post<SchedulerRunStarted>(`${ADMIN}/scheduler/run`, undefined, o),
       /** Every node stops measuring. The reason (3 to 200 characters) goes to the nodes and the audit log. */
       emergencyStop: (body: { reason: string }, o?: RequestOptions) =>
         post<SchedulerStatus>(`${ADMIN}/scheduler/emergency-stop`, body, o),
@@ -948,7 +1057,8 @@ export function createApiClient(transport: Transport) {
       get: (id: string, o?: RequestOptions) =>
         get<AdminTarget>(`${ADMIN}/targets/${seg(id)}`, undefined, o),
       /** A new target starts in review. */
-      create: (body: TargetInput, o?: RequestOptions) => post<AdminTarget>(`${ADMIN}/targets`, body, o),
+      create: (body: TargetInput, o?: RequestOptions) =>
+        post<AdminTarget>(`${ADMIN}/targets`, body, o),
       /** Changes the named fields. A new host sends an approved target back to review. */
       update: (id: string, body: Partial<TargetInput>, o?: RequestOptions) =>
         patch<AdminTarget>(`${ADMIN}/targets/${seg(id)}`, body, o),
@@ -960,7 +1070,11 @@ export function createApiClient(transport: Transport) {
        */
       review: (
         id: string,
-        body: { action: 'approve' | 'reject' | 'disable' | 'opt_out'; note: string; approval_basis?: TargetReview['approval_basis'] },
+        body: {
+          action: 'approve' | 'reject' | 'disable' | 'opt_out';
+          note: string;
+          approval_basis?: TargetReview['approval_basis'];
+        },
         o?: RequestOptions,
       ) => post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/review`, body, o),
       validate: (id: string, o?: RequestOptions) =>
@@ -970,7 +1084,7 @@ export function createApiClient(transport: Transport) {
         post<AdminTarget>(`${ADMIN}/targets/merge`, body, o),
       history: (id: string, params?: ListParams, o?: RequestOptions) =>
         get<TargetHistoryEntry[]>(`${ADMIN}/targets/${seg(id)}/history`, params, o),
-      nodes: (id: string, params?: ListParams, o?: RequestOptions) =>
+      nodes: (id: string, params?: TargetNodeListParams, o?: RequestOptions) =>
         get<TargetNode[]>(`${ADMIN}/targets/${seg(id)}/nodes`, params, o),
     },
 

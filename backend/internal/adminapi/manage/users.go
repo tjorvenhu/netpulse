@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -89,7 +88,7 @@ func scanUser(row pgx.Row, extra ...any) (User, error) {
 
 func (a *API) mountUsers(rt *httpx.Router) {
 	route(rt, "GET", "/users", auth.PermUsersRead, a.listUsers, httpx.Doc{Summary: "List accounts", Tag: tagUsers,
-		Query: []string{"q", "role", "status", "limit", "cursor"}, Response: []User{}})
+		Query: []string{"q", "role", "status", "sort", "limit", "cursor"}, Sort: userSorts.Values(), SortDefault: userSorts.Default, Response: []User{}})
 	route(rt, "GET", "/users/{id}", auth.PermUsersRead, a.getUser, httpx.Doc{Summary: "One account", Tag: tagUsers, Response: UserDetail{}})
 	route(rt, "POST", "/users", auth.PermUsersWrite, a.createUser, httpx.Doc{Summary: "Invite an account (a link to set the password is mailed)",
 		Tag: tagUsers, Body: UserCreate{}, Response: User{}, Status: 201})
@@ -105,6 +104,21 @@ func (a *API) mountUsers(rt *httpx.Router) {
 	route(rt, "GET", "/roles", auth.PermUsersRead, a.listRoles, httpx.Doc{Summary: "Roles with their permissions", Tag: tagUsers, Response: []RoleInfo{}})
 }
 
+var userSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"email":         {Expr: "u.email::text", Kind: httpx.KeyText},
+		"display_name":  {Expr: "u.display_name", Kind: httpx.KeyText},
+		"role":          {Expr: "u.role", Kind: httpx.KeyText},
+		"status":        {Expr: "u.status", Kind: httpx.KeyText},
+		"last_login_at": {Expr: "u.last_login_at", Kind: httpx.KeyTime, Nullable: true},
+		"created_at":    {Expr: "u.created_at", Kind: httpx.KeyTime},
+		"updated_at":    {Expr: "u.updated_at", Kind: httpx.KeyTime},
+	},
+	Default: "-created_at",
+	ID:      "u.id",
+	IDKind:  httpx.KeyUUID,
+}
+
 func (a *API) listUsers(w http.ResponseWriter, r *http.Request) error {
 	pool, err := a.pool()
 	if err != nil {
@@ -115,6 +129,7 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) error {
 	roles := q.Enums("role", roleNames()...)
 	statuses := q.Enums("status", "active", "disabled", "pending_verification")
 	term := q.String("q")
+	k := q.Keyset(userSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
@@ -131,26 +146,25 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) error {
 		c.add(`(u.email::text ILIKE ? ESCAPE '\' OR u.display_name ILIKE ? ESCAPE '\')`, p, p)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return err
 		}
-		c.add("(u.created_at, u.id) < (?, ?)", at, id)
 	}
-	rows, err := pool.Query(r.Context(), `SELECT `+userCols+` FROM users u`+c.where()+
-		` ORDER BY u.created_at DESC, u.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	rows, err := pool.Query(r.Context(), `SELECT `+userCols+`, `+k.Expr()+` FROM users u`+c.where()+
+		` ORDER BY `+k.OrderBy()+` LIMIT `+c.arg(limit+1), c.args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	out := []User{}
+	var keys []any
 	for rows.Next() {
-		u, err := scanUser(rows)
+		key := k.NewKey()
+		u, err := scanUser(rows, key)
 		if err != nil {
 			return err
 		}
-		out = append(out, u)
+		out, keys = append(out, u), append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -158,8 +172,7 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) error {
 	next := ""
 	if len(out) > limit {
 		out = out[:limit]
-		last := out[limit-1]
-		next = httpx.EncodeCursor(last.CreatedAt.Time, last.ID)
+		next = k.Cursor(keys[limit-1], out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

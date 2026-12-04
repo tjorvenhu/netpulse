@@ -115,6 +115,7 @@ async function walk(client: Client): Promise<void> {
   await pub.auth.sessions.list();
   await pub.me.export();
   await pub.me.apiKeys.list();
+  await pub.me.savedViews.list();
   await pub.me.notifications.channels.list();
   await pub.me.notifications.rules.list();
   await pub.auth.mfaStatus();

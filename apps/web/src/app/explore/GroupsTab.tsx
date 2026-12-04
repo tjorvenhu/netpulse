@@ -9,9 +9,7 @@ import {
   type ExploreMetric,
   type ExploreResult,
   type ExploreRow,
-  type ExploreSort,
   type Query,
-  type Range,
   type Series,
 } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
@@ -40,24 +38,17 @@ import { TimeSeriesChart } from '@netpulse/ui/charts';
 import { useT } from '@/i18n/client';
 
 import styles from './explore.module.css';
-import { scopeParams, type Scope } from './ScopeBar';
+import {
+  GROUP_DIMENSIONS,
+  GROUP_METRICS,
+  GROUP_RANGES,
+  GROUP_SORTS,
+  scopeParams,
+  type GroupSort,
+  type GroupsSettings,
+  type Scope,
+} from './exploreState';
 
-const DIMENSIONS: ExploreDimension[] = ['country', 'asn', 'target', 'type', 'ip_version', 'time'];
-const METRICS: ExploreMetric[] = [
-  'measurements',
-  'success_rate',
-  'latency_p50',
-  'latency_p95',
-  'latency_p99',
-  'latency_avg',
-  'loss_pct',
-  'nodes',
-  'asns',
-  'throughput_mbps',
-  'throughput_upload_mbps',
-];
-const SORTS: Exclude<ExploreSort, 'time'>[] = ['-measurements', '-nodes', 'success_rate', '-latency_p50'];
-const RANGES = ['1h', '6h', '24h', '7d', '30d'] as const satisfies readonly Range[];
 const LIMIT = 100;
 
 /** Mbit/s are plain decimals: the unit is part of the metric's name. */
@@ -113,13 +104,20 @@ function toSeries(result: ExploreResult, metric: ExploreMetric, allLabel: string
 }
 
 /** Aggregated measurements grouped by up to a few dimensions, as table, chart and CSV. */
-export function GroupsTab({ scope }: { scope: Scope }) {
+export function GroupsTab({
+  scope,
+  settings,
+  onSettingsChange,
+}: {
+  scope: Scope;
+  settings: GroupsSettings;
+  onSettingsChange: (settings: GroupsSettings) => void;
+}) {
   const t = useT();
   const fmt = useFormatters();
-  const [dims, setDims] = useState<ExploreDimension[]>(['country']);
-  const [metrics, setMetrics] = useState<ExploreMetric[]>(['measurements', 'success_rate', 'latency_p50', 'nodes']);
-  const [sort, setSort] = useState<Exclude<ExploreSort, 'time'>>('-measurements');
-  const [range, setRange] = useState<(typeof RANGES)[number]>('24h');
+  const { dims, metrics, sort, range } = settings;
+  const setDims = (next: ExploreDimension[]) => onSettingsChange({ ...settings, dims: next });
+  const setMetrics = (next: ExploreMetric[]) => onSettingsChange({ ...settings, metrics: next });
   const [chartMetric, setChartMetric] = useState<ExploreMetric>('latency_p50');
 
   const byTime = dims.includes('time');
@@ -201,7 +199,7 @@ export function GroupsTab({ scope }: { scope: Scope }) {
         <fieldset className={styles.fieldset}>
           <legend className={styles.fieldLabel}>{t('explore.groups.groupBy')}</legend>
           <div className={styles.checks}>
-            {DIMENSIONS.map((dim) => (
+            {GROUP_DIMENSIONS.map((dim) => (
               <Checkbox key={dim} size="sm" isSelected={dims.includes(dim)} onChange={(on) => setDims(toggle(dims, dim, on))}>
                 {t(`explore.dims.${dim}`)}
               </Checkbox>
@@ -211,7 +209,7 @@ export function GroupsTab({ scope }: { scope: Scope }) {
         <fieldset className={styles.fieldset}>
           <legend className={styles.fieldLabel}>{t('explore.groups.metrics')}</legend>
           <div className={styles.checks}>
-            {METRICS.map((metric) => (
+            {GROUP_METRICS.map((metric) => (
               <Checkbox
                 key={metric}
                 size="sm"
@@ -227,9 +225,9 @@ export function GroupsTab({ scope }: { scope: Scope }) {
         <div className={styles.controls}>
           <Select
             label={t('explore.groups.sort')}
-            items={SORTS.map((id) => ({ id, label: t(`explore.sorts.${sortKey(id)}`) }))}
+            items={GROUP_SORTS.map((id) => ({ id, label: t(`explore.sorts.${sortKey(id)}`) }))}
             selectedKey={sort}
-            onSelectionChange={setSort}
+            onSelectionChange={(next) => onSettingsChange({ ...settings, sort: next })}
             isDisabled={byTime}
             description={byTime ? t('explore.groups.sortByTime') : undefined}
             size="sm"
@@ -238,7 +236,7 @@ export function GroupsTab({ scope }: { scope: Scope }) {
             <span className={styles.fieldLabel} aria-hidden="true">
               {t('data.range')}
             </span>
-            <SegmentedControl aria-label={t('data.range')} size="sm" value={range} onChange={setRange} options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))} />
+            <SegmentedControl aria-label={t('data.range')} size="sm" value={range} onChange={(next) => onSettingsChange({ ...settings, range: next })} options={GROUP_RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))} />
           </div>
         </div>
       </div>
@@ -316,7 +314,7 @@ function coverageKey(level: string): 'enough' | 'limited' | 'insufficient' | 'un
   return level === 'enough' || level === 'limited' || level === 'insufficient' ? level : 'unknown';
 }
 
-function sortKey(sort: Exclude<ExploreSort, 'time'>): 'measurements' | 'nodes' | 'worst' | 'slowest' {
+function sortKey(sort: GroupSort): 'measurements' | 'nodes' | 'worst' | 'slowest' {
   switch (sort) {
     case '-measurements':
       return 'measurements';

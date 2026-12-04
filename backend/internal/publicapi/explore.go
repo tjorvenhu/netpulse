@@ -83,6 +83,10 @@ var exploreDefaultMetrics = []string{"measurements", "success_rate", "latency_p5
 var exploreSorts = map[string]string{"time": chq.OrderTime, "-measurements": chq.OrderTotalDesc, "-nodes": chq.OrderNodesDesc,
 	"success_rate": chq.OrderWorst, "-latency_p50": chq.OrderSlowest}
 
+// exploreSortValues documents exploreSorts. Without ?sort= the order is
+// -measurements, or time when group_by contains time.
+var exploreSortValues = []string{"-latency_p50", "-measurements", "-nodes", "success_rate", "time"}
+
 const (
 	exploreDefaultRows = 100
 	exploreMaxRows     = 1000

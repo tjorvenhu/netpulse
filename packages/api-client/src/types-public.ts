@@ -9,7 +9,7 @@
  * backend/api/openapi.yaml and docs/api/contract.md for the values.
  */
 
-import type { GlobeData, LocalizedText, SessionInfo, SourceRef, TargetStats } from "./types";
+import type { GlobeData, LocalizedText, SessionInfo, SourceRef, TargetStats, UserSavedView } from "./types";
 
 export interface APIKey {
   created_at: string;
@@ -222,6 +222,7 @@ export interface Export {
   profile: ExportProfile;
   saved_views: ExportSavedView[];
   sessions: ExportSession[];
+  website_saved_views: UserSavedView[];
 }
 
 export interface ExportAuditEntry {

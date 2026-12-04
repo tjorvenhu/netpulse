@@ -71,6 +71,28 @@ func pathID(r *http.Request, what string) (uuid.UUID, error) {
 	return id, nil
 }
 
+// badCursor turns the data error of a cursor key that does not cast (a
+// prefix that is not one, from a cursor this API did not write) into a
+// validation problem.
+func badCursor(err error, cursor string) error {
+	var pgErr *pgconn.PgError
+	if cursor != "" && errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "22") {
+		return httpx.Validation("The cursor is not valid.", httpx.Field("cursor", "must be a next_cursor value returned by this endpoint"))
+	}
+	return err
+}
+
+// rankExpr is the 1-based position of col in values, for sorting a text
+// column by a fixed order instead of alphabetically. The values are constants
+// of this package, never request text.
+func rankExpr(col string, values []string) string {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
+	}
+	return "COALESCE(array_position(ARRAY[" + strings.Join(quoted, ",") + "]::text[], " + col + "), 0)::bigint"
+}
+
 // conds collects WHERE conditions with numbered parameters. Conditions are
 // written with "?" for each parameter; the text never comes from a request.
 type conds struct {

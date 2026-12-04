@@ -83,8 +83,8 @@ type CampaignInput struct {
 }
 
 func (a *API) mountCampaigns(rt *httpx.Router) {
-	route(rt, "GET", "/campaigns", auth.PermPlansRead, a.listCampaigns, httpx.Doc{Summary: "List measurement campaigns with their job counts, newest first", Tag: tagJobs,
-		Query: []string{"q", "status", "kind", "type", "incident", "limit", "cursor"}, Response: []Campaign{}})
+	route(rt, "GET", "/campaigns", auth.PermPlansRead, a.listCampaigns, httpx.Doc{Summary: "List measurement campaigns with their job counts, newest first unless sorted", Tag: tagJobs,
+		Query: []string{"q", "status", "kind", "type", "incident", "sort", "limit", "cursor"}, Sort: campaignSorts.Values(), SortDefault: campaignSorts.Default, Response: []Campaign{}})
 	route(rt, "POST", "/campaigns", auth.PermCampaignsWrite, a.createCampaign, httpx.Doc{
 		Summary: "Create a campaign of at most 7 days and 1000 jobs against up to 20 targets", Tag: tagJobs,
 		Body: CampaignInput{}, Response: Campaign{}, Status: 201})
@@ -94,20 +94,39 @@ func (a *API) mountCampaigns(rt *httpx.Router) {
 	route(rt, "DELETE", "/campaigns/{id}", auth.PermCampaignsWrite, a.deleteCampaign, httpx.Doc{Summary: "Delete a campaign that is not running, with its jobs", Tag: tagJobs, Status: 204})
 }
 
-const campaignSelect = `SELECT c.id, c.name, c.kind, c.status, c.incident_id, c.measurement_type, c.params, c.target_ids, c.node_selector, c.starts_at, c.ends_at,
+const campaignCols = `SELECT c.id, c.name, c.kind, c.status, c.incident_id, c.measurement_type, c.params, c.target_ids, c.node_selector, c.starts_at, c.ends_at,
 	c.max_jobs, c.created_by, c.created_at, c.updated_at,
 	COALESCE((SELECT jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) ORDER BY t.name, t.id) FROM targets t WHERE t.id = ANY(c.target_ids)), '[]'::jsonb),
-	COALESCE((SELECT jsonb_object_agg(s.status, s.n) FROM (SELECT j.status, count(*) AS n FROM measurement_jobs j WHERE j.campaign_id = c.id GROUP BY j.status) s), '{}'::jsonb)
-	FROM measurement_campaigns c`
+	COALESCE((SELECT jsonb_object_agg(s.status, s.n) FROM (SELECT j.status, count(*) AS n FROM measurement_jobs j WHERE j.campaign_id = c.id GROUP BY j.status) s), '{}'::jsonb)`
 
-func scanCampaign(row pgx.Row) (Campaign, error) {
+const (
+	campaignFrom   = ` FROM measurement_campaigns c`
+	campaignSelect = campaignCols + campaignFrom
+)
+
+var campaignSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at": {Expr: "c.created_at", Kind: httpx.KeyTime},
+		"updated_at": {Expr: "c.updated_at", Kind: httpx.KeyTime},
+		"starts_at":  {Expr: "c.starts_at", Kind: httpx.KeyTime},
+		"ends_at":    {Expr: "c.ends_at", Kind: httpx.KeyTime},
+		"name":       {Expr: "c.name", Kind: httpx.KeyText},
+		"status":     {Expr: "c.status", Kind: httpx.KeyText},
+		"kind":       {Expr: "c.kind", Kind: httpx.KeyText},
+		"type":       {Expr: "c.measurement_type", Kind: httpx.KeyText},
+		"max_jobs":   {Expr: "c.max_jobs", Kind: httpx.KeyInt},
+	},
+	Default: "-created_at", ID: "c.id", IDKind: httpx.KeyUUID,
+}
+
+func scanCampaign(row pgx.Row, extra ...any) (Campaign, error) {
 	var c Campaign
 	var id uuid.UUID
 	var incident, createdBy *uuid.UUID
 	var targetIDs []uuid.UUID
 	var nodeSel, targets, byStatus []byte
-	if err := row.Scan(&id, &c.Name, &c.Kind, &c.Status, &incident, &c.MeasurementType, &c.Params, &targetIDs, &nodeSel, &c.StartsAt, &c.EndsAt,
-		&c.MaxJobs, &createdBy, &c.CreatedAt, &c.UpdatedAt, &targets, &byStatus); err != nil {
+	if err := row.Scan(append([]any{&id, &c.Name, &c.Kind, &c.Status, &incident, &c.MeasurementType, &c.Params, &targetIDs, &nodeSel, &c.StartsAt, &c.EndsAt,
+		&c.MaxJobs, &createdBy, &c.CreatedAt, &c.UpdatedAt, &targets, &byStatus}, extra...)...); err != nil {
 		return c, err
 	}
 	c.ID, c.IncidentID, c.CreatedBy = id.String(), uuidString(incident), uuidString(createdBy)
@@ -156,37 +175,16 @@ func (a *API) listCampaigns(w http.ResponseWriter, r *http.Request) error {
 	if v := q.UUID("incident"); v != nil {
 		c.add("c.incident_id = ?", *v)
 	}
+	k := q.Keyset(campaignSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
-			return err
-		}
-		c.add("(c.created_at, c.id) < (?, ?)", at, id)
-	}
-	rows, err := pool.Query(r.Context(), campaignSelect+c.where()+` ORDER BY c.created_at DESC, c.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, campaignCols, campaignFrom, c, k, cursor, limit, func(row pgx.Row, key any) (Campaign, uuid.UUID, error) {
+		cp, err := scanCampaign(row, key)
+		return cp, idOf(cp.ID), err
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []Campaign{}
-	for rows.Next() {
-		row, err := scanCampaign(rows)
-		if err != nil {
-			return err
-		}
-		out = append(out, row)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

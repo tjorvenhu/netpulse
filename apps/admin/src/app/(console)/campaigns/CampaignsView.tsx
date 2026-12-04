@@ -61,8 +61,12 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
 
   const { table, list } = useListTable(
     'admin/campaigns',
-    (client, request, signal) => client.admin.campaigns.list({ ...params, ...request }, { signal }),
-    { initial, params, pageSize: PAGE_SIZE },
+    (client, request, signal) =>
+      client.admin.campaigns.list(
+        { ...params, ...request, sort: request.sort as CampaignListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: { id: 'created_at', desc: true }, pageSize: PAGE_SIZE },
   );
   const { reload } = list;
   const actions = useCampaignActions(() => reload());
@@ -72,6 +76,7 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
     () => [
       {
         id: 'name',
+        sortable: true,
         header: t('opsPlanning.campaigns.columns.name'),
         accessor: (row) => row.name,
         cell: (row) => (
@@ -84,6 +89,7 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
       },
       {
         id: 'status',
+        sortable: true,
         header: t('opsPlanning.campaigns.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => <CampaignStatusLabel status={row.status} />,
@@ -91,6 +97,7 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
       },
       {
         id: 'kind',
+        sortable: true,
         header: t('opsPlanning.campaigns.columns.kind'),
         accessor: (row) => row.kind,
         cell: (row) => kindLabel(t, row.kind),
@@ -98,6 +105,7 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
       },
       {
         id: 'type',
+        sortable: true,
         header: t('opsPlanning.campaigns.columns.type'),
         accessor: (row) => row.measurement_type,
         cell: (row) =>
@@ -116,6 +124,8 @@ export function CampaignsView({ initial }: { initial: Envelope<Campaign[]> }) {
       },
       {
         id: 'window',
+        sortable: true,
+        sortKey: 'starts_at',
         header: t('opsPlanning.campaigns.columns.window'),
         accessor: (row) => row.starts_at,
         cell: (row) =>

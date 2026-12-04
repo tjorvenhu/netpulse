@@ -33,6 +33,9 @@ type Export struct {
 	Channels      []Channel            `json:"notification_channels"`
 	Rules         []Rule               `json:"notification_rules"`
 	SavedViews    []ExportSavedView    `json:"saved_views"`
+	// WebsiteSavedViews are the views saved on the website
+	// (/me/saved-views). SavedViews are those of the operations center.
+	WebsiteSavedViews []contract.UserSavedView `json:"website_saved_views"`
 	// AuditLog holds the newest entries of the user's own actions.
 	// AuditLogTruncated tells that older ones exist.
 	AuditLog          []ExportAuditEntry `json:"audit_log"`
@@ -263,6 +266,10 @@ func (a *API) export(w http.ResponseWriter, r *http.Request) error {
 		return
 	}, `SELECT id, scope, name, query, shared, created_at FROM saved_views WHERE user_id = $1 ORDER BY created_at, id LIMIT $2`, uid, maxOwnedRows)
 	if err != nil {
+		return err
+	}
+
+	if out.WebsiteSavedViews, err = savedViewsOf(ctx, q, uid); err != nil {
 		return err
 	}
 

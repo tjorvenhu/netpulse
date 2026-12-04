@@ -60,7 +60,7 @@ func (a *API) mountViews(rt *httpx.Router) {
 	// working state, not a change to the system.
 	p := auth.PermViewsWrite
 	route(rt, "GET", "/saved-views", p, a.listViews, httpx.Doc{Summary: "Own saved views and views shared by others", Tag: tagViews,
-		Query: []string{"scope"}, Response: []SavedView{}})
+		Query: []string{"scope", "sort"}, Sort: viewSorts.Values(), Response: []SavedView{}})
 	route(rt, "POST", "/saved-views", p, a.createView, httpx.Doc{Summary: "Save a view", Tag: tagViews, Body: SavedViewCreate{},
 		Response: SavedView{}, Status: 201})
 	route(rt, "PATCH", "/saved-views/{id}", p, a.patchView, httpx.Doc{Summary: "Change an own saved view", Tag: tagViews,
@@ -90,6 +90,19 @@ func scanView(row pgx.Row) (SavedView, error) {
 	return v, err
 }
 
+// viewSorts orders the saved views. The list is not paginated (at most 1000
+// views); without ?sort= it is ordered by scope, then name.
+var viewSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"name":       {Expr: "lower(v.name)", Kind: httpx.KeyText},
+		"scope":      {Expr: "v.scope", Kind: httpx.KeyText},
+		"created_at": {Expr: "v.created_at", Kind: httpx.KeyTime},
+	},
+	Default: "name",
+	ID:      "v.id",
+	IDKind:  httpx.KeyUUID,
+}
+
 func (a *API) listViews(w http.ResponseWriter, r *http.Request) error {
 	pool, err := a.pool()
 	if err != nil {
@@ -97,13 +110,17 @@ func (a *API) listViews(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := httpx.Q(r)
 	scopes := q.Enums("scope", viewScopes...)
+	order := "v.scope, lower(v.name), v.id"
+	if q.Has("sort") {
+		order = q.Keyset(viewSorts).OrderBy()
+	}
 	if err := q.Err(); err != nil {
 		return err
 	}
 	me := auth.MustIdentity(r).UserID
 	rows, err := pool.Query(r.Context(), `SELECT `+viewCols+` FROM saved_views v JOIN users u ON u.id = v.user_id
 		WHERE (v.user_id = $1 OR v.shared) AND (cardinality($2::text[]) = 0 OR v.scope = ANY($2))
-		ORDER BY v.scope, lower(v.name), v.id LIMIT 1000`, me, append([]string{}, scopes...))
+		ORDER BY `+order+` LIMIT 1000`, me, append([]string{}, scopes...))
 	if err != nil {
 		return err
 	}

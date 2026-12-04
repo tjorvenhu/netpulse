@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,6 +80,32 @@ func (a *API) queryIncidents(ctx context.Context, where, order string, limit int
 	return out, rows.Err()
 }
 
+// queryIncidentsKeyed is queryIncidents in the order of k, with the sort key
+// of every row for the cursor.
+func (a *API) queryIncidentsKeyed(ctx context.Context, where string, k httpx.Keyset, limit int, args ...any) ([]contract.IncidentSummary, []any, error) {
+	sql := `SELECT ` + incidentColumns + `, ` + k.Expr() + ` FROM incidents i WHERE ` + incidentPublic
+	if where != "" {
+		sql += ` AND ` + where
+	}
+	sql += ` ORDER BY ` + k.OrderBy() + fmt.Sprintf(` LIMIT %d`, limit)
+	rows, err := a.d.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("publicapi: query incidents: %w", err)
+	}
+	defer rows.Close()
+	var out []contract.IncidentSummary
+	var keys []any
+	for rows.Next() {
+		var s contract.IncidentSummary
+		key := k.NewKey()
+		if err := rows.Scan(append(incidentDest(&s), key)...); err != nil {
+			return nil, nil, fmt.Errorf("publicapi: scan incident: %w", err)
+		}
+		out, keys = append(out, s), append(keys, key)
+	}
+	return out, keys, rows.Err()
+}
+
 // openIncidents returns the open public incidents, most severe first.
 func (a *API) openIncidents(ctx context.Context) ([]contract.IncidentSummary, error) {
 	v, err := a.cache.Do(ctx, "~open-incidents", 5*time.Second, func(ctx context.Context) (any, error) {
@@ -90,7 +117,25 @@ func (a *API) openIncidents(ctx context.Context) ([]contract.IncidentSummary, er
 	return v.([]contract.IncidentSummary), nil
 }
 
-var incidentListParams = []string{"status", "severity", "category", "country", "asn", "from", "to", "limit", "cursor"}
+var incidentListParams = []string{"status", "severity", "category", "country", "asn", "from", "to", "sort", "limit", "cursor"}
+
+// incidentSorts is the whitelist of ?sort= on GET /incidents. severity sorts
+// by rank (informational lowest), so -severity puts critical first.
+var incidentSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"started_at":     {Expr: "i.started_at", Kind: httpx.KeyTime},
+		"updated_at":     {Expr: "i.updated_at", Kind: httpx.KeyTime},
+		"resolved_at":    {Expr: "i.resolved_at", Kind: httpx.KeyTime, Nullable: true},
+		"severity":       {Expr: "array_position(ARRAY['informational','minor','moderate','major','critical'], i.severity)", Kind: httpx.KeyInt},
+		"status":         {Expr: "i.status", Kind: httpx.KeyText},
+		"title":          {Expr: "i.title", Kind: httpx.KeyText},
+		"nodes_affected": {Expr: "i.nodes_affected", Kind: httpx.KeyInt},
+		"asns_affected":  {Expr: "i.asns_affected", Kind: httpx.KeyInt},
+	},
+	Default: "-started_at",
+	ID:      "i.id",
+	IDKind:  httpx.KeyUUID,
+}
 
 func (a *API) incidentList(ctx context.Context, r *http.Request) (httpx.Result, error) {
 	if err := a.needPool(); err != nil {
@@ -104,6 +149,7 @@ func (a *API) incidentList(ctx context.Context, r *http.Request) (httpx.Result, 
 	asns := q.Int64s("asn", 1, 4294967295)
 	from, to := q.Time("from"), q.Time("to")
 	limit, cursor := q.Page()
+	k := q.Keyset(incidentSorts)
 	if err := q.Err(); err != nil {
 		return httpx.Result{}, err
 	}
@@ -112,6 +158,13 @@ func (a *API) incidentList(ctx context.Context, r *http.Request) (httpx.Result, 
 	add := func(cond string, v any) {
 		args = append(args, v)
 		conds = append(conds, fmt.Sprintf(cond, len(args)))
+	}
+	addQ := func(cond string, vals ...any) {
+		for _, v := range vals {
+			args = append(args, v)
+			cond = strings.Replace(cond, "?", "$"+strconv.Itoa(len(args)), 1)
+		}
+		conds = append(conds, cond)
 	}
 	if len(statuses) > 0 {
 		add("i.status = ANY($%d)", statuses)
@@ -135,23 +188,18 @@ func (a *API) incidentList(ctx context.Context, r *http.Request) (httpx.Result, 
 		add("i.started_at < $%d", *to)
 	}
 	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
+		if err := k.After(cursor, addQ); err != nil {
 			return httpx.Result{}, err
 		}
-		args = append(args, at, id)
-		conds = append(conds, fmt.Sprintf("(i.started_at, i.id) < ($%d, $%d)", len(args)-1, len(args)))
 	}
-	list, err := a.queryIncidents(ctx, strings.Join(conds, " AND "), incidentByStart, limit+1, args...)
+	list, keys, err := a.queryIncidentsKeyed(ctx, strings.Join(conds, " AND "), k, limit+1, args...)
 	if err != nil {
 		return httpx.Result{}, err
 	}
 	next := ""
 	if len(list) > limit {
 		list = list[:limit]
-		last := list[len(list)-1]
-		next = httpx.EncodeCursor(last.StartedAt.Time, last.ID)
+		next = k.Cursor(keys[limit-1], uuid.MustParse(list[limit-1].ID))
 	}
 	page := httpx.NextPage(limit, next, nil)
 	return httpx.Result{Data: list, Meta: a.meta(a.now()), Page: &page}, nil

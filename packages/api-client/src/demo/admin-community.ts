@@ -688,13 +688,16 @@ function enumList(ctx: Ctx, key: string, allowed: string[]): string[] | null {
   return values;
 }
 
+/** Sort whitelist of GET /reports (adminapi/manage/community.go). */
+export const REPORT_SORT = ['created_at', 'updated_at', 'status', 'kind', 'subject', 'contact'];
+
 const REPORT_LIST: ListSpec<Report> = {
   filters: {
     status: (item, values) => values.includes(item.status),
     kind: (item, values) => values.includes(item.kind),
   },
   search: (item) => [item.subject, item.contact, item.message],
-  sort: { created_at: (item) => item.created_at },
+  sortable: REPORT_SORT,
   defaultSort: '-created_at',
 };
 

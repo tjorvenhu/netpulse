@@ -3,7 +3,7 @@
 import { Ban, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
-import type { AdminAPIKey, CreatedAPIKey, Envelope } from '@netpulse/api-client';
+import type { AdminAPIKey, ApiKeyListParams, CreatedAPIKey, Envelope } from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -64,6 +64,9 @@ function useOwnerSearch() {
   );
 }
 
+/** The order of the server without ?sort=: newest keys first. */
+const KEY_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 export interface ApiKeysViewProps {
   initial: Envelope<AdminAPIKey[]> | undefined;
 }
@@ -90,10 +93,15 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
     'admin/api-keys',
     (client, request, signal) =>
       client.admin.apiKeys.list(
-        { ...params, cursor: request.cursor, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor,
+          limit: request.limit,
+          sort: request.sort as ApiKeyListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: KEY_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -149,6 +157,7 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
     return [
       {
         id: 'name',
+        sortable: true,
         header: t('accounts.keys.columns.name'),
         accessor: (row) => row.name,
         hideable: false,
@@ -156,6 +165,7 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'prefix',
+        sortable: true,
         header: t('accounts.keys.columns.prefix'),
         accessor: (row) => row.prefix,
         cell: (row) => `np_${row.prefix}_`,
@@ -164,6 +174,8 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'owner',
+        sortable: true,
+        sortKey: 'owner_email',
         header: t('accounts.keys.columns.owner'),
         accessor: (row) => row.owner_email,
         cell: (row) =>
@@ -187,6 +199,8 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'rate',
+        sortable: true,
+        sortKey: 'rate_limit_per_min',
         header: t('accounts.keys.columns.rate'),
         accessor: (row) => row.rate_limit_per_min,
         cell: (row) => <Value value={row.rate_limit_per_min} />,
@@ -195,6 +209,7 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'last_used_at',
+        sortable: true,
         header: t('accounts.keys.columns.lastUsed'),
         accessor: (row) => row.last_used_at,
         cell: (row) =>
@@ -207,6 +222,7 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'expires_at',
+        sortable: true,
         header: t('accounts.keys.columns.expires'),
         accessor: (row) => row.expires_at,
         cell: (row) =>
@@ -234,6 +250,7 @@ export function ApiKeysView({ initial }: ApiKeysViewProps) {
       },
       {
         id: 'created_at',
+        sortable: true,
         header: t('accounts.keys.columns.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,

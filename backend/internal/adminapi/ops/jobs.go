@@ -85,27 +85,48 @@ type JobCreate struct {
 }
 
 func (a *API) mountJobs(rt *httpx.Router) {
-	route(rt, "GET", "/jobs", auth.PermPlansRead, a.listJobs, httpx.Doc{Summary: "List one-off measurement jobs, newest first", Tag: tagJobs,
-		Query: []string{"node", "target", "campaign", "status", "type", "limit", "cursor"}, Response: []Job{}})
+	route(rt, "GET", "/jobs", auth.PermPlansRead, a.listJobs, httpx.Doc{Summary: "List one-off measurement jobs, newest first unless sorted", Tag: tagJobs,
+		Query: []string{"node", "target", "campaign", "status", "type", "sort", "limit", "cursor"}, Sort: jobSorts.Values(), SortDefault: jobSorts.Default, Response: []Job{}})
 	route(rt, "POST", "/jobs", auth.PermJobsWrite, a.createJobs, httpx.Doc{
 		Summary: "Create one-off measurements of one target from up to 50 nodes, valid for at most one hour", Tag: tagJobs,
 		Body: JobCreate{}, Response: []Job{}, Status: 201})
 	route(rt, "POST", "/jobs/{id}/cancel", auth.PermJobsWrite, a.cancelJob, httpx.Doc{Summary: "Cancel a job that has not finished", Tag: tagJobs, Response: Job{}})
 }
 
-const jobSelect = `SELECT j.id, j.campaign_id, c.name, j.node_id, n.name, j.target_id, t.name, j.measurement_type, j.params, j.ip_version, j.priority,
-	j.timeout_ms, j.repeat, j.max_retries, j.status, j.not_before, j.not_after, j.leased_at, j.completed_at, j.results_received, j.created_by, j.created_at
+const (
+	jobCols = `SELECT j.id, j.campaign_id, c.name, j.node_id, n.name, j.target_id, t.name, j.measurement_type, j.params, j.ip_version, j.priority,
+	j.timeout_ms, j.repeat, j.max_retries, j.status, j.not_before, j.not_after, j.leased_at, j.completed_at, j.results_received, j.created_by, j.created_at`
+	jobSelect = jobCols + jobFrom
+)
+
+var jobSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at":       {Expr: "j.created_at", Kind: httpx.KeyTime},
+		"not_before":       {Expr: "j.not_before", Kind: httpx.KeyTime},
+		"not_after":        {Expr: "j.not_after", Kind: httpx.KeyTime},
+		"completed_at":     {Expr: "j.completed_at", Kind: httpx.KeyTime, Nullable: true},
+		"status":           {Expr: "j.status", Kind: httpx.KeyText},
+		"type":             {Expr: "j.measurement_type", Kind: httpx.KeyText},
+		"priority":         {Expr: "j.priority", Kind: httpx.KeyInt},
+		"results_received": {Expr: "j.results_received", Kind: httpx.KeyInt},
+		"node":             {Expr: "n.name", Kind: httpx.KeyText},
+		"target":           {Expr: "t.name", Kind: httpx.KeyText},
+	},
+	Default: "-created_at", ID: "j.id", IDKind: httpx.KeyUUID,
+}
+
+const jobFrom = `
 	FROM measurement_jobs j JOIN nodes n ON n.id = j.node_id JOIN targets t ON t.id = j.target_id
 	LEFT JOIN measurement_campaigns c ON c.id = j.campaign_id`
 
-func scanJob(row pgx.Row) (Job, error) {
+func scanJob(row pgx.Row, extra ...any) (Job, error) {
 	var j Job
 	var id, node, target uuid.UUID
 	var campaign, createdBy *uuid.UUID
 	var campaignName *string
 	var leased, completed *time.Time
-	if err := row.Scan(&id, &campaign, &campaignName, &node, &j.Node.Name, &target, &j.Target.Name, &j.MeasurementType, &j.Params, &j.IPVersion, &j.Priority,
-		&j.TimeoutMs, &j.Repeat, &j.MaxRetries, &j.Status, &j.NotBefore, &j.NotAfter, &leased, &completed, &j.ResultsReceived, &createdBy, &j.CreatedAt); err != nil {
+	if err := row.Scan(append([]any{&id, &campaign, &campaignName, &node, &j.Node.Name, &target, &j.Target.Name, &j.MeasurementType, &j.Params, &j.IPVersion, &j.Priority,
+		&j.TimeoutMs, &j.Repeat, &j.MaxRetries, &j.Status, &j.NotBefore, &j.NotAfter, &leased, &completed, &j.ResultsReceived, &createdBy, &j.CreatedAt}, extra...)...); err != nil {
 		return j, err
 	}
 	j.ID, j.Node.ID, j.Target.ID = id.String(), node.String(), target.String()
@@ -141,37 +162,16 @@ func (a *API) listJobs(w http.ResponseWriter, r *http.Request) error {
 	if v := q.Enums("type", typeNames()...); len(v) > 0 {
 		c.add("j.measurement_type = ANY(?)", v)
 	}
+	k := q.Keyset(jobSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
-			return err
-		}
-		c.add("(j.created_at, j.id) < (?, ?)", at, id)
-	}
-	rows, err := pool.Query(r.Context(), jobSelect+c.where()+` ORDER BY j.created_at DESC, j.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, jobCols, jobFrom, c, k, cursor, limit, func(row pgx.Row, key any) (Job, uuid.UUID, error) {
+		j, err := scanJob(row, key)
+		return j, idOf(j.ID), err
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []Job{}
-	for rows.Next() {
-		j, err := scanJob(rows)
-		if err != nil {
-			return err
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

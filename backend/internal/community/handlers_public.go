@@ -925,15 +925,24 @@ func (s *Service) handleNeeds(w http.ResponseWriter, r *http.Request) {
 		}
 		add("level = $%d", v)
 	}
+	order := "priority DESC, scope_key"
+	if v := q.Get("sort"); v != "" {
+		o, known := orderBy(v, publicNeedSorts, "scope_key")
+		if !known {
+			invalid(w, "The sort field is not valid.", fieldError{"sort", "Allowed values are " + sortValues(publicNeedSorts) + "."})
+			return
+		}
+		order = o
+	}
 	cond := "WHERE " + strings.Join(where, " AND ")
-	key := fmt.Sprintf("needs:%s:%d:%d", cond+fmt.Sprint(args...), limit, offset)
+	key := fmt.Sprintf("needs:%s:%s:%d:%d", cond+fmt.Sprint(args...), order, limit, offset)
 	s.servePublic(w, r, key, func() (any, *pageInfo, error) {
 		ctx := r.Context()
 		var total int
 		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM coverage_needs `+cond, args...).Scan(&total); err != nil {
 			return nil, nil, fmt.Errorf("community: needs: %w", err)
 		}
-		rows, err := queryNeeds(ctx, s.pool, cond+fmt.Sprintf(` ORDER BY priority DESC, scope_key LIMIT %d OFFSET %d`, limit+1, offset), args...)
+		rows, err := queryNeeds(ctx, s.pool, cond+fmt.Sprintf(` ORDER BY %s LIMIT %d OFFSET %d`, order, limit+1, offset), args...)
 		if err != nil {
 			return nil, nil, err
 		}

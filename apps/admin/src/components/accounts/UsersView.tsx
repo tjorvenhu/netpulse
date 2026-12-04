@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, User, UserDetail } from '@netpulse/api-client';
+import type { Envelope, User, UserDetail, UserListParams } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
   Button,
@@ -91,6 +91,9 @@ function nameOf(t: Translate, user: User): string {
   return user.display_name || user.email || t('accounts.noName');
 }
 
+/** The order of the server without ?sort=: newest accounts first. */
+const USER_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 export interface UsersViewProps {
   initial: Envelope<User[]> | undefined;
 }
@@ -115,10 +118,15 @@ export function UsersView({ initial }: UsersViewProps) {
     'admin/users',
     (client, request, signal) =>
       client.admin.users.list(
-        { ...params, cursor: request.cursor, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor,
+          limit: request.limit,
+          sort: request.sort as UserListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: USER_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -282,6 +290,8 @@ export function UsersView({ initial }: UsersViewProps) {
     return [
       {
         id: 'name',
+        sortable: true,
+        sortKey: 'display_name',
         header: t('accounts.users.columns.name'),
         accessor: (row) => row.display_name,
         cell: (row) => (
@@ -299,12 +309,14 @@ export function UsersView({ initial }: UsersViewProps) {
       },
       {
         id: 'email',
+        sortable: true,
         header: t('accounts.users.columns.email'),
         accessor: (row) => row.email,
         width: 250,
       },
       {
         id: 'role',
+        sortable: true,
         header: t('accounts.users.columns.role'),
         accessor: (row) => row.role,
         cell: (row) => (
@@ -319,6 +331,7 @@ export function UsersView({ initial }: UsersViewProps) {
       },
       {
         id: 'status',
+        sortable: true,
         header: t('accounts.users.columns.status'),
         accessor: (row) => row.status,
         cell: (row) => <StatusMark user={row} />,
@@ -341,6 +354,7 @@ export function UsersView({ initial }: UsersViewProps) {
       },
       {
         id: 'last_login_at',
+        sortable: true,
         header: t('accounts.users.columns.lastLogin'),
         accessor: (row) => row.last_login_at,
         cell: (row) =>
@@ -355,6 +369,7 @@ export function UsersView({ initial }: UsersViewProps) {
       },
       {
         id: 'created_at',
+        sortable: true,
         header: t('accounts.users.columns.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,

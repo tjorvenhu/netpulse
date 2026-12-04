@@ -3595,6 +3595,10 @@ components:
           items:
             $ref: '#/components/schemas/ExportSession'
           type: array
+        website_saved_views:
+          items:
+            $ref: '#/components/schemas/UserSavedView'
+          type: array
       required:
         - api_keys
         - audit_log
@@ -3608,6 +3612,7 @@ components:
         - profile
         - saved_views
         - sessions
+        - website_saved_views
       type: object
     ExportAuditEntry:
       properties:
@@ -9810,6 +9815,51 @@ components:
         - role
         - status
       type: object
+    UserSavedView:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        query:
+          additionalProperties: true
+          type: object
+        scope:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - created_at
+        - id
+        - name
+        - query
+        - scope
+        - updated_at
+      type: object
+    UserSavedViewCreate:
+      properties:
+        name:
+          type: string
+        query: {}
+        scope:
+          type: string
+      required:
+        - name
+        - query
+        - scope
+      type: object
+    UserSavedViewPatch:
+      properties:
+        name:
+          type:
+            - string
+            - "null"
+        query: {}
+      type: object
     VerifyChannelResult:
       properties:
         channel:
@@ -10107,6 +10157,36 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -detected_at
+            enum:
+              - asns_affected
+              - -asns_affected
+              - closed_at
+              - -closed_at
+              - detected_at
+              - -detected_at
+              - deviation
+              - -deviation
+              - kind
+              - -kind
+              - nodes_affected
+              - -nodes_affected
+              - nodes_observing
+              - -nodes_observing
+              - scope_type
+              - -scope_type
+              - severity
+              - -severity
+              - status
+              - -status
+              - window_start
+              - -window_start
+            type: string
         - in: query
           name: limit
           required: false
@@ -10174,6 +10254,30 @@ paths:
           name: revoked
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - expires_at
+              - -expires_at
+              - last_used_at
+              - -last_used_at
+              - name
+              - -name
+              - owner_email
+              - -owner_email
+              - prefix
+              - -prefix
+              - rate_limit_per_min
+              - -rate_limit_per_min
+              - revoked_at
+              - -revoked_at
             type: string
         - in: query
           name: limit
@@ -10401,6 +10505,34 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: id
+            enum:
+              - bucket
+              - -bucket
+              - distance_km
+              - -distance_km
+              - id
+              - -id
+              - interval_sec
+              - -interval_sec
+              - node
+              - -node
+              - plan
+              - -plan
+              - priority
+              - -priority
+              - score
+              - -score
+              - target
+              - -target
+              - type
+              - -type
+            type: string
         - in: query
           name: limit
           required: false
@@ -10503,6 +10635,26 @@ paths:
           name: q
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -at
+            enum:
+              - action
+              - -action
+              - actor_label
+              - -actor_label
+              - actor_type
+              - -actor_type
+              - at
+              - -at
+              - entity_id
+              - -entity_id
+              - entity_type
+              - -entity_type
             type: string
         - in: query
           name: limit
@@ -11471,6 +11623,24 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - expires_at
+              - -expires_at
+              - kind
+              - -kind
+              - origin
+              - -origin
+              - value
+              - -value
+            type: string
         - in: query
           name: limit
           required: false
@@ -11520,7 +11690,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: List blocklist entries, newest first
+      summary: List blocklist entries, newest first unless sorted
       tags:
         - Blocklist
       x-auth: permission
@@ -11748,6 +11918,32 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - ends_at
+              - -ends_at
+              - kind
+              - -kind
+              - max_jobs
+              - -max_jobs
+              - name
+              - -name
+              - starts_at
+              - -starts_at
+              - status
+              - -status
+              - type
+              - -type
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -11797,7 +11993,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: List measurement campaigns with their job counts, newest first
+      summary: List measurement campaigns with their job counts, newest first unless sorted
       tags:
         - Jobs and campaigns
       x-auth: permission
@@ -12106,6 +12302,28 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -started_at
+            enum:
+              - finished_at
+              - -finished_at
+              - items_created
+              - -items_created
+              - items_seen
+              - -items_seen
+              - items_updated
+              - -items_updated
+              - source
+              - -source
+              - started_at
+              - -started_at
+              - status
+              - -status
+            type: string
         - in: query
           name: limit
           required: false
@@ -12155,7 +12373,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Sync runs of the external sources, newest first
+      summary: Sync runs of the external sources, newest first unless sorted
       tags:
         - Discovery
       x-auth: permission
@@ -12273,6 +12491,24 @@ paths:
           name: state
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - expires_at
+              - -expires_at
+              - label
+              - -label
+              - state
+              - -state
+              - uses
+              - -uses
             type: string
         - in: query
           name: limit
@@ -12448,6 +12684,36 @@ paths:
           name: active
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - active
+              - -active
+              - asn
+              - -asn
+              - country
+              - -country
+              - created_at
+              - -created_at
+              - kind
+              - -kind
+              - name
+              - -name
+              - provider
+              - -provider
+              - slug
+              - -slug
+              - source
+              - -source
+              - targets
+              - -targets
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -12661,6 +12927,28 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -updated_at
+            enum:
+              - impact
+              - -impact
+              - provider
+              - -provider
+              - resolved_at
+              - -resolved_at
+              - started_at
+              - -started_at
+              - status
+              - -status
+              - title
+              - -title
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -12768,6 +13056,40 @@ paths:
           name: q
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -started_at
+            enum:
+              - asns_affected
+              - -asns_affected
+              - category
+              - -category
+              - confidence
+              - -confidence
+              - detected_at
+              - -detected_at
+              - nodes_affected
+              - -nodes_affected
+              - nodes_observing
+              - -nodes_observing
+              - public_id
+              - -public_id
+              - resolved_at
+              - -resolved_at
+              - severity
+              - -severity
+              - started_at
+              - -started_at
+              - status
+              - -status
+              - title
+              - -title
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -13066,6 +13388,34 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - completed_at
+              - -completed_at
+              - created_at
+              - -created_at
+              - node
+              - -node
+              - not_after
+              - -not_after
+              - not_before
+              - -not_before
+              - priority
+              - -priority
+              - results_received
+              - -results_received
+              - status
+              - -status
+              - target
+              - -target
+              - type
+              - -type
+            type: string
         - in: query
           name: limit
           required: false
@@ -13115,7 +13465,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: List one-off measurement jobs, newest first
+      summary: List one-off measurement jobs, newest first unless sorted
       tags:
         - Jobs and campaigns
       x-auth: permission
@@ -13421,6 +13771,24 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -nodes
+            enum:
+              - asn
+              - -asn
+              - countries
+              - -countries
+              - ipv6_nodes
+              - -ipv6_nodes
+              - name
+              - -name
+              - nodes
+              - -nodes
+            type: string
         - in: query
           name: limit
           required: false
@@ -13488,6 +13856,28 @@ paths:
           name: kind
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: slug
+            enum:
+              - created_at
+              - -created_at
+              - kind
+              - -kind
+              - members
+              - -members
+              - name
+              - -name
+              - policies
+              - -policies
+              - slug
+              - -slug
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -13805,10 +14195,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
         - in: query
           name: limit
@@ -13984,10 +14391,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
         - in: query
           name: limit
@@ -14165,6 +14589,30 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: target
+            enum:
+              - created_at
+              - -created_at
+              - distance_km
+              - -distance_km
+              - interval_sec
+              - -interval_sec
+              - plan
+              - -plan
+              - priority
+              - -priority
+              - score
+              - -score
+              - target
+              - -target
+              - type
+              - -type
+            type: string
         - in: query
           name: limit
           required: false
@@ -14341,6 +14789,20 @@ paths:
           name: severity
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -at
+            enum:
+              - at
+              - -at
+              - kind
+              - -kind
+              - severity
+              - -severity
             type: string
         - in: query
           name: limit
@@ -14864,10 +15326,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
       responses:
         "200":
@@ -15163,6 +15642,26 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - attempts
+              - -attempts
+              - created_at
+              - -created_at
+              - event_type
+              - -event_type
+              - sent_at
+              - -sent_at
+              - status
+              - -status
+              - subject
+              - -subject
+            type: string
         - in: query
           name: limit
           required: false
@@ -15431,6 +15930,30 @@ paths:
           name: kind
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - active_nodes
+              - -active_nodes
+              - created_at
+              - -created_at
+              - kind
+              - -kind
+              - members
+              - -members
+              - name
+              - -name
+              - slug
+              - -slug
+              - status
+              - -status
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -15753,6 +16276,36 @@ paths:
           name: built_in
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - assignments
+              - -assignments
+              - bucket
+              - -bucket
+              - created_at
+              - -created_at
+              - interval_sec
+              - -interval_sec
+              - name
+              - -name
+              - nodes
+              - -nodes
+              - priority
+              - -priority
+              - status
+              - -status
+              - targets
+              - -targets
+              - type
+              - -type
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -16180,6 +16733,26 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -priority
+            enum:
+              - created_at
+              - -created_at
+              - enabled
+              - -enabled
+              - group
+              - -group
+              - name
+              - -name
+              - priority
+              - -priority
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -16445,6 +17018,30 @@ paths:
           name: country
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: slug
+            enum:
+              - country
+              - -country
+              - created_at
+              - -created_at
+              - kind
+              - -kind
+              - name
+              - -name
+              - slug
+              - -slug
+              - source
+              - -source
+              - targets
+              - -targets
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -16761,6 +17358,22 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: country
+            enum:
+              - asns
+              - -asns
+              - country
+              - -country
+              - ipv6_nodes
+              - -ipv6_nodes
+              - nodes
+              - -nodes
+            type: string
         - in: query
           name: limit
           required: false
@@ -16819,6 +17432,28 @@ paths:
     get:
       operationId: get_api_admin_v1_registrations
       parameters:
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -registered_at
+            enum:
+              - agent_version
+              - -agent_version
+              - asn
+              - -asn
+              - country
+              - -country
+              - name
+              - -name
+              - network_type
+              - -network_type
+              - ownership
+              - -ownership
+              - registered_at
+              - -registered_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -16889,6 +17524,26 @@ paths:
           name: q
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -released_at
+            enum:
+              - channel
+              - -channel
+              - created_at
+              - -created_at
+              - min_protocol
+              - -min_protocol
+              - nodes
+              - -nodes
+              - released_at
+              - -released_at
+              - status
+              - -status
             type: string
         - in: query
           name: limit
@@ -17156,6 +17811,26 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - contact
+              - -contact
+              - created_at
+              - -created_at
+              - kind
+              - -kind
+              - status
+              - -status
+              - subject
+              - -subject
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -17332,6 +18007,30 @@ paths:
           name: group
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - finished_at
+              - -finished_at
+              - group
+              - -group
+              - max_failure_pct
+              - -max_failure_pct
+              - percent
+              - -percent
+              - release
+              - -release
+              - started_at
+              - -started_at
+              - status
+              - -status
             type: string
         - in: query
           name: limit
@@ -17702,6 +18401,24 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: prefix
+            enum:
+              - created_at
+              - -created_at
+              - label
+              - -label
+              - origin
+              - -origin
+              - prefix
+              - -prefix
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -17957,6 +18674,19 @@ paths:
           name: scope
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            enum:
+              - created_at
+              - -created_at
+              - name
+              - -name
+              - scope
+              - -scope
             type: string
       responses:
         "200":
@@ -18790,10 +19520,25 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: name
+            enum:
+              - created_at
+              - -created_at
+              - host
+              - -host
+              - name
+              - -name
+              - priority
+              - -priority
+              - slug
+              - -slug
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -19114,6 +19859,34 @@ paths:
           required: true
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: node
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - distance_km
+              - -distance_km
+              - interval_sec
+              - -interval_sec
+              - network_type
+              - -network_type
+              - node
+              - -node
+              - plan
+              - -plan
+              - score
+              - -score
+              - status
+              - -status
+              - type
+              - -type
+            type: string
         - in: query
           name: limit
           required: false
@@ -19393,10 +20166,25 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: created_at
+            enum:
+              - created_at
+              - -created_at
+              - host
+              - -host
+              - name
+              - -name
+              - priority
+              - -priority
+              - slug
+              - -slug
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -19515,6 +20303,28 @@ paths:
           name: status
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -created_at
+            enum:
+              - created_at
+              - -created_at
+              - display_name
+              - -display_name
+              - email
+              - -email
+              - last_login_at
+              - -last_login_at
+              - role
+              - -role
+              - status
+              - -status
+              - updated_at
+              - -updated_at
             type: string
         - in: query
           name: limit
@@ -21098,6 +21908,22 @@ paths:
     get:
       operationId: get_api_v1_dns
       parameters:
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - category
+              - -category
+              - name
+              - -name
+              - provider
+              - -provider
+              - slug
+              - -slug
+            type: string
         - in: query
           name: limit
           required: false
@@ -21254,6 +22080,30 @@ paths:
           required: false
           schema:
             type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -started_at
+            enum:
+              - asns_affected
+              - -asns_affected
+              - nodes_affected
+              - -nodes_affected
+              - resolved_at
+              - -resolved_at
+              - severity
+              - -severity
+              - started_at
+              - -started_at
+              - status
+              - -status
+              - title
+              - -title
+              - updated_at
+              - -updated_at
+            type: string
         - in: query
           name: limit
           required: false
@@ -21359,6 +22209,24 @@ paths:
     get:
       operationId: get_api_v1_ixps
       parameters:
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - asn
+              - -asn
+              - city
+              - -city
+              - country
+              - -country
+              - name
+              - -name
+              - provider
+              - -provider
+            type: string
         - in: query
           name: limit
           required: false
@@ -23422,6 +24290,222 @@ paths:
       tags:
         - Organizations
       x-auth: user
+  /api/v1/me/saved-views:
+    get:
+      operationId: get_api_v1_me_saved_views
+      parameters:
+        - in: query
+          name: scope
+          required: false
+          schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - created_at
+              - -created_at
+              - name
+              - -name
+              - updated_at
+              - -updated_at
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/UserSavedView'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Own saved views
+      tags:
+        - Saved views
+      x-auth: user
+    post:
+      operationId: post_api_v1_me_saved_views
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSavedViewCreate'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserSavedView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Save a view (at most 50 per account, query at most 8 KiB)
+      tags:
+        - Saved views
+      x-auth: user
+  /api/v1/me/saved-views/{id}:
+    delete:
+      operationId: delete_api_v1_me_saved_views_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an own saved view
+      tags:
+        - Saved views
+      x-auth: user
+    patch:
+      operationId: patch_api_v1_me_saved_views_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSavedViewPatch'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserSavedView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Rename an own saved view or replace its query
+      tags:
+        - Saved views
+      x-auth: user
   /api/v1/measurements:
     get:
       operationId: get_api_v1_measurements
@@ -23436,10 +24520,18 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -measurements
+            enum:
+              - -latency_p50
+              - -measurements
+              - -nodes
+              - success_rate
+              - time
             type: string
         - in: query
           name: limit
@@ -23560,6 +24652,28 @@ paths:
           name: q
           required: false
           schema:
+            type: string
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: -nodes_online
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - name
+              - -name
+              - network_type
+              - -network_type
+              - nodes_online
+              - -nodes_online
+              - prefixes_v4
+              - -prefixes_v4
+              - prefixes_v6
+              - -prefixes_v6
             type: string
         - in: query
           name: limit
@@ -24006,6 +25120,22 @@ paths:
     get:
       operationId: get_api_v1_services
       parameters:
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
+          name: sort
+          required: false
+          schema:
+            default: name
+            enum:
+              - category
+              - -category
+              - name
+              - -name
+              - provider
+              - -provider
+              - slug
+              - -slug
+            type: string
         - in: query
           name: limit
           required: false

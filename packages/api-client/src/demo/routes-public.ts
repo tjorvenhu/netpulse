@@ -408,6 +408,17 @@ export const INCIDENT_LIST: ListSpec<IncidentSummary> = {
   },
   search: (item) => [item.title, item.public_id, item.category, ...item.affected_providers],
   sort: { severity: (item) => SEVERITY_RANK[item.severity] },
+  // The whitelist of the server (publicapi incidentSorts).
+  sortable: [
+    'started_at',
+    'updated_at',
+    'resolved_at',
+    'severity',
+    'status',
+    'title',
+    'nodes_affected',
+    'asns_affected',
+  ],
   defaultSort: '-started_at',
 };
 
@@ -492,7 +503,9 @@ const TARGET_LIST: ListSpec<TargetStats> = {
     provider: (item, values) => oneOf(item.provider, values),
   },
   search: (item) => [item.name, item.slug, item.host_display, item.provider],
-  // The server lists targets by name and does not sort on request.
+  // The whitelist of the server (publicapi targetSorts). Ties go by target ID.
+  sortable: ['name', 'slug', 'category', 'provider'],
+  tieBreak: (a, b) => (a.target_id < b.target_id ? -1 : a.target_id > b.target_id ? 1 : 0),
   defaultSort: 'name',
 };
 
@@ -542,10 +555,17 @@ function registryEntity(target: DemoTarget): RegistryEntity {
   };
 }
 
+export const IXP_LIST: ListSpec<RegistryEntity> = {
+  search: (item) => [item.name, item.slug, item.city],
+  // The whitelist of the server (publicapi ixpSorts).
+  sortable: ['name', 'country', 'city', 'asn', 'provider'],
+  defaultSort: 'name',
+};
+
 export function ixpList(ctx: Ctx): Reply<RegistryEntity[]> {
   const targets = publicTargets(ctx.world).filter((target) => target.admin.category === 'ixp');
   return {
-    ...listReply(targets.map(registryEntity), ctx.query, { search: (item) => [item.name, item.slug, item.city] }),
+    ...listReply(targets.map(registryEntity), ctx.query, IXP_LIST),
     meta: targetCoverage(ctx, targets),
   };
 }
@@ -762,6 +782,12 @@ export const NETWORK_LIST: ListSpec<NetworkSummary> = {
     state: (item, values) => oneOf(item.state, values),
   },
   search: (item) => [item.name, item.org_name, item.asn, `AS${item.asn}`],
+  // The whitelist of the server (publicapi networkSorts). A withheld network sorts as 0 online
+  // nodes, like the server, so the order does not carry its count.
+  sort: { nodes_online: (item) => (item.suppressed ? 0 : item.nodes_online) },
+  sortable: ['nodes_online', 'asn', 'name', 'country', 'network_type', 'prefixes_v4', 'prefixes_v6'],
+  // The server breaks ties on the negated AS number: ascending AS numbers under -nodes_online.
+  tieBreak: (a, b) => b.asn - a.asn,
   defaultSort: '-nodes_online',
 };
 

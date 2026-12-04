@@ -32,6 +32,7 @@ import {
   type DemoRoute,
   type Reply,
 } from './http';
+import { listReply, type ListSpec } from './lists';
 import type { World } from './model';
 import { DAY, iso, rngFor, type Rng } from './rng';
 
@@ -763,6 +764,11 @@ function adminFind(ctx: Ctx): DemoOrg {
   return org;
 }
 
+/** Sort whitelist of the admin organization list (adminapi/manage/organizations.go). */
+export const ADMIN_ORG_SORT = ['name', 'slug', 'kind', 'status', 'members', 'active_nodes', 'created_at', 'updated_at'];
+
+const ADMIN_ORG_LIST: ListSpec<AdminOrganization> = { sortable: ADMIN_ORG_SORT, defaultSort: '-created_at' };
+
 function adminList(ctx: Ctx): Reply<AdminOrganization[]> {
   const term = (ctx.query.text('q') ?? '').toLowerCase();
   const statuses = ctx.query.list('status');
@@ -777,9 +783,8 @@ function adminList(ctx: Ctx): Reply<AdminOrganization[]> {
           o.slug.includes(term) ||
           o.members.some((m) => m.role === 'owner' && m.email.includes(term))),
     )
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((o) => adminView(ctx, o));
-  return { data: out, page: { next_cursor: null, total: out.length, limit: 50 } };
+  return listReply(out, ctx.query, ADMIN_ORG_LIST);
 }
 
 function adminDetail(ctx: Ctx): Reply<AdminOrganizationDetail> {

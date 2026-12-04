@@ -29,7 +29,7 @@ import {
   type Handler,
   type Reply,
 } from './http';
-import { listReply, oneOf, paginate, type ListSpec } from './lists';
+import { filterAndSort, listReply, oneOf, paginate, type ListSpec } from './lists';
 import type { World } from './model';
 import { NODE_GROUPS, recordRows } from './records';
 import { freshness } from './routes-public';
@@ -80,12 +80,22 @@ const BASE_TYPES = ['ping', 'dns', 'http', 'tcp', 'tls', 'ntp'];
 
 const RULE_FIELDS: Record<string, RuleField> = {
   country: { kind: 'code', ops: OPS_CODE, read: (node) => node.country },
-  continent: { kind: 'enum', ops: OPS_CODE, enum: ['AF', 'AN', 'AS', 'EU', 'NA', 'OC', 'SA'], read: (node) => node.continent },
+  continent: {
+    kind: 'enum',
+    ops: OPS_CODE,
+    enum: ['AF', 'AN', 'AS', 'EU', 'NA', 'OC', 'SA'],
+    read: (node) => node.continent,
+  },
   region: { kind: 'text', ops: OPS_TEXT, read: (node) => node.region_code },
   asn: { kind: 'int', ops: OPS_ORDERED, read: (node) => node.asn },
   isp: { kind: 'text', ops: OPS_TEXT, read: (node) => node.isp },
   tags: { kind: 'tags', ops: OPS_SET, read: (node) => node.tags },
-  network_type: { kind: 'enum', ops: OPS_ENUM, enum: ['DC', 'RES', 'MOB', 'ENT', 'EDU', 'UNK'], read: (node) => node.network_type },
+  network_type: {
+    kind: 'enum',
+    ops: OPS_ENUM,
+    enum: ['DC', 'RES', 'MOB', 'ENT', 'EDU', 'UNK'],
+    read: (node) => node.network_type,
+  },
   agent_version: { kind: 'version', ops: OPS_ORDERED, read: (node) => node.agent_version },
   capabilities: {
     kind: 'tags',
@@ -93,11 +103,26 @@ const RULE_FIELDS: Record<string, RuleField> = {
     // The demo knows the capabilities of the detail only, so the raw socket types follow the runtime.
     read: (node) => (node.agent_runtime === 'binary' ? [...BASE_TYPES, 'traceroute'] : BASE_TYPES),
   },
-  ownership: { kind: 'enum', ops: OPS_ENUM, enum: ['platform', 'community', 'enterprise'], read: (node) => node.ownership },
+  ownership: {
+    kind: 'enum',
+    ops: OPS_ENUM,
+    enum: ['platform', 'community', 'enterprise'],
+    read: (node) => node.ownership,
+  },
   owner: { kind: 'code', ops: OPS_CODE, read: (node) => node.owner?.id ?? null },
-  trust_level: { kind: 'enum', ops: OPS_ENUM, enum: ['pending', 'trusted', 'reduced', 'quarantined', 'revoked'], read: (node) => node.trust_level },
+  trust_level: {
+    kind: 'enum',
+    ops: OPS_ENUM,
+    enum: ['pending', 'trusted', 'reduced', 'quarantined', 'revoked'],
+    read: (node) => node.trust_level,
+  },
   role: { kind: 'enum', ops: OPS_ENUM, enum: ['probe', 'anchor'], read: (node) => node.role },
-  profile: { kind: 'enum', ops: OPS_ENUM, enum: ['minimal', 'balanced', 'high_performance', 'anchor', 'custom'], read: (node) => node.profile },
+  profile: {
+    kind: 'enum',
+    ops: OPS_ENUM,
+    enum: ['minimal', 'balanced', 'high_performance', 'anchor', 'custom'],
+    read: (node) => node.profile,
+  },
   has_ipv6: { kind: 'bool', ops: ['eq', 'neq'], read: (node) => node.has_ipv6 },
 };
 
@@ -115,7 +140,10 @@ function scalarOk(field: RuleField, value: unknown): boolean {
     case 'bool':
       return typeof value === 'boolean';
     case 'enum':
-      return typeof value === 'string' && (field.enum ?? []).some((entry) => entry.toLowerCase() === value.toLowerCase());
+      return (
+        typeof value === 'string' &&
+        (field.enum ?? []).some((entry) => entry.toLowerCase() === value.toLowerCase())
+      );
     case 'code':
     case 'text':
     case 'tags':
@@ -137,7 +165,8 @@ export function checkRules(raw: unknown): RuleNode {
     if ('all' in node || 'any' in node) {
       const key = 'all' in node ? 'all' : 'any';
       const list = node[key];
-      if (!Array.isArray(list) || list.length === 0) throw invalid(`${path}.${key}`, 'must be a list with at least one rule');
+      if (!Array.isArray(list) || list.length === 0)
+        throw invalid(`${path}.${key}`, 'must be a list with at least one rule');
       list.forEach((child, index) => walk(child, `${path}.${key}[${index}]`, depth + 1));
       return;
     }
@@ -147,12 +176,18 @@ export function checkRules(raw: unknown): RuleNode {
     }
     const name = typeof node.field === 'string' ? node.field : '';
     const field = RULE_FIELDS[name];
-    if (!field) throw invalid(`${path}.field`, `must be one of: ${Object.keys(RULE_FIELDS).sort().join(', ')}`);
+    if (!field)
+      throw invalid(
+        `${path}.field`,
+        `must be one of: ${Object.keys(RULE_FIELDS).sort().join(', ')}`,
+      );
     const op = typeof node.op === 'string' ? node.op : '';
-    if (!field.ops.includes(op)) throw invalid(`${path}.op`, `must be one of: ${field.ops.join(', ')}`);
+    if (!field.ops.includes(op))
+      throw invalid(`${path}.op`, `must be one of: ${field.ops.join(', ')}`);
     const value = node.value;
     if (op === 'exists') {
-      if (value !== undefined && typeof value !== 'boolean') throw invalid(`${path}.value`, 'must be true or false');
+      if (value !== undefined && typeof value !== 'boolean')
+        throw invalid(`${path}.value`, 'must be true or false');
       return;
     }
     if (op === 'in' || op === 'not_in') {
@@ -160,7 +195,8 @@ export function checkRules(raw: unknown): RuleNode {
         throw invalid(`${path}.value`, 'must be a list of 1 to 200 values');
       }
       value.forEach((entry, index) => {
-        if (!scalarOk(field, entry)) throw invalid(`${path}.value[${index}]`, `is not a valid value for ${name}`);
+        if (!scalarOk(field, entry))
+          throw invalid(`${path}.value[${index}]`, `is not a valid value for ${name}`);
       });
       return;
     }
@@ -172,8 +208,14 @@ export function checkRules(raw: unknown): RuleNode {
 }
 
 function compareVersions(a: string, b: string): number {
-  const left = a.replace(/^v/, '').split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
-  const right = b.replace(/^v/, '').split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
+  const left = a
+    .replace(/^v/, '')
+    .split(/[.-]/)
+    .map((part) => Number.parseInt(part, 10) || 0);
+  const right = b
+    .replace(/^v/, '')
+    .split(/[.-]/)
+    .map((part) => Number.parseInt(part, 10) || 0);
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
     const diff = (left[index] ?? 0) - (right[index] ?? 0);
     if (diff !== 0) return diff;
@@ -183,7 +225,8 @@ function compareVersions(a: string, b: string): number {
 
 function same(field: RuleField, actual: string | number | boolean, wanted: unknown): boolean {
   if (field.kind === 'version') return compareVersions(String(actual), String(wanted)) === 0;
-  if (typeof actual === 'string' && typeof wanted === 'string') return actual.toLowerCase() === wanted.toLowerCase();
+  if (typeof actual === 'string' && typeof wanted === 'string')
+    return actual.toLowerCase() === wanted.toLowerCase();
   return actual === wanted;
 }
 
@@ -195,7 +238,8 @@ export function matchRules(rule: RuleNode, node: AdminNode): boolean {
   const field = RULE_FIELDS[rule.field ?? ''];
   if (!field) return false;
   const actual = field.read(node);
-  const missing = actual === null || actual === '' || (Array.isArray(actual) && actual.length === 0);
+  const missing =
+    actual === null || actual === '' || (Array.isArray(actual) && actual.length === 0);
   const values = Array.isArray(rule.value) ? (rule.value as unknown[]) : [rule.value];
   switch (rule.op) {
     case 'exists':
@@ -203,13 +247,15 @@ export function matchRules(rule: RuleNode, node: AdminNode): boolean {
     case 'neq':
     case 'not_in':
       if (missing) return true;
-      if (Array.isArray(actual)) return !actual.some((entry) => values.some((value) => same(field, entry, value)));
+      if (Array.isArray(actual))
+        return !actual.some((entry) => values.some((value) => same(field, entry, value)));
       return !values.some((value) => same(field, actual, value));
     default:
       break;
   }
   if (missing) return false;
-  if (Array.isArray(actual)) return actual.some((entry) => values.some((value) => same(field, entry, value)));
+  if (Array.isArray(actual))
+    return actual.some((entry) => values.some((value) => same(field, entry, value)));
   switch (rule.op) {
     case 'eq':
     case 'in':
@@ -219,7 +265,9 @@ export function matchRules(rule: RuleNode, node: AdminNode): boolean {
     case 'gte':
     case 'lte': {
       const diff =
-        field.kind === 'version' ? compareVersions(String(actual), String(rule.value)) : Number(actual) - Number(rule.value);
+        field.kind === 'version'
+          ? compareVersions(String(actual), String(rule.value))
+          : Number(actual) - Number(rule.value);
       return rule.op === 'gte' ? diff >= 0 : diff <= 0;
     }
     default:
@@ -300,11 +348,31 @@ function seedGroups(world: World): DemoGroup[] {
 }
 
 const SEED_POLICIES: { group: string; description: string; settings: Record<string, unknown> }[] = [
-  { group: 'grp-residential', description: 'Fewer measurements on home lines.', settings: { profile: 'light', max_measurements_per_min: 12 } },
-  { group: 'grp-mobile', description: 'Mobile data is paid for by the volunteer.', settings: { max_traffic_mb_day: 200 } },
-  { group: 'grp-anchors', description: 'Anchors run every plan at full rate.', settings: { profile: 'full', max_measurements_per_min: 240, max_traffic_mb_day: 4000 } },
-  { group: 'grp-beta', description: 'Updates from the beta channel.', settings: { update_channel: 'beta' } },
-  { group: 'grp-low-trust', description: 'No reference targets until trust recovers.', settings: { reference_targets: false } },
+  {
+    group: 'grp-residential',
+    description: 'Fewer measurements on home lines.',
+    settings: { profile: 'light', max_measurements_per_min: 12 },
+  },
+  {
+    group: 'grp-mobile',
+    description: 'Mobile data is paid for by the volunteer.',
+    settings: { max_traffic_mb_day: 200 },
+  },
+  {
+    group: 'grp-anchors',
+    description: 'Anchors run every plan at full rate.',
+    settings: { profile: 'full', max_measurements_per_min: 240, max_traffic_mb_day: 4000 },
+  },
+  {
+    group: 'grp-beta',
+    description: 'Updates from the beta channel.',
+    settings: { update_channel: 'beta' },
+  },
+  {
+    group: 'grp-low-trust',
+    description: 'No reference targets until trust recovers.',
+    settings: { reference_targets: false },
+  },
 ];
 
 function seedPolicies(world: World, now: number): DemoPolicy[] {
@@ -326,12 +394,48 @@ function seedPolicies(world: World, now: number): DemoPolicy[] {
   });
 }
 
-const TOKEN_SEEDS: { label: string; ownership: string; anchor: boolean; tags: string[]; auto: boolean }[] = [
-  { label: 'Community sign-up', ownership: 'community', anchor: false, tags: ['community'], auto: false },
-  { label: 'Platform anchors 2026', ownership: 'platform', anchor: true, tags: ['anchor'], auto: true },
-  { label: 'University partners', ownership: 'enterprise', anchor: false, tags: ['edu'], auto: true },
-  { label: 'Hackathon Berlin', ownership: 'community', anchor: false, tags: ['event'], auto: false },
-  { label: 'Mobile probes pilot', ownership: 'platform', anchor: false, tags: ['mobile', 'pilot'], auto: true },
+const TOKEN_SEEDS: {
+  label: string;
+  ownership: string;
+  anchor: boolean;
+  tags: string[];
+  auto: boolean;
+}[] = [
+  {
+    label: 'Community sign-up',
+    ownership: 'community',
+    anchor: false,
+    tags: ['community'],
+    auto: false,
+  },
+  {
+    label: 'Platform anchors 2026',
+    ownership: 'platform',
+    anchor: true,
+    tags: ['anchor'],
+    auto: true,
+  },
+  {
+    label: 'University partners',
+    ownership: 'enterprise',
+    anchor: false,
+    tags: ['edu'],
+    auto: true,
+  },
+  {
+    label: 'Hackathon Berlin',
+    ownership: 'community',
+    anchor: false,
+    tags: ['event'],
+    auto: false,
+  },
+  {
+    label: 'Mobile probes pilot',
+    ownership: 'platform',
+    anchor: false,
+    tags: ['mobile', 'pilot'],
+    auto: true,
+  },
 ];
 
 function seedTokens(world: World, now: number): EnrollmentToken[] {
@@ -362,7 +466,11 @@ function seedTokens(world: World, now: number): EnrollmentToken[] {
 function nodeOps(world: World, now: number): NodeOps {
   let ops = opsByWorld.get(world);
   if (!ops) {
-    ops = { groups: seedGroups(world), policies: seedPolicies(world, now), tokens: seedTokens(world, now) };
+    ops = {
+      groups: seedGroups(world),
+      policies: seedPolicies(world, now),
+      tokens: seedTokens(world, now),
+    };
     opsByWorld.set(world, ops);
   }
   return ops;
@@ -377,7 +485,11 @@ function groupMembers(world: World, group: DemoGroup): AdminNode[] {
 }
 
 /** A node group as rollouts see it: its name and members, or null once it is deleted. */
-export function demoGroupScope(world: World, now: number, id: string): { name: string; members: AdminNode[] } | null {
+export function demoGroupScope(
+  world: World,
+  now: number,
+  id: string,
+): { name: string; members: AdminNode[] } | null {
   const group = nodeOps(world, now).groups.find((entry) => entry.id === id);
   return group ? { name: group.name, members: groupMembers(world, group) } : null;
 }
@@ -406,9 +518,11 @@ function findGroup(ctx: Ctx): DemoGroup {
 
 function textField(body: Record<string, unknown>, field: string, min: number, max: number): string {
   const value = body[field];
-  if (value !== undefined && value !== null && typeof value !== 'string') throw invalid(field, 'must be text');
+  if (value !== undefined && value !== null && typeof value !== 'string')
+    throw invalid(field, 'must be text');
   const text = typeof value === 'string' ? value.trim() : '';
-  if (text.length < min || text.length > max) throw invalid(field, `must have ${min} to ${max} characters`);
+  if (text.length < min || text.length > max)
+    throw invalid(field, `must have ${min} to ${max} characters`);
   return text;
 }
 
@@ -416,17 +530,23 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 function nodeIdsField(world: World, value: unknown): Set<string> {
   if (value === undefined || value === null) return new Set();
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) throw invalid('node_ids', 'must contain node IDs');
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string'))
+    throw invalid('node_ids', 'must contain node IDs');
   if (value.length > 5000) throw invalid('node_ids', 'at most 5000 nodes');
   const ids = new Set(value as string[]);
   const unknown = [...ids].filter((id) => !world.nodeIndex.has(id)).length;
-  if (unknown > 0) throw validation([{ field: 'node_ids', message: `${unknown} of the IDs are not nodes` }], 'Some nodes do not exist.');
+  if (unknown > 0)
+    throw validation(
+      [{ field: 'node_ids', message: `${unknown} of the IDs are not nodes` }],
+      'Some nodes do not exist.',
+    );
   return ids;
 }
 
 const GROUP_LIST: ListSpec<NodeGroup> = {
   filters: { kind: (item, values) => oneOf(item.kind, values) },
   search: (item) => [item.name, item.slug, item.description],
+  sortable: ['slug', 'name', 'kind', 'members', 'policies', 'created_at', 'updated_at'],
   defaultSort: 'slug',
 };
 
@@ -447,7 +567,8 @@ function createGroup(ctx: Ctx): Reply<NodeGroup> {
   const body = bodyObject(ctx);
   const ops = nodeOps(ctx.world, ctx.now);
   const slug = (typeof body.slug === 'string' ? body.slug : '').trim().toLowerCase();
-  if (!SLUG.test(slug)) throw invalid('slug', 'has 2 to 63 characters of a-z, 0-9 and -, and does not start with -');
+  if (!SLUG.test(slug))
+    throw invalid('slug', 'has 2 to 63 characters of a-z, 0-9 and -, and does not start with -');
   const name = textField(body, 'name', 1, 100);
   const description = textField(body, 'description', 0, 500);
   const kind = body.kind === undefined || body.kind === '' ? 'static' : body.kind;
@@ -455,13 +576,16 @@ function createGroup(ctx: Ctx): Reply<NodeGroup> {
   let rules: RuleNode | null = null;
   let nodeIds = new Set<string>();
   if (kind === 'dynamic') {
-    if (Array.isArray(body.node_ids) && body.node_ids.length > 0) throw invalid('node_ids', 'must be empty for a dynamic group');
+    if (Array.isArray(body.node_ids) && body.node_ids.length > 0)
+      throw invalid('node_ids', 'must be empty for a dynamic group');
     rules = checkRules(body.rules);
   } else {
-    if (body.rules !== undefined && body.rules !== null) throw invalid('rules', 'must be absent for a static group');
+    if (body.rules !== undefined && body.rules !== null)
+      throw invalid('rules', 'must be absent for a static group');
     nodeIds = nodeIdsField(ctx.world, body.node_ids);
   }
-  if (ops.groups.some((group) => group.slug === slug)) throw conflict(`A node group with the slug ${slug} exists already.`);
+  if (ops.groups.some((group) => group.slug === slug))
+    throw conflict(`A node group with the slug ${slug} exists already.`);
   const at = iso(ctx.now);
   const group: DemoGroup = {
     id: nextId(ctx.world, 'grp'),
@@ -484,7 +608,8 @@ function updateGroup(ctx: Ctx): Reply<NodeGroup> {
   const group = findGroup(ctx);
   const next = { ...group };
   if (body.name !== undefined && body.name !== null) next.name = textField(body, 'name', 1, 100);
-  if (body.description !== undefined && body.description !== null) next.description = textField(body, 'description', 0, 500);
+  if (body.description !== undefined && body.description !== null)
+    next.description = textField(body, 'description', 0, 500);
   if (body.rules !== undefined && body.rules !== null) {
     if (group.kind !== 'dynamic') throw invalid('rules', 'can only be set on a dynamic group');
     next.rules = checkRules(body.rules);
@@ -503,7 +628,9 @@ function deleteGroup(ctx: Ctx): Reply<undefined> {
   const group = findGroup(ctx);
   const bound = ops.policies.filter((policy) => policy.groupId === group.id).length;
   if (bound > 0) {
-    throw conflict(`${bound} policies are bound to this group. Delete them or bind them to another group first.`);
+    throw conflict(
+      `${bound} policies are bound to this group. Delete them or bind them to another group first.`,
+    );
   }
   ops.groups.splice(ops.groups.indexOf(group), 1);
   return { data: undefined };
@@ -570,7 +697,8 @@ function settingsField(value: unknown): Record<string, unknown> {
   const keys = Object.keys(value);
   if (keys.length > 50) throw invalid('settings', 'must have at most 50 keys');
   for (const key of keys) {
-    if (!SETTING_KEY.test(key)) throw invalid('settings', `the key ${key} must be lower snake case`);
+    if (!SETTING_KEY.test(key))
+      throw invalid('settings', `the key ${key} must be lower snake case`);
     const entry = value[key];
     if (key.startsWith('max_') && (typeof entry !== 'number' || entry < 0)) {
       throw invalid(`settings.${key}`, 'must be a number that is not negative');
@@ -600,12 +728,15 @@ const POLICY_LIST: ListSpec<DemoPolicy> = {
     enabled: (item, values) => oneOf(String(item.enabled), values),
   },
   search: (item) => [item.name],
+  sortable: ['priority', 'name', 'group', 'enabled', 'created_at', 'updated_at'],
+  defaultSort: '-priority',
 };
 
 function listPolicies(ctx: Ctx): Reply<NodePolicy[]> {
   const ops = nodeOps(ctx.world, ctx.now);
-  const ordered = [...ops.policies].sort((a, b) => b.priority - a.priority || (a.id < b.id ? 1 : -1));
-  const reply = listReply(ordered, ctx.query, POLICY_LIST);
+  const groupName = (policy: DemoPolicy) =>
+    ops.groups.find((group) => group.id === policy.groupId)?.name ?? null;
+  const reply = listReply(ops.policies, ctx.query, { ...POLICY_LIST, sort: { group: groupName } });
   return { ...reply, data: reply.data.map((policy) => toPolicy(ctx.world, ops, policy)) };
 }
 
@@ -619,7 +750,8 @@ function createPolicy(ctx: Ctx): Reply<NodePolicy> {
   const name = textField(body, 'name', 1, 100);
   const description = textField(body, 'description', 0, 500);
   const groupId = groupIdField(ops, body.group_id);
-  const priority = body.priority === undefined || body.priority === null ? 100 : priorityField(body.priority);
+  const priority =
+    body.priority === undefined || body.priority === null ? 100 : priorityField(body.priority);
   const settings = settingsField(body.settings);
   if (body.enabled !== undefined && body.enabled !== null && typeof body.enabled !== 'boolean') {
     throw invalid('enabled', 'must be true or false');
@@ -646,14 +778,17 @@ function updatePolicy(ctx: Ctx): Reply<NodePolicy> {
   const policy = findPolicy(ctx);
   const next = { ...policy };
   if (body.name !== undefined && body.name !== null) next.name = textField(body, 'name', 1, 100);
-  if (body.description !== undefined && body.description !== null) next.description = textField(body, 'description', 0, 500);
+  if (body.description !== undefined && body.description !== null)
+    next.description = textField(body, 'description', 0, 500);
   if ('group_id' in body) next.groupId = groupIdField(ops, body.group_id);
-  if (body.priority !== undefined && body.priority !== null) next.priority = priorityField(body.priority);
+  if (body.priority !== undefined && body.priority !== null)
+    next.priority = priorityField(body.priority);
   if (body.enabled !== undefined && body.enabled !== null) {
     if (typeof body.enabled !== 'boolean') throw invalid('enabled', 'must be true or false');
     next.enabled = body.enabled;
   }
-  if (body.settings !== undefined && body.settings !== null) next.settings = settingsField(body.settings);
+  if (body.settings !== undefined && body.settings !== null)
+    next.settings = settingsField(body.settings);
   next.updated_at = iso(ctx.now);
   Object.assign(policy, next);
   return { data: toPolicy(ctx.world, ops, policy) };
@@ -682,21 +817,31 @@ function withState(token: EnrollmentToken, now: number): EnrollmentToken {
 }
 
 function listTokens(ctx: Ctx): Reply<EnrollmentToken[]> {
-  const tokens = nodeOps(ctx.world, ctx.now)
-    .tokens.map((token) => withState(token, ctx.now))
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-  return listReply(tokens, ctx.query, { filters: { state: (item, values) => oneOf(item.state, values) } });
+  const tokens = nodeOps(ctx.world, ctx.now).tokens.map((token) => withState(token, ctx.now));
+  return listReply(tokens, ctx.query, TOKEN_LIST);
 }
+
+const TOKEN_LIST: ListSpec<EnrollmentToken> = {
+  filters: { state: (item, values) => oneOf(item.state, values) },
+  sortable: ['created_at', 'label', 'state', 'uses', 'expires_at'],
+  defaultSort: '-created_at',
+};
 
 const OWNERSHIPS = ['platform', 'community', 'enterprise'];
 
 function cleanTags(value: unknown): string[] {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) throw invalid('default_tags', 'must be a list of tags');
-  const tags = [...new Set((value as string[]).map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== ''))];
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string'))
+    throw invalid('default_tags', 'must be a list of tags');
+  const tags = [
+    ...new Set(
+      (value as string[]).map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== ''),
+    ),
+  ];
   if (tags.length > 20) throw invalid('default_tags', 'at most 20 tags');
   for (const tag of tags) {
-    if (!/^[a-z0-9][a-z0-9_.:-]{0,39}$/.test(tag)) throw invalid('default_tags', `the tag ${tag} is not valid`);
+    if (!/^[a-z0-9][a-z0-9_.:-]{0,39}$/.test(tag))
+      throw invalid('default_tags', `the tag ${tag} is not valid`);
   }
   return tags;
 }
@@ -705,25 +850,35 @@ function createToken(ctx: Ctx): Reply<EnrollmentTokenCreated> {
   const body = bodyObject(ctx);
   const ops = nodeOps(ctx.world, ctx.now);
   const label = textField(body, 'label', 1, 100);
-  const ownership = body.ownership === undefined || body.ownership === '' ? 'platform' : body.ownership;
+  const ownership =
+    body.ownership === undefined || body.ownership === '' ? 'platform' : body.ownership;
   if (typeof ownership !== 'string' || !OWNERSHIPS.includes(ownership)) {
     throw invalid('ownership', 'must be platform, community or enterprise');
   }
   if (body.is_anchor === true && ownership !== 'platform') {
-    throw validation([{ field: 'is_anchor', message: 'needs ownership platform' }], 'Only platform nodes can be anchors.');
+    throw validation(
+      [{ field: 'is_anchor', message: 'needs ownership platform' }],
+      'Only platform nodes can be anchors.',
+    );
   }
   const tags = cleanTags(body.default_tags);
   const maxUses = body.max_uses;
-  if (maxUses !== undefined && maxUses !== null && (typeof maxUses !== 'number' || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100_000)) {
+  if (
+    maxUses !== undefined &&
+    maxUses !== null &&
+    (typeof maxUses !== 'number' || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100_000)
+  ) {
     throw invalid('max_uses', 'must be between 1 and 100000, or null for no limit');
   }
   let expires: string | null = null;
   if (body.expires_at !== undefined && body.expires_at !== null) {
     const at = typeof body.expires_at === 'string' ? Date.parse(body.expires_at) : Number.NaN;
-    if (!Number.isFinite(at) || at <= ctx.now) throw invalid('expires_at', 'must be in the future, or null for no expiry');
+    if (!Number.isFinite(at) || at <= ctx.now)
+      throw invalid('expires_at', 'must be in the future, or null for no expiry');
     expires = iso(at);
   }
-  const ownerId = typeof body.owner_user_id === 'string' && body.owner_user_id !== '' ? body.owner_user_id : null;
+  const ownerId =
+    typeof body.owner_user_id === 'string' && body.owner_user_id !== '' ? body.owner_user_id : null;
   const owner = ownerId ? ctx.world.community.byUserId.get(ownerId) : undefined;
   if (ownerId && !owner) throw invalid('owner_user_id', 'must be the UUID of a user');
   const id = nextId(ctx.world, 'enr');
@@ -793,18 +948,26 @@ function pendingNode(world: World, node: AdminNode, claimable: Set<number>): Pen
     network_type: node.network_type,
     agent_version: node.agent_version,
     registered_at: node.registered_at,
-    enrollment_token_label: node.ownership === 'community' ? 'Community sign-up' : node.role === 'anchor' ? 'Platform anchors 2026' : null,
+    enrollment_token_label:
+      node.ownership === 'community'
+        ? 'Community sign-up'
+        : node.role === 'anchor'
+          ? 'Platform anchors 2026'
+          : null,
     owner_email: owner?.email ?? null,
     claim_state: claimable.has(index) ? 'open' : 'none',
   };
 }
 
+/** Sort whitelist of the pending nodes of GET /registrations (adminapi/manage/community.go). */
+export const REGISTRATION_SORT = ['registered_at', 'name', 'country', 'asn', 'network_type', 'ownership', 'agent_version'];
+
+const REGISTRATION_LIST: ListSpec<AdminNode> = { sortable: REGISTRATION_SORT, defaultSort: '-registered_at' };
+
 function registrations(ctx: Ctx): Reply<Registrations> {
   const claimable = new Set(ctx.world.community.claimable);
-  const pending = ctx.world.nodes
-    .filter((node) => node.status === 'pending')
-    .sort((a, b) => (a.registered_at < b.registered_at ? 1 : a.registered_at > b.registered_at ? -1 : a.id < b.id ? 1 : -1));
-  const { data, page } = paginate(pending, ctx.query);
+  const pending = ctx.world.nodes.filter((node) => node.status === 'pending');
+  const { data, page } = paginate(filterAndSort(pending, ctx.query, REGISTRATION_LIST), ctx.query);
   return {
     data: {
       nodes: data.map((node) => pendingNode(ctx.world, node, claimable)),
@@ -829,7 +992,12 @@ interface Bucket {
   asns: Set<number>;
 }
 
-function summarize(nodes: AdminNode[]): { status: Record<string, number>; asns: number; ipv6: number; names: string[] } {
+function summarize(nodes: AdminNode[]): {
+  status: Record<string, number>;
+  asns: number;
+  ipv6: number;
+  names: string[];
+} {
   const status = emptyStatus();
   const asns = new Set<number>();
   let ipv6 = 0;
@@ -845,11 +1013,45 @@ function summarize(nodes: AdminNode[]): { status: Record<string, number>; asns: 
   return { status, asns: asns.size, ipv6, names };
 }
 
+/** The server's place key: country, region and city joined below every printable character. */
+function placeOf(row: RegionSummary): string {
+  return `${row.country ?? ''}\u0001${row.region_code}\u0001${row.city}`;
+}
+
+const REGION_LIST: ListSpec<RegionSummary> = {
+  // Without a known country the key is '' on the server: the smallest value, never "no data".
+  sort: { country: (row) => row.country ?? '\u0000' },
+  sortable: ['country', 'nodes', 'asns', 'ipv6_nodes'],
+  defaultSort: 'country',
+  tieBreak: (a, b) => {
+    const left = placeOf(a);
+    const right = placeOf(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  },
+};
+
+const NETWORK_LIST: ListSpec<AdminNetworkSummary> = {
+  sortable: ['asn', 'name', 'nodes', 'countries', 'ipv6_nodes'],
+  defaultSort: '-nodes',
+  // The server breaks ties on the negated number: largest first lists equal sizes by ascending number.
+  tieBreak: (a, b) => b.asn - a.asn,
+};
+
 function regions(ctx: Ctx): Reply<RegionSummary[]> {
   const level = ctx.query.text('level') ?? 'country';
-  if (level !== 'country' && level !== 'region' && level !== 'city') throw invalid('level', 'must be one of: country, region, city');
+  if (level !== 'country' && level !== 'region' && level !== 'city')
+    throw invalid('level', 'must be one of: country, region, city');
   const countries = ctx.query.list('country')?.map((code) => code.toUpperCase()) ?? null;
-  const buckets = new Map<string, Bucket & { country: string; region: string; regionName: string; city: string; continent: string | null }>();
+  const buckets = new Map<
+    string,
+    Bucket & {
+      country: string;
+      region: string;
+      regionName: string;
+      city: string;
+      continent: string | null;
+    }
+  >();
   for (const node of ctx.world.nodes) {
     const country = node.country ?? '';
     if (countries && !countries.includes(country)) continue;
@@ -858,30 +1060,36 @@ function regions(ctx: Ctx): Reply<RegionSummary[]> {
     const key = `${country}|${region}|${city}`;
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { nodes: [], asns: new Set(), country, region, regionName: node.region_name, city, continent: node.continent };
+      bucket = {
+        nodes: [],
+        asns: new Set(),
+        country,
+        region,
+        regionName: node.region_name,
+        city,
+        continent: node.continent,
+      };
       buckets.set(key, bucket);
     }
     bucket.nodes.push(node);
   }
-  const rows = [...buckets.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, bucket]): RegionSummary => {
-      const summary = summarize(bucket.nodes);
-      return {
-        level,
-        country: bucket.country === '' ? null : bucket.country,
-        continent: bucket.continent,
-        region_code: bucket.region,
-        region_name: level === 'country' ? '' : bucket.regionName,
-        city: bucket.city,
-        nodes: bucket.nodes.length,
-        asns: summary.asns,
-        ipv6_nodes: summary.ipv6,
-        node_names: summary.names,
-        status: summary.status,
-      };
-    });
-  return { ...paginate(rows, ctx.query), meta: { freshness: freshness(ctx) } };
+  const rows = [...buckets.values()].map((bucket): RegionSummary => {
+    const summary = summarize(bucket.nodes);
+    return {
+      level,
+      country: bucket.country === '' ? null : bucket.country,
+      continent: bucket.continent,
+      region_code: bucket.region,
+      region_name: level === 'country' ? '' : bucket.regionName,
+      city: bucket.city,
+      nodes: bucket.nodes.length,
+      asns: summary.asns,
+      ipv6_nodes: summary.ipv6,
+      node_names: summary.names,
+      status: summary.status,
+    };
+  });
+  return { ...listReply(rows, ctx.query, REGION_LIST), meta: { freshness: freshness(ctx) } };
 }
 
 function networks(ctx: Ctx): Reply<AdminNetworkSummary[]> {
@@ -894,22 +1102,25 @@ function networks(ctx: Ctx): Reply<AdminNetworkSummary[]> {
     list.push(node);
     perAsn.set(node.asn, list);
   }
-  const rows = [...perAsn.entries()]
-    .map(([asn, nodes]): AdminNetworkSummary => {
-      const summary = summarize(nodes);
-      const name = nodes.map((node) => node.as_name).sort().pop() ?? '';
-      return {
-        asn,
-        name,
-        nodes: nodes.length,
-        countries: new Set(nodes.map((node) => node.country)).size,
-        ipv6_nodes: summary.ipv6,
-        node_names: summary.names,
-        status: summary.status,
-      };
-    })
-    .sort((a, b) => b.nodes - a.nodes || a.asn - b.asn);
-  return { ...paginate(rows, ctx.query), meta: { freshness: freshness(ctx) } };
+  const rows = [...perAsn.entries()].map(([asn, nodes]): AdminNetworkSummary => {
+    const summary = summarize(nodes);
+    const name =
+      nodes
+        .map((node) => node.as_name)
+        .sort()
+        .pop() ?? '';
+    return {
+      asn,
+      name,
+      nodes: nodes.length,
+      countries: new Set(nodes.map((node) => node.country).filter((country) => country !== null))
+        .size,
+      ipv6_nodes: summary.ipv6,
+      node_names: summary.names,
+      status: summary.status,
+    };
+  });
+  return { ...listReply(rows, ctx.query, NETWORK_LIST), meta: { freshness: freshness(ctx) } };
 }
 
 // ---------------------------------------------------------------------------
@@ -929,21 +1140,38 @@ function nodeCommands(ctx: Ctx): Reply<NodeCommand[]> {
   const node = index === undefined ? undefined : ctx.world.nodes[index];
   if (!node) throw notFound('There is no node with this id.');
   // A command waits until the next heartbeat after it was queued.
-  const fetched = node.last_heartbeat_at === null ? Number.NEGATIVE_INFINITY : Date.parse(node.last_heartbeat_at);
+  const fetched =
+    node.last_heartbeat_at === null ? Number.NEGATIVE_INFINITY : Date.parse(node.last_heartbeat_at);
   const queued: { at: number; command: NodeCommand }[] = [];
   // The events are stored newest first; the queue is oldest first.
   for (const event of [...(ctx.world.nodeEvents.get(node.id) ?? [])].reverse()) {
     const type = COMMAND_OF_EVENT[event.kind];
     const at = Date.parse(event.at);
     if (!type || at < fetched) continue;
-    const reason = event.kind === 'paused' ? event.message.replace(/^Measurements paused:?\s*/, '').replace(/\.$/, '') : '';
-    queued.push({ at, command: { id: rngFor(ctx.world.seed, 'command', event.id).uuid(), type, reason } });
+    const reason =
+      event.kind === 'paused'
+        ? event.message.replace(/^Measurements paused:?\s*/, '').replace(/\.$/, '')
+        : '';
+    queued.push({
+      at,
+      command: { id: rngFor(ctx.world.seed, 'command', event.id).uuid(), type, reason },
+    });
   }
   const stop = ctx.world.scheduler;
-  if (stop.emergency_stop && stop.stopped_at !== null && stop.stopped_at >= fetched && node.status !== 'revoked' && node.status !== 'retired') {
+  if (
+    stop.emergency_stop &&
+    stop.stopped_at !== null &&
+    stop.stopped_at >= fetched &&
+    node.status !== 'revoked' &&
+    node.status !== 'retired'
+  ) {
     queued.push({
       at: stop.stopped_at,
-      command: { id: rngFor(ctx.world.seed, 'command', 'stop', stop.stopped_at).uuid(), type: 'emergency_stop', reason: '' },
+      command: {
+        id: rngFor(ctx.world.seed, 'command', 'stop', stop.stopped_at).uuid(),
+        type: 'emergency_stop',
+        reason: '',
+      },
     });
   }
   const data = queued.sort((a, b) => a.at - b.at).map((entry) => entry.command);
@@ -951,7 +1179,11 @@ function nodeCommands(ctx: Ctx): Reply<NodeCommand[]> {
 }
 
 /** Routes of this file, registered by index.ts before the generic record lists. Paths below /api/admin/v1. */
-export const OPS_NODES_ROUTES: [method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, handler: Handler][] = [
+export const OPS_NODES_ROUTES: [
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  handler: Handler,
+][] = [
   ['GET', '/node-groups', listGroups],
   ['POST', '/node-groups', createGroup],
   ['POST', '/node-groups/preview', previewGroup],

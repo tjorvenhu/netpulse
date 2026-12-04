@@ -71,8 +71,8 @@ type BlocklistResult struct {
 }
 
 func (a *API) mountBlocklist(rt *httpx.Router) {
-	route(rt, "GET", "/blocklist", auth.PermTargetsRead, a.listBlocklist, httpx.Doc{Summary: "List blocklist entries, newest first", Tag: tagBlocklist,
-		Query: []string{"q", "kind", "origin", "in_force", "limit", "cursor"}, Response: []BlocklistEntry{}})
+	route(rt, "GET", "/blocklist", auth.PermTargetsRead, a.listBlocklist, httpx.Doc{Summary: "List blocklist entries, newest first unless sorted", Tag: tagBlocklist,
+		Query: []string{"q", "kind", "origin", "in_force", "sort", "limit", "cursor"}, Sort: blockSorts.Values(), SortDefault: blockSorts.Default, Response: []BlocklistEntry{}})
 	route(rt, "POST", "/blocklist", auth.PermBlocklistWrite, a.createBlock, httpx.Doc{Summary: "Block a prefix, host, domain or network at once: matching targets are switched off and every node fetches a new plan",
 		Tag: tagBlocklist, Body: BlocklistInput{}, Response: BlocklistResult{}, Status: 201})
 	route(rt, "PATCH", "/blocklist/{id}", auth.PermBlocklistWrite, a.updateBlock, httpx.Doc{Summary: "Change reason, requester or expiry of a blocklist entry",
@@ -81,13 +81,28 @@ func (a *API) mountBlocklist(rt *httpx.Router) {
 		Tag: tagBlocklist, Status: 204})
 }
 
-const blockSelect = `SELECT b.id, b.kind, b.value, b.reason, b.requested_by, b.origin, b.created_by, b.created_at, b.expires_at FROM target_blocklist b`
+const (
+	blockCols   = `SELECT b.id, b.kind, b.value, b.reason, b.requested_by, b.origin, b.created_by, b.created_at, b.expires_at`
+	blockFrom   = ` FROM target_blocklist b`
+	blockSelect = blockCols + blockFrom
+)
 
-func (a *API) scanBlock(row pgx.Row) (BlocklistEntry, error) {
+var blockSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"created_at": {Expr: "b.created_at", Kind: httpx.KeyTime},
+		"expires_at": {Expr: "b.expires_at", Kind: httpx.KeyTime, Nullable: true},
+		"kind":       {Expr: "b.kind", Kind: httpx.KeyText},
+		"value":      {Expr: "b.value", Kind: httpx.KeyText},
+		"origin":     {Expr: "b.origin", Kind: httpx.KeyText},
+	},
+	Default: "-created_at", ID: "b.id", IDKind: httpx.KeyUUID,
+}
+
+func (a *API) scanBlock(row pgx.Row, extra ...any) (BlocklistEntry, error) {
 	var e BlocklistEntry
 	var id uuid.UUID
 	var createdBy *uuid.UUID
-	if err := row.Scan(&id, &e.Kind, &e.Value, &e.Reason, &e.RequestedBy, &e.Origin, &createdBy, &e.CreatedAt, &e.ExpiresAt); err != nil {
+	if err := row.Scan(append([]any{&id, &e.Kind, &e.Value, &e.Reason, &e.RequestedBy, &e.Origin, &createdBy, &e.CreatedAt, &e.ExpiresAt}, extra...)...); err != nil {
 		return e, err
 	}
 	e.ID, e.CreatedBy = id.String(), uuidString(createdBy)
@@ -120,37 +135,16 @@ func (a *API) listBlocklist(w http.ResponseWriter, r *http.Request) error {
 			c.add("b.expires_at <= ?", a.d.Clock())
 		}
 	}
+	k := q.Keyset(blockSorts)
 	if err := q.Err(); err != nil {
 		return err
 	}
-	if cursor != "" {
-		var at time.Time
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &at, &id); err != nil {
-			return err
-		}
-		c.add("(b.created_at, b.id) < (?, ?)", at, id)
-	}
-	rows, err := pool.Query(r.Context(), blockSelect+c.where()+` ORDER BY b.created_at DESC, b.id DESC LIMIT `+c.arg(limit+1), c.args...)
+	out, _, next, err := keysetPage(r.Context(), pool, blockCols, blockFrom, c, k, cursor, limit, func(row pgx.Row, key any) (BlocklistEntry, uuid.UUID, error) {
+		e, err := a.scanBlock(row, key)
+		return e, idOf(e.ID), err
+	})
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	out := []BlocklistEntry{}
-	for rows.Next() {
-		e, err := a.scanBlock(rows)
-		if err != nil {
-			return err
-		}
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	next := ""
-	if len(out) > limit {
-		out = out[:limit]
-		next = httpx.EncodeCursor(out[limit-1].CreatedAt.Time, out[limit-1].ID)
 	}
 	return httpx.List(w, out, a.d.Meta(), httpx.NextPage(limit, next, nil))
 }

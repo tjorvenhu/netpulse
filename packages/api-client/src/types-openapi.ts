@@ -1154,6 +1154,7 @@ export interface Export {
   profile: ExportProfile;
   saved_views: ExportSavedView[];
   sessions: ExportSession[];
+  website_saved_views: UserSavedView[];
 }
 
 export interface ExportAuditEntry {
@@ -3275,6 +3276,26 @@ export interface UserPatch {
   status: string | null;
 }
 
+export interface UserSavedView {
+  created_at: string;
+  id: string;
+  name: string;
+  query: Record<string, unknown>;
+  scope: string;
+  updated_at: string;
+}
+
+export interface UserSavedViewCreate {
+  name: string;
+  query: unknown;
+  scope: string;
+}
+
+export interface UserSavedViewPatch {
+  name?: string | null;
+  query?: unknown;
+}
+
 export interface VerifyChannelResult {
   channel: Channel;
   error: string;
@@ -3563,6 +3584,10 @@ export interface OperationResponses {
   "GET /api/v1/me/organizations/{id}/nodes": OrganizationNode[];
   "DELETE /api/v1/me/organizations/{id}/nodes/{node_id}": void;
   "POST /api/v1/me/organizations/{id}/transfer": Organization;
+  "GET /api/v1/me/saved-views": UserSavedView[];
+  "POST /api/v1/me/saved-views": UserSavedView;
+  "DELETE /api/v1/me/saved-views/{id}": void;
+  "PATCH /api/v1/me/saved-views/{id}": UserSavedView;
   "GET /api/v1/measurements": ExploreResult;
   "GET /api/v1/meta": SiteMeta;
   "GET /api/v1/networks": NetworkSummary[];
@@ -3675,6 +3700,8 @@ export interface OperationBodies {
   "POST /api/v1/me/organizations/{id}/invitations": InvitationCreate;
   "PATCH /api/v1/me/organizations/{id}/members/{user_id}": MemberRole;
   "POST /api/v1/me/organizations/{id}/transfer": OwnershipTransfer;
+  "POST /api/v1/me/saved-views": UserSavedViewCreate;
+  "PATCH /api/v1/me/saved-views/{id}": UserSavedViewPatch;
   "POST /api/v1/reports": ReportRequest;
 }
 
@@ -3683,13 +3710,13 @@ export interface OperationQueries {
   "GET /api/admin/v1/account-deletions": never;
   "POST /api/admin/v1/account-deletions/{id}/cancel": never;
   "POST /api/admin/v1/account-deletions/{id}/execute": never;
-  "GET /api/admin/v1/anomalies": "asn" | "attached" | "country" | "cursor" | "from" | "incident" | "kind" | "limit" | "scope_type" | "severity" | "status" | "target" | "to";
-  "GET /api/admin/v1/api-keys": "cursor" | "limit" | "revoked" | "user";
+  "GET /api/admin/v1/anomalies": "asn" | "attached" | "country" | "cursor" | "from" | "incident" | "kind" | "limit" | "scope_type" | "severity" | "sort" | "status" | "target" | "to";
+  "GET /api/admin/v1/api-keys": "cursor" | "limit" | "revoked" | "sort" | "user";
   "POST /api/admin/v1/api-keys": never;
   "DELETE /api/admin/v1/api-keys/{id}": never;
   "POST /api/admin/v1/api-keys/{id}/rotate": never;
-  "GET /api/admin/v1/assignments": "active" | "bucket" | "cursor" | "limit" | "node" | "plan" | "target" | "type";
-  "GET /api/admin/v1/audit-logs": "action" | "actor" | "actor_type" | "cursor" | "entity_id" | "entity_type" | "from" | "ip" | "limit" | "q" | "to";
+  "GET /api/admin/v1/assignments": "active" | "bucket" | "cursor" | "limit" | "node" | "plan" | "sort" | "target" | "type";
+  "GET /api/admin/v1/audit-logs": "action" | "actor" | "actor_type" | "cursor" | "entity_id" | "entity_type" | "from" | "ip" | "limit" | "q" | "sort" | "to";
   "POST /api/admin/v1/auth/login": never;
   "POST /api/admin/v1/auth/logout": never;
   "GET /api/admin/v1/auth/mfa": never;
@@ -3710,40 +3737,40 @@ export interface OperationQueries {
   "POST /api/admin/v1/auth/password/change": never;
   "GET /api/admin/v1/auth/sessions": never;
   "DELETE /api/admin/v1/auth/sessions/{id}": never;
-  "GET /api/admin/v1/blocklist": "cursor" | "in_force" | "kind" | "limit" | "origin" | "q";
+  "GET /api/admin/v1/blocklist": "cursor" | "in_force" | "kind" | "limit" | "origin" | "q" | "sort";
   "POST /api/admin/v1/blocklist": never;
   "DELETE /api/admin/v1/blocklist/{id}": never;
   "PATCH /api/admin/v1/blocklist/{id}": never;
   "POST /api/admin/v1/blocklist/{id}/erase-measurements": never;
-  "GET /api/admin/v1/campaigns": "cursor" | "incident" | "kind" | "limit" | "q" | "status" | "type";
+  "GET /api/admin/v1/campaigns": "cursor" | "incident" | "kind" | "limit" | "q" | "sort" | "status" | "type";
   "POST /api/admin/v1/campaigns": never;
   "DELETE /api/admin/v1/campaigns/{id}": never;
   "GET /api/admin/v1/campaigns/{id}": never;
   "PATCH /api/admin/v1/campaigns/{id}": never;
   "GET /api/admin/v1/correlation": never;
   "GET /api/admin/v1/coverage": never;
-  "GET /api/admin/v1/discovery/runs": "cursor" | "limit" | "source" | "status";
+  "GET /api/admin/v1/discovery/runs": "cursor" | "limit" | "sort" | "source" | "status";
   "GET /api/admin/v1/discovery/sources": never;
   "POST /api/admin/v1/discovery/sources/{id}/sync": never;
-  "GET /api/admin/v1/enrollment-tokens": "cursor" | "limit" | "state";
+  "GET /api/admin/v1/enrollment-tokens": "cursor" | "limit" | "sort" | "state";
   "POST /api/admin/v1/enrollment-tokens": never;
   "DELETE /api/admin/v1/enrollment-tokens/{id}": never;
-  "GET /api/admin/v1/entities": "active" | "country" | "cursor" | "kind" | "limit" | "provider" | "q" | "source";
+  "GET /api/admin/v1/entities": "active" | "country" | "cursor" | "kind" | "limit" | "provider" | "q" | "sort" | "source";
   "GET /api/admin/v1/erasures": "cursor" | "kind" | "limit" | "node" | "status";
   "GET /api/admin/v1/erasures/{id}": never;
-  "GET /api/admin/v1/external-status": "cursor" | "from" | "limit" | "provider" | "q" | "resolved" | "status" | "to";
-  "GET /api/admin/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "origin" | "public" | "q" | "severity" | "status" | "to";
+  "GET /api/admin/v1/external-status": "cursor" | "from" | "limit" | "provider" | "q" | "resolved" | "sort" | "status" | "to";
+  "GET /api/admin/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "origin" | "public" | "q" | "severity" | "sort" | "status" | "to";
   "POST /api/admin/v1/incidents": never;
   "GET /api/admin/v1/incidents/{id}": never;
   "PATCH /api/admin/v1/incidents/{id}": never;
   "POST /api/admin/v1/incidents/{id}/events": never;
-  "GET /api/admin/v1/jobs": "campaign" | "cursor" | "limit" | "node" | "status" | "target" | "type";
+  "GET /api/admin/v1/jobs": "campaign" | "cursor" | "limit" | "node" | "sort" | "status" | "target" | "type";
   "POST /api/admin/v1/jobs": never;
   "POST /api/admin/v1/jobs/{id}/cancel": never;
   "GET /api/admin/v1/logs": "cursor" | "from" | "limit" | "node" | "severity" | "source" | "to";
   "GET /api/admin/v1/measurements": "asn" | "country" | "cursor" | "error_class" | "from" | "ip_version" | "limit" | "node" | "success" | "target" | "to" | "type";
-  "GET /api/admin/v1/networks": "country" | "cursor" | "limit";
-  "GET /api/admin/v1/node-groups": "cursor" | "kind" | "limit" | "q";
+  "GET /api/admin/v1/networks": "country" | "cursor" | "limit" | "sort";
+  "GET /api/admin/v1/node-groups": "cursor" | "kind" | "limit" | "q" | "sort";
   "POST /api/admin/v1/node-groups": never;
   "POST /api/admin/v1/node-groups/preview": never;
   "DELETE /api/admin/v1/node-groups/{id}": never;
@@ -3755,10 +3782,10 @@ export interface OperationQueries {
   "GET /api/admin/v1/nodes/export.csv": "asn" | "country" | "group" | "health" | "ipv6" | "network_type" | "ownership" | "q" | "role" | "sort" | "status" | "tag" | "trust_level" | "version";
   "GET /api/admin/v1/nodes/{id}": never;
   "POST /api/admin/v1/nodes/{id}/actions": never;
-  "GET /api/admin/v1/nodes/{id}/assignments": "active" | "cursor" | "limit";
+  "GET /api/admin/v1/nodes/{id}/assignments": "active" | "cursor" | "limit" | "sort";
   "GET /api/admin/v1/nodes/{id}/commands": never;
   "POST /api/admin/v1/nodes/{id}/erase-measurements": never;
-  "GET /api/admin/v1/nodes/{id}/events": "cursor" | "kind" | "limit" | "severity";
+  "GET /api/admin/v1/nodes/{id}/events": "cursor" | "kind" | "limit" | "severity" | "sort";
   "GET /api/admin/v1/nodes/{id}/explain": "target";
   "GET /api/admin/v1/nodes/{id}/locations": "cursor" | "limit";
   "GET /api/admin/v1/nodes/{id}/measurements": "cursor" | "from" | "limit" | "range" | "success" | "target" | "to" | "type";
@@ -3769,18 +3796,18 @@ export interface OperationQueries {
   "DELETE /api/admin/v1/notifications/channels/{id}": never;
   "PATCH /api/admin/v1/notifications/channels/{id}": never;
   "POST /api/admin/v1/notifications/channels/{id}/test": never;
-  "GET /api/admin/v1/notifications/deliveries": "channel" | "cursor" | "limit" | "status";
+  "GET /api/admin/v1/notifications/deliveries": "channel" | "cursor" | "limit" | "sort" | "status";
   "GET /api/admin/v1/notifications/rules": "channel";
   "POST /api/admin/v1/notifications/rules": never;
   "DELETE /api/admin/v1/notifications/rules/{id}": never;
   "PATCH /api/admin/v1/notifications/rules/{id}": never;
-  "GET /api/admin/v1/organizations": "cursor" | "kind" | "limit" | "q" | "status";
+  "GET /api/admin/v1/organizations": "cursor" | "kind" | "limit" | "q" | "sort" | "status";
   "DELETE /api/admin/v1/organizations/{id}": never;
   "GET /api/admin/v1/organizations/{id}": never;
   "PATCH /api/admin/v1/organizations/{id}": never;
   "GET /api/admin/v1/overview": never;
   "GET /api/admin/v1/pipeline": never;
-  "GET /api/admin/v1/plans": "bucket" | "built_in" | "cursor" | "limit" | "q" | "status" | "type";
+  "GET /api/admin/v1/plans": "bucket" | "built_in" | "cursor" | "limit" | "q" | "sort" | "status" | "type";
   "POST /api/admin/v1/plans": never;
   "POST /api/admin/v1/plans/simulate": never;
   "DELETE /api/admin/v1/plans/{id}": never;
@@ -3788,39 +3815,39 @@ export interface OperationQueries {
   "PATCH /api/admin/v1/plans/{id}": never;
   "POST /api/admin/v1/plans/{id}/activate": never;
   "POST /api/admin/v1/plans/{id}/pause": never;
-  "GET /api/admin/v1/policies": "cursor" | "enabled" | "group" | "limit" | "q";
+  "GET /api/admin/v1/policies": "cursor" | "enabled" | "group" | "limit" | "q" | "sort";
   "POST /api/admin/v1/policies": never;
   "DELETE /api/admin/v1/policies/{id}": never;
   "GET /api/admin/v1/policies/{id}": never;
   "PATCH /api/admin/v1/policies/{id}": never;
-  "GET /api/admin/v1/providers": "country" | "cursor" | "kind" | "limit" | "q";
+  "GET /api/admin/v1/providers": "country" | "cursor" | "kind" | "limit" | "q" | "sort";
   "POST /api/admin/v1/providers": never;
   "DELETE /api/admin/v1/providers/{id}": never;
   "GET /api/admin/v1/providers/{id}": never;
   "PATCH /api/admin/v1/providers/{id}": never;
   "GET /api/admin/v1/queues": never;
-  "GET /api/admin/v1/regions": "country" | "cursor" | "level" | "limit";
-  "GET /api/admin/v1/registrations": "cursor" | "limit";
-  "GET /api/admin/v1/releases": "channel" | "cursor" | "limit" | "q" | "status";
+  "GET /api/admin/v1/regions": "country" | "cursor" | "level" | "limit" | "sort";
+  "GET /api/admin/v1/registrations": "cursor" | "limit" | "sort";
+  "GET /api/admin/v1/releases": "channel" | "cursor" | "limit" | "q" | "sort" | "status";
   "POST /api/admin/v1/releases": never;
   "DELETE /api/admin/v1/releases/{id}": never;
   "GET /api/admin/v1/releases/{id}": never;
   "PATCH /api/admin/v1/releases/{id}": never;
-  "GET /api/admin/v1/reports": "cursor" | "kind" | "limit" | "q" | "status";
+  "GET /api/admin/v1/reports": "cursor" | "kind" | "limit" | "q" | "sort" | "status";
   "PATCH /api/admin/v1/reports/{id}": never;
   "GET /api/admin/v1/roles": never;
-  "GET /api/admin/v1/rollouts": "cursor" | "group" | "limit" | "release" | "status";
+  "GET /api/admin/v1/rollouts": "cursor" | "group" | "limit" | "release" | "sort" | "status";
   "POST /api/admin/v1/rollouts": never;
   "DELETE /api/admin/v1/rollouts/{id}": never;
   "GET /api/admin/v1/rollouts/{id}": never;
   "PATCH /api/admin/v1/rollouts/{id}": never;
   "GET /api/admin/v1/routing/events": "asn" | "cursor" | "from" | "kind" | "limit" | "prefix" | "range" | "rpki" | "severity" | "to";
-  "GET /api/admin/v1/routing/watchlist": "asn" | "cursor" | "limit" | "origin" | "prefix" | "q";
+  "GET /api/admin/v1/routing/watchlist": "asn" | "cursor" | "limit" | "origin" | "prefix" | "q" | "sort";
   "POST /api/admin/v1/routing/watchlist": never;
   "DELETE /api/admin/v1/routing/watchlist/{id}": never;
   "GET /api/admin/v1/routing/watchlist/{id}": never;
   "PATCH /api/admin/v1/routing/watchlist/{id}": never;
-  "GET /api/admin/v1/saved-views": "scope";
+  "GET /api/admin/v1/saved-views": "scope" | "sort";
   "POST /api/admin/v1/saved-views": never;
   "DELETE /api/admin/v1/saved-views/{id}": never;
   "PATCH /api/admin/v1/saved-views/{id}": never;
@@ -3844,11 +3871,11 @@ export interface OperationQueries {
   "GET /api/admin/v1/targets/{id}": never;
   "PATCH /api/admin/v1/targets/{id}": never;
   "GET /api/admin/v1/targets/{id}/history": "cursor" | "limit";
-  "GET /api/admin/v1/targets/{id}/nodes": "cursor" | "limit";
+  "GET /api/admin/v1/targets/{id}/nodes": "cursor" | "limit" | "sort";
   "POST /api/admin/v1/targets/{id}/review": never;
   "POST /api/admin/v1/targets/{id}/validate": never;
   "GET /api/admin/v1/trust": never;
-  "GET /api/admin/v1/users": "cursor" | "limit" | "q" | "role" | "status";
+  "GET /api/admin/v1/users": "cursor" | "limit" | "q" | "role" | "sort" | "status";
   "POST /api/admin/v1/users": never;
   "DELETE /api/admin/v1/users/{id}": never;
   "GET /api/admin/v1/users/{id}": never;
@@ -3886,13 +3913,13 @@ export interface OperationQueries {
   "GET /api/v1/countries": never;
   "GET /api/v1/countries/{code}": never;
   "GET /api/v1/coverage": never;
-  "GET /api/v1/dns": "cursor" | "limit";
+  "GET /api/v1/dns": "cursor" | "limit" | "sort";
   "GET /api/v1/dns/{slug}": never;
   "GET /api/v1/globe": "layers";
-  "GET /api/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "severity" | "status" | "to";
+  "GET /api/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "severity" | "sort" | "status" | "to";
   "GET /api/v1/incidents.rss": never;
   "GET /api/v1/incidents/{id}": never;
-  "GET /api/v1/ixps": "cursor" | "limit";
+  "GET /api/v1/ixps": "cursor" | "limit" | "sort";
   "GET /api/v1/ixps/{slug}": never;
   "GET /api/v1/latency-matrix": "from" | "ip_version" | "range" | "to" | "type";
   "DELETE /api/v1/me": never;
@@ -3935,9 +3962,13 @@ export interface OperationQueries {
   "GET /api/v1/me/organizations/{id}/nodes": never;
   "DELETE /api/v1/me/organizations/{id}/nodes/{node_id}": never;
   "POST /api/v1/me/organizations/{id}/transfer": never;
+  "GET /api/v1/me/saved-views": "cursor" | "limit" | "scope" | "sort";
+  "POST /api/v1/me/saved-views": never;
+  "DELETE /api/v1/me/saved-views/{id}": never;
+  "PATCH /api/v1/me/saved-views/{id}": never;
   "GET /api/v1/measurements": "asn" | "category" | "country" | "from" | "group_by" | "ip_version" | "limit" | "metric" | "range" | "sort" | "target" | "to" | "type";
   "GET /api/v1/meta": never;
-  "GET /api/v1/networks": "cursor" | "limit" | "q";
+  "GET /api/v1/networks": "cursor" | "limit" | "q" | "sort";
   "GET /api/v1/networks/{asn}": never;
   "GET /api/v1/openapi.json": never;
   "GET /api/v1/organizations": never;
@@ -3948,7 +3979,7 @@ export interface OperationQueries {
   "POST /api/v1/reports": never;
   "GET /api/v1/routing/events": "asn" | "cursor" | "from" | "kind" | "limit" | "range" | "severity" | "to";
   "GET /api/v1/routing/stats": "from" | "ip_version" | "range" | "to";
-  "GET /api/v1/services": "cursor" | "limit";
+  "GET /api/v1/services": "cursor" | "limit" | "sort";
   "GET /api/v1/status": never;
   "GET /api/v1/stream": "events";
   "GET /api/v1/targets/{slug}": never;

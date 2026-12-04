@@ -852,18 +852,28 @@ function pastEvents(world: World, node: AdminNode): NodeEvent[] {
   return events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
+/** Severity sorts by weight like the server, not alphabetically. */
+const SEVERITY_WEIGHT: Record<string, number> = { info: 0, warning: 1, critical: 2 };
+
 const EVENT_LIST: ListSpec<NodeEvent> = {
   filters: {
     kind: (item, values) => oneOf(item.kind, values),
     severity: (item, values) => oneOf(item.severity, values),
   },
   search: (item) => [item.kind, item.message, item.actor],
+  sort: { severity: (item) => SEVERITY_WEIGHT[item.severity] ?? null },
+  sortable: ['at', 'kind', 'severity'],
+  defaultSort: '-at',
 };
 
 export function nodeEvents(ctx: Ctx): Reply<NodeEvent[]> {
   const { node } = findNode(ctx);
   const events = [...(ctx.world.nodeEvents.get(node.id) ?? []), ...pastEvents(ctx.world, node)];
-  return listReply(events, ctx.query, EVENT_LIST);
+  // The server breaks ties on UUIDv7 IDs, which grow with creation. Demo IDs are random, so ties
+  // follow the creation order instead: the array holds the newest event first.
+  const age = new Map(events.map((event, index) => [event.id, index]));
+  const tieBreak = (a: NodeEvent, b: NodeEvent) => (age.get(b.id) ?? 0) - (age.get(a.id) ?? 0);
+  return listReply(events, ctx.query, { ...EVENT_LIST, tieBreak });
 }
 
 function measuringTargets(world: World): DemoTarget[] {
@@ -977,7 +987,24 @@ const ASSIGNMENT_LIST: ListSpec<NodeAssignment> = {
     category: (item, values) => oneOf(item.target.category, values),
   },
   search: (item) => [item.target.name, item.target.host, item.plan.name],
-  sort: { target: (item) => item.target.name, plan: (item) => item.plan.name },
+  sort: {
+    target: (item) => item.target.name,
+    plan: (item) => item.plan.name,
+    type: (item) => item.measurement_type,
+    // The answer has no creation time: the demo orders those by ID only.
+    created_at: () => null,
+  },
+  sortable: [
+    'target',
+    'plan',
+    'type',
+    'interval_sec',
+    'priority',
+    'score',
+    'distance_km',
+    'created_at',
+  ],
+  defaultSort: 'target',
 };
 
 export function nodeAssignments(ctx: Ctx): Reply<NodeAssignment[]> {
@@ -1162,10 +1189,25 @@ const PLAN_LIST: ListSpec<MeasurementPlan> = {
   },
   search: (item) => [item.name, item.description, item.measurement_type],
   sort: {
+    type: (item) => item.measurement_type,
     targets: (item) => item.live.targets,
+    nodes: (item) => item.live.nodes,
     assignments: (item) => item.live.assignments,
-    requests_per_min: (item) => item.live.requests_per_min,
   },
+  sortable: [
+    'name',
+    'status',
+    'type',
+    'bucket',
+    'priority',
+    'interval_sec',
+    'created_at',
+    'updated_at',
+    'targets',
+    'nodes',
+    'assignments',
+  ],
+  defaultSort: 'name',
 };
 
 export function plans(ctx: Ctx): Reply<MeasurementPlan[]> {
@@ -1499,13 +1541,7 @@ const TARGET_LIST: ListSpec<AdminTarget> = {
     item.asn === null ? null : `AS${item.asn}`,
     item.city,
   ],
-  sort: {
-    provider: (item) => item.provider?.name,
-    nodes_assigned: (item) => item.live.nodes_assigned,
-    requests_per_min: (item) => item.live.requests_per_min,
-    success_rate_1h: (item) => item.live.success_rate_1h,
-    median_latency_ms: (item) => item.live.median_latency_ms,
-  },
+  sortable: ['name', 'slug', 'host', 'priority', 'created_at', 'updated_at'],
   defaultSort: 'name',
 };
 

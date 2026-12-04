@@ -11,30 +11,7 @@ import { Combobox, IconButton, SegmentedControl, Select, Tag, type SelectItem } 
 import { useT } from '@/i18n/client';
 
 import styles from './explore.module.css';
-
-export const MEASUREMENT_TYPES: MeasurementType[] = ['ping', 'dns', 'http', 'tcp', 'tls', 'traceroute', 'ntp', 'quic', 'throughput'];
-
-/** What every Explore query is narrowed to. null means "all". */
-export interface Scope {
-  country: string | null;
-  asn: number | null;
-  target: string | null;
-  ipVersion: 4 | 6 | null;
-  type: MeasurementType | null;
-}
-
-export const EMPTY_SCOPE: Scope = { country: null, asn: null, target: null, ipVersion: null, type: null };
-
-/** The scope as query parameters of /timeseries and /measurements. */
-export function scopeParams(scope: Scope) {
-  return {
-    country: scope.country ?? undefined,
-    asn: scope.asn ?? undefined,
-    target: scope.target ?? undefined,
-    ip_version: scope.ipVersion ?? undefined,
-    type: scope.type ?? undefined,
-  };
-}
+import { MEASUREMENT_TYPES, type Scope } from './exploreState';
 
 type IpKey = 'all' | '4' | '6';
 

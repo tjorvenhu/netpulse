@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, Provider } from '@netpulse/api-client';
+import type { Envelope, Provider, ProviderListParams } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   Button,
@@ -37,16 +37,22 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
     'admin/providers',
     (client, request, signal) =>
       client.admin.providers.list(
-        { ...params, cursor: request.cursor ?? undefined, limit: request.limit },
+        {
+          ...params,
+          cursor: request.cursor ?? undefined,
+          limit: request.limit,
+          sort: request.sort as ProviderListParams['sort'],
+        },
         { signal },
       ),
-    { initial, params },
+    { initial, params, defaultSort: { id: 'slug', desc: false } },
   );
 
   const columns = useMemo<DataTableColumn<Provider>[]>(
     () => [
       {
         id: 'name',
+        sortable: true,
         header: t('opsTargets.providers.name'),
         accessor: (row) => row.name,
         cell: (row) => (
@@ -59,6 +65,7 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
       },
       {
         id: 'slug',
+        sortable: true,
         header: t('opsTargets.providers.slug'),
         accessor: (row) => row.slug,
         mono: true,
@@ -66,6 +73,7 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
       },
       {
         id: 'kind',
+        sortable: true,
         header: t('opsTargets.providers.kindLabel'),
         accessor: (row) =>
           isProviderKind(row.kind) ? t(`opsTargets.providers.kind.${row.kind}`) : row.kind,
@@ -73,6 +81,7 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
       },
       {
         id: 'country',
+        sortable: true,
         header: t('opsTargets.providers.country'),
         accessor: (row) => row.country,
         cell: (row) => <CountryLabel code={row.country} />,
@@ -80,6 +89,7 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
       },
       {
         id: 'targets',
+        sortable: true,
         header: t('opsTargets.providers.targets'),
         accessor: (row) => row.targets,
         cell: (row) =>
@@ -107,6 +117,7 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
       },
       {
         id: 'updated_at',
+        sortable: true,
         header: t('opsTargets.providers.updatedAt'),
         accessor: (row) => row.updated_at,
         cell: (row) => <TimeAgo at={row.updated_at} />,

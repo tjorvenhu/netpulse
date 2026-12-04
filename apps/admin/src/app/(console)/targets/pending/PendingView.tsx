@@ -3,7 +3,12 @@
 import { Check, Ellipsis, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { AdminTarget, Envelope, TargetCategory } from '@netpulse/api-client';
+import type {
+  AdminTarget,
+  AdminTargetListParams,
+  Envelope,
+  TargetCategory,
+} from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -47,7 +52,10 @@ export function PendingView({ initial }: { initial: Envelope<AdminTarget[]> }) {
   const { table, list } = useListTable(
     'admin/targets/pending',
     (client, request, signal) =>
-      client.admin.targets.pending({ ...params, ...request }, { signal }),
+      client.admin.targets.pending(
+        { ...params, ...request, sort: request.sort as AdminTargetListParams['sort'] },
+        { signal },
+      ),
     { initial, params, defaultSort: DEFAULT_SORT, pageSize: PAGE_SIZE },
   );
 

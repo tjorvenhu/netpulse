@@ -7,6 +7,7 @@ import type { ApiRequest, HttpMethod, Transport } from '../transport';
 import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { ME_ACCOUNT_ROUTES } from './account-me';
+import { USER_SAVED_VIEW_ROUTES } from './user-saved-views';
 import { ACCOUNT_ROUTES } from './admin-accounts';
 import { COMMUNITY_ADMIN_ROUTES } from './admin-community';
 import { DATA_RIGHTS_ROUTES } from './data-rights';
@@ -104,6 +105,7 @@ route('GET', `${PUBLIC}/me/export`, session.webExport);
 // Data rights (data-rights.ts) on both sites. Before the community routes: it serves
 // DELETE /me/contributor/nodes/{id} with the erase_measurements option.
 for (const [method, pattern, handler] of [...DATA_RIGHTS_ROUTES, ...ME_ACCOUNT_ROUTES]) route(method, pattern, handler);
+for (const [method, pattern, handler] of USER_SAVED_VIEW_ROUTES) route(method, pattern, handler);
 
 // Passkeys and the second factor on both sites, organizations on both sites.
 for (const [method, pattern, handler] of [...PASSKEY_ROUTES, ...ORGANIZATION_ROUTES]) route(method, pattern, handler);

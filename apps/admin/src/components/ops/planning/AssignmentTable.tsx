@@ -33,7 +33,11 @@ export function AssignmentTable({
   const fmt = useFormatters();
   const { table } = useListTable(
     'admin/assignments',
-    (client, request, signal) => client.admin.assignments({ ...params, ...request }, { signal }),
+    (client, request, signal) =>
+      client.admin.assignments(
+        { ...params, ...request, sort: request.sort as AssignmentListParams['sort'] },
+        { signal },
+      ),
     { params, pageSize: PAGE_SIZE },
   );
 
@@ -41,6 +45,7 @@ export function AssignmentTable({
     const all: DataTableColumn<Assignment>[] = [
       {
         id: 'node',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.node'),
         accessor: (row) => row.node.name,
         cell: (row) => (
@@ -53,6 +58,7 @@ export function AssignmentTable({
       },
       {
         id: 'target',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.target'),
         accessor: (row) => row.target.name,
         cell: (row) => (
@@ -64,6 +70,7 @@ export function AssignmentTable({
       },
       {
         id: 'plan',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.plan'),
         accessor: (row) => row.plan.name,
         cell: (row) => (
@@ -75,6 +82,7 @@ export function AssignmentTable({
       },
       {
         id: 'type',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.type'),
         accessor: (row) => row.measurement_type,
         cell: (row) =>
@@ -85,6 +93,7 @@ export function AssignmentTable({
       },
       {
         id: 'bucket',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.bucket'),
         accessor: (row) => row.bucket,
         cell: (row) => t.dynamic(`state.bucket.${row.bucket}`, undefined, row.bucket),
@@ -93,6 +102,8 @@ export function AssignmentTable({
       },
       {
         id: 'interval',
+        sortable: true,
+        sortKey: 'interval_sec',
         header: t('opsPlanning.scheduler.assignments.interval'),
         accessor: (row) => row.interval_sec,
         cell: (row) => fmt.duration(row.interval_sec),
@@ -101,6 +112,7 @@ export function AssignmentTable({
       },
       {
         id: 'score',
+        sortable: true,
         header: t('opsPlanning.scheduler.assignments.score'),
         accessor: (row) => row.score,
         cell: (row) => <Value value={row.score} unit="decimal" />,
@@ -109,6 +121,8 @@ export function AssignmentTable({
       },
       {
         id: 'distance',
+        sortable: true,
+        sortKey: 'distance_km',
         header: t('opsPlanning.scheduler.assignments.distance'),
         accessor: (row) => row.distance_km,
         cell: (row) =>

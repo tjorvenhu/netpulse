@@ -3,7 +3,7 @@
 import { Ellipsis, Eye, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { Envelope, Rollout, RolloutCreate, RolloutPatch } from '@netpulse/api-client';
+import type { Envelope, Rollout, RolloutCreate, RolloutListParams, RolloutPatch } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -137,6 +137,9 @@ export interface RolloutsViewProps {
   initial: Envelope<Rollout[]> | undefined;
 }
 
+/** The order of the server without ?sort=, which the first page from the server component has. */
+const ROLLOUT_DEFAULT_SORT = { id: 'created_at', desc: true };
+
 export function RolloutsView({ initial }: RolloutsViewProps) {
   const t = useT();
   const api = useApiClient();
@@ -147,8 +150,9 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
   const params = useMemo(() => ({ status: filters.status }), [filters]);
   const { table, list } = useListTable(
     'admin/rollouts',
-    (client, request, signal) => client.admin.rollouts.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.rollouts.list({ ...params, ...request, sort: request.sort as RolloutListParams['sort'] }, { signal }),
+    { initial, params, defaultSort: ROLLOUT_DEFAULT_SORT },
   );
   const { reload } = list;
 
@@ -263,6 +267,8 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'release_version',
         header: t('platform.rollouts.columns.release'),
+        sortable: true,
+        sortKey: 'release',
         accessor: (row) => row.release_version,
         cell: (row) => (
           <span className={styles.toolbar}>
@@ -278,6 +284,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'group',
         header: t('platform.rollouts.columns.group'),
+        sortable: true,
         accessor: (row) => (row.group_missing ? '' : (row.group_name ?? t('platform.rollouts.allNodes'))),
         cell: (row) => <GroupName rollout={row} />,
         width: 170,
@@ -285,6 +292,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'status',
         header: t('platform.rollouts.columns.status'),
+        sortable: true,
         accessor: (row) => row.status,
         cell: (row) => (
           <StateLabel state={row.status} label={t.dynamic(`platform.rolloutStatus.${row.status}`, undefined, row.status)} />
@@ -294,6 +302,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'percent',
         header: t('platform.rollouts.columns.percent'),
+        sortable: true,
         accessor: (row) => row.percent,
         cell: (row) => <Percent value={row.percent} />,
         align: 'end',
@@ -302,6 +311,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'max_failure_pct',
         header: t('platform.rollouts.columns.maxFailure'),
+        sortable: true,
         accessor: (row) => row.max_failure_pct,
         cell: (row) => <Percent value={row.max_failure_pct} />,
         align: 'end',
@@ -318,6 +328,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'started_at',
         header: t('platform.rollouts.columns.started'),
+        sortable: true,
         accessor: (row) => row.started_at,
         cell: (row) => <TimeAgo at={row.started_at} />,
         width: 140,
@@ -325,6 +336,7 @@ export function RolloutsView({ initial }: RolloutsViewProps) {
       {
         id: 'created_at',
         header: t('platform.rollouts.columns.created'),
+        sortable: true,
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,
         width: 140,

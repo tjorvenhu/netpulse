@@ -613,13 +613,22 @@ func (s *Service) handleAdminNeeds(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "The filter is not valid.", fieldError{"status", "Allowed values are open and closed."})
 		return
 	}
+	order := "(status = 'open') DESC, priority DESC, scope_key"
+	if v := r.URL.Query().Get("sort"); v != "" {
+		o, known := orderBy(v, adminNeedSorts, "scope_key")
+		if !known {
+			invalid(w, "The sort field is not valid.", fieldError{"sort", "Allowed values are " + sortValues(adminNeedSorts) + "."})
+			return
+		}
+		order = o
+	}
 	ctx := r.Context()
 	var total int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM coverage_needs `+cond, args...).Scan(&total); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	rows, err := queryNeeds(ctx, s.pool, cond+` ORDER BY (status = 'open') DESC, priority DESC, scope_key LIMIT `+strconv.Itoa(limit+1)+` OFFSET `+strconv.Itoa(offset), args...)
+	rows, err := queryNeeds(ctx, s.pool, cond+` ORDER BY `+order+` LIMIT `+strconv.Itoa(limit+1)+` OFFSET `+strconv.Itoa(offset), args...)
 	if err != nil {
 		s.fail(w, r, err)
 		return

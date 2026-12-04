@@ -3,7 +3,12 @@
 import { Ban, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { EnrollmentToken, EnrollmentTokenCreated, Envelope } from '@netpulse/api-client';
+import type {
+  EnrollmentToken,
+  EnrollmentTokenCreated,
+  EnrollmentTokenListParams,
+  Envelope,
+} from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -35,7 +40,12 @@ import { TOKEN_PAGE_SIZE } from './limits';
 
 const STATES = ['active', 'expired', 'exhausted', 'revoked'] as const;
 type TokenState = (typeof STATES)[number];
-const STATE_MARK = { active: 'operational', expired: 'unknown', exhausted: 'degraded', revoked: 'outage' } as const;
+const STATE_MARK = {
+  active: 'operational',
+  expired: 'unknown',
+  exhausted: 'degraded',
+  revoked: 'outage',
+} as const;
 type Ownership = 'platform' | 'community' | 'enterprise';
 const OWNERSHIPS: Ownership[] = ['platform', 'community', 'enterprise'];
 
@@ -55,8 +65,12 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
   const params = useMemo(() => ({ state: filters.state as TokenState[] | undefined }), [filters]);
   const { table, list } = useListTable(
     'admin/enrollment-tokens',
-    (client, request, signal) => client.admin.enrollmentTokens.list({ ...params, ...request }, { signal }),
-    { initial, params, pageSize: TOKEN_PAGE_SIZE },
+    (client, request, signal) =>
+      client.admin.enrollmentTokens.list(
+        { ...params, ...request, sort: request.sort as EnrollmentTokenListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, pageSize: TOKEN_PAGE_SIZE, defaultSort: { id: 'created_at', desc: true } },
   );
 
   const [creating, setCreating] = useState<number | null>(null);
@@ -65,9 +79,17 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
 
   const columns = useMemo<DataTableColumn<EnrollmentToken>[]>(() => {
     const out: DataTableColumn<EnrollmentToken>[] = [
-      { id: 'label', header: t('opsNodes.tokens.label'), accessor: (row) => row.label, hideable: false, width: 220 },
+      {
+        id: 'label',
+        sortable: true,
+        header: t('opsNodes.tokens.label'),
+        accessor: (row) => row.label,
+        hideable: false,
+        width: 220,
+      },
       {
         id: 'state',
+        sortable: true,
         header: t('opsNodes.tokens.state'),
         accessor: (row) => row.state,
         cell: (row) =>
@@ -85,7 +107,8 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
         id: 'ownership',
         header: t('opsNodes.tokens.ownership'),
         accessor: (row) => row.ownership,
-        cell: (row) => (isOwnership(row.ownership) ? t(`state.ownership.${row.ownership}`) : row.ownership),
+        cell: (row) =>
+          isOwnership(row.ownership) ? t(`state.ownership.${row.ownership}`) : row.ownership,
         width: 120,
       },
       {
@@ -122,6 +145,7 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
       },
       {
         id: 'uses',
+        sortable: true,
         header: t('opsNodes.tokens.uses'),
         accessor: (row) => row.uses,
         cell: (row) =>
@@ -133,6 +157,7 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
       },
       {
         id: 'expires_at',
+        sortable: true,
         header: t('opsNodes.tokens.expires'),
         accessor: (row) => row.expires_at,
         cell: (row) => <TimeAgo at={row.expires_at} emptyLabel={t('opsNodes.tokens.never')} />,
@@ -148,6 +173,7 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
       },
       {
         id: 'created_at',
+        sortable: true,
         header: t('opsNodes.tokens.created'),
         accessor: (row) => row.created_at,
         cell: (row) => <TimeAgo at={row.created_at} />,
@@ -177,7 +203,10 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
       {
         id: 'state',
         label: t('opsNodes.tokens.state'),
-        options: STATES.map((state) => ({ id: state, label: t(`opsNodes.tokens.states.${state}`) })),
+        options: STATES.map((state) => ({
+          id: state,
+          label: t(`opsNodes.tokens.states.${state}`),
+        })),
       },
     ],
     [t],
@@ -189,7 +218,12 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
       description={t('opsNodes.tokens.text')}
       aside={
         canWrite ? (
-          <Button size="sm" variant="primary" iconStart={<Plus />} onPress={() => setCreating(Date.now())}>
+          <Button
+            size="sm"
+            variant="primary"
+            iconStart={<Plus />}
+            onPress={() => setCreating(Date.now())}
+          >
             {t('opsNodes.tokens.create')}
           </Button>
         ) : undefined
@@ -259,7 +293,13 @@ export function TokensSection({ initial }: { initial: Envelope<EnrollmentToken[]
   );
 }
 
-function TokenForm({ onClose, onCreated }: { onClose: () => void; onCreated: (token: EnrollmentTokenCreated) => void }) {
+function TokenForm({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (token: EnrollmentTokenCreated) => void;
+}) {
   const t = useT();
   const api = useApiClient();
   const [label, setLabel] = useState('');
@@ -277,7 +317,8 @@ function TokenForm({ onClose, onCreated }: { onClose: () => void; onCreated: (to
     let max: number | null = null;
     if (maxUses.trim() !== '') {
       max = Number(maxUses.trim());
-      if (!/^\d+$/.test(maxUses.trim()) || max < 1 || max > 100_000) check.max_uses = t('opsNodes.tokens.maxUsesInvalid');
+      if (!/^\d+$/.test(maxUses.trim()) || max < 1 || max > 100_000)
+        check.max_uses = t('opsNodes.tokens.maxUsesInvalid');
     }
     const expiresAt = fromLocalInput(expires);
     if (expires.trim() !== '' && (expiresAt === null || Date.parse(expiresAt) <= Date.now())) {
@@ -355,7 +396,11 @@ function TokenForm({ onClose, onCreated }: { onClose: () => void; onCreated: (to
       <Switch isSelected={autoApprove} onChange={setAutoApprove}>
         {t('opsNodes.tokens.autoApproveLabel')}
       </Switch>
-      <Checkbox isSelected={ownership === 'platform' && anchor} onChange={setAnchor} isDisabled={ownership !== 'platform'}>
+      <Checkbox
+        isSelected={ownership === 'platform' && anchor}
+        onChange={setAnchor}
+        isDisabled={ownership !== 'platform'}
+      >
         {t('opsNodes.tokens.anchorLabel')} ({t('opsNodes.tokens.anchorHint')})
       </Checkbox>
       {errors.is_anchor ? <Banner tone="crit">{errors.is_anchor}</Banner> : null}

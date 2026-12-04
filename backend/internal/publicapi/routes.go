@@ -64,23 +64,28 @@ func (a *API) mount(rt *httpx.Router) {
 	get("/timeseries/{metric}", 30*time.Second, timeseriesParams, a.timeseries, httpx.Doc{Summary: "Time series of availability, latency, loss, measurements, nodes or dns_latency", Tag: tagData, Response: contract.TimeseriesResponse{}})
 	get("/latency-matrix", 60*time.Second, matrixParams, a.latencyMatrix, httpx.Doc{Summary: "Latency between regions: nodes of one continent to targets in another", Tag: tagData, Response: LatencyMatrix{}})
 	explore.Get("/measurements", a.measurements, httpx.Doc{Summary: "Explore: aggregated measurements grouped by whitelisted dimensions, as JSON or CSV", Tag: tagData,
-		Query: exploreParams, Response: ExploreResult{}})
+		Query: exploreParams, Sort: exploreSortValues, SortDefault: "-measurements", Response: ExploreResult{}})
 
-	get("/incidents", 15*time.Second, incidentListParams, a.incidentList, httpx.Doc{Summary: "Public incidents", Tag: tagIncidents, Response: []contract.IncidentSummary{}})
+	get("/incidents", 15*time.Second, incidentListParams, a.incidentList, httpx.Doc{Summary: "Public incidents", Tag: tagIncidents,
+		Sort: incidentSorts.Values(), SortDefault: incidentSorts.Default, Response: []contract.IncidentSummary{}})
 	get("/incidents/{id}", 15*time.Second, nil, a.incidentDetail, httpx.Doc{Summary: "One public incident by ID or public ID", Tag: tagIncidents, Response: contract.IncidentDetail{}})
 	data.Get("/incidents.rss", a.incidentRSS, httpx.Doc{Summary: "Public incidents as RSS feed", Tag: tagIncidents, Produces: "application/rss+xml"})
 
 	get("/countries", 30*time.Second, nil, a.countries, httpx.Doc{Summary: "Countries with nodes or measurements", Tag: tagRegistry, Response: []contract.CountrySummary{}})
 	get("/countries/{code}", 30*time.Second, nil, a.countryDetail, httpx.Doc{Summary: "One country: regions, providers, DNS, incidents", Tag: tagRegistry, Response: contract.CountryDetail{}})
-	get("/networks", 30*time.Second, networkListParams, a.networks, httpx.Doc{Summary: "Networks (autonomous systems), searchable", Tag: tagRegistry, Response: []contract.NetworkSummary{}})
+	get("/networks", 30*time.Second, networkListParams, a.networks, httpx.Doc{Summary: "Networks (autonomous systems), searchable", Tag: tagRegistry,
+		Sort: networkSortDoc.Values(), SortDefault: networkSortDoc.Default, Response: []contract.NetworkSummary{}})
 	get("/networks/{asn}", 30*time.Second, nil, a.networkDetail, httpx.Doc{Summary: "One network: IP versions, routing events, incidents", Tag: tagRegistry, Response: contract.NetworkDetail{}})
-	get("/ixps", 60*time.Second, pageParams, a.ixpList, httpx.Doc{Summary: "Internet exchange points of the registry with observations", Tag: tagRegistry, Response: []RegistryEntity{}})
+	get("/ixps", 60*time.Second, ixpListParams, a.ixpList, httpx.Doc{Summary: "Internet exchange points of the registry with observations", Tag: tagRegistry,
+		Sort: ixpSorts.Values(), SortDefault: ixpSorts.Default, Response: []RegistryEntity{}})
 	get("/ixps/{slug}", 60*time.Second, nil, a.ixpDetail, httpx.Doc{Summary: "One Internet exchange point with observations", Tag: tagRegistry, Response: RegistryEntity{}})
 
-	get("/dns", 30*time.Second, pageParams, a.targetList(dnsListCategories), httpx.Doc{Summary: "DNS resolvers, root servers and TLD servers", Tag: tagTargets, Response: []contract.TargetStats{}})
+	get("/dns", 30*time.Second, targetListParams, a.targetList(dnsListCategories), httpx.Doc{Summary: "DNS resolvers, root servers and TLD servers", Tag: tagTargets,
+		Sort: targetSorts.Values(), SortDefault: targetSorts.Default, Response: []contract.TargetStats{}})
 	get("/dns/{slug}", 30*time.Second, nil, a.targetDetail(dnsDetailCategories), httpx.Doc{Summary: "One DNS target", Tag: tagTargets, Response: contract.TargetDetail{}})
 	get("/cloud", 30*time.Second, nil, a.cloud, httpx.Doc{Summary: "Cloud providers with their regions", Tag: tagTargets, Response: []CloudProvider{}})
-	get("/services", 30*time.Second, pageParams, a.targetList(serviceCategories), httpx.Doc{Summary: "Monitored services", Tag: tagTargets, Response: []contract.TargetStats{}})
+	get("/services", 30*time.Second, targetListParams, a.targetList(serviceCategories), httpx.Doc{Summary: "Monitored services", Tag: tagTargets,
+		Sort: targetSorts.Values(), SortDefault: targetSorts.Default, Response: []contract.TargetStats{}})
 	get("/targets/{slug}", 30*time.Second, nil, a.targetDetail(nil), httpx.Doc{Summary: "One public target", Tag: tagTargets, Response: contract.TargetDetail{}})
 
 	get("/routing/events", 15*time.Second, routingEventParams, a.routingList, httpx.Doc{Summary: "Notable routing events", Tag: tagRouting, Response: []contract.RoutingEventSummary{}})

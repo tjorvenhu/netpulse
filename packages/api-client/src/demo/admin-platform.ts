@@ -499,6 +499,14 @@ function findRelease(ctx: Ctx, s: PlatformState): Release {
   return release;
 }
 
+/** The ranks the server sorts by, not the alphabet. */
+const RELEASE_CHANNEL_ORDER = ['stable', 'beta', 'canary'];
+const ROLLOUT_STATUS_ORDER = ['draft', 'running', 'paused', 'completed', 'aborted'];
+
+function rank(order: readonly string[], value: string): number {
+  return order.indexOf(value) + 1;
+}
+
 function listReleases(ctx: Ctx): Reply<Release[]> {
   const s = state(ctx.world);
   const items = s.releases.map((release) => withCounts(ctx.world, s, release));
@@ -508,6 +516,8 @@ function listReleases(ctx: Ctx): Reply<Release[]> {
       status: (item, values) => oneOf(item.status, values),
     },
     search: (item) => [item.version, item.notes],
+    sortable: ['released_at', 'created_at', 'channel', 'status', 'min_protocol', 'nodes'],
+    sort: { channel: (item) => rank(RELEASE_CHANNEL_ORDER, item.channel) },
     defaultSort: '-released_at',
   });
 }
@@ -639,16 +649,24 @@ function releaseAvailable(s: PlatformState, id: string): Release {
 }
 
 function listRollouts(ctx: Ctx): Reply<Rollout[]> {
+  const s = state(ctx.world);
+  const releasedAt = new Map(s.releases.map((release) => [release.id, release.released_at]));
   return listReply(
-    state(ctx.world).rollouts.map((rollout) => withGroup(ctx, rollout)),
+    s.rollouts.map((rollout) => withGroup(ctx, rollout)),
     ctx.query,
     {
-    filters: {
-      status: (item, values) => oneOf(item.status, values),
-      release: (item, values) => oneOf(item.release_id, values),
-      group: (item, values) => oneOf(item.group_id, values),
-    },
-    defaultSort: '-created_at',
+      filters: {
+        status: (item, values) => oneOf(item.status, values),
+        release: (item, values) => oneOf(item.release_id, values),
+        group: (item, values) => oneOf(item.group_id, values),
+      },
+      sortable: ['created_at', 'started_at', 'finished_at', 'status', 'percent', 'max_failure_pct', 'release', 'group'],
+      sort: {
+        status: (item) => rank(ROLLOUT_STATUS_ORDER, item.status),
+        release: (item) => releasedAt.get(item.release_id) ?? null,
+        group: (item) => item.group_name,
+      },
+      defaultSort: '-created_at',
     },
   );
 }

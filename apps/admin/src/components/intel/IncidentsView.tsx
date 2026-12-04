@@ -54,6 +54,9 @@ export function incidentHref(incident: { public_id: string; id: string }): strin
   return `/incidents/${encodeURIComponent(incident.public_id || incident.id)}`;
 }
 
+/** The order of the server without ?sort=, which the first page from the server component has. */
+const INCIDENT_DEFAULT_SORT = { id: 'started_at', desc: true };
+
 function toParams(q: string, filters: Record<string, string[]>): AdminIncidentListParams {
   return {
     q: q || undefined,
@@ -79,20 +82,26 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
 
   const { table, list } = useListTable(
     'admin/incidents',
-    (client, request, signal) => client.admin.incidents.list({ ...params, ...request }, { signal }),
-    { initial, params },
+    (client, request, signal) =>
+      client.admin.incidents.list(
+        { ...params, ...request, sort: request.sort as AdminIncidentListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: INCIDENT_DEFAULT_SORT },
   );
 
   const columns = useMemo<DataTableColumn<AdminIncident>[]>(
     () => [
       {
         id: 'severity',
+        sortable: true,
         header: t('intel.incidents.columns.severity'),
         cell: (row) => <SeverityLabel severity={row.severity} />,
         width: 130,
       },
       {
         id: 'public_id',
+        sortable: true,
         header: t('intel.incidents.columns.id'),
         cell: (row) => (
           <Link href={incidentHref(row)} variant="quiet" mono>
@@ -104,6 +113,7 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
       },
       {
         id: 'title',
+        sortable: true,
         header: t('intel.incidents.columns.title'),
         accessor: (row) => row.title,
         hideable: false,
@@ -112,12 +122,14 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
       },
       {
         id: 'status',
+        sortable: true,
         header: t('intel.incidents.columns.status'),
         cell: (row) => <IncidentStatusText status={row.status} />,
         width: 150,
       },
       {
         id: 'category',
+        sortable: true,
         header: t('intel.incidents.columns.category'),
         accessor: (row) => word('state.category', row.category),
         width: 200,
@@ -143,6 +155,7 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
       },
       {
         id: 'confidence',
+        sortable: true,
         header: t('intel.incidents.columns.confidence'),
         cell: (row) => <Value value={row.confidence} unit="ratio" />,
         align: 'end',
@@ -151,12 +164,14 @@ export function IncidentsView({ initial, problem, initialFilters = {} }: Inciden
       },
       {
         id: 'started_at',
+        sortable: true,
         header: t('intel.incidents.columns.started'),
         cell: (row) => <TimeAgo at={row.started_at} />,
         width: 140,
       },
       {
         id: 'updated_at',
+        sortable: true,
         header: t('intel.incidents.columns.updated'),
         cell: (row) => <TimeAgo at={row.updated_at} />,
         width: 140,

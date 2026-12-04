@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 
-import type { Envelope, TargetStats } from '@netpulse/api-client';
+import type { Envelope, PublicTargetSortField, TargetStats } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import { useFormatters } from '@netpulse/i18n/react';
 import { DataTable, NoData, StatusText, Value, type DataTableColumn } from '@netpulse/ui';
@@ -10,6 +10,14 @@ import { DataTable, NoData, StatusText, Value, type DataTableColumn } from '@net
 import { useT } from '@/i18n/client';
 
 export type TargetListKind = 'dns' | 'services';
+
+type PublicTargetSort = PublicTargetSortField | `-${PublicTargetSortField}`;
+
+/**
+ * The order of the API without ?sort=. A paged list sorts on the server by name, category or
+ * provider; the measured values are read after paging and sort only in a static list.
+ */
+const DEFAULT_SORT = { id: 'name', desc: false };
 
 export interface TargetTableProps {
   'aria-label': string;
@@ -50,19 +58,22 @@ export function TargetTable({
   const paged = rows === undefined;
   const { table } = useListTable(
     `public/${kind}`,
-    (api, request, signal) =>
-      kind === 'dns' ? api.public.dns.list(request, { signal }) : api.public.services.list(request, { signal }),
-    { initial, enabled: paged, defaultSort: null },
+    (api, request, signal) => {
+      const params = { ...request, sort: request.sort as PublicTargetSort };
+      return kind === 'dns' ? api.public.dns.list(params, { signal }) : api.public.services.list(params, { signal });
+    },
+    { initial, enabled: paged, defaultSort: DEFAULT_SORT },
   );
 
   const columns = useMemo<DataTableColumn<TargetStats>[]>(
     () => [
-      { id: 'name', header: t('data.target.name'), accessor: (row) => row.name, sortable: !paged, width: 230, hideable: false },
+      { id: 'name', header: t('data.target.name'), accessor: (row) => row.name, sortable: true, width: 230, hideable: false },
       { id: 'host_display', header: t('data.target.host'), accessor: (row) => row.host_display, mono: true, width: 200 },
       {
         id: 'category',
         header: t('data.target.category'),
         accessor: (row) => t(`state.targetCategory.${row.category}`),
+        sortable: true,
         width: 170,
         defaultHidden: hideCategory,
       },
@@ -71,6 +82,7 @@ export function TargetTable({
         header: t('data.target.provider'),
         accessor: (row) => row.provider,
         cell: (row) => row.provider ?? <NoData />,
+        sortable: true,
         width: 160,
         defaultHidden: true,
       },

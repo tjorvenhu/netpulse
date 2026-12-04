@@ -60,6 +60,7 @@ erDiagram
   organizations ||--o{ organization_invitations : invites
   organizations ||--o{ api_keys : owns
   users ||--o{ audit_logs : acts
+  users ||--o{ user_saved_views : saves
   users {
     uuid id PK
     citext email UK
@@ -113,6 +114,14 @@ erDiagram
     text entity_id
     inet ip
   }
+  user_saved_views {
+    uuid id PK
+    uuid user_id FK
+    text scope
+    text name
+    jsonb query
+    timestamptz updated_at
+  }
   controller_keys {
     text key_id PK
     bytea public_key
@@ -148,6 +157,13 @@ erDiagram
   resumes. `cutoff` limits the deletion to rows up to that time (null: all rows). At most one
   open request per node and per network scope (partial unique indexes). Procedure:
   `../privacy.md`, "Deleting stored measurements".
+- `user_saved_views` (0015) holds the saved views of website accounts
+  (`/api/v1/me/saved-views`). `scope` is `explore` today, `query` is a JSON object of the tool's
+  query parameters (keys checked per scope by the API, at most 8 KiB). At most 50 views per
+  account, one name per account and scope without regard to case (unique index on
+  `(user_id, scope, lower(name))`). The rows go with the account (`ON DELETE CASCADE`) and are in
+  the account export (`website_saved_views`). The views of the operations center stay in
+  `saved_views` (0001): they can be shared between operators, these never leave the account.
 - `users.public_profile` and `users.public_handle` exist in 0001 but are not used. Public
   identity lives in `contributor_profiles` (0008).
 

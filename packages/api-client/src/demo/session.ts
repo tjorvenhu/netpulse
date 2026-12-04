@@ -34,6 +34,7 @@ import {
   type Reply,
 } from './http';
 import { DAY, HOUR, iso, MINUTE, rngFor } from './rng';
+import { userSavedViewsOf } from './user-saved-views';
 
 const MAX_AGE_SEC = 8 * 3600;
 
@@ -478,6 +479,7 @@ export function webExport(ctx: Ctx): Reply<Export> {
       notification_channels: [],
       notification_rules: [],
       saved_views: [],
+      website_saved_views: userSavedViewsOf(ctx.world),
       audit_log: [],
       audit_log_truncated: false,
     },
