@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { settle } from '@netpulse/api-client';
+import { settle, type IncidentExternalSignal } from '@netpulse/api-client';
 import {
   CoverageLine,
   DefinitionList,
@@ -41,6 +41,12 @@ function localizedStatements(
   return new Map(english.map((text, index) => [text, renderText(t, texts?.[index], text)]));
 }
 
+/** The network or country a signal of another observatory names. */
+function signalScope(signal: IncidentExternalSignal): string {
+  if (signal.asn !== null) return `AS${signal.asn}${signal.scope_name ? ` ${signal.scope_name}` : ''}`;
+  return signal.scope_name || signal.country || signal.scope_type;
+}
+
 /** One incident: what was measured, what might explain it, and how it developed. */
 export default async function IncidentPage({ params }: Props) {
   const { id } = await params;
@@ -60,6 +66,8 @@ export default async function IncidentPage({ params }: Props) {
   const incident = result.envelope.data;
   const { analysis } = incident;
   const demo = result.envelope.meta.demo === true;
+  // Signals of other observatories are shown only with the attribution their terms require.
+  const signals = (incident.external_signals ?? []).filter((signal) => signal.attribution.trim() !== '');
   const title = renderText(t, incident.title_text, incident.title);
   const statements = new Map([
     ...localizedStatements(t, analysis.observations, analysis.observations_text),
@@ -247,6 +255,44 @@ export default async function IncidentPage({ params }: Props) {
                     <span className={styles.quiet}>{entry.status}</span>
                   </li>
                 ))}
+              </ul>
+            </Section>
+          ) : null}
+
+          {signals.length > 0 ? (
+            <Section title={t('incidents.detail.signals')} description={t('incidents.detail.signalsHint')}>
+              <ul className={styles.signals}>
+                {signals.map((signal) => {
+                  const what = t(
+                    signal.signal_type === 'traffic_anomaly'
+                      ? 'incidents.detail.signalType.traffic_anomaly'
+                      : 'incidents.detail.signalType.outage',
+                  );
+                  const heading = `${signal.source}: ${what}, ${signalScope(signal)}`;
+                  return (
+                    <li key={`${signal.source_id}-${signal.started_at}-${signal.scope_type}-${signal.asn ?? signal.country ?? ''}`}>
+                      {signal.url ? <Link href={signal.url}>{heading}</Link> : <span>{heading}</span>}
+                      <span className={styles.quiet}>
+                        {signal.ended_at
+                          ? t('incidents.detail.signalRange', {
+                              from: fmt.stamp(signal.started_at),
+                              to: fmt.stamp(signal.ended_at),
+                            })
+                          : t('incidents.detail.signalSince', { time: fmt.stamp(signal.started_at) })}
+                      </span>
+                      <small className={styles.attribution}>
+                        {signal.attribution}{' '}
+                        {signal.license_url ? (
+                          <Link href={signal.license_url} variant="quiet">
+                            {t('incidents.detail.signalLicense', { license: signal.license })}
+                          </Link>
+                        ) : (
+                          t('incidents.detail.signalLicense', { license: signal.license })
+                        )}
+                      </small>
+                    </li>
+                  );
+                })}
               </ul>
             </Section>
           ) : null}

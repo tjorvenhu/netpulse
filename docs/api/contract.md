@@ -154,6 +154,18 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
   `feed_degraded` `{name}`; `component_down`, `component_degraded` `{name, detail}`. A client that
   does not know a code shows `title` and `detail`.
 
+### Signals of other observatories on incidents
+
+`IncidentDetail.external_signals` (additive, `IncidentExternalSignal[]`) lists the outage signals
+of external observatories (IODA, Cloudflare Radar) that the correlator linked to the incident as
+supporting evidence: source, signal type, scope (network or country), start, end (null while
+ongoing), link, `license`, `license_url` and `attribution`. A client shows a signal only together
+with its attribution and license. The public API leaves out signals of sources that are switched
+off and signals without attribution, and the evidence rows that name them. A signal never opens an
+incident and is never a confirmed cause. `AdminIncidentDetail.external_signals` lists all linked
+signals with `public` (false when the public page leaves the signal out). Clients of servers
+before the field existed treat it as empty.
+
 ### Generated sentences as keys
 
 The server writes incident titles, summaries, observations and hypotheses and the summaries of

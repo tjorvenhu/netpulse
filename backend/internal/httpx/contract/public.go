@@ -250,6 +250,9 @@ type IncidentDetail struct {
 	Entities       []IncidentEntity         `json:"entities"`
 	Charts         []Series                 `json:"charts"`
 	ExternalStatus []IncidentExternalStatus `json:"external_status"`
+	// ExternalSignals are the outage signals of external observatories that
+	// support the incident. Always with attribution and license.
+	ExternalSignals []IncidentExternalSignal `json:"external_signals"`
 	// SummaryText is Summary as a key with params, null when there is none.
 	SummaryText *LocalizedText `json:"summary_text,omitempty"`
 }
@@ -298,6 +301,28 @@ type IncidentExternalStatus struct {
 	Status    string `json:"status"`
 	URL       string `json:"url"`
 	UpdatedAt Time   `json:"updated_at"`
+}
+
+// IncidentExternalSignal is an outage signal of an external observatory
+// (IODA, Cloudflare Radar) linked to an incident as supporting evidence. It is
+// never shown without Attribution and License: the terms of the source
+// require them.
+type IncidentExternalSignal struct {
+	Source      string  `json:"source"`    // name of the source
+	SourceID    string  `json:"source_id"` // ioda, cloudflare_radar
+	SignalType  string  `json:"signal_type"`
+	ScopeType   string  `json:"scope_type"`
+	ScopeName   string  `json:"scope_name"`
+	Country     *string `json:"country"`
+	ASN         *int64  `json:"asn"`
+	Title       string  `json:"title"`
+	Status      string  `json:"status"`
+	StartedAt   Time    `json:"started_at"`
+	EndedAt     *Time   `json:"ended_at"`
+	URL         string  `json:"url"`
+	License     string  `json:"license"`
+	LicenseURL  string  `json:"license_url"`
+	Attribution string  `json:"attribution"`
 }
 
 type IncidentEvent struct {

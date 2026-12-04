@@ -124,6 +124,26 @@ func TestIncidentsRead(t *testing.T) {
 	if ext := d["external_status"].([]any); len(ext) != 1 || obj(ext[0])["provider"] != "Quad9" {
 		t.Fatalf("external status: %v", d["external_status"])
 	}
+	if sig, ok := d["external_signals"].([]any); !ok || len(sig) != 0 {
+		t.Fatalf("external signals without any: %v", d["external_signals"])
+	}
+	// A signal of a source that is switched off is listed for operators,
+	// marked as not public.
+	sigID := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO external_sources (id, name, kind, license, attribution, enabled)
+		VALUES ('cloudflare_radar', 'Cloudflare Radar', 'outage', 'CC BY-NC 4.0', 'Source: Cloudflare Radar (CC BY-NC 4.0)', false)`)
+	e.exec(`INSERT INTO external_signals (id, source_id, external_id, signal_type, scope_type, asn, started_at, license, attribution)
+		VALUES ($1, 'cloudflare_radar', 'r-1', 'outage', 'asn', 64500, now() - interval '1 hour', 'CC BY-NC 4.0', 'Source: Cloudflare Radar (CC BY-NC 4.0)')`, sigID)
+	e.exec(`INSERT INTO incident_evidence (id, incident_id, kind, classification, summary, data)
+		VALUES ($1, $2, 'external_status', 'observation', 'Cloudflare Radar reports an outage for AS64500.',
+			jsonb_build_object('anomaly_kind', 'external_signal', 'signal_id', $3::text))`, uuid.Must(uuid.NewV7()), main.ID, sigID.String())
+	withSignal := data(c.must(200, "GET", "/incidents/"+main.ID.String(), nil))
+	if sig := withSignal["external_signals"].([]any); len(sig) != 1 || obj(sig[0])["public"] != false || obj(sig[0])["source"] != "Cloudflare Radar" ||
+		obj(sig[0])["attribution"] != "Source: Cloudflare Radar (CC BY-NC 4.0)" || obj(sig[0])["asn"] != 64500.0 {
+		t.Fatalf("external signals: %v", withSignal["external_signals"])
+	}
+	e.exec(`DELETE FROM incident_evidence WHERE data ? 'signal_id'`)
+	e.exec(`DELETE FROM external_sources WHERE id = 'cloudflare_radar'`)
 	if targets := d["affected_targets"].([]any); len(targets) != 1 || targets[0] != e.world.Target("quad9-dns").ID.String() {
 		t.Fatalf("affected targets: %v", d["affected_targets"])
 	}

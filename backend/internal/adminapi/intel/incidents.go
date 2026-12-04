@@ -92,6 +92,9 @@ type AdminIncidentDetail struct {
 	Entities       []contract.IncidentEntity         `json:"entities"`
 	Charts         []contract.Series                 `json:"charts"`
 	ExternalStatus []contract.IncidentExternalStatus `json:"external_status"`
+	// ExternalSignals are the signals of external observatories linked as
+	// evidence, also those the public page leaves out.
+	ExternalSignals []AdminIncidentSignal `json:"external_signals"`
 	// Anomalies are the anomalies attached to the incident, newest first.
 	Anomalies []Anomaly `json:"anomalies"`
 	// ChartsAvailable is false when the measurement store could not be asked:
@@ -99,6 +102,15 @@ type AdminIncidentDetail struct {
 	ChartsAvailable bool `json:"charts_available"`
 	// SummaryText is Summary as a key with params, null when there is none.
 	SummaryText *contract.LocalizedText `json:"summary_text,omitempty"`
+}
+
+// AdminIncidentSignal is an external signal of an incident with the reason
+// the public page would leave it out.
+type AdminIncidentSignal struct {
+	contract.IncidentExternalSignal
+	// Public is false when the source is switched off or the signal has no
+	// attribution: the public page does not show it then.
+	Public bool `json:"public"`
 }
 
 // IncidentCreate is the body of POST /incidents.
@@ -380,6 +392,23 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request) error {
 	d.ExternalStatus, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (contract.IncidentExternalStatus, error) {
 		var e contract.IncidentExternalStatus
 		return e, row.Scan(&e.Provider, &e.Title, &e.Status, &e.URL, &e.UpdatedAt)
+	})
+	if err != nil {
+		return err
+	}
+
+	rows, err = pool.Query(ctx, `SELECT src.name, s.source_id, s.signal_type, s.scope_type, s.scope_name, s.country, s.asn, s.title,
+			s.status, s.started_at, s.ended_at, s.url, s.license, src.license_url, s.attribution, src.enabled AND s.attribution <> ''
+		FROM external_signals s JOIN external_sources src ON src.id = s.source_id
+		WHERE s.id::text IN (SELECT e.data->>'signal_id' FROM incident_evidence e WHERE e.incident_id = $1 AND e.data ? 'signal_id')
+		ORDER BY s.started_at, s.id LIMIT 50`, d.ID)
+	if err != nil {
+		return err
+	}
+	d.ExternalSignals, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (AdminIncidentSignal, error) {
+		var x AdminIncidentSignal
+		return x, row.Scan(&x.Source, &x.SourceID, &x.SignalType, &x.ScopeType, &x.ScopeName, &x.Country, &x.ASN, &x.Title,
+			&x.Status, &x.StartedAt, &x.EndedAt, &x.URL, &x.License, &x.LicenseURL, &x.Attribution, &x.Public)
 	})
 	if err != nil {
 		return err

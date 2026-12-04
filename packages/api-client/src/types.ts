@@ -383,6 +383,35 @@ export interface IncidentDetail extends IncidentSummary {
   entities: { type: "country" | "region" | "asn" | "provider" | "target" | "entity" | "prefix"; id: string; label: string; role: "affected" | "suspected_origin" | "related" }[];
   charts: Series[];
   external_status: { provider: string; title: string; status: string; url: string; updated_at: string }[];
+  /**
+   * Outage signals of external observatories (IODA, Cloudflare Radar) linked as supporting
+   * evidence. Show each one only together with `attribution` and `license`. Absent on servers
+   * before the field existed: treat as empty.
+   */
+  external_signals?: IncidentExternalSignal[];
+}
+
+/** An outage signal of an external observatory for a network or a country. Never an incident on its own. */
+export interface IncidentExternalSignal {
+  /** Name of the source. */
+  source: string;
+  source_id: string;
+  signal_type: "outage" | "traffic_anomaly" | (string & {});
+  /** Scope at the source: country, region, asn, asn_region. */
+  scope_type: string;
+  scope_name: string;
+  country: string | null;
+  asn: number | null;
+  title: string;
+  status: string;
+  started_at: string;
+  /** null while the source reports it as ongoing. */
+  ended_at: string | null;
+  url: string;
+  license: string;
+  license_url: string;
+  /** Required by the terms of the source wherever the signal is shown. */
+  attribution: string;
 }
 
 export interface IncidentEvent {

@@ -78,6 +78,7 @@ func TestPublicAPI(t *testing.T) {
 		{"CacheAndRateLimit", testCacheAndRateLimit},
 		{"APIKeyScopes", testAPIKeyScopes},
 		{"Incidents", testIncidents},
+		{"IncidentSignals", testIncidentSignals},
 		{"Explore", testExplore},
 		{"Coverage", testCoverage},
 		{"Registry", testRegistry},

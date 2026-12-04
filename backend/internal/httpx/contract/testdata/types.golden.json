@@ -446,6 +446,7 @@
     "entities.role",
     "entities.type",
     "evidence",
+    "external_signals",
     "external_status",
     "external_status.provider",
     "external_status.status",
@@ -483,6 +484,23 @@
     "id",
     "kind",
     "summary"
+  ],
+  "IncidentExternalSignal": [
+    "asn",
+    "attribution",
+    "country",
+    "ended_at",
+    "license",
+    "license_url",
+    "scope_name",
+    "scope_type",
+    "signal_type",
+    "source",
+    "source_id",
+    "started_at",
+    "status",
+    "title",
+    "url"
   ],
   "IncidentSummary": [
     "affected_asns",

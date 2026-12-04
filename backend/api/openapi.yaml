@@ -354,6 +354,10 @@ components:
           items:
             $ref: '#/components/schemas/AdminIncidentEvidence'
           type: array
+        external_signals:
+          items:
+            $ref: '#/components/schemas/AdminIncidentSignal'
+          type: array
         external_status:
           items:
             $ref: '#/components/schemas/IncidentExternalStatus'
@@ -428,6 +432,7 @@ components:
         - detected_at
         - entities
         - evidence
+        - external_signals
         - external_status
         - id
         - impact
@@ -518,6 +523,66 @@ components:
         - kind
         - summary
         - weight
+      type: object
+    AdminIncidentSignal:
+      properties:
+        asn:
+          type:
+            - integer
+            - "null"
+        attribution:
+          type: string
+        country:
+          type:
+            - string
+            - "null"
+        ended_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        license:
+          type: string
+        license_url:
+          type: string
+        public:
+          type: boolean
+        scope_name:
+          type: string
+        scope_type:
+          type: string
+        signal_type:
+          type: string
+        source:
+          type: string
+        source_id:
+          type: string
+        started_at:
+          format: date-time
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+      required:
+        - asn
+        - attribution
+        - country
+        - ended_at
+        - license
+        - license_url
+        - public
+        - scope_name
+        - scope_type
+        - signal_type
+        - source
+        - source_id
+        - started_at
+        - status
+        - title
+        - url
       type: object
     AdminIncidentsSummary:
       properties:
@@ -4070,6 +4135,10 @@ components:
           items:
             $ref: '#/components/schemas/IncidentEvidence'
           type: array
+        external_signals:
+          items:
+            $ref: '#/components/schemas/IncidentExternalSignal'
+          type: array
         external_status:
           items:
             $ref: '#/components/schemas/IncidentExternalStatus'
@@ -4128,6 +4197,7 @@ components:
         - detected_at
         - entities
         - evidence
+        - external_signals
         - external_status
         - id
         - impact
@@ -4223,6 +4293,63 @@ components:
         - id
         - kind
         - summary
+      type: object
+    IncidentExternalSignal:
+      properties:
+        asn:
+          type:
+            - integer
+            - "null"
+        attribution:
+          type: string
+        country:
+          type:
+            - string
+            - "null"
+        ended_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        license:
+          type: string
+        license_url:
+          type: string
+        scope_name:
+          type: string
+        scope_type:
+          type: string
+        signal_type:
+          type: string
+        source:
+          type: string
+        source_id:
+          type: string
+        started_at:
+          format: date-time
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+      required:
+        - asn
+        - attribution
+        - country
+        - ended_at
+        - license
+        - license_url
+        - scope_name
+        - scope_type
+        - signal_type
+        - source
+        - source_id
+        - started_at
+        - status
+        - title
+        - url
       type: object
     IncidentExternalStatus:
       properties:
