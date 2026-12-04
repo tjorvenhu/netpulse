@@ -21,7 +21,7 @@ Without `NETPULSE_TEST_E2E=1` the test skips itself, so `go test ./...` stays fa
 | `NETPULSE_E2E_SKIP_BUILD=1` | use the images `netpulse-e2e-{server,agent,target}:local` as they are |
 | `NETPULSE_E2E_KEEP=1` | leave the stack running at the end (the log names the `down -v` command) |
 
-Duration: about 13 to 15 minutes with built images (see "Measured runs" below). The first build
+Duration: about 14 to 15 minutes with built images (see "Measured runs" below). The first build
 pulls `golang:1.27-alpine`, `golang:1.27`, `distroless/static` and the store images, and
 downloads the Go modules of server and agent.
 
@@ -101,3 +101,16 @@ All external feeds of the server are off (`NETPULSE_GEOIP_AUTO_DOWNLOAD`, `NETPU
   report records the rule (`details.rule`) of the anomaly. Detection against a learned baseline
   is covered by the scenario tests in `backend/internal/incidents`.
 - `warmup_sec` is lowered so that the new nodes count as reliable observers.
+
+## Measured runs
+
+Two complete runs on Windows 11 with Docker Desktop, images already built:
+
+| Run | Total | Stack up | Measurements | Outage to confirmed incident | Restart to resolved | Offline detected after stop |
+|---|---|---|---|---|---|---|
+| 1 | 848 s | 21 s | 88, all successful | 4 min 29 s | 4 min 7 s | 44 s |
+| 2 | 853 s | 18 s | 141, all successful | 4 min 7 s | 4 min 25 s | 47 s |
+
+Most of the time is waiting: about 2 minutes for the first rollups, about 4 minutes from the
+outage to the confirmed incident (detector window plus confirmation time), about 4 minutes from
+the restart to `resolved` (recovery and monitoring time).
