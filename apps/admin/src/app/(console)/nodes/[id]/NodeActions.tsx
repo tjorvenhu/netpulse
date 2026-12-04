@@ -84,7 +84,7 @@ function available(node: AdminNodeDetail): Set<ConfirmKind | FormKind> {
   else if (!ended) out.add('quarantine');
   if (!ended) out.add('refreshPlan');
   if (node.role === 'anchor') out.add('makeProbe');
-  else if (node.ownership === 'platform' && !ended) out.add('makeAnchor');
+  else if (!ended) out.add('makeAnchor');
   if ((node.status === 'online' || node.status === 'degraded') && !node.paused) out.add('diagnostic');
   if (node.status !== 'revoked') out.add('revoke');
   if (node.status !== 'retired') out.add('retire');
@@ -273,7 +273,13 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
           if (!isOpen) setConfirm(null);
         }}
         title={confirm ? t(`opsNodes.actions.${confirm}Title`, { name }) : ''}
-        description={confirm ? t(`opsNodes.actions.${confirm}Text`) : undefined}
+        description={
+          confirm === 'makeAnchor' && node.ownership !== 'platform'
+            ? `${t('opsNodes.actions.makeAnchorText')} ${t('opsNodes.actions.makeAnchorForeignText')}`
+            : confirm
+              ? t(`opsNodes.actions.${confirm}Text`)
+              : undefined
+        }
         confirmLabel={confirm ? label(confirm) : ''}
         tone={confirm && DANGER.has(confirm) ? 'danger' : 'default'}
         reason={

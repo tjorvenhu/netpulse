@@ -230,6 +230,8 @@ export const opsNodes = {
     makeAnchor: 'Make anchor',
     makeAnchorTitle: 'Make {name} an anchor?',
     makeAnchorText: 'Anchors take part in every plan as reference points.',
+    makeAnchorForeignText:
+      'The node does not belong to the platform. It keeps its ownership, and public pages still show it only inside a grid cell, not as an anchor with a city. Agree on the role with its operator.',
     makeProbe: 'Make probe',
     makeProbeTitle: 'Make {name} a probe?',
     makeProbeText: 'The node no longer serves as a reference point.',
@@ -275,7 +277,7 @@ export const opsNodes = {
     rate: 'Per min',
     trust: 'Trust',
     emptyTitle: 'No anchors',
-    emptyText: 'Make a platform node an anchor on its detail page.',
+    emptyText: 'Make a node an anchor on its detail page.',
     emptyFiltered: 'No anchor matches the search and filters.',
   },
 

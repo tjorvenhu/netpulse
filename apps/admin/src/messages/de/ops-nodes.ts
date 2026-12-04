@@ -229,6 +229,8 @@ export const opsNodes = {
     makeAnchor: 'Zum Anker machen',
     makeAnchorTitle: '{name} zum Anker machen?',
     makeAnchorText: 'Anker nehmen als Bezugspunkte an jedem Plan teil.',
+    makeAnchorForeignText:
+      'Der Knoten gehört nicht der Plattform. Er bleibt in seinem Betrieb, und öffentlich erscheint er weiter nur in einer Rasterzelle, nicht als Anker mit Stadt. Klären Sie die Rolle mit seinem Betreiber.',
     makeProbe: 'Zur Sonde machen',
     makeProbeTitle: '{name} zur Sonde machen?',
     makeProbeText: 'Der Knoten dient nicht mehr als Bezugspunkt.',
@@ -274,7 +276,7 @@ export const opsNodes = {
     rate: 'Pro Min.',
     trust: 'Vertrauen',
     emptyTitle: 'Keine Anker',
-    emptyText: 'Machen Sie einen Plattformknoten auf seiner Detailseite zum Anker.',
+    emptyText: 'Machen Sie einen Knoten auf seiner Detailseite zum Anker.',
     emptyFiltered: 'Kein Anker passt zu Suche und Filtern.',
   },
 
