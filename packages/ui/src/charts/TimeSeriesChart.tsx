@@ -2,7 +2,15 @@
 
 import type { Series, TimeseriesResponse } from '@netpulse/api-client/types';
 import { useFormatters, useSharedT } from '@netpulse/i18n/react';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react';
 import type uPlot from 'uplot';
 
 import { DemoTag } from '../components/Demo/DemoTag';
@@ -80,6 +88,8 @@ const FALLBACK_WIDTH = 640;
 // Distance between the tick labels and the plot. The unit above an axis lines up with its labels.
 const AXIS_GAP = 6;
 const ZONES = ['utc', 'local'] as const;
+
+const subscribeNever = () => () => {};
 const KEY_MOVES: Record<string, CursorMove> = {
   ArrowLeft: 'previous',
   ArrowRight: 'next',
@@ -139,7 +149,10 @@ export function TimeSeriesChart({
   );
 
   const [innerZone, setInnerZone] = useState<ChartTimeZone>(defaultTimeZone);
-  const zone = timeZone ?? innerZone;
+  // The zone of the server is not the zone of the browser: local times only after hydration,
+  // UTC on the server and in the first render, or the hydration fails.
+  const inBrowser = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const zone = inBrowser ? (timeZone ?? innerZone) : 'utc';
   const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [hover, setHover] = useState<PlotHover | null>(null);
   const [zoomed, setZoomed] = useState(false);
