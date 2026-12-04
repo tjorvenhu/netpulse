@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { buildQuery, type Range, type TimeseriesMetric, type TimeseriesResponse } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
+import { localizeTitles } from '@netpulse/i18n';
 import { CoverageLine, EmptyState, ErrorState, Freshness, Panel, SegmentedControl, Select } from '@netpulse/ui';
 import { TimeSeriesChart } from '@netpulse/ui/charts';
 
@@ -72,7 +73,7 @@ export function SeriesTab({ scope }: { scope: Scope }) {
           <TimeSeriesChart
             aria-label={t('explore.series.chartLabel', { metric: t(`explore.metrics.${metric}`) })}
             series={data?.series ?? EMPTY_SERIES}
-            annotations={data?.annotations}
+            annotations={data ? localizeTitles(t, data.annotations) : undefined}
             loading={isLoading || isValidating}
             height={300}
             showNoDataBand

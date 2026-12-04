@@ -10,6 +10,7 @@ import type {
   Severity,
 } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
+import { renderText } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
   DataTable,
@@ -125,7 +126,7 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
         header: t('incidents.columns.title'),
         cell: (row) => (
           <Link href={`/incidents/${row.public_id}`} variant="quiet">
-            {row.title}
+            {renderText(t, row.title_text, row.title)}
           </Link>
         ),
         width: 380,

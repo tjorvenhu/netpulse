@@ -119,3 +119,14 @@ export function renderText(
 ): string {
   return tryRenderText(t, text) ?? fallback;
 }
+
+/**
+ * Items with an English `title` and its `title_text` (incidents on charts and on the globe) with
+ * the title in the reader's language.
+ */
+export function localizeTitles<T extends { title: string; title_text?: TextValue | null }>(
+  t: TextTranslator,
+  items: readonly T[],
+): T[] {
+  return items.map((item) => ({ ...item, title: renderText(t, item.title_text, item.title) }));
+}

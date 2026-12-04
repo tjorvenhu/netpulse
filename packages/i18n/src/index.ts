@@ -27,6 +27,7 @@ export {
 } from './format';
 export { sharedMessages, type SharedMessages } from './messages';
 export {
+  localizeTitles,
   renderText,
   tryRenderText,
   type TextParamValue,

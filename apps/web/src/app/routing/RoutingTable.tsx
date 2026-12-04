@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 
 import type { Envelope, Range, RoutingEventSummary, Severity } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
+import { renderText } from '@netpulse/i18n';
 import {
   AsnLabel,
   Button,
@@ -132,7 +133,7 @@ export function RoutingTable({ initial, asn, initialRange }: RoutingTableProps) 
         align: 'end',
         width: 90,
       },
-      { id: 'summary', header: t('routing.columns.summary'), accessor: (row) => row.summary, width: 420 },
+      { id: 'summary', header: t('routing.columns.summary'), accessor: (row) => renderText(t, row.summary_text, row.summary), width: 420 },
     ],
     [t],
   );

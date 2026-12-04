@@ -1,6 +1,7 @@
 'use client';
 
 import type { IncidentSummary, Problem, RoutingEventSummary } from '@netpulse/api-client';
+import { renderText } from '@netpulse/i18n';
 import { useFormatters } from '@netpulse/i18n/react';
 import {
   AsnLabel,
@@ -84,7 +85,7 @@ export function IncidentList({ incidents, loading, problem, onRetry, demo }: Inc
                 <span className={styles.id}>{incident.public_id}</span>
               </div>
               <Link href={`/incidents/${incident.public_id}`} variant="quiet" className={styles.title}>
-                {incident.title}
+                {renderText(t, incident.title_text, incident.title)}
               </Link>
               <p className={styles.meta}>
                 {incident.nodes_observing > 0 ? (
@@ -159,7 +160,7 @@ export function RoutingList({ events, loading, problem, onRetry, demo }: Routing
                   <AsnLabel asn={event.origin_asn} name={event.origin_name} />
                 ) : null}
               </p>
-              <p className={styles.summary}>{event.summary}</p>
+              <p className={styles.summary}>{renderText(t, event.summary_text, event.summary)}</p>
               <p className={styles.meta}>
                 <span>{t('overview.routing.rpki', { state: t(`state.rpki.${event.rpki}`) })}</span>
                 <span>{t('overview.routing.peers', { count: event.peers_seen })}</span>

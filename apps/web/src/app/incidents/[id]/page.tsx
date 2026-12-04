@@ -15,6 +15,7 @@ import {
   Value,
 } from '@netpulse/ui';
 import { TimeSeriesChart } from '@netpulse/ui/charts';
+import { renderText } from '@netpulse/i18n';
 
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
@@ -29,6 +30,15 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   return { title: decodeURIComponent(id) };
+}
+
+/** The observations and hypotheses in the reader's language, by their English sentence. */
+function localizedStatements(
+  t: Parameters<typeof renderText>[0],
+  english: readonly string[],
+  texts: readonly (Parameters<typeof renderText>[1] | null)[] | undefined,
+): Map<string, string> {
+  return new Map(english.map((text, index) => [text, renderText(t, texts?.[index], text)]));
 }
 
 /** One incident: what was measured, what might explain it, and how it developed. */
@@ -50,11 +60,16 @@ export default async function IncidentPage({ params }: Props) {
   const incident = result.envelope.data;
   const { analysis } = incident;
   const demo = result.envelope.meta.demo === true;
+  const title = renderText(t, incident.title_text, incident.title);
+  const statements = new Map([
+    ...localizedStatements(t, analysis.observations, analysis.observations_text),
+    ...localizedStatements(t, analysis.hypotheses, analysis.hypotheses_text),
+  ]);
   const annotations = [
     {
       incident_id: incident.id,
       public_id: incident.public_id,
-      title: incident.title,
+      title,
       severity: incident.severity,
       from: incident.started_at,
       to: incident.resolved_at,
@@ -64,8 +79,8 @@ export default async function IncidentPage({ params }: Props) {
   return (
     <div className="np-page np-stack">
       <PageHeader
-        title={incident.title}
-        description={incident.summary}
+        title={title}
+        description={renderText(t, incident.summary_text, incident.summary)}
         demo={result.envelope.meta.demo}
         actions={
           <Link href="/incidents" variant="quiet">
@@ -90,7 +105,7 @@ export default async function IncidentPage({ params }: Props) {
             {analysis.observations.length > 0 ? (
               <ul className={styles.statements}>
                 {analysis.observations.map((text) => (
-                  <li key={text}>{text}</li>
+                  <li key={text}>{statements.get(text) ?? text}</li>
                 ))}
               </ul>
             ) : (
@@ -108,7 +123,7 @@ export default async function IncidentPage({ params }: Props) {
             <Section title={t('incidents.detail.hypotheses')} description={t('incidents.detail.hypothesesHint')}>
               <ul className={styles.statements} data-kind="hypothesis">
                 {analysis.hypotheses.map((text) => (
-                  <li key={text}>{text}</li>
+                  <li key={text}>{statements.get(text) ?? text}</li>
                 ))}
               </ul>
             </Section>
@@ -148,7 +163,7 @@ export default async function IncidentPage({ params }: Props) {
                       <Tag tone={item.classification === 'confirmed' ? 'info' : 'neutral'}>
                         {t(`incidents.detail.classification.${item.classification}`)}
                       </Tag>
-                      <span data-kind={item.classification}>{item.summary}</span>
+                      <span data-kind={item.classification}>{statements.get(item.summary) ?? item.summary}</span>
                     </span>
                   </li>
                 ))}
