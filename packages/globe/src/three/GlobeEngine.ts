@@ -628,7 +628,7 @@ export class GlobeEngine implements RendererAdapter, Projector {
     // Marks grow a little when zooming in, far less than the map does, and
     // shrink on a small globe (a phone) so that they do not cover it.
     const zoomRatio = REFERENCE_PX_WORLD / this.shared.uPxWorld.value;
-    this.shared.uScale.value = clamp(zoomRatio < 1 ? Math.sqrt(zoomRatio) : zoomRatio ** 0.26, 0.45, 2.1);
+    this.shared.uScale.value = clamp(zoomRatio < 1 ? zoomRatio ** 0.7 : zoomRatio ** 0.26, 0.45, 2.1);
 
     // Detailed coastlines only where a pixel can resolve them; from far away
     // they would be noise. The band between the two limits avoids flicker.

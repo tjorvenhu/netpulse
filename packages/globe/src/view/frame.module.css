@@ -242,7 +242,7 @@
   bottom: calc(100% + var(--np-space-2));
   z-index: 2;
   width: 248px;
-  max-height: min(70cqh, 460px);
+  max-height: min(78cqh, 520px);
   overflow-y: auto;
   padding: var(--np-space-3);
   scrollbar-width: thin;

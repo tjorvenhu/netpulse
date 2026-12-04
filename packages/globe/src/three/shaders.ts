@@ -576,7 +576,8 @@ void main() {
   // Cosine of the angle to the point below the camera, minus that of the
   // horizon: positive on the near side of the globe.
   float camDistance = length(cameraPosition);
-  vFront = dot(normalize(world), cameraPosition) / camDistance - 1.0 / camDistance;
+  // Scaled so that 0 is the horizon and 1 the point below the camera.
+  vFront = (dot(normalize(world), cameraPosition) - 1.0) / (camDistance - 1.0);
   vec4 c = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
   vec4 a = projectionMatrix * modelViewMatrix * vec4(arcPoint(max(t - dt, 0.0)), 1.0);
   vec4 b = projectionMatrix * modelViewMatrix * vec4(arcPoint(min(t + dt, 1.0)), 1.0);
@@ -610,9 +611,9 @@ varying vec4 vParams;
 
 void main() {
   float alpha = 1.0 - smoothstep(vHalf - 0.5, vHalf + 0.5, abs(vSide));
-  // An arc that passes over the horizon fades out instead of looping
-  // around the outside of the globe.
-  alpha *= smoothstep(0.0, 0.1, vFront);
+  // An arc fades out toward the horizon instead of looping around the
+  // outside of the globe.
+  alpha *= smoothstep(0.0, 0.3, vFront);
   // Length along the ground in CSS pixels at the centre of the view. The
   // pattern travels from the measuring side to the target.
   float px = vArc / uPxWorld - uTime * 9.0 * uMotion;

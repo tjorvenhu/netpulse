@@ -85,7 +85,7 @@ function material(vertexShader: string, fragmentShader: string, uniforms: Record
  * of a geometry is replaced.
  */
 function forgetInstanceLimit(geometry: InstancedBufferGeometry): void {
-  (geometry as { _maxInstanceCount?: number })._maxInstanceCount = undefined;
+  delete (geometry as { _maxInstanceCount?: number })._maxInstanceCount;
 }
 
 type Layout = readonly (readonly [name: string, size: number])[];

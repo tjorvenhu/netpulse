@@ -157,7 +157,7 @@ export const Frame = forwardRef<GlobeHandle, FrameProps>(function Frame(props, r
     }
     let x = ax + offset;
     if (x + size[0] > width - 8) x = ax - offset - size[0];
-    let y = ay - size[1] - offset * 0.5;
+    let y = ay - size[1] - offset;
     if (y < 8) y = ay + offset;
     x = Math.max(8, Math.min(width - size[0] - 8, x));
     y = Math.max(8, Math.min(height - size[1] - 8, y));

@@ -87,6 +87,15 @@ export function unwrapRing(ring: readonly (readonly number[])[]): Float64Array {
   return new Float64Array(out);
 }
 
+/**
+ * In the detailed data Antarctica has two rings: the coast and what is left
+ * of the edge along the bottom of the flat map, a loop a hair away from the
+ * pole. The coast alone, closed through the pole, describes the same area.
+ */
+function isNotPoleSeam(ring: readonly (readonly number[])[]): boolean {
+  return ring.some((point) => Math.abs(point[1]!) < 89.9);
+}
+
 export function decodeWorld(topology: WorldTopology): World {
   const object = topology.objects.countries;
   const collection = feature(topology, object);
@@ -100,7 +109,7 @@ export function decodeWorld(topology: WorldTopology): World {
     let largest = 0;
     let center = { lon: 0, lat: 0 };
     const polygons = raw.map((polygon) =>
-      polygon.map((ring, ringIndex) => {
+      polygon.filter(isNotPoleSeam).map((ring, ringIndex) => {
         const flat = unwrapRing(ring);
         if (ringIndex === 0) {
           for (let i = 0; i < flat.length; i += 2) {
