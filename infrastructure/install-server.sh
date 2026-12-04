@@ -255,9 +255,18 @@ if [ "$need_questions" = 1 ]; then
     cur="${cur_bind%:*}"; case "$cur" in ""|127.0.0.1) cur="$detected" ;; esac
     HOST_ADDR="${NETPULSE_HOST_ADDR:-}"
     while :; do
-      ask HOST_ADDR "Address of THIS host that the proxy connects to" "Adresse DIESES Hosts, mit der sich der Proxy verbindet" "$cur"
-      valid_addr "$HOST_ADDR" && break
-      warn "Not an IP address." "Keine gültige IP-Adresse."; HOST_ADDR=
+      ask HOST_ADDR "Address of THIS host that the proxy connects to (0.0.0.0: all addresses)" "Adresse DIESES Hosts, mit der sich der Proxy verbindet (0.0.0.0: alle Adressen)" "$cur"
+      if ! valid_addr "$HOST_ADDR"; then
+        warn "Not an IP address." "Keine gültige IP-Adresse."; HOST_ADDR=; continue
+      fi
+      # Docker can bind only to an address the host has (or 0.0.0.0).
+      host_addrs="$(ip -o addr show 2>/dev/null | awk '{print $4}' | cut -d/ -f1 || true)"
+      own_addrs="$(ip -o -4 addr show scope global 2>/dev/null | awk '{printf "%s ", $4}' | sed 's#/[0-9]*##g' || true)"
+      if [ "$HOST_ADDR" != 0.0.0.0 ] && [ -n "$host_addrs" ] && ! grep -qxF "$HOST_ADDR" <<<"$host_addrs"; then
+        warn "$HOST_ADDR is not an address of this host. Its addresses: $own_addrs" "$HOST_ADDR ist keine Adresse dieses Hosts. Seine Adressen: $own_addrs"
+        HOST_ADDR=; continue
+      fi
+      break
     done
     cur="$(get_env NETPULSE_TRUSTED_PROXIES)"; case "$cur" in 127.0.0.1) cur= ;; esac
     PROXY_ADDR="${NETPULSE_PROXY_ADDR:-}"
@@ -437,7 +446,9 @@ for k in NETPULSE_HTTP_BIND NETPULSE_WEB_BIND NETPULSE_ADMIN_BIND; do
   fi
 done
 
-dc up -d --remove-orphans >/dev/null 2>&1 || true
+up_log="$(mktemp)"
+trap 'rm -f "$pull_log" "$up_log"' EXIT
+dc up -d --remove-orphans >"$up_log" 2>&1 || true
 
 # state SERVICE: "running healthy", "exited", "restarting", ...
 state() {
@@ -447,6 +458,13 @@ state() {
 }
 show_failure() {
   echo >&2
+  # Errors of docker itself (a port that cannot be bound, a missing image)
+  # leave the container unstarted and appear only in the output of "up".
+  if grep -Eqi 'error|failed|cannot|denied' "$up_log"; then
+    msg "docker compose up reported:" "docker compose up meldete:" >&2
+    grep -Ei 'error|failed|cannot|denied' "$up_log" | awk '!seen[$0]++' | tail -n 15 >&2
+    echo >&2
+  fi
   msg "Last lines of the log of $1:" "Letzte Zeilen aus dem Log von $1:" >&2
   dc logs --no-color --tail 60 "$1" 2>&1 | awk '!seen[$0]++' >&2 || true
   echo >&2
@@ -458,7 +476,7 @@ wait_healthy() {
     s="$(state "$svc")"
     case "$s" in
       "running healthy") return 0 ;;
-      *unhealthy*|exited*|dead*|missing) [ "$i" -gt 5 ] && show_failure "$svc" ;;
+      *unhealthy*|exited*|dead*|created*|missing) [ "$i" -gt 5 ] && show_failure "$svc" ;;
       restarting*) show_failure "$svc" ;;
     esac
     sleep 2
@@ -470,7 +488,7 @@ for svc in postgres clickhouse nats server; do
   wait_healthy "$svc"
   ok "$svc" "$svc"
 done
-dc up -d >/dev/null 2>&1 || true
+dc up -d >"$up_log" 2>&1 || true
 for svc in web admin; do
   wait_healthy "$svc"
   ok "$svc" "$svc"
