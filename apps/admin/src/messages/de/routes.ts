@@ -8,6 +8,7 @@ export const nav = {
     operations: 'Betrieb',
     community: 'Community',
     administration: 'Verwaltung',
+    account: 'Konto',
   },
 };
 
@@ -45,6 +46,7 @@ export const routes = {
   logs: { title: 'Logs', description: 'Audit-Einträge und Knotenereignisse, neueste zuerst.' },
   communityOverview: { title: 'Community', description: 'Zahlen, Wachstum und Punktzahlen der Community, die Neuberechnung und reservierte Handles.' },
   contributors: { title: 'Mitwirkende', description: 'Konten mit Knoten, ihre Punktzahl und Hinweise zur Prüfung.' },
+  organizations: { title: 'Organisationen', description: 'Gruppen von Mitwirkenden mit gemeinsamen Knoten: Mitglieder, Knoten und Moderation.' },
   registrations: { title: 'Registrierungen', description: 'Knoten, die auf Freigabe warten, unbestätigte Konten und Registrierungstoken.' },
   trust: { title: 'Vertrauen & Missbrauch', description: 'Vertrauensstufen und Werte der Knoten, dazu Hinweise auf Sybil-Netze.' },
   reports: { title: 'Meldungen', description: 'Opt-out-, Missbrauchs- und Löschmeldungen mit Status und Erledigung.' },
@@ -57,5 +59,6 @@ export const routes = {
   audit: { title: 'Audit-Logs', description: 'Wer was wann geändert hat.' },
   notifications: { title: 'Benachrichtigungen', description: 'Plattform-Kanäle, ihre Regeln und Zustellungen.' },
   settings: { title: 'Einstellungen', description: 'Konfiguration der Installation.' },
+  security: { title: 'Sicherheit', description: 'Zweite Faktoren und Passkeys Ihres Kontos.' },
   devUi: { title: 'Komponentenreferenz', description: 'Jede Komponente des Designsystems in ihren Zuständen.' },
 };

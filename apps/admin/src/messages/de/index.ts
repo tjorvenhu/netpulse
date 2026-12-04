@@ -8,7 +8,9 @@ import { nav, routes } from './routes';
 import { accounts } from './accounts';
 import { community } from './community';
 import { intel } from './intel';
+import { organizations } from './organizations';
 import { platform } from './platform';
+import { security } from './security';
 import { work } from './work';
 
 export const de = {
@@ -34,4 +36,6 @@ export const de = {
   platform,
   community,
   accounts,
+  security,
+  organizations,
 };

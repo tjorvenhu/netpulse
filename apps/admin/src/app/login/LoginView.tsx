@@ -1,15 +1,25 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import {
   DEMO_LOGIN_EMAIL,
   DEMO_LOGIN_PASSWORD,
   DEMO_MFA_CODE,
+  getPasskey,
+  PasskeyError,
+  passkeysSupported,
+  toApiError,
+  type ApiClient,
+  type Envelope,
   type LoginRequest,
+  type MFAStatus,
+  type PasskeyOptions,
+  type Problem,
+  type SessionInfo,
 } from '@netpulse/api-client';
-import { useMutation } from '@netpulse/api-client/react';
+import { useApiClient, useMutation, useQuery } from '@netpulse/api-client/react';
 import { Banner, Logo, SignInForm } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
@@ -24,14 +34,36 @@ export interface LoginViewProps {
   notice: string | null;
 }
 
+const noSubscription = () => () => {};
+
+/** What the last passkey attempt left to say. A cancelled ceremony leaves nothing. */
+type PasskeyOutcome =
+  | { kind: 'unavailable'; text: string }
+  | { kind: 'browser'; text: string }
+  | { kind: 'problem'; problem: Problem };
+
 /** Sign-in of the operations center, wired to /api/admin/v1/auth. */
 export function LoginView({ brandName, initialStep, demo, notice }: LoginViewProps) {
   const t = useT();
   const router = useRouter();
+  const api = useApiClient();
   const [step, setStep] = useState(initialStep);
-  const login = useMutation((api, input: LoginRequest) => api.admin.auth.login(input));
-  const verify = useMutation((api, code: string) => api.admin.auth.mfaVerify({ code }));
-  const logout = useMutation((api) => api.admin.auth.logout());
+  const [ceremony, setCeremony] = useState(false);
+  const [outcome, setOutcome] = useState<PasskeyOutcome | null>(null);
+  // The server cannot know what the browser supports: it renders without the passkey button.
+  const supported = useSyncExternalStore(noSubscription, passkeysSupported, () => false);
+  const login = useMutation((client, input: LoginRequest) => client.admin.auth.login(input));
+  const verify = useMutation((client, code: string) => client.admin.auth.mfaVerify({ code }));
+  const logout = useMutation((client) => client.admin.auth.logout());
+
+  const problem = step === 'credentials' ? login.error?.problem : verify.error?.problem;
+  const mfaRequired = problem?.code === 'mfa_required';
+  const current = mfaRequired ? 'mfa' : step;
+
+  const factors = useQuery<MFAStatus>(current === 'mfa' ? 'admin/auth/mfa' : null, (client, signal) =>
+    client.admin.auth.mfaStatus({ signal }),
+  );
+  const status = factors.data;
 
   const enter = () => {
     router.replace('/');
@@ -39,6 +71,7 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
   };
 
   const onCredentials = async (email: string, password: string) => {
+    setOutcome(null);
     const result = await login.run({ email, password });
     if (!result) return;
     if (result.data.user.mfa_enabled && !result.data.mfa_verified) setStep('mfa');
@@ -46,6 +79,7 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
   };
 
   const onCode = async (code: string) => {
+    setOutcome(null);
     const result = await verify.run(code);
     if (result) enter();
   };
@@ -54,12 +88,81 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
     await logout.run(undefined);
     verify.reset();
     login.reset();
+    setOutcome(null);
     setStep('credentials');
   };
 
-  const problem = step === 'credentials' ? login.error?.problem : verify.error?.problem;
-  const mfaRequired = problem?.code === 'mfa_required';
-  const current = mfaRequired ? 'mfa' : step;
+  /**
+   * One passkey ceremony: options from the server, the browser signs, the server checks. A
+   * closed browser dialog leaves the form as it was.
+   */
+  const withPasskey = async (
+    begin: (client: ApiClient) => Promise<Envelope<PasskeyOptions>>,
+    finish: (
+      client: ApiClient,
+      body: { challenge_id: string; credential: unknown },
+    ) => Promise<Envelope<SessionInfo>>,
+  ) => {
+    setOutcome(null);
+    login.reset();
+    verify.reset();
+    setCeremony(true);
+    try {
+      const options = await begin(api);
+      const credential = await getPasskey(options.data.public_key);
+      await finish(api, { challenge_id: options.data.challenge_id, credential });
+      enter();
+    } catch (error) {
+      if (error instanceof PasskeyError) {
+        if (error.code === 'unsupported') {
+          setOutcome({ kind: 'browser', text: t('login.passkeyUnsupported') });
+        } else if (error.code === 'failed') {
+          setOutcome({ kind: 'browser', text: t('login.passkeyFailed') });
+        }
+        return;
+      }
+      const failed = toApiError(error).problem;
+      if (failed.status === 503) {
+        setOutcome({
+          kind: 'unavailable',
+          text: demo ? t('login.passkeyDemo') : failed.detail || t('login.passkeyUnavailable'),
+        });
+      } else {
+        setOutcome({ kind: 'problem', problem: failed });
+      }
+    } finally {
+      setCeremony(false);
+    }
+  };
+
+  const onPasskeyLogin = () =>
+    void withPasskey(
+      (client) => client.admin.auth.passkeyLoginBegin(),
+      (client, body) => client.admin.auth.passkeyLoginFinish(body),
+    );
+
+  const onPasskeyFactor = () =>
+    void withPasskey(
+      (client) => client.admin.auth.mfaPasskeyBegin(),
+      (client, body) => client.admin.auth.mfaPasskeyVerify(body),
+    );
+
+  const passkeyHere = status !== undefined && status.passkeys_here > 0;
+  const codeAvailable = status === undefined || status.totp || status.recovery_codes > 0;
+  const onPasskey =
+    current === 'credentials'
+      ? supported
+        ? onPasskeyLogin
+        : undefined
+      : passkeyHere
+        ? onPasskeyFactor
+        : undefined;
+
+  const mfaText = !codeAvailable
+    ? t('login.mfaPasskeyText')
+    : onPasskey
+      ? t('login.mfaEitherText')
+      : t('login.mfaText');
 
   return (
     <main id="content" className={styles.page}>
@@ -68,16 +171,33 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
         <div className={styles.head}>
           <h1 className={styles.title}>{current === 'mfa' ? t('login.mfaTitle') : t('login.title')}</h1>
           <p className={styles.text}>
-            {current === 'mfa' ? t('login.mfaText') : t('login.text', { brand: brandName })}
+            {current === 'mfa' ? mfaText : t('login.text', { brand: brandName })}
           </p>
         </div>
         {notice ? <Banner tone="warn">{notice}</Banner> : null}
+        {outcome?.kind === 'unavailable' ? (
+          <Banner tone="info" title={t('login.passkeyUnavailableTitle')}>
+            {outcome.text}
+          </Banner>
+        ) : null}
+        {outcome?.kind === 'browser' ? (
+          <Banner tone="warn" title={t('login.passkeyFailedTitle')}>
+            {outcome.text}
+          </Banner>
+        ) : null}
+        {outcome?.kind === 'problem' ? (
+          <Banner tone="crit" title={t('login.passkeyFailedTitle')}>
+            {outcome.problem.detail || outcome.problem.title}
+          </Banner>
+        ) : null}
         <SignInForm
           step={current}
           onCredentials={(email, password) => void onCredentials(email, password)}
           onCode={(code) => void onCode(code)}
           onBack={() => void onBack()}
-          pending={login.isPending || verify.isPending}
+          onPasskey={onPasskey}
+          codeAvailable={current === 'mfa' ? codeAvailable : true}
+          pending={login.isPending || verify.isPending || ceremony}
           problem={mfaRequired ? null : problem}
           hint={
             demo

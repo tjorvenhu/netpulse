@@ -283,3 +283,9 @@
   z-index: 2;
   background: var(--np-surface);
 }
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-4);
+}
