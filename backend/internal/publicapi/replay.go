@@ -381,7 +381,7 @@ func (a *API) replay(ctx context.Context, r *http.Request) (httpx.Result, error)
 	}
 
 	var linksWithheld int
-	if out.Globe.Links, linksWithheld, err = a.globeLinks(ctx, now, from, at, gate); err != nil {
+	if out.Globe.Links, linksWithheld, err = a.globeLinks(ctx, now, from, at, gate, linkOrigins(out.Globe.Cells, out.Globe.Anchors)); err != nil {
 		return httpx.Result{}, err
 	}
 	note.Add(linksWithheld)

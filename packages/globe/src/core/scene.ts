@@ -121,6 +121,10 @@ export function linkId(link: GlobeLink, index: number): string {
   return link.id ?? `link-${index}`;
 }
 
+function positionKey(lat: number, lon: number): string {
+  return `${lat},${lon}`;
+}
+
 export function bgpId(event: GlobeBgpEvent): string {
   return `${event.at}|${event.prefix}|${event.origin_asn}`;
 }
@@ -237,6 +241,9 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
   const entities = new Map<string, GlobeEntity>();
   const incidentCountries = new Map<string, Severity>();
   const cellOwner = new Map<string, string>();
+  // Where a cell is drawn when it is merged into a cluster, by its position.
+  // Link ends that sit on such a cell follow it, so arcs keep meeting a mark.
+  const movedCells = new Map<string, { lat: number; lon: number }>();
   const v = [0, 0, 0];
 
   const cells = data?.cells ?? [];
@@ -297,7 +304,11 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
         }
         const ref: EntityRef = { type: "cluster", id: cluster.id };
         const { members, ...info } = cluster;
-        for (const member of members) cellOwner.set(cells[member]!.id, `cluster:${cluster.id}`);
+        for (const member of members) {
+          const cell = cells[member]!;
+          cellOwner.set(cell.id, `cluster:${cluster.id}`);
+          movedCells.set(positionKey(cell.lat, cell.lon), { lat: cluster.lat, lon: cluster.lon });
+        }
         entities.set(entityKey(ref), { type: "cluster", id: cluster.id, lat: cluster.lat, lon: cluster.lon, cluster: info });
         pushMark({
           key: `cluster:${cluster.id}`,
@@ -388,20 +399,22 @@ export function buildScene(data: Partial<GlobeData> | undefined, layers: GlobeLa
   if (layers.links) {
     const mid = { lat: 0, lon: 0 };
     for (const { link, index } of rankLinks(links)) {
-      const angle = angularDistance(link.from.lat, link.from.lon, link.to.lat, link.to.lon);
+      const from = movedCells.get(positionKey(link.from.lat, link.from.lon)) ?? link.from;
+      const to = movedCells.get(positionKey(link.to.lat, link.to.lon)) ?? link.to;
+      const angle = angularDistance(from.lat, from.lon, to.lat, to.lon);
       // Both ends at the same place leave nothing to draw.
       if (angle < 0.002) continue;
       const id = linkId(link, index);
       const ref: EntityRef = { type: "link", id };
-      greatCircleInterpolate(link.from, link.to, 0.5, mid);
+      greatCircleInterpolate(from, to, 0.5, mid);
       entities.set(entityKey(ref), { type: "link", id, lat: mid.lat, lon: mid.lon, link });
       arcs.push({
         key: `link:${id}`,
         ref,
-        fromLat: link.from.lat,
-        fromLon: link.from.lon,
-        toLat: link.to.lat,
-        toLon: link.to.lon,
+        fromLat: from.lat,
+        fromLon: from.lon,
+        toLat: to.lat,
+        toLon: to.lon,
         angle,
         estimate: link.kind === "as_path_estimate",
         state: link.state,

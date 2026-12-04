@@ -216,6 +216,30 @@ describe("scene from data and layers", () => {
     expect(scene.marks.filter((mark) => mark.layer === "nodes").length).toBeLessThan(4);
   });
 
+  it("starts and ends arcs on the mark of the node or target at every cluster level", () => {
+    const linked = {
+      ...data,
+      cells: [cell("c1", 50.5, 8.5, 4), cell("c5", 51.0, 9.0, 2), cell("c3", 40.5, -74.5, 9)],
+      links: [link("l1", [50.5, 8.5], [52.3, 4.9]), link("l2", [40.5, -74.5], [50.1, 8.7]), link("l3", [51.0, 9.0], [40.5, -74.5])],
+    };
+    const all = layers({ facilities: true });
+    for (const clusterDeg of [0, ...CLUSTER_LEVELS.map((level) => level.gridDeg)]) {
+      const scene = buildScene(linked, all, { ...options, clusterDeg });
+      const at = (lat: number, lon: number) => scene.marks.filter((mark) => mark.lat === lat && mark.lon === lon);
+      expect(scene.arcs).toHaveLength(3);
+      for (const arc of scene.arcs) {
+        expect(at(arc.fromLat, arc.fromLon), `${arc.key} from, grid ${clusterDeg}`).not.toHaveLength(0);
+        expect(at(arc.toLat, arc.toLon), `${arc.key} to, grid ${clusterDeg}`).not.toHaveLength(0);
+      }
+      if (clusterDeg === 6) {
+        // c1 and c5 are merged: both arcs leave from the one cluster mark.
+        const cluster = scene.marks.find((mark) => mark.key === scene.cellOwner.get("c5"))!;
+        const fromCluster = scene.arcs.filter((arc) => arc.fromLat === cluster.lat && arc.fromLon === cluster.lon);
+        expect(fromCluster.map((arc) => arc.ref.id).sort()).toEqual(["l1", "l3"]);
+      }
+    }
+  });
+
   it("drops routing events that are too old", () => {
     const late = buildScene(data, layers({ bgp: true }), { ...options, timeMs: Date.parse("2026-06-21T13:00:00Z") });
     expect(late.marks.filter((mark) => mark.layer === "bgp")).toHaveLength(0);
