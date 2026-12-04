@@ -119,6 +119,10 @@ func checkStateDir(cfg *config.Config, rep *selftestReport) {
 		os.Remove(probe.Name())
 		rep.add("state_directory", checkOK, cfg.StateDir+" is writable")
 	}
+	if who, err := state.Exposed(cfg.StateDir); err == nil && len(who) > 0 {
+		rep.add("state_permissions", checkWarn, "the node key is readable or changeable by "+strings.Join(who, ", ")+
+			": run \"netpulse-agent service install\" as administrator, or restrict the directory to the agent's account, SYSTEM and Administrators")
+	}
 	store, err := state.OpenReadOnly(cfg.StateDir)
 	if err != nil {
 		rep.add("node_key", checkFail, err.Error())

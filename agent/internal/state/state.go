@@ -141,10 +141,11 @@ type Store struct {
 	lock *lockFile
 }
 
-// Open creates the directory if needed (mode 0700) and takes the exclusive
-// lock that keeps a second agent from using the same identity.
+// Open creates the directory if needed (mode 0700, on Windows a protected
+// access list) and takes the exclusive lock that keeps a second agent from
+// using the same identity.
 func Open(dir string) (*Store, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := mkdirPrivate(dir); err != nil {
 		return nil, fmt.Errorf("state: %w", err)
 	}
 	lock, err := acquireLock(filepath.Join(dir, lockName))

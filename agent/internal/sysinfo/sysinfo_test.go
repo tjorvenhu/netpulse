@@ -176,7 +176,7 @@ func TestDiscoverModulesAndHost(t *testing.T) {
 			t.Errorf("disk free = %d MB", c.DiskFreeMB)
 		}
 	}
-	if !slices.Contains([]string{"ntp", "chrony", "systemd-timesyncd", "unknown"}, c.TimeSource) {
+	if !slices.Contains([]string{"ntp", "chrony", "systemd-timesyncd", "w32time", "unknown"}, c.TimeSource) {
 		t.Errorf("time source = %q", c.TimeSource)
 	}
 	if c.ClockOffsetMs != nil {
