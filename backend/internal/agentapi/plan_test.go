@@ -122,6 +122,21 @@ func TestPlanContent(t *testing.T) {
 	if task := plan.Tasks[0]; task.IntervalSec != protocol.MinTaskIntervalSec || task.Target.Port != 443 || task.Priority != 90 {
 		t.Fatalf("tls task: %+v", task)
 	}
+	// The port the scheduler chose wins over the target's first port, unless
+	// the type may not use it.
+	dns := e.assign(agent.NodeID, open, "dns", 60, `{}`)
+	e.exec(`UPDATE measurement_assignments SET port = 53 WHERE id = $1`, dns)
+	tls := e.assign(agent.NodeID, open, "tls", 60, `{}`)
+	e.exec(`UPDATE measurement_assignments SET port = 53 WHERE id = $1`, tls)
+	ports := map[string]int{}
+	for _, task := range mustPlan(t, agent).Tasks {
+		ports[task.ID] = task.Target.Port
+	}
+	if ports[dns.String()] != 53 || ports[tls.String()] != 443 {
+		t.Fatalf("ports: dns %d (want 53), tls %d (want 443, 53 is not a TLS port)", ports[dns.String()], ports[tls.String()])
+	}
+	e.exec(`UPDATE measurement_assignments SET active = false WHERE id IN ($1, $2)`, dns, tls)
+
 	if want := []string{"192.0.2.64/26", "blocked.example.net", "other.example.com"}; !slices.Equal(plan.Blocklist, want) {
 		t.Fatalf("blocklist = %v, want %v", plan.Blocklist, want)
 	}

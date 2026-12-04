@@ -133,9 +133,12 @@ type planTarget struct {
 }
 
 // target builds the wire target. The port is, in this order: a top-level
-// "port" in the assignment or job params, the first port of the target that
-// the measurement type may use, or none (the module default applies).
-func (t planTarget) target(mtype string, ipVersion int16, params []byte) protocol.Target {
+// "port" in the assignment or job params, the port the scheduler chose for
+// the assignment or job (column port, migration 0003; it knows the transport,
+// so DNS over TLS gets 853 and not the target's first DNS port), the first
+// port of the target that the measurement type may use, or none (the module
+// default applies).
+func (t planTarget) target(mtype string, ipVersion int16, params []byte, assignedPort int) protocol.Target {
 	out := protocol.Target{ID: t.id.String(), Host: t.host, Category: t.category, Anchor: t.anchor, IPVersion: int(ipVersion)}
 	if out.IPVersion == 0 {
 		out.IPVersion = int(t.ipVersion)
@@ -148,6 +151,10 @@ func (t planTarget) target(mtype string, ipVersion int16, params []byte) protoco
 		return out
 	}
 	allowed := protocol.AllowedPorts[protocol.MeasurementType(mtype)]
+	if assignedPort > 0 && assignedPort < 65536 && (t.anchor || slices.Contains(allowed, assignedPort)) {
+		out.Port = assignedPort
+		return out
+	}
 	for _, port := range t.ports {
 		if t.anchor || slices.Contains(allowed, int(port)) {
 			out.Port = int(port)
@@ -167,7 +174,7 @@ func rawParams(b []byte) json.RawMessage {
 
 func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklist) ([]protocol.Task, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT a.id, a.measurement_type, a.ip_version, a.params, a.interval_sec, a.timeout_ms, a.priority, a.bucket,
+		SELECT a.id, a.measurement_type, a.ip_version, a.params, a.port, a.interval_sec, a.timeout_ms, a.priority, a.bucket,
 		       COALESCE(p.config_version, 0),
 		       t.id, t.host, t.category, t.is_anchor, t.ports, t.ip_version, t.asn
 		FROM measurement_assignments a
@@ -187,11 +194,12 @@ func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 			mtype, bucket               string
 			ipVersion                   int16
 			params                      []byte
+			port                        int
 			interval, timeout, priority int
 			configVersion               int
 			t                           planTarget
 		)
-		if err := rows.Scan(&id, &mtype, &ipVersion, &params, &interval, &timeout, &priority, &bucket, &configVersion,
+		if err := rows.Scan(&id, &mtype, &ipVersion, &params, &port, &interval, &timeout, &priority, &bucket, &configVersion,
 			&t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
 			return nil, fmt.Errorf("load assignments: %w", err)
 		}
@@ -208,7 +216,7 @@ func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 		interval = max(interval, minInterval)
 		tasks = append(tasks, protocol.Task{
 			ID: id.String(), Type: protocol.MeasurementType(mtype), ConfigVersion: configVersion,
-			Target: t.target(mtype, ipVersion, params), Params: rawParams(params),
+			Target: t.target(mtype, ipVersion, params, port), Params: rawParams(params),
 			IntervalSec: interval, JitterSec: min(interval/5, 30),
 			TimeoutMs: clampInt(timeout, 100, protocol.MaxTaskTimeoutMs), Priority: clampInt(priority, 0, 100), Bucket: bucket,
 		})
@@ -226,7 +234,7 @@ func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 		return nil, fmt.Errorf("expire jobs: %w", err)
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.campaign_id, j.measurement_type, j.config_version, j.params, j.ip_version, j.priority,
+		SELECT j.id, j.campaign_id, j.measurement_type, j.config_version, j.params, j.port, j.ip_version, j.priority,
 		       j.timeout_ms, j.repeat, j.max_retries, j.not_before, j.not_after, j.status,
 		       t.id, t.host, t.category, t.is_anchor, t.ports, t.ip_version, t.asn
 		FROM measurement_jobs j JOIN targets t ON t.id = j.target_id
@@ -247,13 +255,14 @@ func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 			mtype, status       string
 			configVersion       int
 			params              []byte
+			port                int
 			ipVersion           int16
 			priority, timeout   int
 			repeat, retries     int
 			notBefore, notAfter time.Time
 			t                   planTarget
 		)
-		if err := rows.Scan(&id, &campaign, &mtype, &configVersion, &params, &ipVersion, &priority, &timeout, &repeat, &retries,
+		if err := rows.Scan(&id, &campaign, &mtype, &configVersion, &params, &port, &ipVersion, &priority, &timeout, &repeat, &retries,
 			&notBefore, &notAfter, &status, &t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
 			return nil, fmt.Errorf("load jobs: %w", err)
 		}
@@ -262,7 +271,7 @@ func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklis
 		}
 		job := protocol.Job{
 			ID: id.String(), Type: protocol.MeasurementType(mtype), ConfigVersion: configVersion,
-			Target: t.target(mtype, ipVersion, params), Params: rawParams(params),
+			Target: t.target(mtype, ipVersion, params, port), Params: rawParams(params),
 			NotBefore: notBefore, NotAfter: notAfter,
 			TimeoutMs: clampInt(timeout, 100, protocol.MaxTaskTimeoutMs), Priority: clampInt(priority, 0, 100),
 			Repeat: repeat, MaxRetries: retries,
