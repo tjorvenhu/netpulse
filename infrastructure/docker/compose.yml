@@ -1,0 +1,101 @@
+# NetPulse on one machine: PostgreSQL, ClickHouse, NATS and the server.
+#
+# Run from the repository root, with a .env made from .env.example:
+#   docker compose --env-file .env -f infrastructure/docker/compose.yml up -d --build
+#
+# Only the server is published, on NETPULSE_HTTP_BIND (default 127.0.0.1:8080).
+# The stores are reachable inside the compose network only. Put a reverse
+# proxy with TLS in front of the server and name its network in
+# NETPULSE_TRUSTED_PROXIES.
+#
+# For development use compose.dev.yml instead: it starts the stores alone, on
+# fixed host ports, and the tests use those.
+name: netpulse
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netpulse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: netpulse
+    command: ["postgres", "-c", "max_connections=200"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netpulse -d netpulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: netpulse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      CLICKHOUSE_DB: netpulse
+    volumes:
+      - chdata:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  nats:
+    image: nats:2.15-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  server:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+      args:
+        VERSION: ${NETPULSE_VERSION:-dev}
+    image: ${NETPULSE_SERVER_IMAGE:-netpulse-server:local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      NETPULSE_LISTEN: ":8080"
+      NETPULSE_DATABASE_URL: ${NETPULSE_DATABASE_URL:-postgres://netpulse:${POSTGRES_PASSWORD}@postgres:5432/netpulse?sslmode=disable}
+      NETPULSE_CLICKHOUSE_URL: ${NETPULSE_CLICKHOUSE_URL:-clickhouse://netpulse:${CLICKHOUSE_PASSWORD}@clickhouse:9000/netpulse}
+      NETPULSE_NATS_URL: ${NETPULSE_NATS_URL:-nats://nats:4222}
+    ports:
+      - "${NETPULSE_HTTP_BIND:-127.0.0.1:8080}:8080"
+    volumes:
+      - serverdata:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+volumes:
+  pgdata:
+  chdata:
+  natsdata:
+  serverdata:

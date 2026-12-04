@@ -36,6 +36,10 @@ type Info struct {
 	ISP     string
 	Prefix  netip.Prefix // announced prefix containing IP, zero if unknown
 	Hosting bool         // address belongs to a hosting or cloud network
+	// Anycast is set when the address is known to be announced from several
+	// places at once. The location of such an address says nothing about
+	// where a packet ends up, so Confidence is capped very low.
+	Anycast bool
 
 	NetworkType       protocol.NetworkType
 	NetworkTypeSource string // peeringdb, provider, heuristic, ""

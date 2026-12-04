@@ -1,0 +1,405 @@
+// Package config reads and validates the server configuration from
+// NETPULSE_* environment variables. See .env.example for the full list.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/url"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+)
+
+// Role is a part of the server that can be switched on per process.
+type Role string
+
+const (
+	RoleAPI          Role = "api"
+	RoleScheduler    Role = "scheduler"
+	RoleIngest       Role = "ingest"
+	RoleIntelligence Role = "intelligence"
+	RoleRouting      Role = "routing"
+	RoleDiscovery    Role = "discovery"
+	RoleNotify       Role = "notify"
+)
+
+// AllRoles lists every role in the order they are documented.
+var AllRoles = []Role{RoleAPI, RoleScheduler, RoleIngest, RoleIntelligence, RoleRouting, RoleDiscovery, RoleNotify}
+
+// Config is the validated configuration of one server process.
+type Config struct {
+	BrandName     string
+	PublicURL     *url.URL
+	AdminURL      *url.URL
+	APIURL        *url.URL
+	AgentURL      *url.URL
+	AgentImage    string
+	RepositoryURL string
+
+	Listen        string
+	DatabaseURL   string
+	ClickHouseURL string
+	NATSURL       string
+	NATSPrefix    string
+	DBMaxConns    int32
+
+	SecretKey      []byte
+	Roles          map[Role]bool
+	TrustedProxies platform.TrustedProxies
+
+	PublicEnrollment bool
+	DemoMode         bool
+
+	LogLevel     slog.Level
+	MetricsToken string
+	OTLPEndpoint string
+
+	Enrollment EnrollmentLimits
+	Nodes      NodeTuning
+	Ingest     IngestTuning
+
+	// GeoIP holds the NETPULSE_GEOIP_*, NETPULSE_MAXMIND_*, NETPULSE_IPINFO_*,
+	// NETPULSE_RIPESTAT_* and NETPULSE_PEERINGDB_API_KEY settings.
+	GeoIP geoip.Config
+	// DataDir is the one directory the server writes files to (location
+	// databases, cached downloads of external sources).
+	DataDir string
+	// DiscoverySync switches the scheduled imports from external sources
+	// off, for installations without outbound access. A sync started by an
+	// administrator still runs.
+	DiscoverySync bool
+	SMTP          SMTP
+
+	// Getenv is the source Load read from. Packages with many options of
+	// their own (routing) parse them from it.
+	Getenv func(string) string
+}
+
+// SMTP is the outgoing mail server for notifications. Without Addr, email
+// channels report that no mail server is configured.
+type SMTP struct {
+	Addr        string
+	From        string
+	FromName    string
+	Username    string
+	Password    string
+	ImplicitTLS bool
+}
+
+// EnrollmentLimits bounds what the unauthenticated enrollment endpoint accepts.
+type EnrollmentLimits struct {
+	RequestsPerIPMinute int // every enrollment request, with or without token
+	NewPerIPHour        int // new nodes from public enrollment per source address
+	NewPerPrefixHour    int // per /24 (IPv4) or /48 (IPv6)
+	NewGlobalHour       int // across all sources
+}
+
+// NodeTuning configures the node state machine and renaming.
+type NodeTuning struct {
+	OfflineGrace       time.Duration // added to three heartbeat intervals
+	RenameDebounce     time.Duration // how long a new location must be stable
+	MassOfflineShare   float64       // share of online nodes lost within a minute
+	MassOfflineMinimum int           // below this many nodes no alarm is raised
+}
+
+// IngestTuning configures the result pipeline.
+type IngestTuning struct {
+	BatchSize           int
+	FlushInterval       time.Duration
+	MaxDeliver          int           // attempts before a message is dead-lettered
+	BackpressurePending int           // stream backlog above which agents are slowed
+	DedupWindow         time.Duration // JetStream duplicate window of the results stream
+	SampleRate          float64       // share of results published for live views
+	StreamMaxBytes      int64
+}
+
+// Has reports whether the process runs role r.
+func (c *Config) Has(r Role) bool { return c.Roles[r] }
+
+// RoleList returns the enabled roles in documentation order.
+func (c *Config) RoleList() []string {
+	var out []string
+	for _, r := range AllRoles {
+		if c.Roles[r] {
+			out = append(out, string(r))
+		}
+	}
+	return out
+}
+
+// AgentAudience is the host of the agent URL as agents sign it in their proof
+// of possession: lower case, with the port only when it is not the default of
+// the scheme.
+func (c *Config) AgentAudience() string { return Audience(c.AgentURL) }
+
+// Audience derives the proof audience from an agent base URL.
+func Audience(u *url.URL) string {
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port == "" || (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+		return host
+	}
+	return host + ":" + port
+}
+
+// Load reads the configuration through getenv (os.Getenv in production). All
+// problems are collected and reported together.
+func Load(getenv func(string) string) (*Config, error) {
+	l := loader{getenv: getenv}
+	c := &Config{
+		BrandName:     l.str("NETPULSE_BRAND_NAME", "NetPulse"),
+		AgentImage:    l.str("NETPULSE_AGENT_IMAGE", ""),
+		RepositoryURL: l.str("NETPULSE_REPOSITORY_URL", ""),
+		Listen:        l.str("NETPULSE_LISTEN", ":8080"),
+		DatabaseURL:   l.required("NETPULSE_DATABASE_URL"),
+		ClickHouseURL: l.required("NETPULSE_CLICKHOUSE_URL"),
+		NATSURL:       l.required("NETPULSE_NATS_URL"),
+		NATSPrefix:    l.str("NETPULSE_NATS_PREFIX", ""),
+		DBMaxConns:    int32(l.integer("NETPULSE_DB_MAX_CONNS", 20, 2, 1000)),
+
+		PublicEnrollment: l.boolean("NETPULSE_PUBLIC_ENROLLMENT", false),
+		DataDir:          l.str("NETPULSE_DATA_DIR", "data"),
+		DiscoverySync:    l.boolean("NETPULSE_DISCOVERY_SYNC", true),
+		SMTP: SMTP{
+			Addr:        l.str("NETPULSE_SMTP_ADDR", ""),
+			From:        l.str("NETPULSE_SMTP_FROM", ""),
+			FromName:    l.str("NETPULSE_SMTP_FROM_NAME", ""),
+			Username:    l.str("NETPULSE_SMTP_USERNAME", ""),
+			Password:    getenv("NETPULSE_SMTP_PASSWORD"),
+			ImplicitTLS: l.boolean("NETPULSE_SMTP_IMPLICIT_TLS", false),
+		},
+		Getenv:       getenv,
+		DemoMode:     l.boolean("NETPULSE_DEMO_MODE", false),
+		MetricsToken: l.str("NETPULSE_METRICS_TOKEN", ""),
+		OTLPEndpoint: strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
+
+		Enrollment: EnrollmentLimits{
+			RequestsPerIPMinute: l.integer("NETPULSE_ENROLL_REQUESTS_PER_IP_MINUTE", 10, 1, 1_000_000),
+			NewPerIPHour:        l.integer("NETPULSE_ENROLL_NEW_PER_IP_HOUR", 5, 1, 1_000_000),
+			NewPerPrefixHour:    l.integer("NETPULSE_ENROLL_NEW_PER_PREFIX_HOUR", 20, 1, 1_000_000),
+			NewGlobalHour:       l.integer("NETPULSE_ENROLL_NEW_GLOBAL_HOUR", 500, 1, 10_000_000),
+		},
+		Nodes: NodeTuning{
+			OfflineGrace:       l.duration("NETPULSE_NODE_OFFLINE_GRACE", 15*time.Second, 0, time.Hour),
+			RenameDebounce:     l.duration("NETPULSE_NODE_RENAME_DEBOUNCE", 6*time.Hour, 0, 30*24*time.Hour),
+			MassOfflineShare:   l.float("NETPULSE_NODE_MASS_OFFLINE_SHARE", 0.3, 0.01, 1),
+			MassOfflineMinimum: l.integer("NETPULSE_NODE_MASS_OFFLINE_MINIMUM", 5, 1, 1_000_000),
+		},
+		Ingest: IngestTuning{
+			BatchSize:           l.integer("NETPULSE_INGEST_BATCH_SIZE", 5000, 1, 100_000),
+			FlushInterval:       l.duration("NETPULSE_INGEST_FLUSH_INTERVAL", time.Second, 10*time.Millisecond, time.Minute),
+			MaxDeliver:          l.integer("NETPULSE_INGEST_MAX_DELIVER", 5, 1, 1000),
+			BackpressurePending: l.integer("NETPULSE_INGEST_BACKPRESSURE_PENDING", 200_000, 1, 1_000_000_000),
+			DedupWindow:         l.duration("NETPULSE_INGEST_DEDUP_WINDOW", 10*time.Minute, time.Second, 24*time.Hour),
+			SampleRate:          l.float("NETPULSE_INGEST_SAMPLE_RATE", 0.02, 0, 1),
+			StreamMaxBytes:      int64(l.integer("NETPULSE_RESULTS_STREAM_MAX_MB", 2048, 16, 1<<30)) << 20,
+		},
+	}
+
+	c.PublicURL = l.url("NETPULSE_PUBLIC_URL", true)
+	c.AgentURL = l.url("NETPULSE_AGENT_URL", true)
+	c.AdminURL = l.url("NETPULSE_ADMIN_URL", false)
+	c.APIURL = l.url("NETPULSE_API_URL", false)
+	if c.APIURL == nil {
+		c.APIURL = c.PublicURL
+	}
+
+	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+		l.fail("NETPULSE_LISTEN", "must be host:port or :port, got %q", c.Listen)
+	}
+	if raw := getenv("NETPULSE_SECRET_KEY"); strings.TrimSpace(raw) == "" {
+		l.fail("NETPULSE_SECRET_KEY", "is required (32 random bytes, base64; generate with: openssl rand -base64 32)")
+	} else if key, err := platform.ParseSecretKey(raw); err != nil {
+		l.fail("NETPULSE_SECRET_KEY", "%v", err)
+	} else {
+		c.SecretKey = key
+	}
+	for name, v := range map[string]string{"NETPULSE_DATABASE_URL": c.DatabaseURL, "NETPULSE_CLICKHOUSE_URL": c.ClickHouseURL, "NETPULSE_NATS_URL": c.NATSURL} {
+		if v == "" {
+			continue
+		}
+		if u, err := url.Parse(v); err != nil || u.Scheme == "" || u.Host == "" {
+			l.fail(name, "is not a valid URL")
+		}
+	}
+	if c.NATSPrefix != "" && strings.ContainsAny(c.NATSPrefix, ".*> \t") {
+		l.fail("NETPULSE_NATS_PREFIX", "must not contain dots, wildcards or spaces")
+	}
+
+	roles, err := ParseRoles(getenv("NETPULSE_ROLES"))
+	if err != nil {
+		l.fail("NETPULSE_ROLES", "%v", err)
+	}
+	c.Roles = roles
+
+	proxies, err := platform.ParseTrustedProxies(getenv("NETPULSE_TRUSTED_PROXIES"))
+	if err != nil {
+		l.fail("NETPULSE_TRUSTED_PROXIES", "%v", err)
+	}
+	c.TrustedProxies = proxies
+
+	if c.SMTP.Addr != "" {
+		if _, _, err := net.SplitHostPort(c.SMTP.Addr); err != nil {
+			l.fail("NETPULSE_SMTP_ADDR", "must be host:port, got %q", c.SMTP.Addr)
+		}
+		if c.SMTP.From == "" {
+			l.fail("NETPULSE_SMTP_FROM", "is required when NETPULSE_SMTP_ADDR is set")
+		}
+	}
+
+	if c.GeoIP, err = geoip.ConfigFromEnv(func(k string) string {
+		if k == "NETPULSE_GEOIP_DIR" && strings.TrimSpace(getenv(k)) == "" {
+			return filepath.Join(c.DataDir, "geoip")
+		}
+		return getenv(k)
+	}); err != nil {
+		l.problems = append(l.problems, strings.TrimPrefix(err.Error(), "geoip: "))
+	}
+
+	level, err := platform.ParseLogLevel(getenv("NETPULSE_LOG_LEVEL"))
+	if err != nil {
+		l.fail("NETPULSE_LOG_LEVEL", "%v", err)
+	}
+	c.LogLevel = level
+
+	if len(l.problems) > 0 {
+		sort.Strings(l.problems)
+		return nil, errors.New("invalid configuration:\n  " + strings.Join(l.problems, "\n  "))
+	}
+	return c, nil
+}
+
+// ParseRoles parses NETPULSE_ROLES. Empty or "all" selects every role.
+func ParseRoles(s string) (map[Role]bool, error) {
+	roles := map[Role]bool{}
+	s = strings.TrimSpace(s)
+	if s == "" || strings.EqualFold(s, "all") {
+		for _, r := range AllRoles {
+			roles[r] = true
+		}
+		return roles, nil
+	}
+	known := map[Role]bool{}
+	for _, r := range AllRoles {
+		known[r] = true
+	}
+	for _, part := range strings.Split(s, ",") {
+		r := Role(strings.ToLower(strings.TrimSpace(part)))
+		if r == "" {
+			continue
+		}
+		if !known[r] {
+			return nil, fmt.Errorf("unknown role %q (known: api, scheduler, ingest, intelligence, routing, discovery, notify)", r)
+		}
+		roles[r] = true
+	}
+	if len(roles) == 0 {
+		return nil, errors.New("no role selected")
+	}
+	return roles, nil
+}
+
+type loader struct {
+	getenv   func(string) string
+	problems []string
+}
+
+func (l *loader) fail(name, format string, args ...any) {
+	l.problems = append(l.problems, name+" "+fmt.Sprintf(format, args...))
+}
+
+func (l *loader) str(name, def string) string {
+	if v := strings.TrimSpace(l.getenv(name)); v != "" {
+		return v
+	}
+	return def
+}
+
+func (l *loader) required(name string) string {
+	v := strings.TrimSpace(l.getenv(name))
+	if v == "" {
+		l.fail(name, "is required")
+	}
+	return v
+}
+
+func (l *loader) boolean(name string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(l.getenv(name)))
+	switch v {
+	case "":
+		return def
+	case "true", "1", "yes", "on":
+		return true
+	case "false", "0", "no", "off":
+		return false
+	}
+	l.fail(name, "must be true or false, got %q", v)
+	return def
+}
+
+func (l *loader) integer(name string, def, minimum, maximum int) int {
+	v := strings.TrimSpace(l.getenv(name))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minimum || n > maximum {
+		l.fail(name, "must be an integer between %d and %d, got %q", minimum, maximum, v)
+		return def
+	}
+	return n
+}
+
+func (l *loader) float(name string, def, minimum, maximum float64) float64 {
+	v := strings.TrimSpace(l.getenv(name))
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < minimum || f > maximum {
+		l.fail(name, "must be a number between %g and %g, got %q", minimum, maximum, v)
+		return def
+	}
+	return f
+}
+
+func (l *loader) duration(name string, def, minimum, maximum time.Duration) time.Duration {
+	v := strings.TrimSpace(l.getenv(name))
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < minimum || d > maximum {
+		l.fail(name, "must be a duration between %s and %s (for example 90s or 6h), got %q", minimum, maximum, v)
+		return def
+	}
+	return d
+}
+
+func (l *loader) url(name string, required bool) *url.URL {
+	v := strings.TrimSpace(l.getenv(name))
+	if v == "" {
+		if required {
+			l.fail(name, "is required")
+		}
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		l.fail(name, "must be an http or https URL, got %q", v)
+		return nil
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u
+}

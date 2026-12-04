@@ -1,0 +1,683 @@
+# Security concept
+
+How NetPulse is built to be safe to run and safe to host. `threat-model.md` lists what can go
+wrong. This document lists what the design does, how to operate it, and what to do in an
+emergency.
+
+Words used here: "contract" means it is fixed in `protocol/`, the schemas or the API contract.
+"Proposed" means this document's design for something the contracts leave open. The implementers
+confirm or change proposed items. "Planned" names a phase of `../roadmap.md`.
+
+## Principles
+
+1. **The agent defends itself.** Every limit that protects third parties and the operator's
+   network is enforced in the agent, independent of the controller. A compromised controller
+   must not turn the network into a weapon.
+2. **No remote execution.** Fixed measurement modules, typed parameters, a closed command
+   vocabulary. Nothing the controller sends is code, a shell line or a free-form argument.
+3. **No shared secrets with agents.** A node proves its identity with its own key. The server
+   stores public keys only. A database leak does not let anyone impersonate a node.
+4. **Outbound only.** The agent opens no listening port. All traffic between agent and
+   controller is started by the agent.
+5. **Signed where it matters, bounded everywhere.** Plans and releases are signed. Plans expire.
+   Requests are signed, timestamped and single use.
+6. **Least privilege.** One capability for the agent (`CAP_NET_RAW`), roles for people, scopes
+   for keys, separate keys for separate purposes.
+7. **Private by default.** Nothing about a community node is public except as part of an
+   aggregate. Profiles are private until their owner publishes them.
+8. **Honest failure.** A blocked, skipped or expired measurement is reported as a failure with
+   its reason, never dropped and never counted as success.
+9. **Everything a person changes is logged.** Every mutation in the operations center writes an
+   audit entry in the same transaction.
+
+## Authentication and authorization
+
+### Agents
+
+| Step | Mechanism | Where |
+|---|---|---|
+| Identity | Ed25519 key pair generated on the node at first start. The private key stays in the agent's state directory | agent |
+| Enrollment | `EnrollRequest` with the public key and a proof: signature over `NP1-ENROLL`, the controller host as audience, the public key, a timestamp and a nonce | `protocol.EnrollProofMessage` |
+| Binding to private infrastructure | optional enrollment token, stored as SHA-256 with use limit and expiry | `enrollment_tokens` |
+| Every later request | headers `X-NP-Node`, `X-NP-Timestamp`, `X-NP-Nonce`, `X-NP-Signature`, `X-NP-Protocol`. Signature over `NP1-REQUEST`, method, path and query, node ID, timestamp, nonce and the SHA-256 of the body as sent | `protocol.RequestSigningMessage`, verified in `backend/internal/agentapi` |
+| Freshness | timestamp within 90 seconds of server time, nonce remembered for that window. Error responses carry the server time so that an agent with a wrong clock can adjust | `protocol.MaxClockSkew` |
+| Authorization | a node may read its own plan, upload results for its own tasks, and deregister itself. Nothing else | `agentapi` |
+| Revocation | `node_identities.revoked_at`. Every request of a revoked identity is answered with the code `revoked` | `agentapi` |
+
+The agent in turn authenticates the controller in two ways: TLS for the connection, and the
+plan signature for the content. The controller's plan signing keys are pinned at enrollment, or
+set in the agent configuration before enrollment.
+
+### People
+
+| Topic | Design | Status |
+|---|---|---|
+| Password storage | argon2id. Default of the auth package under construction: 19 MiB memory, 2 iterations, 1 lane, 16 byte salt, 32 byte tag, which is the OWASP minimum. Proposed for servers with memory to spare: 64 MiB, 3 iterations, 4 lanes (the second recommended option of RFC 9106). Password length 10 to 128 characters, no composition rules | contract names argon2id, parameters from code |
+| Second factor | TOTP (secret sealed in `users.totp_secret_enc`), passkeys (`webauthn_credentials`), recovery codes stored as hashes | contract |
+| Who must use one | `administrator` and `super_administrator`, enforced on every admin route. Offered to everyone | contract |
+| Sessions | random token in the cookie `np_session` (`HttpOnly`, `Secure`, `SameSite=Lax`). Only its SHA-256 is stored. Scopes `web` and `admin` are separate logins. `mfa_verified` is per session | contract |
+| Session lifetime | `web`: 14 days idle, 30 days absolute. `admin`: 1 hour idle, 12 hours absolute | defaults of the auth package under construction |
+| Lockout | 8 failed logins in a row lock the account for 15 minutes (`failed_logins`, `locked_until`). The answer for a wrong password and an unknown address is the same | columns in contract, numbers from code |
+| CSRF | every mutating request needs the header `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL | contract |
+| Email tokens | verification and reset tokens are random, single use, stored as hashes, with expiry. A password reset does not remove a second factor | columns in contract, rule proposed |
+| Bootstrap | when the users table is empty and a bootstrap address is configured, the server creates the first super administrator with a random one-time password that is written to the log once. The account must set a new password and a second factor before the admin API opens. See `../operations/deployment.md` | auth package under construction |
+
+### API keys
+
+Format `Authorization: Bearer np_<prefix>_<secret>`. The prefix is shown in the user interface,
+the full key once at creation. Stored as SHA-256 (`api_keys.key_hash`). Each key has scopes
+(default `read`), its own rate limit (default 120 requests per minute), an optional expiry and a
+revocation time. A key never grants more than the role of its owner.
+
+### Roles and permissions
+
+Roles are fixed (`users.role`). A session carries the permissions derived from its role
+(`SessionInfo.permissions`). The permission names `nodes.read`, `nodes.write`, `targets.review`,
+`community.read`, `community.write` and `settings.write` appear in the contracts. The rest of
+the list is proposed.
+
+| Permission | contributor | analyst | operator | administrator | super administrator |
+|---|---|---|---|---|---|
+| Own nodes, keys, channels, profile (`/me`) | yes | yes | yes | yes | yes |
+| `nodes.read`, `targets.read`, `incidents.read`, `plans.read`, `audit.read`, `community.read`, `system.read` | no | yes | yes | yes | yes |
+| `nodes.write` (node actions, groups, policies) | no | no | yes | yes | yes |
+| `targets.review`, `targets.write`, `blocklist.write` | no | no | yes | yes | yes |
+| `plans.write`, `campaigns.write`, `jobs.write` | no | no | yes | yes | yes |
+| `incidents.write` | no | no | yes | yes | yes |
+| `community.write` (moderation, awards, recompute) | no | no | yes | yes | yes |
+| `scheduler.stop` (trigger the emergency stop) | no | no | yes | yes | yes |
+| `users.write` (users below the own role) | no | no | no | yes | yes |
+| `settings.write`, `retention.write` | no | no | no | yes | yes |
+| `releases.write`, `rollouts.write` | no | no | no | yes | yes |
+| `enrollment.write` (enrollment tokens) | no | no | no | yes | yes |
+| `roles.write` (change any role) | no | no | no | no | yes |
+| `scheduler.resume` (lift the emergency stop) | no | no | no | no | yes |
+| `keys.rotate` (controller keys) | no | no | no | no | yes |
+| Second factor required | no | no | no | yes | yes |
+
+Rules:
+
+- The check is made on the server for every route. The user interface hiding a button is not a
+  control.
+- Stopping is cheap, resuming is not. Any operator can pull the emergency stop. Only a super
+  administrator can lift it.
+- An administrator cannot create or change an administrator or a super administrator.
+- There is always at least one super administrator. The last one cannot be demoted or disabled.
+
+## Cryptography
+
+| Purpose | Algorithm | Key | Stored | Rotated |
+|---|---|---|---|---|
+| Node identity and request signatures | Ed25519 | one pair per node | private: agent state directory, mode 0600. Public: `node_identities` | by re-enrollment |
+| Plan signatures | Ed25519 | controller keys | `controller_keys`, private key sealed | runbook below |
+| Release signatures | Ed25519 | release key | private: offline, not on any server. Public: compiled into the agent | with an agent release |
+| Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | planned tooling, phase 4 |
+| Bearer secrets (sessions, API keys, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
+| Passwords | argon2id | none | `users.password_hash` | on password change |
+| Transport | TLS, terminated at the reverse proxy | certificate of the deployment | reverse proxy | by the proxy (ACME) |
+| Body integrity of agent requests | SHA-256 inside the signed message | none | not stored | not applicable |
+
+Notes:
+
+- Signatures are domain separated. `NP1-REQUEST`, `NP1-ENROLL` and `NP1-PLAN` are different
+  prefixes, so a signature made for one purpose never verifies for another.
+- SHA-256 without a salt is right for the bearer secrets above because they are long random
+  values, not passwords.
+- `NETPULSE_SECRET_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`). Each use
+  derives its own key, so sealing and session handling never share key material.
+- The server has no key that can sign a release. It distributes manifests it cannot forge.
+
+### Rotation procedures
+
+#### Controller signing key, planned rotation
+
+How an agent comes to trust a new controller key is not fixed in `protocol/` yet. The steps
+below include the proposed rule: a key list is accepted only if it is signed by a key the agent
+already pins.
+
+State of the code when this was written: the agent pins the keys of its first enrollment and
+never replaces them. It does not call the key list route, and a later enrollment does not
+change the pin. Until the proposed rule is implemented, a new controller key reaches only
+agents whose operators add it to `NETPULSE_CONTROLLER_KEY` (several keys can be listed), or
+agents that are installed again. A rotation before that point would cut off every other node.
+Do not rotate the controller key of a network with community nodes until the agent supports
+it.
+
+1. A super administrator creates a new key. The server generates the pair, seals the private
+   key and stores it in `controller_keys` with `active = true`. The old key stays active.
+2. The server announces both keys in `GET /agent/v1/controller-keys` and in every
+   `EnrollResponse`. Proposed: the list is signed with the old key.
+3. The server keeps signing plans with the old key during the announcement period. Proposed
+   length: 7 days, so that nodes that are offline for a few days still learn the key.
+4. After the period the server signs with the new key. An agent that sees an unknown `key_id`
+   fetches the key list once and verifies it as in step 2.
+5. Set `not_after` on the old key to a date 30 days ahead. After that date set `active = false`.
+6. Write down the fingerprints of both keys and the dates in the audit log entry.
+
+Check: the share of nodes whose `plan_version_reported` equals `plan_version` must not drop
+after step 4. If it does, switch back to the old key and investigate.
+
+#### Controller signing key, after a compromise
+
+A key list signed by a stolen key proves nothing. The clean path does not use the old key.
+
+1. Pull the emergency stop.
+2. Rotate `NETPULSE_SECRET_KEY` (the stolen private key was sealed with it) and all database
+   credentials.
+3. Create a new controller key and deactivate the old one at once.
+4. Publish the new fingerprint out of band: release notes, the website, the repository.
+5. Ship an agent release that pins the new key. Nodes that update automatically recover by
+   themselves, because releases are verified with the release key, not the controller key.
+6. Nodes without automatic update must be re-enrolled by their operators, with the new key
+   fingerprint in the install command.
+7. Lift the emergency stop.
+8. Review `audit_logs`, `node_events` and plan history for the time the key was exposed.
+
+#### Node key
+
+A node key is not rotated in place. To replace it: stop the agent, delete its state directory,
+start it again. The agent enrolls as a new node with a new name. The old node is retired by its
+owner or by an operator. Keeping the node across a key change (several identities per node) is
+possible in the schema and planned for phase 4.
+
+#### `NETPULSE_SECRET_KEY`
+
+Tooling is planned for phase 4. The procedure it will automate:
+
+1. Generate a new key.
+2. Stop all server processes.
+3. In one transaction, open every sealed value with the old key and seal it with the new one:
+   `controller_keys.private_key_enc`, `users.totp_secret_enc`,
+   `notification_channels.config_enc`.
+4. Set the new key in the deployment and start the server.
+5. All sessions end. Users sign in again.
+6. Destroy the old key, except for the copies that belong to backups made before the rotation.
+   A backup can only be read with the key of its time.
+
+Until the tooling exists, a leaked secret key is handled like a controller key compromise, and
+second factors and notification channels are set up again.
+
+#### Release key
+
+1. Generate the new key pair on the offline machine, with two people present.
+2. Build an agent release that contains both public keys, signed with the old key.
+3. Roll it out completely.
+4. From the next release on, sign with the new key.
+5. Remove the old public key from the agent one release later.
+
+If the old key is compromised, step 2 cannot be trusted by the nodes either. Then every operator
+has to install the next release by hand from a source they verify independently. This is the
+worst case of the whole design (`threat-model.md`, residual risk 1).
+
+## Agent hardening
+
+The installer and the container image are built by the agent workstream. The settings below are
+the baseline they should meet. They were checked against the systemd and Docker documentation.
+They have not been tested with the agent binary, which did not exist when this was written.
+
+### What the agent needs from the host
+
+| Need | Why |
+|---|---|
+| Outbound network access, IPv4 and IPv6 | measurements and the controller connection |
+| One writable directory | key pair, pinned controller keys, plan cache, result buffer |
+| `CAP_NET_RAW`, optional | raw ICMP sockets for ping and traceroute |
+| Nothing else | no listening port, no other capability, no access to the home directories, no device access |
+
+### Capabilities and measurements
+
+| Measurement | Without any capability | With `CAP_NET_RAW` |
+|---|---|---|
+| DNS, HTTP, TCP, TLS, NTP, QUIC | works | works |
+| Ping | works through unprivileged ICMP sockets if the sysctl `net.ipv4.ping_group_range` includes the agent's group. The kernel default is `1 0`, which allows nobody. The same sysctl covers ICMPv6. Reported as `icmp_datagram` | works through raw sockets, reported as `icmp_raw` |
+| Traceroute over UDP and TCP (Linux) | works. Probes go out on ordinary sockets with a limited hop limit, and the ICMP errors of the routers are read from the socket error queue (`IP_RECVERR`). No packet is crafted | works |
+| Traceroute over ICMP | works under the same condition as ping (`net.ipv4.ping_group_range`) | works through raw sockets |
+
+The agent finds out what works and reports it (`protocol.Capabilities`, with the reason for each
+missing capability in `missing`). The scheduler only assigns what a node can run. A node without
+`CAP_NET_RAW` is still a useful node.
+
+No other capability is ever needed. In particular not `CAP_NET_ADMIN` and not `CAP_SYS_ADMIN`.
+
+### systemd
+
+```ini
+[Unit]
+Description=NetPulse measurement agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/netpulse-agent
+Restart=on-failure
+RestartSec=10
+
+DynamicUser=yes
+StateDirectory=netpulse
+StateDirectoryMode=0700
+UMask=0077
+
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Why these and not others:
+
+| Directive | Reason |
+|---|---|
+| `DynamicUser=yes`, `StateDirectory=netpulse` | a user that exists only while the service runs, and the directory `/var/lib/netpulse`, which is the agent's default state directory and which only that user can read. The key file is not reachable by other users |
+| `AmbientCapabilities=CAP_NET_RAW` with the same bounding set | the process is unprivileged and holds exactly one capability. It can never gain another |
+| `ProtectSystem=strict` | the whole file system is read only for the agent, except its state directory |
+| `RestrictAddressFamilies=` | `AF_INET` and `AF_INET6` carry everything, including raw ICMP. `AF_NETLINK` is needed because the Go runtime lists network interfaces over netlink. `AF_UNIX` is kept as the systemd manual advises. `AF_PACKET` is not needed and stays blocked |
+| `SystemCallFilter=@system-service` | the allow list systemd recommends as a starting point for services |
+| `MemoryMax=`, `CPUQuota=`, `TasksMax=` | hard ceilings from outside the process, above the agent's own limits. The values shown fit the balanced profile and are placeholders until the agent's footprint is measured |
+
+Do not add `PrivateUsers=yes`. A raw socket needs `CAP_NET_RAW` in the user namespace that owns
+the network namespace. In a private user namespace the capability does not count for the host's
+network, and raw ICMP stops working.
+
+Do not add `PrivateNetwork=yes` or `IPAddressDeny=any`. The agent's job is network access.
+`IPAddressDeny=` with the private ranges is possible as a second layer below the agent's own
+address policy. It needs an `IPAddressAllow=` for the host's DNS resolver when that resolver has
+a private address, and whether it filters raw ICMP sockets was not verified.
+
+If the operator leaves out the capability lines, the agent runs without raw sockets and reports
+that.
+
+### Containers
+
+```bash
+docker run -d --name netpulse-agent \
+  --restart unless-stopped \
+  --read-only \
+  --cap-drop ALL --cap-add NET_RAW \
+  --security-opt no-new-privileges \
+  --memory 256m --cpus 0.5 --pids-limit 256 \
+  -v netpulse-agent:/var/lib/netpulse \
+  <agent image>
+```
+
+| Setting | Reason |
+|---|---|
+| `--cap-drop ALL --cap-add NET_RAW` | Docker grants a default set of capabilities. The agent needs one of them. `NET_RAW` is part of the default set, so the line removes the rest |
+| `--read-only` and one volume | the image cannot be changed at runtime. Only the state directory is writable |
+| `--security-opt no-new-privileges` | no gain of privileges through setuid binaries |
+| Resource limits | same purpose as the systemd limits |
+| A named volume for the state | the identity survives an image update. Without it every update creates a new node |
+| No published port | the agent listens on nothing |
+
+Never use `--privileged`. It enables all kernel capabilities, switches off the default seccomp
+and AppArmor profiles, gives access to all host devices and makes `/sys` and the cgroup mounts
+writable. None of that is needed for a ping. A measurement agent that asks for it should not be
+trusted, and this one must never ask.
+
+`--network host` is not required. It is useful on hosts where the Docker bridge has no IPv6,
+because the agent can then measure over the host's IPv6 address. The price is that the container
+shares the host's network namespace. The agent's address policy still refuses loopback and
+private destinations.
+
+Without `NET_RAW`, ping can still work in a container: since version 20.10 Docker sets the ping
+socket sysctl inside containers so that unprivileged ICMP sockets are allowed (not when user
+namespaces are enabled).
+
+## Network policy of the agent
+
+Code: `agent/internal/netguard`. The blocked address classes are listed in `threat-model.md`.
+This section is about the order of the checks and who can change what.
+
+### Order of checks for one measurement
+
+1. **Type.** The module is compiled in and the type is not excluded by the operator
+   (`LocalLimits.AllowedTypes`, category lists).
+2. **Parameters.** `Module.Validate` checks target and parameters against the hard limits in
+   `protocol/params.go`. Unknown fields that would change behaviour and values above a maximum
+   are rejected with `invalid_params`. This runs when a plan is accepted and again before every
+   run.
+3. **Port.** `Guard.CheckPort` compares the port with `protocol.AllowedPorts` for the type.
+4. **Hostname.** `Guard.CheckHost` refuses local names and names on the plan blocklist.
+5. **Resolution.** `Guard.Resolve` looks the name up and keeps only addresses that pass
+   `Guard.CheckAddr`. If every address is refused, the measurement ends with
+   `blocked_by_policy`.
+6. **Address.** `Guard.CheckAddr` applies, in this order: the plan blocklist, the static policy,
+   the operator's exemptions.
+7. **Connect.** The module connects to the checked address through `Guard.Dialer`. Its `Control`
+   hook checks the destination of the socket once more, after any resolution the standard
+   library may have done.
+8. **Redirects.** Each redirect starts again at step 3.
+9. **Budgets.** The runtime charges the estimated cost (`Module.Cost`) against rate and traffic
+   limits before the run and corrects it afterwards. A run without budget ends with
+   `local_limit`.
+
+A refusal at any step produces a result with `success = false` and the matching error class. It
+is uploaded like every other result.
+
+### Port lists
+
+| Type | Allowed destination ports |
+|---|---|
+| dns | 53, 853, 443 |
+| http | 80, 443, 8080, 8443 |
+| tcp | 53, 80, 443, 853, 8080, 8443 |
+| tls | 443, 853, 8443 |
+| traceroute | 33434, 80, 443, 53 |
+| ntp | 123 |
+| quic | 443, 853 |
+
+Source: `protocol.AllowedPorts`. Anchors, which are endpoints the platform operates itself, may
+use other ports. The anchor mark comes from the plan. `threat-model.md` (B3-2) explains why that
+is a gap against a hostile controller and what is proposed.
+
+### Who can change the policy
+
+| Actor | Can | Cannot |
+|---|---|---|
+| Controller | add blocklist entries through the plan: CIDR, single address, exact hostname, domain suffix written as `.example.org` | allow anything the static policy refuses, change port lists, raise limits |
+| Operator | exempt prefixes in the local configuration (`AllowPrivate`), for private measurement networks and tests. Lower every limit | be overridden by the controller |
+| Nobody at runtime | | change the static policy. It is compiled in |
+
+The blocklist wins over an operator exemption.
+
+### Limits
+
+Effective limits are the minimum of what the operator set (`protocol.LocalLimits`) and what the
+plan grants (`protocol.PlanLimits`): concurrency, requests per second, traffic per hour and day.
+The operator can also set a monthly traffic limit, restrict types and categories, and switch off
+node-to-node and throughput measurements. Both are off unless the operator switches them on.
+
+## Input validation
+
+| Input | Rules |
+|---|---|
+| Agent request bodies | size limit on the wire, 4 MiB after decompression, decompression stops at the limit. Strict JSON decoding of known shapes. At most 2,000 results per batch |
+| Results | result ID is a UUID. Task belongs to the node. Timestamps within 24 hours back and 2 minutes ahead. Strings are length limited (`error_detail` 200 characters, at most 16 DNS answers). Numbers are range checked. Exactly one typed detail field, matching the type |
+| Agent facts (`AgentInfo`, `Capabilities`) | values from fixed sets where the protocol names them (OS, arch, runtime, profile, channel). Free strings are length limited and stripped of control characters before storage |
+| Plans (server side, before signing) | parameters validated with the same code as the agent. Only approved, enabled targets. Budgets of targets and nodes respected |
+| Public query parameters | ranges from the fixed list. `limit` at most 200. Filter names and `group_by` values from a fixed map. Country codes, ASNs, UUIDs parsed to their types before use |
+| Admin request bodies | typed structures with explicit fields. Unknown fields are rejected. Slugs and handles match their patterns |
+| User text (display names, bio, notes, report texts) | length limits, control characters removed, stored as plain text, rendered as text |
+| URLs entered by users (website, webhooks, status pages) | HTTPS only, parsed, host must be a public name, fetched only through the address guard |
+| Hostnames of targets | IDNA normalized to ASCII, length limited, refused if `Guard.CheckHost` would refuse them |
+| CSV and RSS output | cells and text escaped for the format (`threat-model.md`, B1-8) |
+
+Rule for all of them: validate at the boundary where the data enters, and treat it as untrusted
+again where it is displayed.
+
+## Rate limits
+
+Values marked "config" are defaults of the controller core at the time of writing and can be
+set with `NETPULSE_*` variables. Values marked "code" are defaults in packages under
+construction, and the code is authoritative. Values marked "schema" are column defaults. The
+rest is proposed.
+
+| What | Limit | Key | Source |
+|---|---|---|---|
+| Enrollment requests | 10 per minute | source address | config |
+| New nodes by public enrollment | 5 per hour | source address | config |
+| New nodes by public enrollment | 20 per hour | /24 or /48 | config |
+| New nodes by public enrollment | 500 per hour | whole platform | config |
+| Agent requests | token bucket sized to the heartbeat and upload intervals | node | code |
+| Results per upload | 2,000, and 4 MiB | request | contract |
+| Public API, anonymous | 120 requests per minute | source address | code |
+| Public API with key | 120 requests per minute | key | schema |
+| Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
+| Server-sent event streams | 5 at the same time | source address | proposed |
+| Login | 10 per minute per address, lockout after 8 failures in a row per account | address, account | code |
+| Registration and password reset | 5 per hour | address | proposed |
+| Node claim | 10 attempts per hour | account | proposed |
+| Reports (`POST /reports`) | 5 per hour | address | proposed |
+| Handle changes | one per 30 days | account | community settings |
+| Notifications | 900 seconds between two deliveries of one rule | rule | schema |
+| Requests to one target | 60 per minute across all nodes, at most 50 nodes | target | schema |
+
+Limited requests get status 429 with `Retry-After` and the `RateLimit-*` headers. Counters are
+per process today (`../architecture/scalability.md`, bottleneck 12).
+
+The limit by source address depends on the real client address. Behind a reverse proxy that
+means `NETPULSE_TRUSTED_PROXIES` must be set correctly, otherwise every client appears to come
+from the proxy and shares one bucket, or clients can fake the header.
+
+## Audit logging
+
+| Topic | Rule |
+|---|---|
+| What is logged | every mutation through the admin API, every node action, sign-ins and failed sign-ins of admin sessions, changes of role, second factor and API keys, enrollment token use, emergency stop and resume, key rotation, retention changes, moderation actions, manual awards |
+| How | one row in `audit_logs`, written in the same transaction as the change. If the entry cannot be written, the change does not happen |
+| Fields | time, actor type (`user`, `api_key`, `system`, `node`), actor ID and label, action as `entity.verb` (for example `node.quarantine`, `target.approve`), entity type and ID, source address, details |
+| Details | old and new value of what changed, and the reason the actor gave. Never secrets, tokens, passwords or full keys. Key material appears as a fingerprint |
+| Who reads it | `analyst` and above, at `GET /api/admin/v1/audit-logs` |
+| Retention | 400 days proposed, never less than 90 (`../architecture/data-retention.md`) |
+| Limits | the log is a table. Whoever has database access can change it. Forwarding the server log to an external store is the operator's decision |
+
+Node lifecycle events that no person caused (status changes, renames, address changes) go to
+`node_events`, not to the audit log.
+
+## Emergency procedures
+
+Each runbook names who may act, what to do, how to verify it and how to get back.
+
+### Global emergency stop
+
+Use when: the platform is sending traffic it should not send, a plan is wrong at scale, the
+controller is suspected to be compromised, or a third party reports harm and the cause is
+unclear.
+
+1. Any operator: in the operations center open Measurements, Scheduler and choose "Emergency
+   stop", or call `POST /api/admin/v1/scheduler/emergency-stop`. Give a reason.
+2. Effect on the server: the scheduler stops making assignments. Every node gets the command
+   `emergency_stop` in its pending commands.
+3. Effect on the agents: with the next heartbeat (30 to 60 seconds) the agent stops at once,
+   drops its plan and reports the state `stopped`. It keeps sending heartbeats.
+4. Verify: `GET /api/admin/v1/scheduler` shows `emergency_stop: true`. The node list filtered by
+   agent state shows how many nodes confirmed. Measurements per second on the overview fall to
+   zero.
+5. Nodes that cannot reach the controller keep running their plan until it expires, at most 6
+   hours after it was issued. There is no faster way to reach them.
+6. Find and fix the cause. Write it into the audit entry.
+7. A super administrator lifts the stop with `POST /api/admin/v1/scheduler/resume`. Agents get
+   `resume`, fetch a new plan and continue.
+
+The stop does not need the scheduler, ClickHouse or NATS. It needs PostgreSQL and one `api`
+process. If the API itself is the problem: stop the server. Without a controller every agent
+goes quiet when its plan expires.
+
+### Revoking a node
+
+Use when: a node's key is believed stolen, a node is used for abuse, or an operator asks for it.
+
+1. An operator opens the node and chooses "Revoke", or calls
+   `POST /api/admin/v1/nodes/{id}/actions` with `{"action": "revoke", "reason": "..."}`.
+2. In one transaction: `node_identities.revoked_at` is set, `nodes.status` and `trust_level`
+   become `revoked`, active assignments are deactivated, the command `revoked` is queued, an
+   audit entry and a node event are written.
+3. From that moment every signed request of that identity is answered with `revoked`. The agent
+   stops permanently.
+4. Verify: the node shows `revoked`, and no new rows arrive in `measurements` for its ID.
+5. Decide about the data. For fabricated data, see the rebuild option in `../trust.md`. For a
+   stolen key, results since the suspected theft are suspect.
+
+Revocation is final. A returning operator installs the agent again and gets a new node. For a
+reversible measure use `quarantine`, which keeps the identity.
+
+### Rotating the controller signing key
+
+See "Rotation procedures". In an emergency, start with the emergency stop.
+
+### Responding to an abuse report
+
+The full process is in `abuse-and-opt-out.md`. In short:
+
+1. A report arrives at `POST /api/v1/reports` or by mail and is recorded in `abuse_reports`.
+2. Within one working day an operator reads it. If it names an address, prefix or domain that
+   the platform measures: add a blocklist entry first (`POST /api/admin/v1/blocklist`), then
+   investigate. Stopping is cheap.
+3. Find what was measured: target, plans, nodes, request rate (`GET /api/admin/v1/assignments`,
+   Explore). Compare with the target's budget.
+4. If a node misbehaved outside its plan: quarantine it and inspect its results. If a plan was
+   wrong: pause the plan. If the cause is unknown and traffic continues: emergency stop.
+5. Answer the reporter with what was measured, since when, why, and what was changed.
+6. Set the report to `resolved` with a resolution text.
+
+### Withdrawing a release
+
+Use when: a release breaks nodes, misreports, or has a security bug.
+
+1. An administrator aborts running rollouts of that release (`agent_rollouts.status = 'aborted'`)
+   and sets the release to `withdrawn` (`/api/admin/v1/releases`).
+2. The controller stops offering it. Nodes that have not updated stay where they are.
+3. Nodes that already run it: they are not downgraded. Publish a fixed release with a higher
+   version and roll it out, starting with the affected nodes.
+4. If the release is harmful, pause the affected nodes meanwhile (bulk action `pause` filtered
+   by version).
+5. Verify with the version distribution on the overview (`AdminOverview.agent_versions`).
+6. If the release was not built by the project: treat it as a release key compromise.
+
+### Suspected leak of `NETPULSE_SECRET_KEY` or of a database dump
+
+1. A dump without the key: password hashes, addresses of nodes and users' email addresses are
+   exposed. Sealed secrets are not. Node identities cannot be forged. Inform affected people
+   (`../privacy.md`), force password resets, revoke all sessions and API keys.
+2. A dump with the key, or the key alone with database access: additionally treat controller
+   keys, TOTP secrets and notification credentials as known. Follow "Controller signing key,
+   after a compromise".
+
+## Secure defaults checklist for a deployment
+
+Before the first node enrolls:
+
+- [ ] `NETPULSE_SECRET_KEY` is 32 random bytes, generated for this installation, and stored
+      outside the server as well.
+- [ ] PostgreSQL, ClickHouse and NATS have no published ports. They are reachable only from the
+      server's network.
+- [ ] The default passwords of the development Compose file are not in use anywhere.
+- [ ] NATS has credentials if it is reachable from more than one host.
+- [ ] All public hosts are HTTPS only. HTTP redirects to HTTPS.
+- [ ] `NETPULSE_TRUSTED_PROXIES` lists exactly the addresses of the reverse proxy. Not empty
+      behind a proxy, not `0.0.0.0/0`.
+- [ ] `/metrics` is not reachable from the Internet. The proxy does not route it, or
+      `NETPULSE_METRICS_TOKEN` is set.
+- [ ] `NETPULSE_PUBLIC_ENROLLMENT` is `false` until the operators are ready to review nodes.
+- [ ] `NETPULSE_DEMO_MODE` is `false`.
+- [ ] The first super administrator has a second factor and recovery codes stored safely.
+- [ ] A second super administrator exists, so that one lost device does not lock everyone out.
+- [ ] Backups run and one restore was tested (`../operations/backup-restore.md`).
+- [ ] The emergency stop was tried once with a test node.
+- [ ] Alerts for ingest lag, scheduler and mass offline are connected to a channel somebody
+      reads (`../operations/monitoring.md`).
+- [ ] The opt-out address on the measurement information page reaches a person.
+- [ ] The server's clock is synchronized. Agent requests are rejected outside 90 seconds.
+
+## Responsible disclosure
+
+The text below is the content for a `SECURITY.md` file in the repository root. It is kept here
+so that it can be copied. The root file is not created by this document.
+
+### SECURITY.md
+
+```markdown
+# Security policy
+
+NetPulse runs measurement agents on other people's machines and publishes data about the
+Internet. We take reports about its security seriously, and we would rather hear about a
+problem from you than read about it elsewhere.
+
+## Reporting a vulnerability
+
+Please report privately. Do not open a public issue for a security problem.
+
+- Use the private vulnerability reporting of this repository: open the "Security" tab and
+  choose "Report a vulnerability".
+- If you found the problem on a running installation, you can also use the contact in
+  `/.well-known/security.txt` of that installation.
+
+Please include:
+
+- what you found and where (component, version or commit),
+- how to reproduce it, as exactly as you can,
+- what an attacker could do with it,
+- whether you have told anyone else.
+
+## What you can expect
+
+- An acknowledgement within 3 working days.
+- An assessment within 10 working days: whether we can reproduce it, how severe we think it
+  is, and what we plan to do.
+- Updates at least every 14 days until it is fixed.
+- Credit in the release notes if you want it.
+
+We aim to release a fix within 90 days of the report. If we need longer, we will tell you why
+and agree on a date with you before anything is published.
+
+## Scope
+
+In scope:
+
+- the agent: anything that lets a controller, a target or a network attacker make it send
+  traffic outside its rules, reach private networks, or run code,
+- the agent protocol: impersonation, replay, plan forgery,
+- the server: authentication, authorization, injection, request forgery, exposure of node
+  addresses, locations or owners,
+- the web applications,
+- the update and release process,
+- the install script.
+
+Out of scope:
+
+- denial of service by sheer volume,
+- reports from automated scanners without a demonstrated effect,
+- missing hardening headers without a demonstrated attack,
+- social engineering of maintainers or operators,
+- vulnerabilities in third party services that NetPulse only reads from.
+
+## Rules for testing
+
+- Test against your own installation. The repository contains everything needed to run one.
+- Do not test against installations you do not operate, and never against the agents or
+  networks of other contributors.
+- Do not access, change or delete data that is not yours. If you come across personal data,
+  stop and tell us.
+- Do not use the measurement network to send traffic to third parties.
+
+If you follow these rules and report in good faith, we will not take legal action against you
+and will not ask anyone else to.
+
+## Not a vulnerability, but still important
+
+If your network is being measured and you want that to stop, that is an opt-out, not a
+security report. See `docs/security/abuse-and-opt-out.md`. It is handled faster than a
+vulnerability.
+```
+
+### security.txt
+
+Each installation should serve `/.well-known/security.txt` on its public host. RFC 9116
+requires the fields `Contact` and `Expires`. The contact is a setting of the installation, not
+a constant of the project. Serving the file from `apps/web` is planned for phase 4.
