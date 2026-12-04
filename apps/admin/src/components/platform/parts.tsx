@@ -57,11 +57,18 @@ export function StateLabel({ state, label }: { state: string; label: string }) {
 }
 
 /** The `notes` of a response: what the server says about gaps in its own answer. */
-export function ServerNotes({ notes }: { notes: readonly string[] | null | undefined }) {
+export function ServerNotes({
+  notes,
+  level = 3,
+}: {
+  notes: readonly string[] | null | undefined;
+  /** 2 where the notes follow the page title directly. */
+  level?: 2 | 3;
+}) {
   const t = useT();
   if (!notes || notes.length === 0) return null;
   return (
-    <Section title={t('work.notes')} level={3}>
+    <Section title={t('work.notes')} level={level}>
       <ul className={workStyles.notes}>
         {notes.map((note) => (
           <li key={note}>{note}</li>

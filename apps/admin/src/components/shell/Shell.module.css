@@ -131,8 +131,10 @@ a.platform:hover {
 }
 
 @media (max-width: 640px) {
+  /* The search text stays as the accessible name of the button. */
   .platformText,
-  .platformWord {
+  .platformWord,
+  .searchText {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -140,8 +142,7 @@ a.platform:hover {
     clip-path: inset(50%);
   }
 
-  .kbd,
-  .searchText {
+  .kbd {
     display: none;
   }
 

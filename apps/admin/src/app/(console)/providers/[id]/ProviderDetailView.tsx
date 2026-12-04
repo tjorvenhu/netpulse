@@ -214,7 +214,7 @@ export function ProviderDetailView({ initial }: { initial: Envelope<Provider> })
           </>
         }
       />
-      <Panel title={t('opsTargets.providers.sectionProvider')}>
+      <Panel title={t('opsTargets.providers.sectionProvider')} level={2}>
         <DefinitionList items={items} />
         {canWrite && provider.targets > 0 ? (
           <p className={local.quiet}>

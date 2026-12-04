@@ -156,7 +156,7 @@ function CorrelationBody({ correlation }: { correlation: Correlation }) {
       </div>
 
       <div className={styles.columns}>
-        <Panel title={t('intel.correlation.activity')}>
+        <Panel title={t('intel.correlation.activity')} level={2}>
           <p className={workStyles.note}>{t('intel.correlation.activityText')}</p>
           <DefinitionList
             items={[

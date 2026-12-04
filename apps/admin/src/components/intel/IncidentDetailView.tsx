@@ -196,7 +196,7 @@ function Facts({ incident }: { incident: AdminIncidentDetail }) {
   const time = (at: string | null) => <TimeAgo at={at} />;
   const none = <span className={styles.quiet}>{t('common.none')}</span>;
   return (
-    <Panel title={t('intel.incident.facts')}>
+    <Panel title={t('intel.incident.facts')} level={2}>
       <div className="np-stack">
         <div className={styles.facts}>
           <Fact label={t('intel.incident.field.status')}>
