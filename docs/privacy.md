@@ -155,6 +155,7 @@ of node addresses and must say so in its notice.
 | Sessions: token hash, address, browser user agent, times | `sessions` | staying signed in, showing active sessions, detecting takeover |
 | Failed login counter, lock time, last login | `users` | protection against guessing |
 | API keys: name, prefix, hash, scopes, last use | `api_keys` | programmatic access |
+| Operator access tokens of staff accounts: name, prefix, hash, expiry, last use | `operator_tokens` | read-only access of an AI assistant to the operations center (`api/mcp.md`). What it reads leaves the installation to the AI service the operator uses; addresses, exact locations, node names and owners and personal data are withheld |
 | Notification channels: destination such as a mail address or webhook URL (sealed) and rules | `notification_channels`, `notification_rules` | alerts the user asked for |
 | Delivery log | `notification_deliveries` | diagnosing failed deliveries |
 | Saved views | `saved_views` | convenience |

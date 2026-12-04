@@ -7,6 +7,7 @@ Three API surfaces are served by the same `netpulse-server` binary.
 | Agent API | `/agent/v1` | measurement agents | Ed25519 request signatures (`protocol/`) |
 | Public API | `/api/v1` | website, third parties | none, optional API key, session cookie for `/me` |
 | Admin API | `/api/admin/v1` | operations center | session cookie with role and MFA |
+| MCP endpoint | `/api/admin/v1/mcp` | AI assistants (Claude Code), read only | operator access token `npo_...`, see `mcp.md` |
 
 JSON shapes: `packages/api-client/src/types.ts` (public and admin), `protocol/` (agent).
 The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/openapi.json`.
@@ -112,6 +113,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Organizations | GET `/organizations` (`q, status, kind`), GET `/organizations/{id}`, PATCH `/organizations/{id}` (name, kind, public flag, suspend with reason, reinstate), DELETE `/organizations/{id}` (`{reason}`). Read `community.read`, change `community.write` |
 | Data rights | GET `/account-deletions` (`PendingDeletion[]`), POST `/account-deletions/{id}/cancel`, `/account-deletions/{id}/execute` (`AccountDeletionExecuted`), GET `/erasures` (`kind, status, node`, cursor), GET `/erasures/{id}` (`MeasurementErasure`), POST `/nodes/{id}/erase-measurements`, POST `/blocklist/{id}/erase-measurements` |
 | Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
+| Access tokens | GET `/operator-tokens` (`OperatorToken[]`, own tokens, newest first, at most 100), POST `/operator-tokens` (`OperatorTokenCreate` `{name, expires_in_days?}` 1 to 90, default 30, returns `CreatedOperatorToken` with the token once, 409 at 10 active), DELETE `/operator-tokens/{id}` (own token only). Every staff role, session with second factor. The token reads through `POST /mcp` only (`mcp.md`) |
 
 ## Roles
 
@@ -283,6 +285,9 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 ### Routes added to the tables
 
 - Public: `POST /me/api-keys/{id}/rotate`, `GET /openapi.json`.
+- Admin, access tokens (2026-12): `GET/POST /operator-tokens`, `DELETE /operator-tokens/{id}`
+  (`OperatorToken`, `CreatedOperatorToken`, `OperatorTokenCreate` in `types.ts`) and the read-only MCP
+  endpoint `POST /mcp` (JSON-RPC, not an envelope route, not in `openapi.yaml`; `mcp.md`).
 - Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
   `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
   `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.
