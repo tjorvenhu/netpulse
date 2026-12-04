@@ -1091,14 +1091,18 @@ export interface Release {
   notes: string;
   released_at: string;
   rollouts: number;
+  signature_status: string;
   status: string;
   version: string;
 }
 
 export interface ReleaseArtifact {
   arch: string;
+  key_id?: string;
+  manifest?: string;
   os: string;
   sha256: string;
+  signature?: string;
   size: number;
   url: string;
 }
@@ -1191,6 +1195,7 @@ export interface Rollout {
   created_by: string | null;
   finished_at: string | null;
   group_id: string | null;
+  group_missing: boolean;
   group_name: string | null;
   id: string;
   max_failure_pct: number;
