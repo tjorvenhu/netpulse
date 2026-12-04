@@ -1,0 +1,67 @@
+/* The emergency stop in the top bar: a quiet switch, and a loud mark while it is active. */
+
+.trigger,
+.active {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-2);
+  font: inherit;
+  font-size: var(--np-text-sm);
+  white-space: nowrap;
+  border-radius: var(--np-radius-sm);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.trigger {
+  color: var(--np-text-2);
+  background: transparent;
+  border: 1px solid var(--np-line);
+}
+
+.trigger:hover {
+  color: var(--np-crit);
+  border-color: var(--np-crit);
+  background: var(--np-crit-bg);
+}
+
+.active {
+  color: var(--np-crit);
+  font-weight: var(--np-weight-semibold);
+  background: var(--np-crit-bg);
+  border: 1px solid var(--np-crit);
+}
+
+.active:hover {
+  text-decoration: none;
+  color: var(--np-text);
+}
+
+.trigger:focus-visible,
+.active:focus-visible {
+  box-shadow: var(--np-focus-ring);
+  outline: none;
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+
+.short {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .long {
+    display: none;
+  }
+
+  .active .short {
+    display: inline;
+  }
+}

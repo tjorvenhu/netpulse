@@ -24,6 +24,7 @@ import {
   type SidebarGroup,
 } from '@netpulse/ui';
 
+import { EmergencyStopControl } from '@/components/ops/EmergencyStop';
 import { useT } from '@/i18n/client';
 import { canSee, ROUTE_GROUPS, ROUTES } from '@/routes';
 
@@ -177,6 +178,7 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
           }
           end={
             <>
+              <EmergencyStopControl />
               <PlatformState state={platform} />
               <LocaleSwitch onChange={changeLocale} />
               <Menu
@@ -196,14 +198,26 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
                       {
                         id: 'role',
                         label: session.user.email,
-                        description: t('shell.role', { role: t(`state.role.${session.user.role}`) }),
+                        description: t('shell.role', {
+                          role: t(`state.role.${session.user.role}`),
+                        }),
                         disabled: true,
                       },
                     ],
                   },
                   { type: 'separator', id: 'sep' },
-                  { id: 'public', label: t('shell.publicSite'), icon: <ExternalLink />, href: publicUrl },
-                  { id: 'signout', label: t('shell.signOut'), icon: <LogOut />, onAction: () => void signOut() },
+                  {
+                    id: 'public',
+                    label: t('shell.publicSite'),
+                    icon: <ExternalLink />,
+                    href: publicUrl,
+                  },
+                  {
+                    id: 'signout',
+                    label: t('shell.signOut'),
+                    icon: <LogOut />,
+                    onAction: () => void signOut(),
+                  },
                 ]}
               />
             </>
@@ -255,7 +269,11 @@ function PlatformState({ state }: { state: ObservedState | null }) {
   }
   const word = t(`state.observed.${state}`);
   return (
-    <RouterLink href="/health" className={styles.platform} title={t('shell.platformState', { state: word })}>
+    <RouterLink
+      href="/health"
+      className={styles.platform}
+      title={t('shell.platformState', { state: word })}
+    >
       <StatusMark state={state} size="sm" />
       <span className={styles.platformText}>{t('shell.platform')}</span>
       <span className={styles.platformWord}>{word}</span>
