@@ -233,7 +233,7 @@ export function GroupsTab({ scope }: { scope: Scope }) {
             <span className={styles.fieldLabel} aria-hidden="true">
               {t('data.range')}
             </span>
-            <SegmentedControl aria-label={t('data.range')} size="sm" value={range} onChange={setRange} options={RANGES.map((id) => ({ id, label: id }))} />
+            <SegmentedControl aria-label={t('data.range')} size="sm" value={range} onChange={setRange} options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))} />
           </div>
         </div>
       </div>

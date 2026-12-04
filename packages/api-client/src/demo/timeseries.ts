@@ -206,19 +206,19 @@ function specsFor(metric: Metric, scale: number, nodes: number): SeriesSpec[] {
       return [{ key: 'availability', label: 'Successful measurements', unit: 'percent', base: 99.3, daily: 0.0006, jitter: 0.0009, effect: -0.55, min: 0, max: 100, digits: 2 }];
     case 'latency':
       return [
-        { key: 'median', label: 'Median latency', unit: 'ms', base: 38 * scale, daily: 0.06, jitter: 0.03, effect: 9, min: 1, max: 5000, digits: 1 },
-        { key: 'p95', label: '95th percentile', unit: 'ms', base: 142 * scale, daily: 0.09, jitter: 0.05, effect: 46, min: 1, max: 9000, digits: 1 },
+        { key: 'p50', label: 'Median latency', unit: 'ms', base: 38 * scale, daily: 0.06, jitter: 0.03, effect: 9, min: 1, max: 5000, digits: 1 },
+        { key: 'p95', label: '95th percentile latency', unit: 'ms', base: 142 * scale, daily: 0.09, jitter: 0.05, effect: 46, min: 1, max: 9000, digits: 1 },
       ];
     case 'loss':
       return [{ key: 'loss', label: 'Packet loss', unit: 'percent', base: 0.55 * scale, daily: 0.12, jitter: 0.1, effect: 0.9, min: 0, max: 100, digits: 2 }];
     case 'measurements':
       return [{ key: 'measurements', label: 'Measurements per second', unit: 'per_sec', base: Math.max(0.2, nodes * 0.42), daily: 0.015, jitter: 0.01, effect: -nodes * 0.012, min: 0, max: 1e9, digits: 1 }];
     case 'nodes':
-      return [{ key: 'nodes_online', label: 'Nodes online', unit: 'count', base: nodes, daily: 0.006, jitter: 0.003, effect: -Math.max(1, nodes * 0.004), min: 0, max: 1e9, digits: 0 }];
+      return [{ key: 'nodes', label: 'Reporting nodes', unit: 'count', base: nodes, daily: 0.006, jitter: 0.003, effect: -Math.max(1, nodes * 0.004), min: 0, max: 1e9, digits: 0 }];
     case 'dns_latency':
       return [
-        { key: 'median', label: 'Median resolution time', unit: 'ms', base: 24 * scale, daily: 0.05, jitter: 0.03, effect: 6, min: 1, max: 5000, digits: 1 },
-        { key: 'p95', label: '95th percentile', unit: 'ms', base: 88 * scale, daily: 0.08, jitter: 0.05, effect: 30, min: 1, max: 9000, digits: 1 },
+        { key: 'p50', label: 'Median latency', unit: 'ms', base: 24 * scale, daily: 0.05, jitter: 0.03, effect: 6, min: 1, max: 5000, digits: 1 },
+        { key: 'p95', label: '95th percentile latency', unit: 'ms', base: 88 * scale, daily: 0.08, jitter: 0.05, effect: 30, min: 1, max: 9000, digits: 1 },
       ];
   }
 }
