@@ -157,6 +157,7 @@ export const accounts = {
       roles_write: 'Give administrator roles',
       scheduler_emergency_reset: 'Lift the emergency stop',
       keys_rotate: 'Rotate server keys',
+      system_update: 'Update the server',
     },
   },
 
