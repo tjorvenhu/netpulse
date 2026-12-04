@@ -1,3 +1,4 @@
+import { createAdminOpsApi } from './client-admin-ops';
 import type { ApiRequest, Query, Transport } from './transport';
 import type {
   AdminNode,
@@ -58,12 +59,8 @@ import type {
   SearchResult,
 } from './types-additions';
 import type {
-  AchievementAward,
   AchievementDefinition,
-  AdminAchievementAction,
-  AdminContributor,
   CommunityOverview,
-  CommunitySettings,
   ContributorDashboard,
   ContributorNode,
   ContributorNodePatch,
@@ -484,17 +481,6 @@ export function createApiClient(transport: Transport) {
         post<AdminTarget>(`${ADMIN}/targets/${seg(id)}/validate`, undefined, o),
     },
 
-    incidents: {
-      list: (params?: IncidentListParams, o?: RequestOptions) =>
-        get<IncidentSummary[]>(`${ADMIN}/incidents`, params, o),
-      get: (id: string, o?: RequestOptions) =>
-        get<IncidentDetail>(`${ADMIN}/incidents/${seg(id)}`, undefined, o),
-    },
-    routing: {
-      events: (params?: ListParams, o?: RequestOptions) =>
-        get<RoutingEventSummary[]>(`${ADMIN}/routing/events`, params, o),
-    },
-
     savedViews: {
       list: (resource: string, o?: RequestOptions) =>
         get<SavedView[]>(`${ADMIN}/saved-views`, { resource }, o),
@@ -503,49 +489,6 @@ export function createApiClient(transport: Transport) {
       update: (id: string, body: Partial<SavedViewInput>, o?: RequestOptions) =>
         patch<SavedView>(`${ADMIN}/saved-views/${seg(id)}`, body, o),
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/saved-views/${seg(id)}`, o),
-    },
-
-    community: {
-      contributors: {
-        list: (
-          params?: ListParams & { q?: string | undefined; flag?: string | undefined },
-          o?: RequestOptions,
-        ) => get<AdminContributor[]>(`${ADMIN}/community/contributors`, params, o),
-        get: (userId: string, o?: RequestOptions) =>
-          get<AdminContributor>(`${ADMIN}/community/contributors/${seg(userId)}`, undefined, o),
-        achievement: (userId: string, body: AdminAchievementAction, o?: RequestOptions) =>
-          post<AchievementAward[]>(
-            `${ADMIN}/community/contributors/${seg(userId)}/achievements`,
-            body,
-            o,
-          ),
-        moderate: (
-          userId: string,
-          body: { action: ModerationAction; reason: string },
-          o?: RequestOptions,
-        ) =>
-          post<AdminContributor>(
-            `${ADMIN}/community/contributors/${seg(userId)}/moderation`,
-            body,
-            o,
-          ),
-      },
-      achievements: (o?: RequestOptions) =>
-        get<(AchievementDefinition & { holders?: number })[]>(
-          `${ADMIN}/community/achievements`,
-          undefined,
-          o,
-        ),
-      settings: {
-        get: (o?: RequestOptions) =>
-          get<CommunitySettings>(`${ADMIN}/community/settings`, undefined, o),
-        update: (body: Partial<CommunitySettings>, o?: RequestOptions) =>
-          patch<CommunitySettings>(`${ADMIN}/community/settings`, body, o),
-      },
-      needs: (params?: NeedListParams, o?: RequestOptions) =>
-        get<CoverageNeed[]>(`${ADMIN}/community/needs`, params, o),
-      recompute: (o?: RequestOptions) =>
-        post<{ run_id: string }>(`${ADMIN}/community/recompute`, undefined, o),
     },
 
     /** Lists without a typed row shape in the contract. See AdminRecordResource. */
@@ -557,6 +500,8 @@ export function createApiClient(transport: Transport) {
     /** Single objects without a typed shape in the contract. See AdminDocumentResource. */
     document: (resource: AdminDocumentResource, o?: RequestOptions) =>
       get<Record<string, unknown>>(`${ADMIN}/${resource}`, undefined, o),
+
+    ...createAdminOpsApi({ get, post, patch, put, del }),
   };
 
   return { public: publicApi, admin: adminApi, transport };

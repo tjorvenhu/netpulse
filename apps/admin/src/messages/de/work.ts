@@ -1,0 +1,18 @@
+export const work = {
+  failed: 'Die Aktion ist nicht durchgegangen',
+  unavailableTitle: 'Nicht verfügbar',
+  unavailableText: 'Die Komponente hinter dieser Seite ist nicht angeschlossen.',
+  actions: 'Aktionen',
+  reason: 'Grund',
+  reasonHint: 'Wird im Audit-Log gespeichert.',
+  note: 'Notiz',
+  timeHint: 'UTC, als 2026-12-04 oder 2026-12-04 14:30.',
+  listHint: 'Mehrere Werte mit Kommas trennen.',
+  invalidTime: 'Eine Zeit als 2026-12-04 oder 2026-12-04 14:30 eingeben.',
+  invalidNumber: 'Eine Zahl von {min} bis {max} eingeben.',
+  invalidList: 'Einer der Werte ist nicht gültig.',
+  required: 'Dieses Feld ausfüllen.',
+  readOnly: 'Ihre Rolle kann diese Seite lesen, aber nicht ändern.',
+  details: 'Details',
+  notes: 'Hinweise des Servers',
+};

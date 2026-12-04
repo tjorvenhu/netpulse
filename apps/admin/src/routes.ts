@@ -77,8 +77,10 @@ export type RouteId =
   | 'rollouts'
   | 'pipeline'
   | 'queues'
+  | 'storage'
   | 'health'
   | 'logs'
+  | 'communityOverview'
   | 'contributors'
   | 'registrations'
   | 'trust'
@@ -137,7 +139,7 @@ export const ROUTES: readonly AdminRoute[] = [
   { id: 'groups', href: '/groups', group: 'infrastructure', icon: 'Boxes', permission: 'nodes.read', view: { kind: 'list', source: 'node-groups' } },
   { id: 'regions', href: '/regions', group: 'infrastructure', icon: 'Map', permission: 'nodes.read', view: { kind: 'list', source: 'regions' } },
   { id: 'networks', href: '/networks', group: 'infrastructure', icon: 'Network', permission: 'nodes.read', view: { kind: 'list', source: 'networks', search: true } },
-  { id: 'coverage', href: '/coverage', group: 'infrastructure', icon: 'Globe', permission: 'nodes.read', view: { kind: 'document', source: 'coverage' } },
+  { id: 'coverage', href: '/coverage', group: 'infrastructure', icon: 'Globe', permission: 'coverage.read', view: { kind: 'custom' } },
 
   // Measurements
   {
@@ -199,88 +201,38 @@ export const ROUTES: readonly AdminRoute[] = [
   { id: 'categories', href: '/categories', group: 'targets', icon: 'Tags', permission: 'targets.read', view: { kind: 'custom' } },
 
   // Intelligence
-  {
-    id: 'incidents',
-    href: '/incidents',
-    group: 'intelligence',
-    icon: 'TriangleAlert',
-    permission: 'incidents.read',
-    view: {
-      kind: 'list',
-      source: 'incidents',
-      columns: ['public_id', 'title', 'severity', 'status', 'category', 'started_at', 'nodes_affected', 'asns_affected'],
-    },
-  },
-  { id: 'correlation', href: '/correlation', group: 'intelligence', icon: 'GitMerge', permission: 'incidents.read', view: { kind: 'document', source: 'correlation' } },
-  {
-    id: 'routing',
-    href: '/routing',
-    group: 'intelligence',
-    icon: 'Route',
-    permission: 'incidents.read',
-    view: {
-      kind: 'list',
-      source: 'routing',
-      columns: ['at', 'kind', 'prefix', 'origin_asn', 'severity', 'suspected', 'rpki', 'peers_seen', 'summary'],
-    },
-  },
-  { id: 'anomalies', href: '/anomalies', group: 'intelligence', icon: 'ScanSearch', permission: 'incidents.read', view: { kind: 'list', source: 'anomalies' } },
-  { id: 'sources', href: '/sources', group: 'intelligence', icon: 'Rss', permission: 'incidents.read', view: { kind: 'list', source: 'external-status' } },
+  { id: 'incidents', href: '/incidents', group: 'intelligence', icon: 'TriangleAlert', permission: 'incidents.read', view: { kind: 'custom' } },
+  { id: 'correlation', href: '/correlation', group: 'intelligence', icon: 'GitMerge', permission: 'incidents.read', view: { kind: 'custom' } },
+  { id: 'routing', href: '/routing', group: 'intelligence', icon: 'Route', permission: 'routing.read', view: { kind: 'custom' } },
+  { id: 'anomalies', href: '/anomalies', group: 'intelligence', icon: 'ScanSearch', permission: 'incidents.read', view: { kind: 'custom' } },
+  { id: 'sources', href: '/sources', group: 'intelligence', icon: 'Rss', permission: 'incidents.read', view: { kind: 'custom' } },
 
   // Operations
-  { id: 'releases', href: '/releases', group: 'operations', icon: 'Package', permission: 'releases.read', view: { kind: 'list', source: 'releases' } },
-  { id: 'rollouts', href: '/rollouts', group: 'operations', icon: 'Rocket', permission: 'releases.read', view: { kind: 'list', source: 'rollouts' } },
-  { id: 'pipeline', href: '/pipeline', group: 'operations', icon: 'Workflow', permission: 'system.read', view: { kind: 'document', source: 'pipeline' } },
-  { id: 'queues', href: '/queues', group: 'operations', icon: 'Layers', permission: 'system.read', view: { kind: 'list', source: 'queues' } },
+  { id: 'releases', href: '/releases', group: 'operations', icon: 'Package', permission: 'releases.read', view: { kind: 'custom' } },
+  { id: 'rollouts', href: '/rollouts', group: 'operations', icon: 'Rocket', permission: 'releases.read', view: { kind: 'custom' } },
+  { id: 'pipeline', href: '/pipeline', group: 'operations', icon: 'Workflow', permission: 'system.read', view: { kind: 'custom' } },
+  { id: 'queues', href: '/queues', group: 'operations', icon: 'Layers', permission: 'system.read', view: { kind: 'custom' } },
+  { id: 'storage', href: '/storage', group: 'operations', icon: 'HardDrive', permission: 'system.read', view: { kind: 'custom' } },
   { id: 'health', href: '/health', group: 'operations', icon: 'HeartPulse', permission: 'system.read', view: { kind: 'custom' } },
-  { id: 'logs', href: '/logs', group: 'operations', icon: 'ScrollText', permission: 'system.read', view: { kind: 'list', source: 'logs', search: true } },
+  { id: 'logs', href: '/logs', group: 'operations', icon: 'ScrollText', permission: 'system.read', view: { kind: 'custom' } },
 
   // Community
-  {
-    id: 'contributors',
-    href: '/contributors',
-    group: 'community',
-    icon: 'Users',
-    permission: 'community.read',
-    view: {
-      kind: 'list',
-      source: 'contributors',
-      search: true,
-      columns: ['display_name', 'handle', 'email', 'nodes_online', 'nodes_total', 'countries', 'asns', 'score', 'rank_overall', 'is_public', 'joined_at', 'flags'],
-    },
-  },
+  { id: 'communityOverview', href: '/community', group: 'community', icon: 'HeartHandshake', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'contributors', href: '/contributors', group: 'community', icon: 'Users', permission: 'community.read', view: { kind: 'custom' } },
   { id: 'registrations', href: '/registrations', group: 'community', icon: 'UserPlus', permission: 'community.read', view: { kind: 'list', source: 'registrations' } },
-  { id: 'trust', href: '/trust', group: 'community', icon: 'ShieldCheck', permission: 'community.read', view: { kind: 'document', source: 'trust' } },
-  { id: 'reports', href: '/reports', group: 'community', icon: 'MessageSquareWarning', permission: 'community.read', view: { kind: 'list', source: 'reports' } },
-  {
-    id: 'achievements',
-    href: '/community/achievements',
-    group: 'community',
-    icon: 'Award',
-    permission: 'community.read',
-    view: { kind: 'list', source: 'achievements', columns: ['name', 'key', 'category', 'grades', 'limited', 'holders', 'held_by_share', 'criteria'] },
-  },
-  {
-    id: 'needs',
-    href: '/community/needs',
-    group: 'community',
-    icon: 'MapPinned',
-    permission: 'community.read',
-    view: {
-      kind: 'list',
-      source: 'needs',
-      columns: ['level', 'scope_type', 'country', 'region_name', 'asn', 'network_type', 'reason_code', 'nodes_current', 'nodes_wanted', 'pledges', 'priority'],
-    },
-  },
-  { id: 'communitySettings', href: '/community/settings', group: 'community', icon: 'SlidersHorizontal', permission: 'settings.read', view: { kind: 'document', source: 'community-settings' } },
+  { id: 'trust', href: '/trust', group: 'community', icon: 'ShieldCheck', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'reports', href: '/reports', group: 'community', icon: 'MessageSquareWarning', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'achievements', href: '/community/achievements', group: 'community', icon: 'Award', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'needs', href: '/community/needs', group: 'community', icon: 'MapPinned', permission: 'community.read', view: { kind: 'custom' } },
+  { id: 'communitySettings', href: '/community/settings', group: 'community', icon: 'SlidersHorizontal', permission: 'community.read', view: { kind: 'custom' } },
 
   // Administration
-  { id: 'users', href: '/users', group: 'administration', icon: 'UserCog', permission: 'users.read', view: { kind: 'list', source: 'users', search: true } },
-  { id: 'roles', href: '/roles', group: 'administration', icon: 'KeyRound', permission: 'users.read', view: { kind: 'list', source: 'roles' } },
-  { id: 'apiKeys', href: '/api-keys', group: 'administration', icon: 'KeySquare', permission: 'users.read', view: { kind: 'list', source: 'api-keys' } },
-  { id: 'audit', href: '/audit', group: 'administration', icon: 'History', permission: 'audit.read', view: { kind: 'list', source: 'audit-logs', search: true } },
-  { id: 'notifications', href: '/notifications', group: 'administration', icon: 'Bell', permission: 'settings.read', view: { kind: 'list', source: 'notifications/channels' } },
-  { id: 'settings', href: '/settings', group: 'administration', icon: 'Settings', permission: 'settings.read', view: { kind: 'document', source: 'settings' } },
+  { id: 'users', href: '/users', group: 'administration', icon: 'UserCog', permission: 'users.read', view: { kind: 'custom' } },
+  { id: 'roles', href: '/roles', group: 'administration', icon: 'KeyRound', permission: 'users.read', view: { kind: 'custom' } },
+  { id: 'apiKeys', href: '/api-keys', group: 'administration', icon: 'KeySquare', permission: 'apikeys.read', view: { kind: 'custom' } },
+  { id: 'audit', href: '/audit', group: 'administration', icon: 'History', permission: 'audit.read', view: { kind: 'custom' } },
+  { id: 'notifications', href: '/notifications', group: 'administration', icon: 'Bell', permission: 'notifications.read', view: { kind: 'custom' } },
+  { id: 'settings', href: '/settings', group: 'administration', icon: 'Settings', permission: 'settings.read', view: { kind: 'custom' } },
 ];
 
 export function findRoute(id: RouteId): AdminRoute {

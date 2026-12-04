@@ -8,6 +8,7 @@ import {
   DEMO_MFA_CODE,
   DEMO_WEB_COOKIE,
 } from './index';
+import { ADMIN_PERMISSIONS } from './session';
 import { createJar, demoClient } from './testkit';
 
 const SEED = 41;
@@ -84,25 +85,10 @@ describe('admin session', () => {
     expect(session.user.email).toBe(DEMO_LOGIN_EMAIL);
     expect(session.user.role).toBe('administrator');
     expect(session.mfa_verified).toBe(true);
-    expect(session.permissions).toEqual([
-      'nodes.read',
-      'nodes.write',
-      'targets.read',
-      'targets.review',
-      'plans.read',
-      'plans.write',
-      'incidents.read',
-      'incidents.write',
-      'community.read',
-      'community.write',
-      'settings.read',
-      'users.read',
-      'audit.read',
-      'releases.read',
-      'system.read',
-    ]);
-    expect(session.permissions).not.toContain('settings.write');
-    expect(session.permissions).not.toContain('users.write');
+    // The role administrator with every permission rbac.go grants it, so the demo can show every action.
+    expect(session.permissions).toEqual([...ADMIN_PERMISSIONS]);
+    expect(session.permissions).toContain('users.write');
+    expect(session.permissions).not.toContain('roles.write');
     expect(Date.parse(session.expires_at)).toBeGreaterThan(Date.parse('2026-12-04T10:30:00Z'));
     expect((await client.admin.overview()).data.nodes.total).toBe(5000);
 
