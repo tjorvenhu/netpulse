@@ -232,6 +232,27 @@ images published by the release workflow are built without the demo.
 Compose runs both with a read-only root file system, a `tmpfs` at `.next/cache`, no
 capabilities and `no-new-privileges`.
 
+## Install script
+
+`infrastructure/install-server.sh` does the steps of the next section with the published images:
+it fetches the repository to `/opt/netpulse`, asks for the domain, the first administrator, where
+the reverse proxy runs and the mail server, generates the secrets, adds the ClickHouse backup
+disk, starts the stack, waits until every service is healthy and prints the proxy routes and the
+one-time password. When a service does not start it prints the end of its log, where the server
+names the wrong variable. Running it again updates the installation and keeps `.env` and its
+secrets; `--reconfigure` asks the questions again. It installs the command `netpulse`
+(`netpulse ps`, `netpulse logs server`), which runs `docker compose` with the right files.
+
+```bash
+# Private repository: a fine-grained token with Contents: Read-only
+curl -fsSL -H "Authorization: Bearer <TOKEN>" -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/tjorvenhu/netpulse/contents/infrastructure/install-server.sh?ref=build/v1" \
+  -o install-server.sh
+sudo bash install-server.sh --lang de
+```
+
+The options and the environment variables for an unattended run are in the head of the script.
+
 ## Docker Compose on one server
 
 1. Install Docker with the Compose plugin. Clone the repository.
