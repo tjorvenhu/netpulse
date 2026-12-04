@@ -28,13 +28,10 @@ func TestEnrollmentTokenFileIsDeleted(t *testing.T) {
 	s := setup{flags: map[string]string{"ENROLLMENT_TOKEN_FILE": tokenFile}}
 	a := startAgent(t, ctl, dir, s)
 	id := node(t, ctl)
-	waitFor(t, "the token file deleted", func() bool {
+	waitFor(t, "the token file deleted and the deletion logged", func() bool {
 		_, err := os.Stat(tokenFile)
-		return errors.Is(err, fs.ErrNotExist)
+		return errors.Is(err, fs.ErrNotExist) && strings.Contains(a.logs.String(), "enrollment token file deleted")
 	})
-	if !strings.Contains(a.logs.String(), "enrollment token file deleted") {
-		t.Errorf("no log line about the deleted token file:\n%s", a.logs.String())
-	}
 	a.stop()
 	beats := len(ctl.Node(id).Heartbeats)
 
