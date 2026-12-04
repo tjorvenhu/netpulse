@@ -1,4 +1,5 @@
-// Package ops serves the measurement, target, intelligence and operations
+// Package ops serves the measurement (plans, scheduler, jobs, campaigns,
+// live results) and target (registry, review, blocklist, discovery)
 // areas of the admin API. adminapi mounts it on its router.
 package ops
 
