@@ -1,0 +1,450 @@
+/*
+ * DataTable. A frame with a hairline, inside it: toolbar, sticky head, virtualized rows, footer.
+ * Row heights come from the tokens. model.ts mirrors them as numbers for the virtualizer.
+ */
+
+.frame {
+  --np-dt-row: var(--np-row-height);
+  --np-dt-head: 32px;
+  --np-dt-pad: var(--np-space-3);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--np-surface);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  overflow: hidden;
+  font-size: var(--np-text-sm);
+  color: var(--np-text);
+}
+
+.frame[data-dense] {
+  --np-dt-row: var(--np-row-height-dense);
+}
+
+/* Toolbar and bulk bar share one height, so the rows do not move when a selection starts. */
+
+.toolbar,
+.bulkBar {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  min-height: 44px;
+  padding: 6px var(--np-space-2) 6px var(--np-space-3);
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.toolbar[hidden] {
+  display: none;
+}
+
+.toolbarStart {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.toolbarEnd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--np-space-1);
+  margin-left: auto;
+}
+
+.count {
+  padding: 0 var(--np-space-2);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.bulkBar {
+  background: var(--np-surface-2);
+  box-shadow: inset 2px 0 0 var(--np-accent);
+}
+
+.bulkCount {
+  flex: none;
+  font-weight: var(--np-weight-medium);
+  white-space: nowrap;
+}
+
+.bulkActions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+/* Scroll area. */
+
+.viewport {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 70vh;
+}
+
+.viewport[data-sized] {
+  max-height: none;
+}
+
+.scroller {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.viewport[data-sized] .scroller {
+  flex: 1 1 auto;
+}
+
+.scroller[data-static] {
+  flex: none;
+  overflow-y: hidden;
+}
+
+.canvas {
+  position: relative;
+}
+
+/* Head. */
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--np-surface);
+}
+
+.headRow {
+  display: flex;
+  height: var(--np-dt-head);
+  border-bottom: 1px solid var(--np-line-strong);
+}
+
+.headCell {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--np-dt-pad);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--np-text-3);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.headLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sortButton {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--np-space-1);
+  min-width: 0;
+  height: 100%;
+  margin: 0 calc(var(--np-dt-pad) * -1);
+  padding: 0 var(--np-dt-pad);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: color var(--np-dur-fast) var(--np-ease);
+}
+
+.sortButton:hover,
+.headCell[aria-sort='ascending'] .sortButton,
+.headCell[aria-sort='descending'] .sortButton {
+  color: var(--np-text-2);
+}
+
+/* Inside the head the ring must not leave the cell: the scroll container would cut it off. */
+.sortButton:focus-visible {
+  outline: 2px solid var(--np-accent);
+  outline-offset: -2px;
+  border-radius: var(--np-radius-xs);
+  box-shadow: none;
+  color: var(--np-text);
+}
+
+.sortIcon {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.sortIcon :global(svg) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+/* Shows on hover which way the next click sorts. */
+.sortIcon[data-hint] {
+  opacity: 0;
+  transition: opacity var(--np-dur-fast) var(--np-ease);
+}
+
+.sortButton:hover .sortIcon[data-hint],
+.sortButton:focus-visible .sortIcon[data-hint] {
+  opacity: 0.6;
+}
+
+.alignEnd {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.alignEnd .sortButton {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.grow {
+  flex-grow: 1;
+}
+
+/* Resize handle: a 9 px wide target at the right edge, drawn as a 1 px line. */
+
+.resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 0;
+  bottom: 7px;
+  width: 1px;
+  background: var(--np-line);
+  transition: background-color var(--np-dur-fast) var(--np-ease);
+}
+
+.resizer:hover::after,
+.resizer[data-resizing]::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--np-text-3);
+}
+
+.resizer:focus-visible {
+  box-shadow: none;
+}
+
+.resizer:focus-visible::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--np-accent);
+}
+
+.frame[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Selection column: stays in place when the columns scroll sideways. */
+
+.selectCell {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  background: inherit;
+}
+
+.headRow .selectCell {
+  background: var(--np-surface);
+}
+
+/* Body. */
+
+.body {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: var(--np-dt-row);
+  background: var(--np-surface);
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.row:hover,
+.row[aria-selected='true'] {
+  background: var(--np-surface-2);
+}
+
+/* The mark of a selected row: 2 px accent at the left edge, next to the checked box. */
+.row[aria-selected='true'] .selectCell {
+  box-shadow: inset 2px 0 0 var(--np-accent);
+}
+
+/* An outline, not the ring of the tokens: a ring outside the row would be cut off by the
+   scroll container and covered by the neighbouring rows. */
+.row:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--np-accent);
+  outline-offset: -2px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.row[data-actionable] {
+  cursor: default;
+}
+
+.cell {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--np-dt-pad);
+}
+
+.cellInner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell.alignEnd {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 1;
+}
+
+.noData {
+  color: var(--np-text-3);
+}
+
+.rowLink {
+  color: var(--np-text);
+  text-decoration-color: transparent;
+}
+
+.rowLink:hover {
+  color: var(--np-text);
+  text-decoration-color: var(--np-text-3);
+}
+
+/* Skeleton rows of the first load: same grid as the real rows, in normal flow. */
+
+.skeletonRow {
+  display: flex;
+  height: var(--np-dt-row);
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.skeletonRow .cell :global(span) {
+  margin: 0;
+}
+
+/* Empty, error, load more, footer. */
+
+.state {
+  flex: none;
+  min-width: 0;
+}
+
+.more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--np-space-2);
+  min-height: 36px;
+  padding: var(--np-space-1) var(--np-space-3);
+  border-top: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.footer {
+  flex: none;
+  border-top: 1px solid var(--np-line-faint);
+}
+
+/* Column picker (content of the popover). */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+}
+
+.pickerTitle {
+  padding: var(--np-space-1) var(--np-space-1) var(--np-space-2);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--np-space-1);
+}
+
+.pickerFooter {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: var(--np-space-2);
+  padding-top: var(--np-space-2);
+  border-top: 1px solid var(--np-line-faint);
+}
+
+@media (max-width: 640px) {
+  .toolbar,
+  .bulkBar {
+    flex-wrap: wrap;
+    row-gap: var(--np-space-2);
+  }
+
+  .count {
+    display: none;
+  }
+}

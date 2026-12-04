@@ -6,6 +6,7 @@ export const table = {
   density: 'Density',
   dense: 'Dense',
   comfortable: 'Comfortable',
+  denseRows: 'Dense rows',
   sortAscending: 'Sorted ascending',
   sortDescending: 'Sorted descending',
   sortNone: 'Not sorted',
@@ -15,6 +16,7 @@ export const table = {
   selectRow: 'Select row',
   selected: '{count, plural, one {# row selected} other {# rows selected}}',
   clearSelection: 'Clear selection',
+  bulkActions: 'Actions for the selection',
   rows: '{count, plural, one {# row} other {# rows}}',
   rowsOfTotal: '{shown} of {total} rows',
   loadingMore: 'Loading more rows',
@@ -29,6 +31,8 @@ export const table = {
     first: 'First page',
     last: 'Last page',
     perPage: 'Rows per page',
+    range: '{from} to {to} of {total}',
+    rangeOpen: '{from} to {to}',
   },
   filter: {
     add: 'Add filter',
@@ -37,5 +41,7 @@ export const table = {
     active: 'Active filters',
     is: 'is',
     search: 'Search',
+    value: '{label}: {values}',
+    more: '{values} +{count}',
   },
 };

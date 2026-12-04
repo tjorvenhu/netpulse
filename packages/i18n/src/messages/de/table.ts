@@ -8,6 +8,7 @@ export const table: Shape<typeof en> = {
   density: 'Dichte',
   dense: 'Dicht',
   comfortable: 'Normal',
+  denseRows: 'Dichte Zeilen',
   sortAscending: 'Aufsteigend sortiert',
   sortDescending: 'Absteigend sortiert',
   sortNone: 'Nicht sortiert',
@@ -17,6 +18,7 @@ export const table: Shape<typeof en> = {
   selectRow: 'Zeile auswählen',
   selected: '{count, plural, one {# Zeile ausgewählt} other {# Zeilen ausgewählt}}',
   clearSelection: 'Auswahl aufheben',
+  bulkActions: 'Aktionen für die Auswahl',
   rows: '{count, plural, one {# Zeile} other {# Zeilen}}',
   rowsOfTotal: '{shown} von {total} Zeilen',
   loadingMore: 'Weitere Zeilen werden geladen',
@@ -31,6 +33,8 @@ export const table: Shape<typeof en> = {
     first: 'Erste Seite',
     last: 'Letzte Seite',
     perPage: 'Zeilen pro Seite',
+    range: '{from} bis {to} von {total}',
+    rangeOpen: '{from} bis {to}',
   },
   filter: {
     add: 'Filter hinzufügen',
@@ -39,5 +43,7 @@ export const table: Shape<typeof en> = {
     active: 'Aktive Filter',
     is: 'ist',
     search: 'Suchen',
+    value: '{label}: {values}',
+    more: '{values} +{count}',
   },
 };
