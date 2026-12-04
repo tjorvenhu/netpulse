@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import type {
   Envelope,
   IncidentCategory,
+  IncidentListParams,
   IncidentStatus,
   IncidentSummary,
   Severity,
@@ -56,6 +57,9 @@ const CATEGORIES: IncidentCategory[] = [
   'measurement_infrastructure',
 ];
 
+/** The order of the API without ?sort=: newest first. */
+const DEFAULT_SORT = { id: 'started_at', desc: true };
+
 type Filters = Record<string, string[]>;
 const NO_FILTERS: Filters = {};
 
@@ -93,9 +97,12 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
 
   const { table } = useListTable(
     'public/incidents',
-    (api, request, signal) => api.public.incidents.list({ ...request, ...params }, { signal }),
-    // The API lists incidents newest first and does not sort on request.
-    { initial, params },
+    (api, request, signal) =>
+      api.public.incidents.list(
+        { ...request, ...params, sort: request.sort as IncidentListParams['sort'] },
+        { signal },
+      ),
+    { initial, params, defaultSort: DEFAULT_SORT },
   );
 
   const filterDefinitions = useMemo<FilterDefinition[]>(
@@ -125,6 +132,7 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
       {
         id: 'title',
         header: t('incidents.columns.title'),
+        sortable: true,
         cell: (row) => (
           <Link href={`/incidents/${row.public_id}`} variant="quiet">
             {renderText(t, row.title_text, row.title)}
@@ -133,16 +141,17 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
         width: 380,
         hideable: false,
       },
-      { id: 'severity', header: t('incidents.columns.severity'), cell: (row) => <SeverityTag severity={row.severity} />, width: 140 },
-      { id: 'status', header: t('incidents.columns.status'), accessor: (row) => t(`state.incident.${row.status}`), width: 130 },
+      { id: 'severity', header: t('incidents.columns.severity'), cell: (row) => <SeverityTag severity={row.severity} />, sortable: true, width: 140 },
+      { id: 'status', header: t('incidents.columns.status'), accessor: (row) => t(`state.incident.${row.status}`), sortable: true, width: 130 },
       { id: 'category', header: t('incidents.columns.category'), accessor: (row) => t(`state.category.${row.category}`), width: 220 },
       { id: 'impact', header: t('incidents.columns.impact'), accessor: (row) => t(`state.impact.${row.impact}`), width: 110, defaultHidden: true },
-      { id: 'started_at', header: t('incidents.columns.started'), cell: (row) => <TimeAgo at={row.started_at} />, width: 130 },
-      { id: 'updated_at', header: t('incidents.columns.updated'), cell: (row) => <TimeAgo at={row.updated_at} />, width: 130, defaultHidden: true },
+      { id: 'started_at', header: t('incidents.columns.started'), cell: (row) => <TimeAgo at={row.started_at} />, sortable: true, width: 130 },
+      { id: 'updated_at', header: t('incidents.columns.updated'), cell: (row) => <TimeAgo at={row.updated_at} />, sortable: true, width: 130, defaultHidden: true },
       {
         id: 'resolved_at',
         header: t('incidents.columns.resolved'),
         cell: (row) => (row.resolved_at ? <TimeAgo at={row.resolved_at} /> : <span>{t('incidents.open')}</span>),
+        sortable: true,
         width: 130,
       },
       {
@@ -165,6 +174,7 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
         header: t('incidents.columns.networks'),
         cell: (row) => <Value value={row.asns_affected} unit="integer" />,
         align: 'end',
+        sortable: true,
         width: 100,
       },
       {
@@ -176,6 +186,7 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
             observing: fmt.integer(row.nodes_observing),
           }),
         align: 'end',
+        sortable: true,
         width: 160,
       },
       {

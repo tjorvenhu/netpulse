@@ -30,6 +30,12 @@ type networkRow struct {
 
 const networkColumns = `a.asn, a.name, a.org_name, a.country::text, a.network_type, a.prefixes_v4, a.prefixes_v6, a.website, a.rir, a.peeringdb_id, a.provider_id`
 
+func scanNetworkKeyed(row pgx.Row, extra ...any) (networkRow, error) {
+	var n networkRow
+	err := row.Scan(append([]any{&n.ASN, &n.Name, &n.OrgName, &n.Country, &n.NetworkType, &n.PrefixesV4, &n.PrefixesV6, &n.website, &n.rir, &n.peeringDB, &n.providerID}, extra...)...)
+	return n, err
+}
+
 func scanNetwork(row pgx.CollectableRow) (networkRow, error) {
 	var n networkRow
 	err := row.Scan(&n.ASN, &n.Name, &n.OrgName, &n.Country, &n.NetworkType, &n.PrefixesV4, &n.PrefixesV6, &n.website, &n.rir, &n.peeringDB, &n.providerID)
@@ -97,7 +103,35 @@ func likePattern(q string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 }
 
-var networkListParams = []string{"q", "limit", "cursor"}
+var networkListParams = []string{"q", "sort", "limit", "cursor"}
+
+// networkSorts is the whitelist of ?sort= on GET /networks. online is the
+// expression of onlineOrderSQL: a network the gate withholds sorts as 0
+// online nodes, so neither the order nor the cursor carries its count. The
+// measured values (state, latency, loss) come from ClickHouse after paging
+// and cannot be sorted on.
+//
+// The tie-breaker is the negated AS number: the default order (most nodes
+// online first) keeps ties in ascending AS number as before.
+func networkSorts(online string) httpx.Sorts {
+	return httpx.Sorts{
+		Fields: map[string]httpx.SortField{
+			"nodes_online": {Expr: online, Kind: httpx.KeyInt},
+			"asn":          {Expr: "a.asn", Kind: httpx.KeyInt},
+			"name":         {Expr: "a.name", Kind: httpx.KeyText},
+			"country":      {Expr: "a.country::text", Kind: httpx.KeyText, Nullable: true},
+			"network_type": {Expr: "a.network_type", Kind: httpx.KeyText},
+			"prefixes_v4":  {Expr: "a.prefixes_v4", Kind: httpx.KeyInt, Nullable: true},
+			"prefixes_v6":  {Expr: "a.prefixes_v6", Kind: httpx.KeyInt, Nullable: true},
+		},
+		Default: "-nodes_online",
+		ID:      "(-a.asn)",
+		IDKind:  httpx.KeyInt,
+	}
+}
+
+// networkSortDoc documents networkSorts in the OpenAPI document.
+var networkSortDoc = networkSorts("")
 
 func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, error) {
 	if err := a.needBoth(); err != nil {
@@ -106,36 +140,52 @@ func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, erro
 	q := httpx.Q(r)
 	search := q.String("q")
 	limit, cursor := q.Page()
+	online := onlineOrderSQL(a.d.Options.MinGroup, a.now().Add(-privacy.MemberWindow))
+	k := q.Keyset(networkSorts(online))
 	if err := q.Err(); err != nil {
 		return httpx.Result{}, err
 	}
-	online := onlineOrderSQL(a.d.Options.MinGroup, a.now().Add(-privacy.MemberWindow))
 	var conds []string
 	var args []any
+	add := func(cond string, vals ...any) {
+		for _, v := range vals {
+			args = append(args, v)
+			cond = strings.Replace(cond, "?", "$"+strconv.Itoa(len(args)), 1)
+		}
+		conds = append(conds, cond)
+	}
 	if search != "" {
 		asn, _ := strconv.ParseInt(strings.TrimPrefix(strings.ToUpper(search), "AS"), 10, 64)
-		args = append(args, likePattern(search), asn)
-		conds = append(conds, `(a.name ILIKE $1 OR a.org_name ILIKE $1 OR a.asn = $2)`)
+		p := likePattern(search)
+		add(`(a.name ILIKE ? OR a.org_name ILIKE ? OR a.asn = ?)`, p, p, asn)
 	}
 	if cursor != "" {
-		var n, asn int64
-		if err := httpx.DecodeCursor(cursor, &n, &asn); err != nil {
+		if err := k.After(cursor, add); err != nil {
 			return httpx.Result{}, err
 		}
-		args = append(args, n, asn)
-		conds = append(conds, fmt.Sprintf(`(%s < $%d OR (%s = $%d AND a.asn > $%d))`, online, len(args)-1, online, len(args)-1, len(args)))
 	}
-	sql := `SELECT ` + networkColumns + ` FROM autonomous_systems a`
+	sql := `SELECT ` + networkColumns + `, ` + k.Expr() + ` FROM autonomous_systems a`
 	if len(conds) > 0 {
 		sql += ` WHERE ` + strings.Join(conds, " AND ")
 	}
-	sql += ` ORDER BY ` + online + ` DESC, a.asn ASC` + fmt.Sprintf(` LIMIT %d`, limit+1)
+	sql += ` ORDER BY ` + k.OrderBy() + fmt.Sprintf(` LIMIT %d`, limit+1)
 	rows, err := a.d.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: list networks: %w", err)
 	}
-	list, err := pgx.CollectRows(rows, scanNetwork)
-	if err != nil {
+	var list []networkRow
+	var keys []any
+	for rows.Next() {
+		key := k.NewKey()
+		n, err := scanNetworkKeyed(rows, key)
+		if err != nil {
+			rows.Close()
+			return httpx.Result{}, fmt.Errorf("publicapi: list networks: %w", err)
+		}
+		list, keys = append(list, n), append(keys, key)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
 		return httpx.Result{}, fmt.Errorf("publicapi: list networks: %w", err)
 	}
 	more := len(list) > limit
@@ -157,13 +207,9 @@ func (a *API) networks(ctx context.Context, r *http.Request) (httpx.Result, erro
 	}
 	next := ""
 	if more {
-		// The cursor carries the count the page was sorted by. The fleet view
-		// may be a few seconds older than the SQL count, so read it from SQL.
-		var n int64
-		if err := a.d.Pool.QueryRow(ctx, `SELECT `+online+` FROM autonomous_systems a WHERE a.asn = $1`, list[limit-1].ASN).Scan(&n); err != nil {
-			return httpx.Result{}, fmt.Errorf("publicapi: network cursor: %w", err)
-		}
-		next = httpx.EncodeCursor(n, list[limit-1].ASN)
+		// The cursor carries the key the page was sorted by, as SQL computed
+		// it: the fleet view may be a few seconds older.
+		next = k.Cursor(keys[limit-1], -list[limit-1].ASN)
 	}
 	m, err := a.aggMeta(ctx, now, total.Coverage())
 	if err != nil {

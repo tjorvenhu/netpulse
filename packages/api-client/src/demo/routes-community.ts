@@ -374,6 +374,9 @@ const NEED_LIST: ListSpec<CoverageNeed> = {
   },
   search: (item) => [item.country, countryName(item.country), item.region_name, item.as_name, item.asn],
   sort: { level: (item) => LEVEL_RANK[item.level] },
+  // The whitelist of the server (community publicNeedSorts). The node count is not in it: it is
+  // withheld for small groups.
+  sortable: ['priority', 'level', 'country', 'scope_type', 'nodes_wanted'],
   defaultSort: '-priority',
 };
 
@@ -1003,6 +1006,25 @@ export function adminNeeds(ctx: Ctx): Reply<CoverageNeed[]> {
       ...NEED_LIST.filters,
       open: (item, values) => values.includes(String(isOpenNeed(item))),
     },
+    sort: {
+      ...NEED_LIST.sort,
+      status: (item) => (isOpenNeed(item) ? 'open' : 'closed'),
+      scope_key: (item) => item.id,
+    },
+    // The whitelist of the server (community adminNeedSorts). The demo needs carry no opening and
+    // closing times: those orders keep the tie order.
+    sortable: [
+      'priority',
+      'level',
+      'country',
+      'scope_type',
+      'scope_key',
+      'nodes_current',
+      'nodes_wanted',
+      'status',
+      'opened_at',
+      'closed_at',
+    ],
   });
 }
 

@@ -59,11 +59,13 @@ func round3(v *float64) *float64 {
 const entityColumns = `e.id, e.kind, e.slug::text, e.name, p.name, e.asn, e.country::text, e.continent::text, e.city, e.latitude, e.longitude,
 	e.website, s.id, s.name, s.license, s.url`
 
-func scanEntity(row pgx.CollectableRow) (RegistryEntity, error) {
+func scanEntity(row pgx.CollectableRow) (RegistryEntity, error) { return scanEntityRow(row) }
+
+func scanEntityRow(row pgx.Row, extra ...any) (RegistryEntity, error) {
 	var e RegistryEntity
 	var sid, sname, slicense, surl *string
-	err := row.Scan(&e.uuid, &e.Kind, &e.Slug, &e.Name, &e.Provider, &e.ASN, &e.Country, &e.Continent, &e.City, &e.Lat, &e.Lon, &e.Website,
-		&sid, &sname, &slicense, &surl)
+	err := row.Scan(append([]any{&e.uuid, &e.Kind, &e.Slug, &e.Name, &e.Provider, &e.ASN, &e.Country, &e.Continent, &e.City, &e.Lat, &e.Lon, &e.Website,
+		&sid, &sname, &slicense, &surl}, extra...)...)
 	e.ID, e.Lat, e.Lon, e.State = e.uuid.String(), round3(e.Lat), round3(e.Lon), contract.StateUnknown
 	if sid != nil {
 		e.Source = &contract.SourceRef{ID: *sid, Name: deref(sname), License: deref(slicense), URL: deref(surl)}
@@ -86,6 +88,44 @@ func (a *API) loadEntities(ctx context.Context, where, order string, limit int, 
 		return nil, fmt.Errorf("publicapi: load entities: %w", err)
 	}
 	return pgx.CollectRows(rows, scanEntity)
+}
+
+// ixpSorts is the whitelist of ?sort= on GET /ixps. The state comes from
+// ClickHouse after paging and cannot be sorted on.
+var ixpSorts = httpx.Sorts{
+	Fields: map[string]httpx.SortField{
+		"name":     {Expr: "e.name", Kind: httpx.KeyText},
+		"country":  {Expr: "e.country::text", Kind: httpx.KeyText, Nullable: true},
+		"city":     {Expr: "e.city", Kind: httpx.KeyText},
+		"asn":      {Expr: "e.asn", Kind: httpx.KeyInt, Nullable: true},
+		"provider": {Expr: "p.name", Kind: httpx.KeyText, Nullable: true},
+	},
+	Default: "name",
+	ID:      "e.id",
+	IDKind:  httpx.KeyUUID,
+}
+
+var ixpListParams = []string{"sort", "limit", "cursor"}
+
+func (a *API) loadEntitiesKeyed(ctx context.Context, where string, k httpx.Keyset, limit int, args ...any) ([]RegistryEntity, []any, error) {
+	rows, err := a.d.Pool.Query(ctx, `SELECT `+entityColumns+`, `+k.Expr()+` FROM infrastructure_entities e
+		LEFT JOIN providers p ON p.id = e.provider_id LEFT JOIN external_sources s ON s.id = e.source_id
+		WHERE e.active AND `+where+` ORDER BY `+k.OrderBy()+fmt.Sprintf(` LIMIT %d`, limit), args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("publicapi: load entities: %w", err)
+	}
+	defer rows.Close()
+	var out []RegistryEntity
+	var keys []any
+	for rows.Next() {
+		key := k.NewKey()
+		e, err := scanEntityRow(rows, key)
+		if err != nil {
+			return nil, nil, fmt.Errorf("publicapi: load entities: %w", err)
+		}
+		out, keys = append(out, e), append(keys, key)
+	}
+	return out, keys, rows.Err()
 }
 
 // observe attaches the statistics of the public targets of each entity.
@@ -129,27 +169,25 @@ func (a *API) ixpList(ctx context.Context, r *http.Request) (httpx.Result, error
 	}
 	q := httpx.Q(r)
 	limit, cursor := q.Page()
+	k := q.Keyset(ixpSorts)
 	if err := q.Err(); err != nil {
 		return httpx.Result{}, err
 	}
-	where, args := "e.kind = 'ixp'", []any{}
+	c := &conds{}
+	c.add("e.kind = 'ixp'")
 	if cursor != "" {
-		var name string
-		var id uuid.UUID
-		if err := httpx.DecodeCursor(cursor, &name, &id); err != nil {
+		if err := k.After(cursor, c.add); err != nil {
 			return httpx.Result{}, err
 		}
-		where += " AND (e.name, e.id) > ($1, $2)"
-		args = append(args, name, id)
 	}
-	list, err := a.loadEntities(ctx, where, "e.name, e.id", limit+1, args...)
+	list, keys, err := a.loadEntitiesKeyed(ctx, strings.Join(c.parts, " AND "), k, limit+1, c.args...)
 	if err != nil {
 		return httpx.Result{}, err
 	}
 	next := ""
 	if len(list) > limit {
 		list = list[:limit]
-		next = httpx.EncodeCursor(list[limit-1].Name, list[limit-1].uuid)
+		next = k.Cursor(keys[limit-1], list[limit-1].uuid)
 	}
 	res, err := a.observe(ctx, list)
 	if err != nil {

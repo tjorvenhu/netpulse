@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 
-import type { Envelope, RegistryEntity } from '@netpulse/api-client';
+import type { Envelope, IxpSortField, RegistryEntity } from '@netpulse/api-client';
 import { useListTable } from '@netpulse/api-client/react';
 import {
   AsnLabel,
@@ -17,18 +17,24 @@ import {
 import { useT } from '@/i18n/client';
 import { mainObservation, observedState } from '@/lib/observed';
 
+type IxpSort = IxpSortField | `-${IxpSortField}`;
+
+/** The order of the API without ?sort=. The observed values are read after paging. */
+const DEFAULT_SORT = { id: 'name', desc: false };
+
 export function IxpTable({ initial }: { initial: Envelope<RegistryEntity[]> | undefined }) {
   const t = useT();
-  const { table } = useListTable('public/ixps', (api, request, signal) => api.public.ixps.list(request, { signal }), {
-    initial,
-    defaultSort: null,
-  });
+  const { table } = useListTable(
+    'public/ixps',
+    (api, request, signal) => api.public.ixps.list({ ...request, sort: request.sort as IxpSort }, { signal }),
+    { initial, defaultSort: DEFAULT_SORT },
+  );
 
   const columns = useMemo<DataTableColumn<RegistryEntity>[]>(
     () => [
-      { id: 'name', header: t('ixps.columns.name'), accessor: (row) => row.name, width: 260, hideable: false },
-      { id: 'city', header: t('ixps.columns.city'), accessor: (row) => row.city || null, width: 150 },
-      { id: 'country', header: t('ixps.columns.country'), cell: (row) => <CountryLabel code={row.country} />, width: 180 },
+      { id: 'name', sortable: true, header: t('ixps.columns.name'), accessor: (row) => row.name, width: 260, hideable: false },
+      { id: 'city', sortable: true, header: t('ixps.columns.city'), accessor: (row) => row.city || null, width: 150 },
+      { id: 'country', sortable: true, header: t('ixps.columns.country'), cell: (row) => <CountryLabel code={row.country} />, width: 180 },
       { id: 'state', header: t('ixps.columns.state'), cell: (row) => <StatusText state={observedState(row.state)} />, width: 170 },
       {
         id: 'latency',
@@ -62,7 +68,7 @@ export function IxpTable({ initial }: { initial: Envelope<RegistryEntity[]> | un
         width: 90,
       },
       {
-        id: 'asn',
+        id: 'asn', sortable: true,
         header: t('ixps.columns.asn'),
         cell: (row) => (row.asn === null ? <NoData /> : <AsnLabel asn={row.asn} />),
         width: 110,
