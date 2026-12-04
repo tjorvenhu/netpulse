@@ -11,7 +11,8 @@ export type * from './types-community';
 /**
  * The shapes the server sends today, generated from its Go types (types-admin.ts,
  * types-public.ts). Namespaces, because SavedView, SearchResult, LatencyMatrix and LoginRequest
- * exist above as well, and the first three differ from the server's shape.
+ * exist above as well. SavedView and SearchResult still differ from the server's shape,
+ * LatencyMatrix is re-exported from types-public.ts.
  */
 export type * as AdminWire from './types-admin';
 export type * as PublicWire from './types-public';
