@@ -30,6 +30,31 @@ export const incidents = {
   emptyTitle: 'No incidents',
   emptyText: 'No incident was recorded for the networks that report.',
   emptyFiltered: 'No incident matches the filters.',
+  period: 'Started within',
+  periods: {
+    all: 'All',
+    '24h': '24 h',
+    '7d': '7 d',
+    '30d': '30 d',
+  },
+  replay: {
+    title: 'Replay',
+    note: 'The state of the network in stored snapshots, from shortly before the start to the end. Snapshots are kept every five minutes.',
+    play: 'Play',
+    pause: 'Pause',
+    previous: 'Previous moment',
+    next: 'Next moment',
+    frames: 'Moments of the replay',
+    phase: {
+      before: 'before the incident',
+      during: 'during the incident',
+      after: 'after the incident',
+    },
+    noSnapshot: 'No snapshot is stored for this moment. Counts are not known.',
+    snapshotAt: 'Snapshot from {time}',
+    events: 'Timeline up to this moment',
+    noEvents: 'No entry yet at this moment.',
+  },
   detail: {
     back: 'All incidents',
     summary: 'Summary',
@@ -48,6 +73,15 @@ export const incidents = {
     external: 'Status pages of providers',
     noObservations: 'No observation is recorded.',
     noTimeline: 'No timeline entry yet.',
+    charts: 'Measurements',
+    chartsNote: 'Values around the incident. The shaded range is the incident.',
+    chartsLabel: 'Measurements around the incident',
+    evidence: 'Evidence',
+    classification: {
+      observation: 'observation',
+      hypothesis: 'hypothesis',
+      confirmed: 'confirmed',
+    },
     role: {
       affected: 'affected',
       suspected_origin: 'suspected origin',
@@ -76,6 +110,13 @@ export const status = {
   api: 'API',
   apiReachable: 'The API answered this request.',
   toIncidents: 'Incidents',
+  noOpenIncidents: 'No open incident.',
+  data: 'Data',
+  dataNote: 'Age of the newest measurement in the answers of the API.',
+  freshness: 'Freshness',
+  newest: 'Newest measurement',
+  lag: 'Delay',
+  refreshNote: 'This page reloads every minute.',
 };
 
 export const networks = {

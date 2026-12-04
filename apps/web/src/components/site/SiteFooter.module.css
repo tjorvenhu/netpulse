@@ -51,6 +51,15 @@
   color: var(--np-text-3);
 }
 
+.dataLinks {
+  margin-top: var(--np-space-4);
+}
+
+.imagery {
+  margin-top: var(--np-space-3);
+  line-height: var(--np-leading-normal);
+}
+
 @media (max-width: 640px) {
   .inner {
     padding-inline: var(--np-space-4);

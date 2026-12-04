@@ -29,6 +29,31 @@ export const incidents = {
   emptyTitle: 'Keine Störungen',
   emptyText: 'Für die Netze, die melden, ist keine Störung verzeichnet.',
   emptyFiltered: 'Keine Störung passt zu den Filtern.',
+  period: 'Begonnen innerhalb',
+  periods: {
+    all: 'Alle',
+    '24h': '24 h',
+    '7d': '7 T',
+    '30d': '30 T',
+  },
+  replay: {
+    title: 'Wiedergabe',
+    note: 'Der Zustand des Netzes in gespeicherten Schnappschüssen, von kurz vor dem Beginn bis zum Ende. Schnappschüsse werden alle fünf Minuten gespeichert.',
+    play: 'Abspielen',
+    pause: 'Anhalten',
+    previous: 'Vorheriger Zeitpunkt',
+    next: 'Nächster Zeitpunkt',
+    frames: 'Zeitpunkte der Wiedergabe',
+    phase: {
+      before: 'vor der Störung',
+      during: 'während der Störung',
+      after: 'nach der Störung',
+    },
+    noSnapshot: 'Für diesen Zeitpunkt ist kein Schnappschuss gespeichert. Die Zahlen sind nicht bekannt.',
+    snapshotAt: 'Schnappschuss von {time}',
+    events: 'Verlauf bis zu diesem Zeitpunkt',
+    noEvents: 'Zu diesem Zeitpunkt noch kein Eintrag.',
+  },
   detail: {
     back: 'Alle Störungen',
     summary: 'Zusammenfassung',
@@ -47,6 +72,15 @@ export const incidents = {
     external: 'Statusseiten der Anbieter',
     noObservations: 'Es ist keine Beobachtung verzeichnet.',
     noTimeline: 'Noch kein Eintrag im Verlauf.',
+    charts: 'Messungen',
+    chartsNote: 'Werte rund um die Störung. Der schattierte Bereich ist die Störung.',
+    chartsLabel: 'Messungen rund um die Störung',
+    evidence: 'Belege',
+    classification: {
+      observation: 'Beobachtung',
+      hypothesis: 'Hypothese',
+      confirmed: 'bestätigt',
+    },
     role: {
       affected: 'betroffen',
       suspected_origin: 'vermuteter Ursprung',
@@ -75,6 +109,13 @@ export const status = {
   api: 'API',
   apiReachable: 'Die API hat diese Anfrage beantwortet.',
   toIncidents: 'Störungen',
+  noOpenIncidents: 'Keine offene Störung.',
+  data: 'Daten',
+  dataNote: 'Alter der neuesten Messung in den Antworten der API.',
+  freshness: 'Aktualität',
+  newest: 'Neueste Messung',
+  lag: 'Verzögerung',
+  refreshNote: 'Diese Seite lädt jede Minute neu.',
 };
 
 export const networks = {

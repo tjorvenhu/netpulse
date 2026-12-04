@@ -33,6 +33,7 @@ import {
 } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
+import { windowStart } from '@/lib/replay';
 
 import { AvailabilityPanel } from './AvailabilityPanel';
 import { GlobeSlot } from './GlobeSlot';
@@ -51,8 +52,6 @@ export interface OverviewViewProps {
 
 const REFRESH_MS = 30_000;
 const WINDOW_MS: Record<Exclude<GlobeWindow, 'live'>, number> = { '1h': 3_600_000, '6h': 21_600_000, '24h': 86_400_000 };
-/** The server keeps a fleet snapshot every five minutes. Replay times are aligned to them. */
-const SNAPSHOT_MS = 300_000;
 const WATCH_LIMIT = 8;
 
 /**
@@ -87,7 +86,7 @@ export function OverviewView({ overview, availability, resolvers, globe }: Overv
     setReplayAt(
       next === 'live'
         ? null
-        : new Date(Math.floor((Date.now() - WINDOW_MS[next]) / SNAPSHOT_MS) * SNAPSHOT_MS).toISOString(),
+        : windowStart(Date.now(), WINDOW_MS[next]),
     );
   }, []);
 
