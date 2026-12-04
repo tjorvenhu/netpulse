@@ -64,8 +64,13 @@ pnpm test:ui                         # browser smoke tests of both apps
 ```
 
 Integration tests create their own throwaway databases (`np_test_*`) and skip themselves when no
-database is reachable. Agent code for Linux (raw sockets, capabilities) is tested in a container,
-see `agent/README.md`. The end-to-end test runs with `NETPULSE_TEST_E2E=1`, see `tests/e2e`.
+database is reachable. Agent code for Linux (raw sockets, capabilities) is tested in a container:
+
+```bash
+docker run --rm -v "$(pwd):/src" -w /src/agent golang:1.27 go test ./...
+```
+
+The end-to-end test runs with `NETPULSE_TEST_E2E=1`, see `tests/e2e/README.md`.
 
 ## Deployment
 
