@@ -376,6 +376,7 @@ export const accounts = {
         platform_problem: 'Plattformproblem',
         routing_anomaly: 'Routing-Anomalie',
         agent_release: 'Neue Agent-Version',
+        report_created: 'Neue Meldung (Opt-out, Missbrauch, Datenlöschung)',
       },
       created: 'Regel hinzugefügt',
       saved: 'Regel gespeichert',

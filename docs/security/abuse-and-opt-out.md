@@ -73,9 +73,10 @@ little, so it stops first and asks afterwards.
 `POST /api/v1/reports` writes a row in `abuse_reports` with kind (`opt_out`, `abuse`,
 `data_removal`, `other`), contact, subject and message. The route is rate limited per source
 address. Operators see open reports in the operations center under Community, Reports
-(`GET /api/admin/v1/reports`). A new report raises no notification: the notification engine
-has no event type for it (`backend/internal/notify/event.go`), so operators have to look at the
-list.
+(`GET /api/admin/v1/reports`). A new report raises the notification `report.created` on the
+platform channels whose rules take it (operations center, Notifications). The message names kind
+and subject and links to the reports page; contact and message of the reporter stay in the
+operations center.
 
 ### 2. An operator adds a blocklist entry
 

@@ -1,7 +1,7 @@
 # Notifications
 
-Package `backend/internal/notify`. It turns incidents, node status changes and platform events into messages on the
-channels people configured: email, generic webhook, Discord, Slack and Matrix. It also renders the public incident feed.
+Package `backend/internal/notify`. It turns incidents, node status changes, platform events and new abuse reports into
+messages on the channels people configured: email, generic webhook, Discord, Slack and Matrix. It also renders the public incident feed.
 
 The package talks to the rest of the system only through PostgreSQL. It imports no other backend package except its own
 address guard (`notify/safedial`).
@@ -12,7 +12,8 @@ address guard (`notify/safedial`).
  incidents, incident_events ─┐
  node_events                 ├─▶ poller ──┐
  anomalies (routing kinds)   │  (cursor)  │
- agent_releases             ─┘            ├─▶ match rules ─▶ notification_deliveries ─▶ worker ─▶ channel
+ agent_releases              │            │
+ abuse_reports              ─┘            ├─▶ match rules ─▶ notification_deliveries ─▶ worker ─▶ channel
  Publish(), EventSource ──────────────────┘     │                  ▲
                                                 └─ held items ─▶ assemble (digest, burst summary)
 ```
@@ -38,6 +39,7 @@ The three steps only share the database, so any of them can fail or be repeated 
 | `node.quarantined` | `status_change` to `quarantined` | same |
 | `routing.anomaly` | `anomalies` row of kind `bgp_origin_change`, `bgp_mass_withdrawal`, `bgp_leak_suspected`, `rpki_invalid` | platform channels only |
 | `agent.release` | `agent_releases` row with status `available` | platform channels: all. Users: channel `stable` |
+| `report.created` | new `abuse_reports` row (opt-out, abuse, data removal, other report from `POST /api/v1/reports`) | platform channels only |
 | `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline` and from an opened anomaly of kind `measurement_infrastructure` | platform channels only |
 
 There is no event for a measurement. A failed measurement can only reach a channel as part of an incident, and the
@@ -64,6 +66,10 @@ cursor per table, the time of the first run, and for every incident the status a
 - **Old events are dropped.** An event that is older than `MaxEventAge` (24 h) when it is first seen, for example after
   a long downtime, is skipped. The cursor still moves on.
 - **One poller.** A PostgreSQL advisory lock makes sure that only one process polls at a time. The others skip the step.
+- **Reports.** The cursor `reports` follows `abuse_reports.created_at`. The poller reads `id`, `kind`, `subject` and
+  `created_at`, never `contact` or `message`. A state written before `report.created` existed has no such cursor; the
+  first round after the upgrade starts it at now, so the reports of the last day are not announced late. The public API
+  sends no bus message for a report, so a new report is announced with the next poll (within `PollInterval`).
 
 ### The event source
 
@@ -187,6 +193,10 @@ Body:
  "subject": "...", "text": "..."}
 ```
 
+A `report.created` event carries `"report": {"id": "...", "kind": "opt_out", "target": "203.0.113.0/24"}` instead of
+`incident`, and `url` is the reports page of the operations center when `AdminURL` is set. `target` is the subject as the
+report stores it. There is no field for the contact or the message of the reporter.
+
 Digests and summaries carry `items` (a list of events) instead of `event`. A receiver verifies the signature in constant
 time and refuses timestamps that are more than a few minutes old. `notify.VerifySignature` does exactly that and can be
 copied. A receiver should answer with a 2xx status quickly and treat `id` as idempotency key.
@@ -223,7 +233,12 @@ deterministic, so a retry sends the same text.
   it (or the public id), the public id, the status change and the country. The internal node name, addresses, the reason
   text, city, network and owner never enter the payload, the subject, the message or the webhook body of a user's
   channel. Platform channels get the internal name and the reason.
-- **Links.** Public incidents link to `IncidentURL`. Internal incidents have no public page and no link.
+- **Reports stay with the platform.** `report.created` is built only for platform channels. Its message names the kind,
+  the target as the report stores it and the time it arrived, and says that contact and message are only shown in the
+  operations center. The contact and the message of the reporter are not read by the engine at all.
+- **Links.** Public incidents link to `IncidentURL`. Internal incidents have no public page and no link. A report links
+  to `AdminURL + "/reports"` (the list in the operations center, there is no page per report); without `AdminURL` it has no
+  link.
 - **Language.** English or German, by `users.locale` of the channel owner. Platform channels use `PlatformLocale`.
 - **Wording.** Short sentences, no dash as punctuation, no exclamation mark. A test renders every event type in both
   languages for both audiences and checks that.
@@ -242,7 +257,7 @@ the incident page. The feed is rendered on request; the API layer serves and cac
 ```go
 sealer, err := notify.NewAESGCMSealer(key) // 32 bytes from the server configuration
 engine, err := notify.New(notify.Deps{Pool: pool, Logger: logger, Clock: clock, Sealer: sealer, Events: busAdapter},
-    notify.Options{BrandName: "NetPulse", SiteURL: siteURL, SMTP: notify.SMTPOptions{...}})
+    notify.Options{BrandName: "NetPulse", SiteURL: siteURL, AdminURL: adminURL, SMTP: notify.SMTPOptions{...}})
 go engine.Run(ctx) // role "notify"
 ```
 
