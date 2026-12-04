@@ -113,9 +113,9 @@ networks, DNS, cloud, services, routing, coverage, Explore and replay. The Next.
 |---|---|
 | Code | `backend/internal/agentapi`, `backend/internal/nodes`, `backend/internal/geoip` |
 | Role | `api` |
-| Owns (PostgreSQL) | `nodes`, `node_identities`, `node_name_sequences`, `node_name_history`, `node_locations`, `node_networks`, `node_events`, `node_claims`, `enrollment_tokens`, `controller_keys` |
+| Owns (PostgreSQL) | `nodes`, `node_identities`, `node_key_rotations`, `node_name_sequences`, `node_name_history`, `node_locations`, `node_networks`, `node_events`, `node_claims`, `enrollment_tokens`, `controller_keys` |
 | Owns (ClickHouse) | `node_metrics` |
-| HTTP | `/agent/v1/enroll`, `/heartbeat`, `/plan`, `/results`, `/controller-keys`, `/release`, `/deregister` |
+| HTTP | `/agent/v1/enroll`, `/heartbeat`, `/plan`, `/results`, `/controller-keys`, `/release`, `/deregister`, `/rotate-key` |
 | NATS | publishes `np.results.<node_id>` and `np.events.node.<kind>` |
 
 The controller authenticates agents, keeps the node state machine, names nodes, derives location
@@ -351,7 +351,7 @@ the server side.
 
 | Surface | Prefix | Served by | Auth |
 |---|---|---|---|
-| Agent API | `/agent/v1` | `agentapi` | Ed25519 request signatures |
+| Agent API | `/agent/v1` | `agentapi` | Ed25519 request signatures, every answer signed with the controller keys |
 | Public API | `/api/v1` | `publicapi`, `community` | none, API key, or session for `/me` |
 | Admin API | `/api/admin/v1` | `adminapi`, `community` | session with scope `admin`, role, MFA |
 | Probes | `/healthz`, `/readyz`, `/metrics` | `observability` | none for the first two, restricted for `/metrics` (see `../operations/monitoring.md`) |
@@ -376,11 +376,12 @@ sequenceDiagram
   G-->>C: country, location code, ASN, network type
   C->>P: allocate running number in node_name_sequences
   C->>P: insert nodes, node_identities, node_name_history, node_claims, node_events
-  C-->>A: node id, name, public id, status, claim code, controller keys, heartbeat interval
-  A->>A: store identity, pin controller keys
+  C-->>A: node id, name, public id, status, claim code, controller keys, heartbeat interval, answer signed
+  A->>A: verify the answer with a key it announces, store identity, pin controller keys
   A->>O: print name and claim code
   A->>C: POST /agent/v1/heartbeat, signed
-  C-->>A: status, plan version, commands
+  C-->>A: status, plan version, commands, answer signed
+  A->>A: verify the answer with a pinned key
   A->>C: GET /agent/v1/plan, signed
   C-->>A: signed plan
   A->>A: verify plan signature with pinned key, start measuring
@@ -396,6 +397,68 @@ Notes:
 - Public enrollment without a token is only accepted when `NETPULSE_PUBLIC_ENROLLMENT` is `true`.
 - The claim code is returned only while the node has no owner. Only its SHA-256 is stored.
 - The controller keys are pinned on first use, unless the operator configured a key out of band.
+
+## Signed answers of the agent API
+
+Every answer under `/agent/v1` carries two headers, errors and refusals included:
+
+| Header | Content |
+|---|---|
+| `X-NP-Response-Timestamp` | controller time in Unix milliseconds |
+| `X-NP-Response-Signature` | `KEY_ID=SIGNATURE,KEY_ID=SIGNATURE`, base64 Ed25519, one per valid controller key, at most four |
+
+The signed message (`protocol.ResponseSigningMessage` in `protocol/response.go`) is
+
+```text
+NP1-RESPONSE
+STATUS
+METHOD
+PATH_AND_QUERY
+NODE_ID
+REQUEST_NONCE
+TIMESTAMP_MS
+HEX(SHA256(BODY))
+```
+
+`NODE_ID` and `REQUEST_NONCE` are the `X-NP-Node` and `X-NP-Nonce` headers of the request (empty
+when absent or not 1 to 128 printable characters). The agent sends a fresh nonce with every
+request, enrollment included, and checks the answer against its pinned controller keys before it
+reads status or body (`agent/internal/client`). One valid signature is enough. An answer that
+fails is a transport error: the agent retries with backoff and never acts on its error code.
+Before any key is pinned, only an enrollment can succeed, and its answer must be signed by a key
+the answer announces. The signatures use the controller keys that sign plans, so they rotate with
+them (`GET /agent/v1/controller-keys`). Why these keys and no separate one:
+`../security/threat-model.md`, B2-7.
+
+## Node key rotation
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant C as Controller
+  participant P as PostgreSQL
+
+  A->>A: write the new key to identity.next.pem
+  A->>C: POST /agent/v1/rotate-key, signed with the old key: new public key, proof by the new key
+  C->>C: verify the request signature and the proof over NP1-ROTATE
+  C->>P: one transaction: lock the node, check the hourly limit and reuse
+  C->>P: insert the new node_identities row, revoke the old one (reason rotated, replaced_by)
+  C->>P: insert node_key_rotations, node_events, audit_logs node.key_rotated
+  C-->>A: node id, new fingerprint, rotated at, answer signed
+  A->>A: move identity.next.pem to identity.pem, delete the old key
+```
+
+- The proof is an Ed25519 signature by the new key over `NP1-ROTATE`, the controller host, the
+  node ID, both public keys and the timestamp and nonce of the request
+  (`protocol.RotateKeyProofMessage`). It binds the new key to this node and this request.
+- Refusals: `key_reused` (409) for a key any node ever had, `rate_limited` (429) within an hour of
+  the last rotation, `revoked` for a revoked or retired node.
+- A replaced key is refused with `key_replaced` (401), not `revoked`. When the answer of a
+  rotation is lost, the agent still holds the new key in `identity.next.pem` and asks the
+  controller with it, right away or after the first `key_replaced`.
+- The node keeps its ID, name, owner and history. The old identity keeps its row.
+- Started by `netpulse-agent rotate-key` or, with `NETPULSE_KEY_ROTATE_AFTER`, by the agent itself
+  when its key is older than that.
 
 ## Measurement data flow
 

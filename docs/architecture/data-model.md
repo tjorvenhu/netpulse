@@ -120,6 +120,7 @@ erDiagram
 ```mermaid
 erDiagram
   nodes ||--o{ node_identities : "authenticates with"
+  nodes ||--o{ node_key_rotations : "rotated its key (0014)"
   nodes ||--o{ node_name_history : "was named"
   nodes ||--o{ node_locations : "was located"
   nodes ||--o{ node_networks : "was connected through"
@@ -155,6 +156,7 @@ erDiagram
     bytea public_key UK
     text fingerprint
     timestamptz revoked_at
+    uuid replaced_by FK
   }
   node_name_sequences {
     text country PK
@@ -561,9 +563,11 @@ These rules are not all enforced by constraints. Code that writes these tables m
 4. A name is never reused. The running number comes from one atomic statement:
    `INSERT INTO node_name_sequences ... ON CONFLICT (country, location_code, network_type) DO UPDATE SET next_seq = node_name_sequences.next_seq + 1 RETURNING next_seq - 1`.
    Two concurrent enrollments cannot get the same number.
-5. One node can have several rows in `node_identities` over time (key rotation after a
-   reinstall that kept the node). Rotation is not implemented: enrollment always writes one
-   identity for a new node. A revoked identity keeps its row.
+5. One node can have several rows in `node_identities` over time. Enrollment writes one identity
+   for a new node. A key rotation (`POST /agent/v1/rotate-key`, migration 0014) adds the new
+   identity and revokes the old one with `revoked_reason = 'rotated'` and `replaced_by` pointing
+   to the new row, and writes a row to `node_key_rotations` (old and new fingerprint, agent
+   version, time). A revoked identity keeps its row.
    `public_key` is unique across all nodes.
 6. `public_id` is the only node identifier that may leave the platform, and only to the node's
    owner or in aggregated form. It must not be derivable from `id`, `name` or the key.

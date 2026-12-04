@@ -42,6 +42,7 @@ NETPULSE_CONTROLLER=https://controller.example.org \
 | `run` (default) | Operates the node until SIGINT or SIGTERM. |
 | `enroll` | Creates the node key if needed, registers the node, prints name, node ID and claim code. Does nothing when the node is enrolled already. Not possible while `run` is active on the same state directory. |
 | `claim-code` | Enrolls again with the node key and prints a fresh claim code (valid 24 hours). A node that belongs to an account gets none. Stop the agent first: like `enroll` it needs the state directory for itself. `--json` for machines. |
+| `rotate-key` | Replaces the node key with a new one and prints both fingerprints. The node keeps its ID, name and owner, the controller refuses the old key from then on. Stop the agent first. `--json` for machines. See "Node key rotation". |
 | `status` | Prints the local state: key fingerprint, node, mode, cached plan, clock offset, traffic counters, results waiting on disk. Reads files only, works next to a running agent. `--json` for machines. Exit status 1 if a file is damaged. |
 | `selftest` | Checks configuration, state directory, key, address policy, modules, IPv4 and IPv6, and whether the controller answers. `--json` for machines. Exit status 1 if a check fails. It creates nothing, enrolls nothing and contacts only the controller (plus the resolver for its name). |
 | `version` | Prints version, commit, protocol version, Go version and platform. `--json` for machines. |
@@ -77,6 +78,7 @@ file.
 | `NETPULSE_UPDATE_HOSTS` | controller host and the hosts built in | Hosts a release may be downloaded from, comma separated. Replaces the default. |
 | `NETPULSE_ALLOW_DOWNGRADE` | `0` | `1` lets automatic update install a version lower than the running one. |
 | `NETPULSE_CONTROLLER_KEY` | empty | Pinned Ed25519 public key(s) of the controller, base64, comma separated. See "Controller key". |
+| `NETPULSE_KEY_ROTATE_AFTER` | empty, never | Replaces the node key automatically once it is this old, such as `90d` or `2160h`, `1d` to `3650d`. See "Node key rotation". |
 | `NETPULSE_MAX_CONCURRENT` | profile | Most measurements running at once. |
 | `NETPULSE_MAX_RPS` | profile | Most measurement starts per second. |
 | `NETPULSE_MAX_TRAFFIC_MB_HOUR` | profile | Traffic budget per hour (UTC clock hour). |
@@ -144,8 +146,9 @@ handshakes and headers. The traffic with the controller is not part of the budge
 
 | File | Content |
 |---|---|
-| `identity.pem` | The node's Ed25519 private key, PKCS#8, mode 0600. Created on the first start, written atomically, never replaced. |
-| `state.json` | Node ID, name, pinned controller keys, clock offset, traffic counters, mode, pending acknowledgements. |
+| `identity.pem` | The node's Ed25519 private key, PKCS#8, mode 0600. Created on the first start, written atomically, replaced only by a key rotation. |
+| `identity.next.pem` | Only during a key rotation: the new key, until the controller confirmed it. Same format and mode. |
+| `state.json` | Node ID, name, pinned controller keys, time of the last key rotation, clock offset, traffic counters, mode, pending acknowledgements. |
 | `plan.json` | The signed plan as received. Verified again on every start. |
 | `queue/` | Results waiting for upload, gzip segments. |
 | `agent.lock` | Lock that keeps a second agent off the directory. |
@@ -153,6 +156,7 @@ handshakes and headers. The traffic with the controller is not part of the budge
 
 The key is the node. A restart keeps it, and the node keeps its ID and name. If the file is
 damaged the agent refuses to start instead of creating a new key, because a new key is a new node.
+The one way to change the key of an existing node is a rotation.
 The private key never leaves the host. Every request is signed with it.
 
 The directory is created with mode 0700. In a container it has to be a volume.
@@ -160,6 +164,7 @@ The directory is created with mode 0700. In a container it has to be a volume.
 ### Controller key
 
 Plans are signed by the controller. The agent verifies the signature before it decodes a plan.
+The same keys sign every answer of the controller (see "Signed answers").
 
 - Without `NETPULSE_CONTROLLER_KEY` the agent pins the keys the controller names at the first
   enrollment (trust on first use). A later enrollment answer does not change the pin.
@@ -189,13 +194,52 @@ compromise does not use the network: a new release or `NETPULSE_CONTROLLER_KEY`
 address policy, port lists, limits, closed command list. Nodes with `NETPULSE_CONTROLLER_KEY`
 never change their keys from the network.
 
+### Signed answers
+
+Every answer of the controller carries a signature over status code, method, path, node ID, the
+nonce of the request, the controller time and the body (`protocol.ResponseSigningMessage`). The
+agent checks it against its pinned controller keys before it reads the answer.
+
+- An answer without a valid signature counts as a failed connection: the agent logs
+  `not signed by a pinned controller key`, retries with backoff and keeps measuring on its
+  current plan. It never acts on what such an answer says, so a forged or replayed `revoked` or
+  emergency stop changes nothing. A `Retry-After` in it is honored up to one hour.
+- Before any key is pinned, only enrollment works, and its answer must be signed by one of the
+  keys it announces.
+- The controller must be from 2026-12-04 or later. An older controller does not sign: this
+  agent then neither enrolls nor measures. Update the controller first, then the agents.
+
+### Node key rotation
+
+`netpulse-agent rotate-key` (agent stopped) or `NETPULSE_KEY_ROTATE_AFTER` (in a running agent,
+checked after each heartbeat) replaces the node key:
+
+1. The agent creates the new key and writes it to `identity.next.pem`.
+2. It sends `POST /agent/v1/rotate-key`, signed with the old key, with the new public key and a
+   signature by the new key over the request (proof of possession).
+3. The controller swaps the keys in one transaction and records the rotation. From then on it
+   refuses the old key with `key_replaced`.
+4. On the signed answer the agent moves `identity.next.pem` to `identity.pem`. The old private
+   key is gone.
+
+If the answer is lost, `identity.next.pem` stays. The agent asks the controller with the new key,
+right away and again when the controller refuses the old key, and takes it over if the controller
+holds it. A state directory restored from a backup older than the rotation has only the old key:
+the agent logs `THE CONTROLLER KNOWS THIS NODE UNDER A NEWER KEY` and keeps trying, it does not
+count as revoked.
+Such a node needs the newer `identity.pem` back, or a new state directory and with it a new node.
+
+The controller takes one rotation per node and hour and never a key it has seen before. A failed
+rotation leaves the node on its old key. Revocation is unchanged: it ends the node, whatever key
+it has.
+
 ### Changing the controller, revocation
 
 - A different `NETPULSE_CONTROLLER` URL makes the node enroll again with the same key. Pinned
   controller keys and the cached plan of the old controller are dropped.
 - If the controller no longer knows the node (`unknown_node`), the agent enrolls again with the
   same key.
-- If the controller revokes the node, the agent stops for good: no measurements, no heartbeat, no
+- If the controller revokes the node in a signed answer, the agent stops for good: no measurements, no heartbeat, no
   new enrollment, also after a restart. The process stays up and idle so that a service manager
   does not restart it in a loop. To take part again, remove the state directory. That creates a
   new identity.

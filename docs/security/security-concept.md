@@ -195,10 +195,16 @@ A key list signed by a stolen key proves nothing. The clean path does not use th
 
 #### Node key
 
-A node key is not rotated in place. To replace it: stop the agent, delete its state directory,
-start it again. The agent enrolls as a new node with a new name. The old node is retired by its
-owner or by an operator. Keeping the node across a key change (several identities per node) is
-possible in the schema and planned for phase 4.
+A node key is rotated in place: `netpulse-agent rotate-key` with the agent stopped, or
+automatically with `NETPULSE_KEY_ROTATE_AFTER` (for example `90d`). The request is signed with the
+old key and carries a proof by the new one. The controller swaps the keys in one transaction,
+refuses keys it has seen before and more than one rotation per hour, and records the rotation in
+`node_key_rotations`, `node_events` and `audit_logs` (`node.key_rotated`). The node keeps ID,
+name and owner. Details: `../../agent/README.md`, "Node key rotation".
+
+After a suspected theft, rotation is not enough: the thief can rotate too, and whoever rotates
+first locks the other out (`key_replaced`). Revoke the node and enroll the host again as a new
+node.
 
 #### `NETPULSE_SECRET_KEY`
 
