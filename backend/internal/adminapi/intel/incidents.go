@@ -83,6 +83,8 @@ type AdminIncidentDetail struct {
 	IncidentInternal
 	Timeline []AdminIncidentEvent    `json:"timeline"`
 	Evidence []AdminIncidentEvidence `json:"evidence"`
+	// Anomalies are the anomalies attached to the incident, newest first.
+	Anomalies []Anomaly `json:"anomalies"`
 	// ChartsAvailable is false when the measurement store could not be asked:
 	// an empty charts list then does not mean that nothing was measured.
 	ChartsAvailable bool `json:"charts_available"`
@@ -328,6 +330,12 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request) error {
 		return e, row.Scan(&e.ID, &e.At, &e.Kind, &e.Classification, &e.Summary, &e.Data, &e.AnomalyID, &e.Weight)
 	})
 	if err != nil {
+		return err
+	}
+
+	attached := &conds{}
+	attached.add("a.incident_id = ?", d.ID)
+	if d.Anomalies, err = queryAnomalies(ctx, pool, attached, 200); err != nil {
 		return err
 	}
 

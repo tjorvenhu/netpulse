@@ -38,6 +38,8 @@ func New(d core.Deps) *API {
 // auth.Require(permission).
 func (a *API) Mount(rt *httpx.Router) {
 	a.mountIncidents(rt)
+	a.mountIntelligence(rt)
+	a.mountRouting(rt)
 }
 
 // route registers one handler behind a permission.
