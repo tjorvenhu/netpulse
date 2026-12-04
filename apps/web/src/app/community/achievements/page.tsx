@@ -36,7 +36,11 @@ export default async function AchievementsPage() {
           <li>{t('community.achievements.rule5')}</li>
         </ol>
       </Section>
-      {result.ok ? <AchievementCatalog definitions={result.envelope.data} /> : <ErrorState problem={result.problem} />}
+      {result.ok ? (
+        <AchievementCatalog definitions={result.envelope.data} />
+      ) : (
+        <ErrorState problem={result.problem} />
+      )}
     </div>
   );
 }

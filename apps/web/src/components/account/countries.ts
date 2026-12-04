@@ -15,7 +15,9 @@ export const COUNTRY_CODES: readonly string[] = CODES.split(' ');
 /** Countries as items of a Combobox, sorted by their name in the active language. */
 export function countryItems(countryName: (code: string) => string, locale: string): SelectItem[] {
   const collator = new Intl.Collator(locale);
-  return COUNTRY_CODES.map((code) => ({ id: code, label: countryName(code), description: code })).sort((a, b) =>
-    collator.compare(a.label, b.label),
-  );
+  return COUNTRY_CODES.map((code) => ({
+    id: code,
+    label: countryName(code),
+    description: code,
+  })).sort((a, b) => collator.compare(a.label, b.label));
 }

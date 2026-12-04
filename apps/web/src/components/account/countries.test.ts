@@ -11,7 +11,9 @@ describe('country list', () => {
 
   it('sorts by the name in the active language', () => {
     const names: Record<string, string> = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz' };
-    const items = countryItems((code) => names[code] ?? `~${code}`, 'de').filter((item) => item.id in names);
+    const items = countryItems((code) => names[code] ?? `~${code}`, 'de').filter(
+      (item) => item.id in names,
+    );
     expect(items.map((item) => item.id)).toEqual(['DE', 'AT', 'CH']);
   });
 });

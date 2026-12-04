@@ -12,7 +12,12 @@ export interface InstallOptions {
   paused: boolean;
 }
 
-export const DEFAULT_OPTIONS: InstallOptions = { profile: 'balanced', channel: 'stable', token: '', paused: false };
+export const DEFAULT_OPTIONS: InstallOptions = {
+  profile: 'balanced',
+  channel: 'stable',
+  token: '',
+  paused: false,
+};
 
 export const SCRIPT_FILE = 'netpulse-install.sh';
 
@@ -54,7 +59,10 @@ export function readFirstCommand(scriptUrl: string, options: InstallOptions): st
 
 export function oneLineCommand(scriptUrl: string, options: InstallOptions): string {
   const args = installArguments(options);
-  return joined([`curl -fsSL ${shellQuote(scriptUrl)} | sudo sh`, args.length > 0 ? `-s -- ${args.join(' ')}` : '']);
+  return joined([
+    `curl -fsSL ${shellQuote(scriptUrl)} | sudo sh`,
+    args.length > 0 ? `-s -- ${args.join(' ')}` : '',
+  ]);
 }
 
 export function dryRunCommand(options: InstallOptions): string {

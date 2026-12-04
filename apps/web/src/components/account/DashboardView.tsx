@@ -57,7 +57,9 @@ export interface DashboardViewProps {
 /** The signed-in contributor: totals, nodes, score, distinctions, suggestions and pledges. */
 export function DashboardView({ definitions }: DashboardViewProps) {
   const t = useT();
-  const query = useFreshQuery(DASHBOARD_KEY, (api, signal) => api.public.contributor.dashboard({ signal }));
+  const query = useFreshQuery(DASHBOARD_KEY, (api, signal) =>
+    api.public.contributor.dashboard({ signal }),
+  );
   const { data, meta, error, reload } = query;
   const demo = meta?.demo;
 
@@ -99,7 +101,11 @@ export function DashboardView({ definitions }: DashboardViewProps) {
     return (
       <>
         {header}
-        {error ? <ErrorState problem={error.problem} onRetry={() => void reload()} /> : <Skeleton height={320} />}
+        {error ? (
+          <ErrorState problem={error.problem} onRetry={() => void reload()} />
+        ) : (
+          <Skeleton height={320} />
+        )}
       </>
     );
   }
@@ -107,7 +113,12 @@ export function DashboardView({ definitions }: DashboardViewProps) {
   return (
     <>
       {header}
-      <Dashboard dashboard={data} definitions={definitions} demo={demo} onChange={() => void reload()} />
+      <Dashboard
+        dashboard={data}
+        definitions={definitions}
+        demo={demo}
+        onChange={() => void reload()}
+      />
     </>
   );
 }
@@ -136,13 +147,13 @@ function Dashboard({
         accessor: (row) => row.display_name || row.name,
         cell: (row) => (
           <span className={styles.nodeName}>
-            <Link href={`/account/nodes/${encodeURIComponent(row.id)}`} variant="quiet">
-              {row.display_name || row.name}
-            </Link>
+            <span>{row.display_name || row.name}</span>
             <span className={styles.flags}>
               {row.display_name ? <span className={styles.mono}>{row.name}</span> : null}
               {row.paused ? <Tag size="sm">{t('account.nodes.paused')}</Tag> : null}
-              {row.public_visibility === 'hidden' ? <Tag size="sm">{t('account.nodes.hidden')}</Tag> : null}
+              {row.public_visibility === 'hidden' ? (
+                <Tag size="sm">{t('account.nodes.hidden')}</Tag>
+              ) : null}
             </span>
           </span>
         ),
@@ -204,16 +215,34 @@ function Dashboard({
         ),
         width: 180,
       },
-      { id: 'network', header: t('account.nodes.network'), cell: (row) => <AsnLabel asn={row.asn} name={row.as_name} />, width: 240 },
-      { id: 'version', header: t('account.nodes.version'), accessor: (row) => row.agent_version, mono: true, width: 100 },
-      { id: 'last', header: t('account.nodes.lastSeen'), cell: (row) => <TimeAgo at={row.last_heartbeat_at} />, width: 140 },
+      {
+        id: 'network',
+        header: t('account.nodes.network'),
+        cell: (row) => <AsnLabel asn={row.asn} name={row.as_name} />,
+        width: 240,
+      },
+      {
+        id: 'version',
+        header: t('account.nodes.version'),
+        accessor: (row) => row.agent_version,
+        mono: true,
+        width: 100,
+      },
+      {
+        id: 'last',
+        header: t('account.nodes.lastSeen'),
+        cell: (row) => <TimeAgo at={row.last_heartbeat_at} />,
+        width: 140,
+      },
       {
         id: 'counted',
         header: t('account.nodes.counted'),
         accessor: (row) => (row.contribution.counted ? 1 : 0),
         cell: (row) => (
           <span title={row.contribution.not_counted_reason ?? undefined}>
-            {row.contribution.counted ? t('account.nodes.countedYes') : t('account.nodes.countedNo')}
+            {row.contribution.counted
+              ? t('account.nodes.countedYes')
+              : t('account.nodes.countedNo')}
           </span>
         ),
         sortable: true,
@@ -239,9 +268,15 @@ function Dashboard({
       ) : (
         <p className={styles.identity}>
           <span className="np-mono">@{profile.handle}</span>
-          <span>{profile.is_public && !profile.hidden_by_admin ? t('account.profilePublic') : t('account.profilePrivate')}</span>
+          <span>
+            {profile.is_public && !profile.hidden_by_admin
+              ? t('account.profilePublic')
+              : t('account.profilePrivate')}
+          </span>
           {profile.is_public && !profile.hidden_by_admin ? (
-            <Link href={`/community/contributors/${encodeURIComponent(profile.handle)}`}>{t('account.viewProfile')}</Link>
+            <Link href={`/community/contributors/${encodeURIComponent(profile.handle)}`}>
+              {t('account.viewProfile')}
+            </Link>
           ) : null}
           <Link href="/account/profile">{t('account.editProfile')}</Link>
         </p>
@@ -261,16 +296,45 @@ function Dashboard({
             <Stat label={t('account.totals.networks')} value={totals.asns} inline />
           </div>
           <div className="np-stack">
-            <Stat label={t('account.totals.uptime30d')} value={totals.uptime_30d} unit="ratio" inline />
-            <Stat label={t('account.totals.success30d')} value={totals.success_rate_30d} unit="ratio" inline />
-            <Stat label={t('account.totals.measurements30d')} value={totals.measurements_30d} unit="compact" inline />
-            <Stat label={t('account.totals.traffic30d')} value={totals.traffic_bytes_30d} unit="bytes" inline />
-            <Stat label={t('account.totals.share30d')} value={totals.network_share_30d} unit="ratio" inline />
+            <Stat
+              label={t('account.totals.uptime30d')}
+              value={totals.uptime_30d}
+              unit="ratio"
+              inline
+            />
+            <Stat
+              label={t('account.totals.success30d')}
+              value={totals.success_rate_30d}
+              unit="ratio"
+              inline
+            />
+            <Stat
+              label={t('account.totals.measurements30d')}
+              value={totals.measurements_30d}
+              unit="compact"
+              inline
+            />
+            <Stat
+              label={t('account.totals.traffic30d')}
+              value={totals.traffic_bytes_30d}
+              unit="bytes"
+              inline
+            />
+            <Stat
+              label={t('account.totals.share30d')}
+              value={totals.network_share_30d}
+              unit="ratio"
+              inline
+            />
           </div>
         </div>
       </Section>
 
-      <Section title={t('account.nodes.title')} count={fmt.integer(dashboard.nodes.length)} aside={tag}>
+      <Section
+        title={t('account.nodes.title')}
+        count={fmt.integer(dashboard.nodes.length)}
+        aside={tag}
+      >
         <DataTable
           aria-label={t('account.nodes.tableLabel')}
           columns={columns}
@@ -295,7 +359,10 @@ function Dashboard({
           description={
             <>
               {rank?.overall
-                ? t('account.score.rank', { rank: fmt.integer(rank.overall), of: fmt.integer(rank.of) })
+                ? t('account.score.rank', {
+                    rank: fmt.integer(rank.overall),
+                    of: fmt.integer(rank.of),
+                  })
                 : t('account.score.unranked')}
               {'. '}
               {t('account.score.perspectives', { count: score.perspectives })}
@@ -441,7 +508,8 @@ function Impact({ impact }: { impact: ContributorDashboard['impact'] }) {
 function Suggestions({ needs, onChange }: { needs: CoverageNeed[]; onChange: () => void }) {
   const t = useT();
   const pledge = useMutation((api, id: string) => api.public.contributor.pledges.create(id));
-  if (needs.length === 0) return <p className={styles.quiet}>{t('account.suggestions.emptyText')}</p>;
+  if (needs.length === 0)
+    return <p className={styles.quiet}>{t('account.suggestions.emptyText')}</p>;
 
   const onPledge = async (need: CoverageNeed) => {
     const result = await pledge.run(need.id);
@@ -466,7 +534,12 @@ function Suggestions({ needs, onChange }: { needs: CoverageNeed[]; onChange: () 
           {need.pledged_by_me ? (
             <Tag size="sm">{t('account.suggestions.pledged')}</Tag>
           ) : (
-            <Button size="sm" variant="secondary" onPress={() => void onPledge(need)} isDisabled={pledge.isPending}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => void onPledge(need)}
+              isDisabled={pledge.isPending}
+            >
               {t('account.suggestions.pledge')}
             </Button>
           )}
@@ -476,7 +549,13 @@ function Suggestions({ needs, onChange }: { needs: CoverageNeed[]; onChange: () 
   );
 }
 
-function Pledges({ pledges, onChange }: { pledges: ContributorDashboard['pledges']; onChange: () => void }) {
+function Pledges({
+  pledges,
+  onChange,
+}: {
+  pledges: ContributorDashboard['pledges'];
+  onChange: () => void;
+}) {
   const t = useT();
   const fmt = useFormatters();
   const confirm = useConfirm();
@@ -511,7 +590,12 @@ function Pledges({ pledges, onChange }: { pledges: ContributorDashboard['pledges
             </span>
           </div>
           {entry.status === 'open' ? (
-            <Button size="sm" variant="ghost" onPress={() => void onWithdraw(entry.need)} isDisabled={withdraw.isPending}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => void onWithdraw(entry.need)}
+              isDisabled={withdraw.isPending}
+            >
               {t('account.suggestions.withdraw')}
             </Button>
           ) : (

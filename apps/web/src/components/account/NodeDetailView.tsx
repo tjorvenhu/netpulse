@@ -50,8 +50,9 @@ export function NodeDetailView({ id }: { id: string }) {
   const { data, meta, error, reload } = query;
 
   const back = (
-    <Link href="/account" variant="quiet">
-      <ArrowLeft aria-hidden="true" size={14} /> {t('account.node.back')}
+    <Link href="/account" variant="quiet" className={styles.back}>
+      <ArrowLeft aria-hidden="true" size={14} />
+      <span>{t('account.node.back')}</span>
     </Link>
   );
 
@@ -60,14 +61,21 @@ export function NodeDetailView({ id }: { id: string }) {
       return (
         <>
           {back}
-          <EmptyState title={t('account.node.notFoundTitle')} description={t('account.node.notFoundText')} />
+          <EmptyState
+            title={t('account.node.notFoundTitle')}
+            description={t('account.node.notFoundText')}
+          />
         </>
       );
     }
     return (
       <>
         {back}
-        {error ? <ErrorState problem={error.problem} onRetry={() => void reload()} /> : <Skeleton height={360} />}
+        {error ? (
+          <ErrorState problem={error.problem} onRetry={() => void reload()} />
+        ) : (
+          <Skeleton height={360} />
+        )}
       </>
     );
   }
@@ -118,13 +126,19 @@ function StateSection({ node }: { node: ContributorNode }) {
     <Section title={t('account.node.statusTitle')}>
       <div className="np-stack">
         {node.update_available ? (
-          <Banner tone="info">{t('account.node.updateAvailable', { version: node.update_available })}</Banner>
+          <Banner tone="info">
+            {t('account.node.updateAvailable', { version: node.update_available })}
+          </Banner>
         ) : null}
         <DefinitionList
           variant="rows"
           dense
           items={[
-            { id: 'status', term: t('account.node.status'), value: <NodeStatusText status={node.status} /> },
+            {
+              id: 'status',
+              term: t('account.node.status'),
+              value: <NodeStatusText status={node.status} />,
+            },
             ...(node.status_reason
               ? [{ id: 'reason', term: t('account.node.reason'), value: node.status_reason }]
               : []),
@@ -144,8 +158,16 @@ function StateSection({ node }: { node: ContributorNode }) {
               term: t('account.node.lastHeartbeat'),
               value: <TimeAgo at={node.last_heartbeat_at} />,
             },
-            { id: 'registered', term: t('account.node.registered'), value: fmt.date(node.registered_at) },
-            { id: 'version', term: t('account.node.version'), value: <span className="np-mono">{node.agent_version}</span> },
+            {
+              id: 'registered',
+              term: t('account.node.registered'),
+              value: fmt.date(node.registered_at),
+            },
+            {
+              id: 'version',
+              term: t('account.node.version'),
+              value: <span className="np-mono">{node.agent_version}</span>,
+            },
             { id: 'profile', term: t('account.node.profile'), value: node.profile },
             {
               id: 'types',
@@ -183,11 +205,36 @@ function StatsSection({ node }: { node: ContributorNode }) {
     <Section title={t('account.node.statsTitle')}>
       <div className={styles.statGrid}>
         <Stat label={t('account.node.uptime')} value={stats.uptime_30d} unit="ratio" inline />
-        <Stat label={t('account.node.success')} value={stats.success_rate_30d} unit="ratio" inline />
-        <Stat label={t('account.node.measurements24h')} value={stats.measurements_24h} unit="integer" inline />
-        <Stat label={t('account.node.measurements30d')} value={stats.measurements_30d} unit="compact" inline />
-        <Stat label={t('account.node.traffic24h')} value={stats.traffic_bytes_24h} unit="bytes" inline />
-        <Stat label={t('account.node.traffic30d')} value={stats.traffic_bytes_30d} unit="bytes" inline />
+        <Stat
+          label={t('account.node.success')}
+          value={stats.success_rate_30d}
+          unit="ratio"
+          inline
+        />
+        <Stat
+          label={t('account.node.measurements24h')}
+          value={stats.measurements_24h}
+          unit="integer"
+          inline
+        />
+        <Stat
+          label={t('account.node.measurements30d')}
+          value={stats.measurements_30d}
+          unit="compact"
+          inline
+        />
+        <Stat
+          label={t('account.node.traffic24h')}
+          value={stats.traffic_bytes_24h}
+          unit="bytes"
+          inline
+        />
+        <Stat
+          label={t('account.node.traffic30d')}
+          value={stats.traffic_bytes_30d}
+          unit="bytes"
+          inline
+        />
         <Stat label={t('account.node.cpu')} value={stats.cpu_percent} unit="percent" inline />
         <Stat
           label={t('account.node.memory')}
@@ -195,7 +242,12 @@ function StatsSection({ node }: { node: ContributorNode }) {
           unit="bytes"
           inline
         />
-        <Stat label={t('account.node.assignments')} value={stats.assignments} unit="integer" inline />
+        <Stat
+          label={t('account.node.assignments')}
+          value={stats.assignments}
+          unit="integer"
+          inline
+        />
       </div>
     </Section>
   );
@@ -238,7 +290,9 @@ function ContributionSection({ node }: { node: ContributorNode }) {
           {
             id: 'representative',
             term: t('account.node.representative'),
-            value: contribution.is_representative ? t('account.nodes.countedYes') : t('account.node.representativeNo'),
+            value: contribution.is_representative
+              ? t('account.nodes.countedYes')
+              : t('account.node.representativeNo'),
           },
         ]}
       />
@@ -261,15 +315,31 @@ function PlaceSection({ node }: { node: ContributorNode }) {
               <span>
                 <CountryLabel code={node.country} />{' '}
                 <span className={styles.quiet}>
-                  ({node.location_override ? t('account.node.corrected') : t('account.node.estimated')})
+                  (
+                  {node.location_override
+                    ? t('account.node.corrected')
+                    : t('account.node.estimated')}
+                  )
                 </span>
               </span>
             ),
           },
-          { id: 'region', term: t('account.node.region'), value: node.region_name || <Value value={null} /> },
+          {
+            id: 'region',
+            term: t('account.node.region'),
+            value: node.region_name || <Value value={null} />,
+          },
           { id: 'city', term: t('account.node.city'), value: node.city || <Value value={null} /> },
-          { id: 'network', term: t('account.node.network'), value: <AsnLabel asn={node.asn} name={node.as_name} /> },
-          { id: 'type', term: t('account.node.networkType'), value: t(`state.networkType.${node.network_type}`) },
+          {
+            id: 'network',
+            term: t('account.node.network'),
+            value: <AsnLabel asn={node.asn} name={node.as_name} />,
+          },
+          {
+            id: 'type',
+            term: t('account.node.networkType'),
+            value: t(`state.networkType.${node.network_type}`),
+          },
           {
             id: 'ipv4',
             term: t('account.node.ipv4'),
@@ -291,7 +361,9 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
   const router = useRouter();
   const confirm = useConfirm();
   const name = node.display_name || node.name;
-  const update = useMutation((api, body: ContributorNodePatch) => api.public.contributor.nodes.update(node.id, body));
+  const update = useMutation((api, body: ContributorNodePatch) =>
+    api.public.contributor.nodes.update(node.id, body),
+  );
   const retire = useMutation((api) => api.public.contributor.nodes.retire(node.id));
 
   const apply = async (body: ContributorNodePatch, done: string) => {
@@ -313,7 +385,10 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
       confirmLabel: t(pausing ? 'account.node.pause' : 'account.node.resume'),
     });
     if (!confirmed) return;
-    await apply({ paused: pausing }, t(pausing ? 'account.node.pausedDone' : 'account.node.resumedDone'));
+    await apply(
+      { paused: pausing },
+      t(pausing ? 'account.node.pausedDone' : 'account.node.resumedDone'),
+    );
   };
 
   const onRetire = async () => {
@@ -336,13 +411,22 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
   return (
     <Section title={t('account.node.settingsTitle')}>
       <div className="np-stack">
-        <DisplayNameForm node={node} onSave={(value) => apply({ display_name: value }, t('account.node.saved'))} />
+        <DisplayNameForm
+          node={node}
+          onSave={(value) => apply({ display_name: value }, t('account.node.saved'))}
+        />
 
         <div className={styles.block}>
           <h3 className={styles.subhead}>{t('account.node.pauseTitle')}</h3>
-          <p className={styles.text}>{node.paused ? t('account.node.paused') : t('account.node.running')}</p>
+          <p className={styles.text}>
+            {node.paused ? t('account.node.paused') : t('account.node.running')}
+          </p>
           <div className={styles.actions}>
-            <Button variant="secondary" onPress={() => void togglePause()} isDisabled={update.isPending}>
+            <Button
+              variant="secondary"
+              onPress={() => void togglePause()}
+              isDisabled={update.isPending}
+            >
               {node.paused ? t('account.node.resume') : t('account.node.pause')}
             </Button>
           </div>
@@ -403,7 +487,13 @@ function SettingsSection({ node, onChange }: { node: ContributorNode; onChange: 
   );
 }
 
-function DisplayNameForm({ node, onSave }: { node: ContributorNode; onSave: (value: string) => Promise<boolean> }) {
+function DisplayNameForm({
+  node,
+  onSave,
+}: {
+  node: ContributorNode;
+  onSave: (value: string) => Promise<boolean>;
+}) {
   const t = useT();
   const [value, setValue] = useState(node.display_name);
   const [busy, setBusy] = useState(false);
@@ -510,7 +600,10 @@ function LocationForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!country || !changed || busy) return;
-    await onApply({ country, region_name: region.trim(), city: city.trim() }, fmt.countryName(country));
+    await onApply(
+      { country, region_name: region.trim(), city: city.trim() },
+      fmt.countryName(country),
+    );
   };
 
   return (

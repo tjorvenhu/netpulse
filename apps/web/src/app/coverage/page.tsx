@@ -23,9 +23,9 @@ export default async function CoveragePage() {
   const demo = result.envelope?.meta.demo;
   const tag = demo ? <DemoTag /> : undefined;
 
-  let outlines: ReturnType<typeof worldOutlines> = [];
+  let outlines: { code: string; d: string; name: string }[] = [];
   try {
-    outlines = worldOutlines();
+    outlines = worldOutlines().map((outline) => ({ ...outline, name: fmt.countryName(outline.code) }));
   } catch {
     // The tables below carry the same data; the map is left out.
   }

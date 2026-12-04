@@ -6,7 +6,16 @@ import { useState, type FormEvent } from 'react';
 
 import type { ApiClient, Envelope } from '@netpulse/api-client';
 import { useMutation } from '@netpulse/api-client/react';
-import { Banner, Button, Dialog, downloadText, Input, PageHeader, Section, toast } from '@netpulse/ui';
+import {
+  Banner,
+  Button,
+  Dialog,
+  downloadText,
+  Input,
+  PageHeader,
+  Section,
+  toast,
+} from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
 
@@ -18,7 +27,11 @@ export function DataView({ staff, demo }: { staff: boolean; demo: boolean }) {
   const t = useT();
   return (
     <>
-      <PageHeader title={t('account.data.title')} description={t('account.data.description')} demo={demo} />
+      <PageHeader
+        title={t('account.data.title')}
+        description={t('account.data.description')}
+        demo={demo}
+      />
       <div className={styles.columns}>
         <Section title={t('account.data.exportTitle')}>
           <div className="np-stack">
@@ -64,7 +77,11 @@ function ExportBlock({
       return;
     }
     const day = new Date().toISOString().slice(0, 10);
-    downloadText(`${filename}-${day}.json`, `${JSON.stringify(result.data, null, 2)}\n`, 'application/json');
+    downloadText(
+      `${filename}-${day}.json`,
+      `${JSON.stringify(result.data, null, 2)}\n`,
+      'application/json',
+    );
     toast.ok(t('account.data.downloaded'));
   };
   return (
@@ -114,7 +131,9 @@ function DeleteAccount({ staff }: { staff: boolean }) {
   const passwordError = fieldMessage(remove.error, 'password');
   const forbidden = remove.error?.status === 403;
   const general =
-    remove.error && !passwordError && !forbidden ? (remove.error.problem.detail ?? t('ui.error.generic')) : null;
+    remove.error && !passwordError && !forbidden
+      ? (remove.error.problem.detail ?? t('ui.error.generic'))
+      : null;
 
   return (
     <div className={styles.danger}>
@@ -147,11 +166,16 @@ function DeleteAccount({ staff }: { staff: boolean }) {
                 autoFocus
                 errorMessage={passwordError}
               />
-              <div className={styles.actions}>
+              <div className={styles.actionsEnd}>
                 <Button variant="ghost" onPress={close}>
                   {t('account.security.mfaCancel')}
                 </Button>
-                <Button type="submit" variant="danger" loading={remove.isPending} isDisabled={password === ''}>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  loading={remove.isPending}
+                  isDisabled={password === ''}
+                >
                   {t('account.data.deleteConfirm')}
                 </Button>
               </div>

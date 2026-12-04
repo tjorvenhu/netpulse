@@ -1,6 +1,15 @@
 import { settle } from '@netpulse/api-client';
 import type { MessageKey } from '@netpulse/i18n';
-import { Banner, Button, CodeBlock, DefinitionList, ErrorState, Link, PageHeader, Section } from '@netpulse/ui';
+import {
+  Banner,
+  Button,
+  CodeBlock,
+  DefinitionList,
+  ErrorState,
+  Link,
+  PageHeader,
+  Section,
+} from '@netpulse/ui';
 
 import { InstallGenerator } from '@/components/join/InstallGenerator';
 import { SCRIPT_FILE, shellQuote } from '@/components/join/installCommand';
@@ -68,7 +77,9 @@ export default async function JoinPage() {
         }
       />
 
-      {meta && !meta.features.accounts ? <Banner tone="info">{t('join.accountsOff')}</Banner> : null}
+      {meta && !meta.features.accounts ? (
+        <Banner tone="info">{t('join.accountsOff')}</Banner>
+      ) : null}
       {meta && meta.features.accounts && !meta.features.public_registration ? (
         <Banner tone="info">{t('join.registrationClosed')}</Banner>
       ) : null}
@@ -93,9 +104,16 @@ export default async function JoinPage() {
 
       <Section title={t('join.generator.title')} description={t('join.generator.description')}>
         {meta ? (
-          <InstallGenerator scriptUrl={meta.agent.install_script_url} channels={meta.agent.channels} />
+          <InstallGenerator
+            scriptUrl={meta.agent.install_script_url}
+            channels={meta.agent.channels}
+          />
         ) : (
-          <ErrorState problem={result.problem} description={result.problem?.detail ?? t('join.metaMissing')} compact />
+          <ErrorState
+            problem={result.problem}
+            description={result.problem?.detail ?? t('join.metaMissing')}
+            compact
+          />
         )}
       </Section>
 
@@ -111,7 +129,13 @@ export default async function JoinPage() {
           ])}
         </Section>
         <Section title={t('join.script.title')}>
-          {list(['join.script.item1', 'join.script.item2', 'join.script.item3', 'join.script.item4', 'join.script.item5'])}
+          {list([
+            'join.script.item1',
+            'join.script.item2',
+            'join.script.item3',
+            'join.script.item4',
+            'join.script.item5',
+          ])}
         </Section>
       </div>
 
@@ -154,26 +178,36 @@ export default async function JoinPage() {
             </div>
           </Section>
           <Section title={t('join.facts.title')}>
-            <DefinitionList
-              variant="rows"
-              items={[
-                {
-                  term: t('join.facts.version'),
-                  value: <span className="np-mono">{meta.agent.latest_version ?? t('join.facts.noRelease')}</span>,
-                },
-                {
-                  term: t('join.facts.channels'),
-                  value: <span className="np-mono">{meta.agent.channels.join(', ') || t('ui.noData')}</span>,
-                },
-              ]}
-            />
-            {meta.urls.docs ? (
-              <div className="site-actions">
-                <Button href={meta.urls.docs} variant="secondary">
-                  {t('join.toDocs')}
-                </Button>
-              </div>
-            ) : null}
+            <div className="np-stack">
+              <DefinitionList
+                variant="rows"
+                items={[
+                  {
+                    term: t('join.facts.version'),
+                    value: (
+                      <span className="np-mono">
+                        {meta.agent.latest_version ?? t('join.facts.noRelease')}
+                      </span>
+                    ),
+                  },
+                  {
+                    term: t('join.facts.channels'),
+                    value: (
+                      <span className="np-mono">
+                        {meta.agent.channels.join(', ') || t('ui.noData')}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+              {meta.urls.docs ? (
+                <div className="site-actions">
+                  <Button href={meta.urls.docs} variant="secondary">
+                    {t('join.toDocs')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </Section>
         </div>
       ) : null}

@@ -12,7 +12,11 @@ import { titled } from '@/lib/metadata';
 export const generateMetadata = titled('auth.signIn.title');
 
 /** Sign-in on its own page, with a way back to where it was needed (?next=/path). */
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
   const { next: rawNext } = await searchParams;
   const next = safeNextPath(typeof rawNext === 'string' ? rawNext : undefined);
   const { t } = await getI18n();

@@ -21,7 +21,10 @@ type SectionId = (typeof SECTIONS)[number]['id'];
 
 function currentSection(pathname: string): SectionId {
   for (const section of SECTIONS) {
-    if (section.id !== 'overview' && (pathname === section.href || pathname.startsWith(`${section.href}/`))) {
+    if (
+      section.id !== 'overview' &&
+      (pathname === section.href || pathname.startsWith(`${section.href}/`))
+    ) {
       return section.id;
     }
   }

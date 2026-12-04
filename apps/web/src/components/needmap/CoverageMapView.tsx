@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from 'react';
 
-import type { CoverageCountry, CoverageNeed, NeedLevel as NeedLevelValue } from '@netpulse/api-client';
+import type {
+  CoverageCountry,
+  CoverageNeed,
+  NeedLevel as NeedLevelValue,
+} from '@netpulse/api-client';
 import { useFormatters } from '@netpulse/i18n/react';
 import { NeedLevel } from '@netpulse/ui';
 
@@ -12,7 +16,8 @@ import { useT } from '@/i18n/client';
 import styles from './coverage.module.css';
 
 export interface CoverageMapViewProps {
-  outlines: { code: string; d: string }[];
+  /** Outlines with the country name, named on the server so the HTML matches after hydration. */
+  outlines: { code: string; d: string; name: string }[];
   viewBox: { x: number; y: number; width: number; height: number };
   countries: CoverageCountry[];
   needs: CoverageNeed[];
@@ -20,9 +25,17 @@ export interface CoverageMapViewProps {
 
 const NO_DATA_FILL = { fill: 'url(#coverage-no-data)' };
 const LEVELS: NeedLevelValue[] = ['none', 'low', 'medium', 'high', 'critical'];
-const MARK_RADIUS: Record<Exclude<NeedLevelValue, 'none'>, number> = { low: 1.1, medium: 1.5, high: 1.9, critical: 2.4 };
+const MARK_RADIUS: Record<Exclude<NeedLevelValue, 'none'>, number> = {
+  low: 1.1,
+  medium: 1.5,
+  high: 1.9,
+  critical: 2.4,
+};
 
-type Focus = { kind: 'country'; country: CoverageCountry } | { kind: 'need'; need: CoverageNeed } | null;
+type Focus =
+  | { kind: 'country'; country: CoverageCountry; name: string }
+  | { kind: 'need'; need: CoverageNeed }
+  | null;
 
 /**
  * Flat world map of the coverage needs. Countries are shaded by their need level, open needs
@@ -34,19 +47,25 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
   const fmt = useFormatters();
   const [focus, setFocus] = useState<Focus>(null);
 
-  const byCode = useMemo(() => new Map(countries.map((country) => [country.code, country])), [countries]);
+  const byCode = useMemo(
+    () => new Map(countries.map((country) => [country.code, country])),
+    [countries],
+  );
   const marks = useMemo(
     () =>
       needs
-        .filter((need): need is CoverageNeed & { lat: number; lon: number } => need.lat !== null && need.lon !== null)
+        .filter(
+          (need): need is CoverageNeed & { lat: number; lon: number } =>
+            need.lat !== null && need.lon !== null,
+        )
         // Highest need last, so it is drawn on top.
         .sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level)),
     [needs],
   );
 
-  const countryText = (country: CoverageCountry) =>
+  const countryText = (country: CoverageCountry, name: string) =>
     t('coverage.map.tooltipCountry', {
-      country: fmt.countryName(country.code),
+      country: name,
       level: t(`state.need.${country.need_level}`),
       nodes: fmt.integer(country.nodes_online),
       wanted: fmt.integer(country.nodes_wanted),
@@ -62,7 +81,13 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
         onMouseLeave={() => setFocus(null)}
       >
         <defs>
-          <pattern id="coverage-no-data" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern
+            id="coverage-no-data"
+            width="2"
+            height="2"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
             <line x1="0" y1="0" x2="0" y2="2" className={styles.hatch} />
           </pattern>
         </defs>
@@ -83,10 +108,14 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
                 className={styles.country}
                 data-need={country?.need_level ?? 'unknown'}
                 style={country ? undefined : NO_DATA_FILL}
-                onMouseEnter={() => setFocus(country ? { kind: 'country', country } : null)}
+                onMouseEnter={() =>
+                  setFocus(country ? { kind: 'country', country, name: outline.name } : null)
+                }
               >
                 <title>
-                  {country ? countryText(country) : `${fmt.countryName(outline.code)}: ${t('coverage.map.noData')}`}
+                  {country
+                    ? countryText(country, outline.name)
+                    : `${outline.name}: ${t('coverage.map.noData')}`}
                 </title>
               </path>
             );
@@ -103,9 +132,7 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
               data-level={need.level}
               onMouseEnter={() => setFocus({ kind: 'need', need })}
             >
-              <title>
-                {t(`state.need.${need.level}`)}: {t(`state.needReason.${need.reason_code}`)}
-              </title>
+              <title>{`${t(`state.need.${need.level}`)}: ${t(`state.needReason.${need.reason_code}`)}`}</title>
             </circle>
           ))}
         </g>
@@ -114,7 +141,7 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
       <figcaption className={styles.caption}>
         <p className={styles.readout} aria-live="polite">
           {focus?.kind === 'country' ? (
-            countryText(focus.country)
+            countryText(focus.country, focus.name)
           ) : focus?.kind === 'need' ? (
             <>
               <NeedLevel level={focus.need.level} /> <NeedPlace need={focus.need} />,{' '}
@@ -130,14 +157,28 @@ export function CoverageMapView({ outlines, viewBox, countries, needs }: Coverag
             {LEVELS.map((level) => (
               <li key={level}>
                 <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
-                  <rect x="0.5" y="0.5" width="11" height="11" className={styles.country} data-need={level} />
+                  <rect
+                    x="0.5"
+                    y="0.5"
+                    width="11"
+                    height="11"
+                    className={styles.country}
+                    data-need={level}
+                  />
                 </svg>
                 <NeedLevel level={level} />
               </li>
             ))}
             <li>
               <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
-                <rect x="0.5" y="0.5" width="11" height="11" className={styles.country} style={NO_DATA_FILL} />
+                <rect
+                  x="0.5"
+                  y="0.5"
+                  width="11"
+                  height="11"
+                  className={styles.country}
+                  style={NO_DATA_FILL}
+                />
               </svg>
               <span>{t('coverage.map.noData')}</span>
             </li>

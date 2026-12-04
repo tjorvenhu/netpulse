@@ -30,7 +30,9 @@ export function ClaimForm({ initialCode, onClaimed }: ClaimFormProps) {
   };
 
   // Wrong, used and expired codes get the same answer from the API, on purpose.
-  const failed = claim.error && (claim.error.status === 400 || claim.error.status === 404 || claim.error.status === 409);
+  const failed =
+    claim.error &&
+    (claim.error.status === 400 || claim.error.status === 404 || claim.error.status === 409);
 
   return (
     <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
@@ -52,7 +54,12 @@ export function ClaimForm({ initialCode, onClaimed }: ClaimFormProps) {
       />
       <p className={styles.quiet}>{t('account.claim.treatLikePassword')}</p>
       <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={claim.isPending} isDisabled={code.trim() === ''}>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={claim.isPending}
+          isDisabled={code.trim() === ''}
+        >
           {t('account.claim.submit')}
         </Button>
       </div>

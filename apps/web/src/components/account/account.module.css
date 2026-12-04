@@ -72,6 +72,14 @@
   gap: var(--np-space-3);
 }
 
+/* Actions at the foot of a dialog: right aligned, the main action last. */
+.actionsEnd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--np-space-3);
+}
+
 /* A block with an irreversible action: hairline on top, text, one button. */
 .danger {
   display: grid;
@@ -244,6 +252,14 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  justify-self: start;
+  width: fit-content;
 }
 
 .plain {

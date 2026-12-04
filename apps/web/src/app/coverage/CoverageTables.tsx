@@ -255,6 +255,7 @@ export function CoverageTables({
   return (
     <>
       <Section title={t('coverage.needs.title')} count={fmt.integer(map.needs.length)} aside={tag}>
+        <div className="np-stack">
         <DataTable
           aria-label={t('coverage.needs.tableLabel')}
           columns={needColumns}
@@ -271,6 +272,7 @@ export function CoverageTables({
           {t('coverage.needs.pledgeHint')}{' '}
           {signedIn ? null : <Link href="/login?next=/coverage">{t('coverage.needs.signInToPledge')}</Link>}
         </p>
+        </div>
       </Section>
 
       <Section title={t('coverage.countries.title')} count={fmt.integer(map.countries.length)} aside={tag}>

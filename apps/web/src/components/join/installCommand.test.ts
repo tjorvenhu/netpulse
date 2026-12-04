@@ -17,7 +17,11 @@ describe('install command', () => {
     expect(installArguments(DEFAULT_OPTIONS)).toEqual([]);
     expect(oneLineCommand(URL, DEFAULT_OPTIONS)).toBe(`curl -fsSL ${URL} | sudo sh`);
     expect(readFirstCommand(URL, DEFAULT_OPTIONS)).toBe(
-      [`curl -fsSL ${URL} -o netpulse-install.sh`, 'less netpulse-install.sh', 'sudo sh netpulse-install.sh'].join('\n'),
+      [
+        `curl -fsSL ${URL} -o netpulse-install.sh`,
+        'less netpulse-install.sh',
+        'sudo sh netpulse-install.sh',
+      ].join('\n'),
     );
   });
 
@@ -34,8 +38,12 @@ describe('install command', () => {
 
   it('passes arguments through a pipe with -s --', () => {
     const options = { ...DEFAULT_OPTIONS, profile: 'anchor' as const, paused: true };
-    expect(oneLineCommand(URL, options)).toBe(`curl -fsSL ${URL} | sudo sh -s -- --profile anchor --paused`);
-    expect(dryRunCommand(options)).toBe('sudo sh netpulse-install.sh --dry-run --profile anchor --paused');
+    expect(oneLineCommand(URL, options)).toBe(
+      `curl -fsSL ${URL} | sudo sh -s -- --profile anchor --paused`,
+    );
+    expect(dryRunCommand(options)).toBe(
+      'sudo sh netpulse-install.sh --dry-run --profile anchor --paused',
+    );
   });
 
   it('validates tokens like the script does', () => {
@@ -47,6 +55,8 @@ describe('install command', () => {
 
   it('quotes URLs with unusual characters', () => {
     expect(shellQuote(URL)).toBe(URL);
-    expect(shellQuote("https://a.example/x?y=1&z='2'")).toBe(`'https://a.example/x?y=1&z='\\''2'\\'''`);
+    expect(shellQuote("https://a.example/x?y=1&z='2'")).toBe(
+      `'https://a.example/x?y=1&z='\\''2'\\'''`,
+    );
   });
 });

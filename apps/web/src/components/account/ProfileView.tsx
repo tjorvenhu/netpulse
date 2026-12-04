@@ -55,9 +55,28 @@ const EMPTY: Editable = {
 
 function editable(profile: ContributorProfileSettings | null): Editable {
   if (!profile) return EMPTY;
-  const { handle, display_name, bio, website, is_public, on_leaderboard, show_countries, show_networks, show_since } =
-    profile;
-  return { handle, display_name, bio, website, is_public, on_leaderboard, show_countries, show_networks, show_since };
+  const {
+    handle,
+    display_name,
+    bio,
+    website,
+    is_public,
+    on_leaderboard,
+    show_countries,
+    show_networks,
+    show_since,
+  } = profile;
+  return {
+    handle,
+    display_name,
+    bio,
+    website,
+    is_public,
+    on_leaderboard,
+    show_countries,
+    show_networks,
+    show_since,
+  };
 }
 
 /** The optional public profile: every detail behind its own switch, with a preview. */
@@ -68,13 +87,21 @@ export function ProfileView() {
   );
 
   const header = (
-    <PageHeader title={t('account.profile.title')} description={t('account.profile.description')} demo={meta?.demo} />
+    <PageHeader
+      title={t('account.profile.title')}
+      description={t('account.profile.description')}
+      demo={meta?.demo}
+    />
   );
   if (!data) {
     return (
       <>
         {header}
-        {error ? <ErrorState problem={error.problem} onRetry={() => void reload()} /> : <Skeleton height={420} />}
+        {error ? (
+          <ErrorState problem={error.problem} onRetry={() => void reload()} />
+        ) : (
+          <Skeleton height={420} />
+        )}
       </>
     );
   }
@@ -104,15 +131,19 @@ function ProfileForm({
   const save = useMutation((api, body: Editable) => api.public.contributor.saveProfile(body));
   const remove = useMutation((api) => api.public.contributor.deleteProfile());
 
-  const set = <K extends keyof Editable>(key: K, value: Editable[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof Editable>(key: K, value: Editable[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
   const [openedAt] = useState(() => Date.now());
   const handleLockedUntil =
-    profile?.handle_change_allowed_at && new Date(profile.handle_change_allowed_at).getTime() > openedAt
+    profile?.handle_change_allowed_at &&
+    new Date(profile.handle_change_allowed_at).getTime() > openedAt
       ? profile.handle_change_allowed_at
       : null;
 
-  const exposures = [form.show_countries, form.show_networks, form.show_since].filter(Boolean).length;
+  const exposures = [form.show_countries, form.show_networks, form.show_since].filter(
+    Boolean,
+  ).length;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -165,14 +196,22 @@ function ProfileForm({
   return (
     <div className={styles.columns}>
       <form className="np-stack" onSubmit={(event) => void submit(event)} noValidate>
-        {profile?.hidden_by_admin ? <Banner tone="warn">{t('account.profile.hiddenByAdmin')}</Banner> : null}
-        {!profile ? <Banner tone="neutral" title={t('account.profile.noProfileTitle')}>{t('account.profile.noProfileText')}</Banner> : null}
+        {profile?.hidden_by_admin ? (
+          <Banner tone="warn">{t('account.profile.hiddenByAdmin')}</Banner>
+        ) : null}
+        {!profile ? (
+          <Banner tone="neutral" title={t('account.profile.noProfileTitle')}>
+            {t('account.profile.noProfileText')}
+          </Banner>
+        ) : null}
         {generalError ? <Banner tone="crit">{generalError}</Banner> : null}
 
         <Section
-          title={t('account.tabs.profile')}
+          title={t('account.profile.detailsTitle')}
           description={
-            profile?.member_number ? t('account.profile.member', { number: fmt.integer(profile.member_number) }) : undefined
+            profile?.member_number
+              ? t('account.profile.member', { number: fmt.integer(profile.member_number) })
+              : undefined
           }
         >
           <div className={styles.formWide}>
@@ -258,7 +297,9 @@ function ProfileForm({
             >
               {t('account.profile.showSince')}
             </Switch>
-            {exposures >= 2 ? <Banner tone="warn">{t('account.profile.combinedWarning')}</Banner> : null}
+            {exposures >= 2 ? (
+              <Banner tone="warn">{t('account.profile.combinedWarning')}</Banner>
+            ) : null}
             <p className={styles.quiet}>{t('account.profile.neverPublic')}</p>
           </div>
         </Section>
@@ -268,7 +309,9 @@ function ProfileForm({
             {profile ? t('account.profile.save') : t('account.profile.create')}
           </Button>
           {profile?.is_public && !profile.hidden_by_admin ? (
-            <Link href={`/community/contributors/${encodeURIComponent(profile.handle)}`}>{t('account.viewProfile')}</Link>
+            <Link href={`/community/contributors/${encodeURIComponent(profile.handle)}`}>
+              {t('account.viewProfile')}
+            </Link>
           ) : null}
         </div>
 
@@ -294,7 +337,8 @@ function ProfileForm({
 
 function Preview({ form, hidden }: { form: Editable; hidden: boolean }) {
   const t = useT();
-  if (!form.is_public || hidden) return <p className={styles.text}>{t('account.profile.previewPrivate')}</p>;
+  if (!form.is_public || hidden)
+    return <p className={styles.text}>{t('account.profile.previewPrivate')}</p>;
   const rows: { id: string; label: string; on: boolean }[] = [
     { id: 'handle', label: t('account.profile.previewHandle'), on: true },
     { id: 'counts', label: t('account.profile.previewCounts'), on: true },
@@ -314,7 +358,9 @@ function Preview({ form, hidden }: { form: Editable; hidden: boolean }) {
             <X className={styles.previewIcon} aria-hidden="true" />
           )}
           <span>
-            <span className="np-visually-hidden">{row.on ? t('account.profile.previewShown') : t('account.profile.previewHidden')} </span>
+            <span className="np-visually-hidden">
+              {row.on ? t('account.profile.previewShown') : t('account.profile.previewHidden')}{' '}
+            </span>
             {row.label}
           </span>
         </li>

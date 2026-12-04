@@ -10,5 +10,10 @@ export default async function AccountDataPage() {
   const api = await getApi();
   const session = await settle(api.public.me.session());
   const role = session.envelope?.data.user.role ?? 'contributor';
-  return <DataView staff={role !== 'contributor'} demo={session.envelope?.meta.demo ?? getConfig().demo} />;
+  return (
+    <DataView
+      staff={role !== 'contributor'}
+      demo={session.envelope?.meta.demo ?? getConfig().demo}
+    />
+  );
 }

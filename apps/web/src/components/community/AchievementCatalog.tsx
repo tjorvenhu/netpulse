@@ -2,7 +2,14 @@
 
 import type { AchievementCategory, AchievementDefinition } from '@netpulse/api-client';
 import { useFormatters, useSharedT } from '@netpulse/i18n/react';
-import { DefinitionList, Distinction, EmptyState, Section, Tag, useAchievementName } from '@netpulse/ui';
+import {
+  DefinitionList,
+  Distinction,
+  EmptyState,
+  Section,
+  Tag,
+  useAchievementName,
+} from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
 
@@ -26,7 +33,12 @@ export function AchievementCatalog({ definitions }: { definitions: AchievementDe
   const achievementName = useAchievementName();
 
   if (definitions.length === 0) {
-    return <EmptyState title={t('community.achievements.emptyTitle')} description={t('community.achievements.emptyText')} />;
+    return (
+      <EmptyState
+        title={t('community.achievements.emptyTitle')}
+        description={t('community.achievements.emptyText')}
+      />
+    );
   }
 
   return (
@@ -48,20 +60,32 @@ export function AchievementCatalog({ definitions }: { definitions: AchievementDe
                   />
                   <div className={styles.catalogText}>
                     <p>
-                      {shared.dynamic(`contrib.achievement.${definition.key}.description`, undefined, definition.description)}
+                      {shared.dynamic(
+                        `contrib.achievement.${definition.key}.description`,
+                        undefined,
+                        definition.description,
+                      )}
                     </p>
                     <DefinitionList
                       variant="rows"
                       dense
                       items={[
-                        { id: 'criteria', term: t('community.achievements.criteria'), value: definition.criteria },
+                        {
+                          id: 'criteria',
+                          term: t('community.achievements.criteria'),
+                          value: definition.criteria,
+                        },
                         {
                           id: 'grades',
                           term: t('community.achievements.gradesTerm'),
                           value: (
                             <span className={styles.catalogFlags}>
-                              <span>{t('community.achievements.grades', { count: definition.grades })}</span>
-                              {definition.limited ? <Tag size="sm">{t('community.achievements.limited')}</Tag> : null}
+                              <span>
+                                {t('community.achievements.grades', { count: definition.grades })}
+                              </span>
+                              {definition.limited ? (
+                                <Tag size="sm">{t('community.achievements.limited')}</Tag>
+                              ) : null}
                             </span>
                           ),
                         },
@@ -71,7 +95,12 @@ export function AchievementCatalog({ definitions }: { definitions: AchievementDe
                           value:
                             definition.held_by_share === null
                               ? t('community.achievements.heldByUnknown')
-                              : t('community.achievements.heldBy', { share: fmt.number(definition.held_by_share, { style: 'percent', maximumFractionDigits: 0 }) }),
+                              : t('community.achievements.heldBy', {
+                                  share: fmt.number(definition.held_by_share, {
+                                    style: 'percent',
+                                    maximumFractionDigits: 0,
+                                  }),
+                                }),
                         },
                       ]}
                     />

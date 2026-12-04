@@ -27,8 +27,9 @@ export function RegisterForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [checked, setChecked] = useState(false);
-  const register = useMutation((api, body: { display_name: string; email: string; password: string }) =>
-    api.public.auth.register({ ...body, locale }),
+  const register = useMutation(
+    (api, body: { display_name: string; email: string; password: string }) =>
+      api.public.auth.register({ ...body, locale }),
   );
   const [done, setDone] = useState(false);
 
@@ -48,7 +49,8 @@ export function RegisterForm() {
   const localErrors = {
     name: name.trim() === '' ? t('auth.errors.required') : undefined,
     email: !EMAIL.test(email.trim()) ? t('auth.errors.email') : undefined,
-    password: password.length < 10 ? known.tooShort : password.length > 128 ? known.tooLong : undefined,
+    password:
+      password.length < 10 ? known.tooShort : password.length > 128 ? known.tooLong : undefined,
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -194,7 +196,9 @@ export function ForgotPasswordForm() {
 
   return (
     <form className={styles.narrow} onSubmit={(event) => void submit(event)} noValidate>
-      {forgot.error ? <Banner tone="crit">{forgot.error.problem.detail ?? t('ui.error.generic')}</Banner> : null}
+      {forgot.error ? (
+        <Banner tone="crit">{forgot.error.problem.detail ?? t('ui.error.generic')}</Banner>
+      ) : null}
       <Input
         label={t('auth.register.email')}
         type="email"
@@ -202,7 +206,9 @@ export function ForgotPasswordForm() {
         onChange={setEmail}
         autoComplete="email"
         isRequired
-        errorMessage={checked && invalid ? t('auth.errors.email') : fieldMessage(forgot.error, 'email')}
+        errorMessage={
+          checked && invalid ? t('auth.errors.email') : fieldMessage(forgot.error, 'email')
+        }
       />
       <div className={styles.actions}>
         <Button type="submit" variant="primary" loading={forgot.isPending}>
@@ -224,7 +230,9 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   const [repeat, setRepeat] = useState('');
   const [checked, setChecked] = useState(false);
   const [done, setDone] = useState(false);
-  const reset = useMutation((api, body: { token: string; new_password: string }) => api.public.auth.passwordReset(body));
+  const reset = useMutation((api, body: { token: string; new_password: string }) =>
+    api.public.auth.passwordReset(body),
+  );
 
   if (!token) {
     return (
@@ -249,7 +257,8 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     );
   }
 
-  const passwordError = password.length < 10 ? known.tooShort : password.length > 128 ? known.tooLong : undefined;
+  const passwordError =
+    password.length < 10 ? known.tooShort : password.length > 128 ? known.tooLong : undefined;
   const mismatch = repeat !== password;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -261,14 +270,14 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   };
 
   const apiPasswordError = fieldMessage(reset.error, 'new_password', known);
-  const general = reset.error && !apiPasswordError ? (reset.error.problem.detail ?? t('ui.error.generic')) : null;
+  const general =
+    reset.error && !apiPasswordError ? (reset.error.problem.detail ?? t('ui.error.generic')) : null;
 
   return (
     <form className={styles.narrow} onSubmit={(event) => void submit(event)} noValidate>
       {general ? (
         <Banner tone="crit">
-          {general}{' '}
-          <Link href="/account/forgot-password">{t('auth.reset.requestNew')}</Link>
+          {general} <Link href="/account/forgot-password">{t('auth.reset.requestNew')}</Link>
         </Banner>
       ) : null}
       <Input

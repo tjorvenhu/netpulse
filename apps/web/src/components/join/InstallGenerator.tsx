@@ -58,7 +58,10 @@ export function InstallGenerator({ scriptUrl, channels }: InstallGeneratorProps)
             aria-label={t('join.generator.channel')}
             value={options.channel}
             onChange={(value) => set('channel', value)}
-            options={offered.map((channel) => ({ id: channel, label: t(`join.generator.channels.${channel}`) }))}
+            options={offered.map((channel) => ({
+              id: channel,
+              label: t(`join.generator.channels.${channel}`),
+            }))}
           />
           <span className={styles.hint}>{t('join.generator.channelHint')}</span>
         </div>

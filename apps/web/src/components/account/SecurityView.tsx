@@ -37,12 +37,18 @@ const SESSIONS_KEY = 'auth/sessions';
 export function SecurityView({ brand }: { brand: string }) {
   const t = useT();
   const session = useFreshQuery(SESSION_KEY, (api, signal) => api.public.me.session({ signal }));
-  const sessions = useFreshQuery(SESSIONS_KEY, (api, signal) => api.public.auth.sessions.list({ signal }));
+  const sessions = useFreshQuery(SESSIONS_KEY, (api, signal) =>
+    api.public.auth.sessions.list({ signal }),
+  );
   const demo = session.meta?.demo ?? sessions.meta?.demo;
 
   return (
     <>
-      <PageHeader title={t('account.security.title')} description={t('account.security.description')} demo={demo} />
+      <PageHeader
+        title={t('account.security.title')}
+        description={t('account.security.description')}
+        demo={demo}
+      />
       <div className={styles.columns}>
         <div className="np-stack">
           <Section title={t('account.security.passwordTitle')}>
@@ -65,7 +71,10 @@ export function SecurityView({ brand }: { brand: string }) {
             )}
           </Section>
         </div>
-        <Section title={t('account.security.sessionsTitle')} description={t('account.security.sessionsText')}>
+        <Section
+          title={t('account.security.sessionsTitle')}
+          description={t('account.security.sessionsText')}
+        >
           {sessions.data ? (
             <Sessions sessions={sessions.data} onChange={() => void sessions.reload()} />
           ) : sessions.error ? (
@@ -111,7 +120,9 @@ function PasswordForm({ onChanged }: { onChanged: () => void }) {
   const currentError = fieldMessage(change.error, 'current_password', known);
   const nextError = fieldMessage(change.error, 'new_password', known);
   const general =
-    change.error && !currentError && !nextError ? (change.error.problem.detail ?? t('ui.error.generic')) : null;
+    change.error && !currentError && !nextError
+      ? (change.error.problem.detail ?? t('ui.error.generic'))
+      : null;
 
   return (
     <form className={styles.formWide} onSubmit={(event) => void submit(event)} noValidate>
@@ -168,7 +179,15 @@ function groupKey(secret: string): string[] {
   return secret.match(/.{1,4}/g) ?? [secret];
 }
 
-function SecondFactor({ enabled, brand, onEnabled }: { enabled: boolean; brand: string; onEnabled: () => void }) {
+function SecondFactor({
+  enabled,
+  brand,
+  onEnabled,
+}: {
+  enabled: boolean;
+  brand: string;
+  onEnabled: () => void;
+}) {
   const t = useT();
   const fmt = useFormatters();
   const [setup, setSetup] = useState<TOTPSetup | null>(null);
@@ -180,7 +199,11 @@ function SecondFactor({ enabled, brand, onEnabled }: { enabled: boolean; brand: 
   if (recovery) {
     const download = () => {
       const head = t('account.security.recoveryFile', { brand, date: fmt.date(new Date()) });
-      downloadText('recovery-codes.txt', `${head}\n\n${recovery.join('\n')}\n`, 'text/plain;charset=utf-8');
+      downloadText(
+        'recovery-codes.txt',
+        `${head}\n\n${recovery.join('\n')}\n`,
+        'text/plain;charset=utf-8',
+      );
     };
     return (
       <div className={styles.block}>
@@ -193,10 +216,18 @@ function SecondFactor({ enabled, brand, onEnabled }: { enabled: boolean; brand: 
           ))}
         </ul>
         <div className={styles.actions}>
-          <Button variant="secondary" iconStart={<Download aria-hidden="true" />} onPress={download}>
+          <Button
+            variant="secondary"
+            iconStart={<Download aria-hidden="true" />}
+            onPress={download}
+          >
             {t('account.security.recoveryDownload')}
           </Button>
-          <CopyButton value={recovery.join('\n')} label={t('account.security.recoveryTitle')} size="md" />
+          <CopyButton
+            value={recovery.join('\n')}
+            label={t('account.security.recoveryTitle')}
+            size="md"
+          />
           <Button
             variant="primary"
             onPress={() => {
@@ -226,7 +257,9 @@ function SecondFactor({ enabled, brand, onEnabled }: { enabled: boolean; brand: 
     return (
       <div className={styles.block}>
         <p className={styles.text}>{t('account.security.mfaOff')}</p>
-        {start.error ? <Banner tone="crit">{start.error.problem.detail ?? t('ui.error.generic')}</Banner> : null}
+        {start.error ? (
+          <Banner tone="crit">{start.error.problem.detail ?? t('ui.error.generic')}</Banner>
+        ) : null}
         <div className={styles.actions}>
           <Button
             variant="secondary"
@@ -283,7 +316,12 @@ function SecondFactor({ enabled, brand, onEnabled }: { enabled: boolean; brand: 
         </li>
       </ol>
       <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={enable.isPending} isDisabled={code.replace(/\s+/g, '').length !== 6}>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={enable.isPending}
+          isDisabled={code.replace(/\s+/g, '').length !== 6}
+        >
           {t('account.security.mfaEnable')}
         </Button>
         <Button
@@ -337,7 +375,9 @@ function Sessions({ sessions, onChange }: { sessions: SessionView[]; onChange: (
   const end = async (entry: SessionView) => {
     const confirmed = await confirm({
       title: t('account.security.endConfirm'),
-      description: entry.current ? t('account.security.endCurrentText') : t('account.security.endText'),
+      description: entry.current
+        ? t('account.security.endCurrentText')
+        : t('account.security.endText'),
       confirmLabel: t('account.security.end'),
       ...(entry.current ? { tone: 'danger' as const } : {}),
     });
@@ -371,20 +411,28 @@ function Sessions({ sessions, onChange }: { sessions: SessionView[]; onChange: (
               <span className={styles.listDetail}>
                 {entry.ip ? (
                   <>
-                    {t('account.security.address')} <span className="np-mono">{entry.ip}</span>,{' '}
+                    {t('account.security.address')} <span className="np-mono">{entry.ip}</span>
+                    ,{' '}
                   </>
                 ) : null}
-                {t('account.security.started')} {fmt.date(entry.created_at)}, {t('account.security.lastSeen')}{' '}
-                <TimeAgo at={entry.last_seen_at} />
+                {t('account.security.started')} {fmt.date(entry.created_at)},{' '}
+                {t('account.security.lastSeen')} <TimeAgo at={entry.last_seen_at} />
               </span>
             </div>
-            <Button size="sm" variant="ghost" onPress={() => void end(entry)} isDisabled={revoke.isPending}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => void end(entry)}
+              isDisabled={revoke.isPending}
+            >
               {t('account.security.end')}
             </Button>
           </li>
         ))}
       </ul>
-      {ordered.length <= 1 ? <p className={styles.quiet}>{t('account.security.emptySessions')}</p> : null}
+      {ordered.length <= 1 ? (
+        <p className={styles.quiet}>{t('account.security.emptySessions')}</p>
+      ) : null}
     </div>
   );
 }
