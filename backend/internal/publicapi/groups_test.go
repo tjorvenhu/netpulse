@@ -62,9 +62,9 @@ func smallGroups() []smallGroup {
 			ties:  func(o map[string]any) bool { return isString(o["from"], "SA") },
 		},
 		{
-			name:  "network AS28573 (the same node)",
-			nodes: func(n testworld.Node) bool { return n.ASN == 28573 && n.Status != "pending" },
-			ties:  func(o map[string]any) bool { return isNumber(o["asn"], 28573) },
+			name:   "network AS28573 (the same node)",
+			nodes:  func(n testworld.Node) bool { return n.ASN == 28573 && n.Status != "pending" },
+			ties:   func(o map[string]any) bool { return isNumber(o["asn"], 28573) },
 			scoped: []string{"asn=28573", "/networks/28573"},
 			csv:    "28573",
 		},
