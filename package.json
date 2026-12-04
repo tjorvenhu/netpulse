@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "format": "prettier --write \"{apps,packages}/**/*.{ts,tsx,css,json,mjs}\" \"*.{json,mjs}\"",
     "format:check": "prettier --check \"{apps,packages}/**/*.{ts,tsx,css,json,mjs}\" \"*.{json,mjs}\"",
+    "icons": "node tooling/icons.mjs",
     "test:e2e": "pnpm --filter @netpulse/web --filter @netpulse/admin test:e2e"
   },
   "devDependencies": {
