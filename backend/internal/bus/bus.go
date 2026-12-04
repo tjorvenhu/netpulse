@@ -151,7 +151,9 @@ func Connect(opts Options) (*Bus, error) {
 		nats.ReconnectWait(time.Second),
 		nats.Timeout(5*time.Second),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
-			logger.Warn("nats disconnected", "error", err)
+			if err != nil { // nil on our own Close
+				logger.Warn("nats disconnected", "error", err)
+			}
 		}),
 		nats.ReconnectHandler(func(c *nats.Conn) {
 			logger.Info("nats reconnected", "server", c.ConnectedUrlRedacted())
