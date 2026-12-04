@@ -1,0 +1,138 @@
+# Load test environment of NetPulse. Started and torn down by load_test.go
+# under its own project name (np-load-<random>); see README.md.
+#
+# One network (10.233.0.0/24) for stores, server and generator. The server
+# trusts that network as a proxy, so the generator can give every simulated
+# agent its own source address through X-Forwarded-For (198.18.0.0/16 for
+# agents, 198.19.0.0/16 for readers, RFC 2544 benchmark ranges). The GeoIP
+# table the test writes maps each /24 of the agent range to a country, city
+# and network. The server is published on a random loopback port for the
+# metrics and the health checks; the generator talks to it inside Docker, so
+# the port forwarding of Docker Desktop is not on the measured path.
+#
+# Nothing here limits CPU or memory: a run shows what this machine gives.
+# Every value that differs per run comes from the environment of the test.
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: netpulse
+      POSTGRES_PASSWORD: ${LOAD_DB_PASSWORD:-load}
+      POSTGRES_DB: netpulse
+    networks: [load]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netpulse -d netpulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8-alpine@sha256:08372f83b493d1405bd3d39e7a4881f38c27b11e581b41bbfc8ad606ec6e4818
+    environment:
+      CLICKHOUSE_USER: netpulse
+      CLICKHOUSE_PASSWORD: ${LOAD_DB_PASSWORD:-load}
+      CLICKHOUSE_DB: netpulse
+    networks: [load]
+    volumes:
+      - chdata:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  nats:
+    image: nats:2.15-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    networks: [load]
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  server:
+    image: netpulse-load-server:local
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+      args:
+        VERSION: load
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    environment:
+      NETPULSE_LISTEN: ":8080"
+      NETPULSE_DATABASE_URL: postgres://netpulse:${LOAD_DB_PASSWORD:-load}@postgres:5432/netpulse?sslmode=disable
+      NETPULSE_CLICKHOUSE_URL: clickhouse://netpulse:${LOAD_DB_PASSWORD:-load}@clickhouse:9000/netpulse
+      NETPULSE_NATS_URL: nats://nats:4222
+      NETPULSE_SECRET_KEY: ${LOAD_SECRET_KEY:-}
+      NETPULSE_METRICS_TOKEN: ${LOAD_METRICS_TOKEN:-}
+      NETPULSE_PUBLIC_URL: http://web.load.netpulse.example
+      NETPULSE_ADMIN_URL: http://admin.load.netpulse.example
+      NETPULSE_AGENT_URL: http://server:8080
+      NETPULSE_TRUSTED_PROXIES: 10.233.0.0/24
+      NETPULSE_PUBLIC_ENROLLMENT: "false"
+      NETPULSE_DEMO_MODE: "false"
+      NETPULSE_LOG_LEVEL: info
+      NETPULSE_GEOIP_FIXED_FILE: /load/geoip.json
+      # Nothing leaves the test: no downloads, no external feeds.
+      NETPULSE_GEOIP_AUTO_DOWNLOAD: "false"
+      NETPULSE_RIPESTAT_MODE: "off"
+      NETPULSE_DISCOVERY_SYNC: "false"
+      NETPULSE_RIS_URL: "off"
+      NETPULSE_RPKI_URL: "off"
+      NETPULSE_RIPESTAT_URL: "off"
+    ports:
+      - "127.0.0.1::8080"
+    networks:
+      load:
+        ipv4_address: 10.233.0.10
+    volumes:
+      - serverdata:/data
+      - ${LOAD_GEOIP_FILE:-./geoip.json}:/load/geoip.json:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # The generator. Started with "compose run" by the test, never by "up".
+  load:
+    image: netpulse-load-generator:local
+    build:
+      context: ../..
+      dockerfile: tests/load/Dockerfile
+    profiles: ["generator"]
+    environment:
+      NETPULSE_LOAD_TOKEN: ${LOAD_ENROLLMENT_TOKEN:-}
+    networks: [load]
+    volumes:
+      - ${LOAD_OUT_DIR:-./out}:/out
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+networks:
+  load:
+    ipam: {config: [{subnet: 10.233.0.0/24}]}
+
+volumes:
+  pgdata:
+  chdata:
+  natsdata:
+  serverdata:
