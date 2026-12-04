@@ -1,11 +1,11 @@
-// Package notify turns incidents, node status changes and platform events into
-// messages on the channels people configured: email, generic webhooks,
-// Discord, Slack and Matrix.
+// Package notify turns incidents, node status changes, platform events and new
+// abuse reports into messages on the channels people configured: email,
+// generic webhooks, Discord, Slack and Matrix.
 //
 // The pipeline has three stages that only meet in the database:
 //
 //  1. Events. The poller reads incidents, incident_events, node_events,
-//     anomalies and agent_releases behind a persisted cursor. An optional
+//     anomalies, agent_releases and abuse_reports behind a persisted cursor. An optional
 //     EventSource (the message bus) only makes this faster and carries the
 //     event types that have no table. See poll.go.
 //  2. Matching. Every event is checked against notification_rules. Matching
@@ -80,6 +80,9 @@ type Options struct {
 	// IncidentURL is the public incident page with one %s for the public id.
 	// Default: SiteURL + "/incidents/%s".
 	IncidentURL string
+	// AdminURL is the operations center, e.g. https://ops.netpulse.example.
+	// Optional: report.created links to AdminURL + "/reports" when it is set.
+	AdminURL string
 	// ManageURL is where a recipient changes notification settings. Optional.
 	ManageURL string
 	// VerifyURL confirms an email channel, with %s for the channel id and %s
@@ -174,6 +177,7 @@ func New(d Deps, o Options) (*Engine, error) {
 		o.BrandName = "NetPulse"
 	}
 	o.SiteURL = strings.TrimRight(o.SiteURL, "/")
+	o.AdminURL = strings.TrimRight(o.AdminURL, "/")
 	if o.IncidentURL == "" && o.SiteURL != "" {
 		o.IncidentURL = o.SiteURL + "/incidents/%s"
 	}

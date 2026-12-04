@@ -80,6 +80,10 @@ func TestFilterMatchingMatrix(t *testing.T) {
 		{"node ownership match", `{"node_ownership":["community"]}`, node, true},
 		{"node ownership mismatch", `{"node_ownership":["platform"]}`, node, false},
 		{"node ownership does not restrict incidents", `{"node_ownership":["platform"]}`, created, true},
+		{"report listed", `{"events":["report.created"]}`, reportEvent("opt_out", "x.example"), true},
+		{"report not listed", `{"events":["platform.problem"]}`, reportEvent("opt_out", "x.example"), false},
+		{"severity does not restrict reports", `{"min_severity":"critical"}`, reportEvent("abuse", ""), true},
+		{"countries do not restrict reports", `{"countries":["FR"],"asns":[64500],"categories":["isp_outage"]}`, reportEvent("abuse", ""), true},
 		{"all dimensions must match", `{"events":["incident.created"],"min_severity":"minor","categories":["cdn_degradation"],"countries":["DE"],"asns":[3320],"providers":["example-cdn"]}`, created, true},
 		{"one failing dimension is enough", `{"events":["incident.created"],"min_severity":"minor","categories":["cdn_degradation"],"countries":["DE"],"asns":[3320],"providers":["other"]}`, created, false},
 	}
@@ -131,6 +135,9 @@ func TestOwnershipBoundary(t *testing.T) {
 		{"user sees a stable release", Event{Type: EventAgentRelease, Release: &Release{Version: "1", Channel: "stable"}}, &alice, true},
 		{"user does not see a canary release", Event{Type: EventAgentRelease, Release: &Release{Version: "1", Channel: "canary"}}, &alice, false},
 		{"platform sees a canary release", Event{Type: EventAgentRelease, Release: &Release{Version: "1", Channel: "canary"}}, nil, true},
+		{"platform sees a report", reportEvent("opt_out", "203.0.113.0/24"), nil, true},
+		{"user does not see a report", reportEvent("opt_out", "203.0.113.0/24"), &alice, false},
+		{"user does not see a report naming a node", reportEvent("abuse", "n-7f3a9c"), &bob, false},
 	}
 	for _, c := range cases {
 		if got := visible(c.ev, c.owner); got != c.want {

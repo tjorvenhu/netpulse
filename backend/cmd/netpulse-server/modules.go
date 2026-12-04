@@ -130,7 +130,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		engine, err := notify.New(
 			notify.Deps{Pool: a.pool, Logger: a.logger.With("module", "notify"), Clock: a.clock, Sealer: a.sealer, Events: busEvents{a.bus}},
 			notify.Options{
-				BrandName: a.cfg.BrandName, SiteURL: strings.TrimRight(a.cfg.PublicURL.String(), "/"),
+				BrandName: a.cfg.BrandName, SiteURL: strings.TrimRight(a.cfg.PublicURL.String(), "/"), AdminURL: urlString(a.cfg.AdminURL),
 				SMTP: notify.SMTPOptions{
 					Addr: a.cfg.SMTP.Addr, From: a.cfg.SMTP.From, FromName: a.cfg.SMTP.FromName,
 					Username: a.cfg.SMTP.Username, Password: a.cfg.SMTP.Password, ImplicitTLS: a.cfg.SMTP.ImplicitTLS,

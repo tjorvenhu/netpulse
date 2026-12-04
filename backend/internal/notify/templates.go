@@ -32,6 +32,8 @@ var catalog = map[string]map[string]string{
 		"platform.problem":  "Platform problem: %s",
 		"routing.anomaly":   "Routing anomaly: %s",
 		"agent.release":     "Agent release %s is available",
+		"report.created":    "New report, %s: %s",
+		"report.untargeted": "New report, %s",
 
 		"category": "Category", "severity": "Severity", "status": "Status", "impact": "Impact", "started": "Started",
 		"resolved": "Resolved", "countries": "Countries", "networks": "Networks", "providers": "Providers",
@@ -41,6 +43,9 @@ var catalog = map[string]map[string]string{
 		"change.status": "Status changed from %s to %s.", "change.severity": "Severity changed from %s to %s.",
 		"now.status": "Status is now %s.", "now.severity": "Severity is now %s.",
 		"details": "Details",
+		"kind":    "Kind", "target": "Target", "received": "Received",
+		"report.private": "Contact and message of the reporter are only shown in the operations center.",
+		"report.link":    "Open reports",
 
 		"digest.hourly": "Hourly digest until %s", "digest.daily": "Daily digest until %s",
 		"digest.subject.hourly": "Hourly digest: %d notifications", "digest.subject.daily": "Daily digest: %d notifications",
@@ -71,6 +76,8 @@ var catalog = map[string]map[string]string{
 		"platform.problem":  "Plattformproblem: %s",
 		"routing.anomaly":   "Routing-Anomalie: %s",
 		"agent.release":     "Agent-Version %s ist verfügbar",
+		"report.created":    "Neue Meldung, %s: %s",
+		"report.untargeted": "Neue Meldung, %s",
 
 		"category": "Kategorie", "severity": "Schweregrad", "status": "Status", "impact": "Auswirkung", "started": "Beginn",
 		"resolved": "Behoben", "countries": "Länder", "networks": "Netze", "providers": "Anbieter",
@@ -80,6 +87,9 @@ var catalog = map[string]map[string]string{
 		"change.status": "Status geändert von %s auf %s.", "change.severity": "Schweregrad geändert von %s auf %s.",
 		"now.status": "Status ist jetzt %s.", "now.severity": "Schweregrad ist jetzt %s.",
 		"details": "Details",
+		"kind":    "Art", "target": "Ziel", "received": "Eingegangen",
+		"report.private": "Kontakt und Nachricht der meldenden Person stehen nur im Operations Center.",
+		"report.link":    "Meldungen öffnen",
 
 		"digest.hourly": "Stündliche Zusammenfassung bis %s", "digest.daily": "Tägliche Zusammenfassung bis %s",
 		"digest.subject.hourly": "Stündliche Zusammenfassung: %d Meldungen", "digest.subject.daily": "Tägliche Zusammenfassung: %d Meldungen",
@@ -113,6 +123,7 @@ var valueLabels = map[string]map[string]string{
 		"tls_infrastructure": "TLS infrastructure", "potential_bgp_hijack": "potential BGP hijack",
 		"bgp_origin_change": "BGP origin change", "bgp_mass_withdrawal": "BGP mass withdrawal",
 		"bgp_leak_suspected": "suspected BGP route leak", "rpki_invalid": "RPKI invalid route",
+		"opt_out": "opt-out", "data_removal": "data removal",
 	},
 	"de": {
 		"informational": "Information", "minor": "gering", "moderate": "mittel", "major": "hoch", "critical": "kritisch",
@@ -128,6 +139,7 @@ var valueLabels = map[string]map[string]string{
 		"platform": "Plattform", "community": "Community", "enterprise": "Enterprise",
 		"bgp_origin_change": "BGP-Origin-Wechsel", "bgp_mass_withdrawal": "BGP-Massenrücknahme",
 		"bgp_leak_suspected": "vermutetes BGP-Route-Leak", "rpki_invalid": "RPKI-ungültige Route",
+		"opt_out": "Opt-out", "abuse": "Missbrauch", "data_removal": "Datenlöschung", "other": "Sonstiges",
 	},
 }
 
@@ -227,6 +239,11 @@ func headline(t translator, v EventView) string {
 		return t.s(v.Type, title)
 	case v.Release != nil:
 		return t.s(v.Type, oneLine(v.Release.Version, 40))
+	case v.Report != nil:
+		if target := oneLine(v.Report.Target, 120); target != "" {
+			return t.s(v.Type, t.value(v.Report.Kind), target)
+		}
+		return t.s("report.untargeted", t.value(v.Report.Kind))
 	}
 	return v.Type
 }
@@ -294,9 +311,17 @@ func eventDoc(t translator, v EventView) doc {
 		add("providers", joinMax(p.Providers, 12))
 	case v.Release != nil:
 		add("channel", v.Release.Channel)
+	case v.Report != nil:
+		add("kind", t.value(v.Report.Kind))
+		add("target", oneLine(v.Report.Target, 300))
+		add("received", stamp(v.At))
+		d.Paras = append(d.Paras, t.s("report.private"))
 	}
 	if v.URL != "" {
 		d.LinkText, d.LinkURL = t.s("details"), v.URL
+		if v.Report != nil {
+			d.LinkText = t.s("report.link")
+		}
 	}
 	return d
 }

@@ -11,7 +11,7 @@ import (
 
 func testOptions() Options {
 	return Options{BrandName: "NetPulse", SiteURL: "https://netpulse.example", IncidentURL: "https://netpulse.example/incidents/%s",
-		ManageURL: "https://netpulse.example/portal/notifications", MaxImmediatePerHour: 20}
+		AdminURL: "https://ops.netpulse.example", ManageURL: "https://netpulse.example/portal/notifications", MaxImmediatePerHour: 20}
 }
 
 func viewEngine() *Engine { return &Engine{o: testOptions()} }
@@ -47,6 +47,8 @@ func sampleMessages(lang, audience string) map[string]Message {
 			Problem: &Problem{Title: "Ingest queue is growing", Detail: "The queue holds 120000 results.", Severity: "major"}}
 		events[EventRoutingAnomaly] = Event{ID: "r1", Type: EventRoutingAnomaly, At: resolvedAt,
 			Problem: &Problem{Title: "bgp_origin_change", Category: "bgp_origin_change", Detail: "prefix 192.0.2.0/24", Severity: "moderate", ASNs: []int64{64500}}}
+		events[EventReportCreated] = reportEvent("opt_out", "203.0.113.0/24")
+		events["report.untargeted"] = reportEvent("other", "")
 	}
 	out := map[string]Message{}
 	var items []EventView
