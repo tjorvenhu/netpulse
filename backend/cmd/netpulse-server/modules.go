@@ -12,6 +12,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/ingest"
+	"github.com/tjorvenhu/netpulse/backend/internal/installer"
 	"github.com/tjorvenhu/netpulse/backend/internal/naming"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
@@ -24,9 +25,9 @@ import (
 // server adds a block here: construct it from the fields of app, append a
 // module with its Mount (HTTP routes) and Run (background work).
 //
-// Expected to join, by role:
+// Expected to join, by role (api: auth, publicapi, adminapi and sse are wired
+// in api.go):
 //
-//	api           httpx and auth, adminapi, publicapi, sse
 //	scheduler     registry, scheduler, coverage
 //	intelligence  stats, intelligence, incidents
 //	routing       routing
@@ -138,6 +139,15 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		}
 		mods = append(mods, module{name: "agentapi", mount: api.Mount, run: api.Run})
 
+		inst, err := installer.New(installer.Config{
+			Brand: a.cfg.BrandName, PublicURL: a.cfg.PublicURL.String(),
+			AgentURL: a.cfg.AgentURL.String(), APIURL: a.cfg.APIURL.String(),
+		}, installer.Deps{Pool: a.pool, Logger: a.logger.With("module", "installer")})
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, module{name: "installer", mount: inst.Mount})
+
 		monitor := nodes.NewMonitor(nodes.MonitorDeps{
 			Pool: a.pool, ClickHouse: a.ch, Bus: a.bus, Settings: a.settings, Clock: a.clock,
 			Logger: a.logger.With("module", "nodes"), Health: a.health, Metrics: a.metrics,
@@ -148,6 +158,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			},
 		})
 		mods = append(mods, module{name: "nodes", run: monitor.Run})
+
+		apiMods, err := a.apiModules(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, apiMods...)
 	}
 
 	if a.cfg.Has(config.RoleIngest) {
