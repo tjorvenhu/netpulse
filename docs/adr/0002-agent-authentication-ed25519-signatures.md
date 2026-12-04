@@ -87,8 +87,9 @@ Costs and risks:
   bytes before it decompresses.
 - Clocks matter. A node whose clock is off by more than 90 seconds is rejected. Error responses
   carry the server time so that the agent can correct its offset.
-- Replay protection needs state: the server remembers nonces for the skew window. That cache is
-  per process today (`../architecture/scalability.md`, bottleneck 4).
+- Replay protection needs state: the server remembers nonces for the skew window. With several
+  processes the cache lives in NATS (`NETPULSE_SHARED_STATE=nats`,
+  `../architecture/scalability.md`, bottleneck 4).
 - A stolen key file is a stolen identity until somebody notices. Since 2026-12-04 a node can
   rotate its key in place (`POST /agent/v1/rotate-key`, `../architecture/components.md`).
 - Plans are signed separately by the controller. Since 2026-12-04 every answer of the agent API

@@ -580,7 +580,8 @@ defaults.
 | Requests to one target | 60 per minute across all nodes, at most 50 nodes | target | schema |
 
 Limited requests get status 429 with `Retry-After` and the `RateLimit-*` headers. Counters are
-per process today (`../architecture/scalability.md`, bottleneck 12).
+per process unless `NETPULSE_SHARED_STATE=nats` puts them into NATS
+(`../architecture/scalability.md`, bottleneck 12).
 
 The limit by source address depends on the real client address. Behind a reverse proxy that
 means `NETPULSE_TRUSTED_PROXIES` must be set correctly, otherwise every client appears to come

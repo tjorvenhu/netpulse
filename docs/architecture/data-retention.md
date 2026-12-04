@@ -102,7 +102,7 @@ changes) can be exported before they expire with `GET /api/admin/v1/audit-logs`.
 | Stream | Retention | Note |
 |---|---|---|
 | `NP_RESULTS` | 72 hours and a size limit (`NETPULSE_RESULTS_STREAM_MAX_MB`, default 2048) | a buffer, not a store. Normally empty within seconds |
-| `NP_EVENTS` | 24 hours, 256 MiB | fan-out between roles: scheduler triggers and notification hints. The SSE streams poll the databases and do not read it |
+| `NP_EVENTS` | 24 hours, 256 MiB | fan-out between roles: scheduler triggers, notification hints and change notices for the SSE streams |
 | `NP_DLQ` | 14 days, 512 MiB | results the ingest worker could not process |
 
 The ages and the sizes of `NP_EVENTS` and `NP_DLQ` are constants in `bus.EnsureStreams`

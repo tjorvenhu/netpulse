@@ -88,13 +88,11 @@ Uploads are idempotent by result ID. Three layers keep a result from being store
 
 Limits, stated plainly:
 
-- A result that is sent again later than the duplicate window after its first upload is stored a
-  second time. Agents resend within seconds to minutes, so this needs an agent that was cut off
-  between upload and acknowledgement for longer than the window and kept the batch.
-- The worker's memory of stored IDs is per process. After a worker restart, or with several
-  ingest processes, a message that is redelivered because its acknowledgement was lost can be
-  stored twice. The window for this is the time between the insert and the acknowledgement of one
-  batch.
+- Results older than half the duplicate window and redelivered messages are checked against
+  ClickHouse and claimed in the shared set `NP_RESULTS_SEEN` (25 hours). This covers late resends
+  and several ingest processes. A copy can still be stored twice when the shared set fails or is
+  full, and a claim held by a message that later went to `NP_DLQ` drops a later copy for 25 hours
+  (`scalability.md`, bottleneck 11).
 - `measurements` is a plain MergeTree table. There is no deduplication at read time.
 - The message ID got the node prefix in December 2026. A batch uploaded by a server before that
   update and sent again by the agent after it carries a new message ID, and the worker's memory

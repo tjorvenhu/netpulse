@@ -65,9 +65,9 @@ Costs and risks:
 - All roles share one release. A fix for the correlator redeploys the API.
 - In one process all roles share memory and fate. A leak or an unrecovered panic in a
   background role takes the agent API down with it. Background loops must recover panics.
-- Some state lives in process memory and is only correct for one `api` process: the replay
-  cache for request nonces and the rate limiters. Running several `api` processes needs a shared
-  store for both (`../architecture/scalability.md`, bottlenecks 4 and 12).
+- Some state lives in process memory unless it is moved: the replay cache for request nonces
+  and the rate limiters. Several `api` processes share both through NATS with
+  `NETPULSE_SHARED_STATE=nats` (`../architecture/scalability.md`, bottlenecks 4 and 12).
 - Roles that must run once are protected per pass, not by leader election: each pass of the
   scheduler, the detectors, the correlator, trust, cleanup, the discovery connectors and the
   notification workers takes a PostgreSQL advisory lock and skips when another process holds
