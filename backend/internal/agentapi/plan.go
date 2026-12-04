@@ -489,7 +489,9 @@ func (b *blocklist) add(kind, value string) {
 		}
 		b.addPrefix(p)
 	case "hostname":
-		value = strings.TrimSuffix(value, ".")
+		// Trimmed on both sides: a leading dot would make the agent read the
+		// entry as a suffix, and ".." would reach it as ".".
+		value = strings.Trim(value, ".")
 		if value != "" {
 			b.hosts[value] = true
 			b.wire = append(b.wire, value)
