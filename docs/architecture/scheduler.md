@@ -289,11 +289,22 @@ campaign per measurement type with one-off jobs.
   measurable.
 - Nodes with new jobs get a new `plan_version`.
 
+## Views for the admin API
+
+- `ListAssignments(ctx, AssignmentFilter{NodeID, TargetID, PlanID, Limit})` returns active
+  assignments as `NodeAssignment`, highest priority first, with stored score, distance and reasons.
+  With ClickHouse it adds `last_result` (newest result of the task within 24 hours) and
+  `success_rate_1h`. Without data both are `null`.
+- `PlansLive(ctx)` returns the `live` block of `MeasurementPlan` per plan ID: targets, nodes and
+  assignments of the active rows, and their requests per minute by the same cost model as the
+  planner.
+- `Status`, `Simulate`, `Explain`, `RunOnce` and `RequestDiagnostics` are described above.
+
 ## Performance
 
 Measured with `go test -bench` on an 8-core desktop CPU, 10,000 nodes, 2,000 targets, 13 plans:
-about 2.1 seconds for a first run and 2.2 seconds for a run on an unchanged world, 47,000
-assignments, about 180 MB allocated per run. The standard test world (500 nodes, 300 targets) takes
+between 2 and 3 seconds for a first run and for a run on an unchanged world (the spread is the
+machine's load), 47,000 assignments, about 180 MB allocated per run. The standard test world (500 nodes, 300 targets) takes
 23 ms.
 
 ## Limits of this version

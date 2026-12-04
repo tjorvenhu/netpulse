@@ -266,7 +266,7 @@ type NodeSelector struct {
 
 // MeasurementPlan is a row of measurement_plans. Its JSON form is the
 // MeasurementPlan shape of the admin API without the "live" block, which the
-// API layer adds from PlanLive.
+// API layer adds from Service.PlansLive.
 type MeasurementPlan struct {
 	ID              string                   `json:"id"`
 	Name            string                   `json:"name"`
