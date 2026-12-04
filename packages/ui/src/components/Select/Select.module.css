@@ -1,0 +1,107 @@
+.select {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--np-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fullWidth {
+  display: flex;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--np-space-2);
+  width: 100%;
+  min-width: 120px;
+  height: var(--np-control-height);
+  padding: 0 var(--np-space-2);
+  background: var(--np-bg-raised);
+  border: 1px solid var(--np-line-strong);
+  border-radius: var(--np-radius-sm);
+  font-size: var(--np-text-sm);
+  color: var(--np-text);
+  text-align: left;
+  cursor: default;
+  transition: border-color var(--np-dur-fast) var(--np-ease);
+}
+
+.trigger[data-hovered],
+.trigger[data-pressed] {
+  border-color: var(--np-text-3);
+}
+
+.trigger[data-focus-visible] {
+  box-shadow: var(--np-focus-ring);
+  border-radius: var(--np-radius-sm);
+}
+
+.sm {
+  min-width: 96px;
+  height: var(--np-control-height-sm);
+  padding: 0 6px;
+  font-size: var(--np-text-xs);
+}
+
+.lg {
+  height: var(--np-control-height-lg);
+  padding: 0 var(--np-space-3);
+  font-size: var(--np-text-md);
+}
+
+.value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.value[data-placeholder] {
+  color: var(--np-text-3);
+}
+
+.valueLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.valueIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--np-text-2);
+}
+
+.valueIcon :global(svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
+  color: var(--np-text-3);
+}
+
+.select[data-invalid] .trigger {
+  border-color: var(--np-crit);
+}
+
+.trigger[data-disabled] {
+  background: transparent;
+  border-color: var(--np-line);
+  color: var(--np-text-disabled);
+}
+
+.trigger[data-disabled] .value[data-placeholder],
+.trigger[data-disabled] .valueIcon,
+.trigger[data-disabled] .chevron {
+  color: var(--np-text-disabled);
+}

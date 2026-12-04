@@ -1,0 +1,104 @@
+/* The floating list of Select and Combobox. */
+
+.popover {
+  min-width: var(--trigger-width);
+  max-width: min(420px, calc(100vw - var(--np-space-4)));
+  display: flex;
+  flex-direction: column;
+  background: var(--np-surface-2);
+  border-radius: var(--np-radius-md);
+  box-shadow: var(--np-shadow-pop);
+  transition: opacity var(--np-dur-fast) var(--np-ease);
+}
+
+.popover[data-entering],
+.popover[data-exiting] {
+  opacity: 0;
+}
+
+.listbox {
+  max-height: inherit;
+  overflow-y: auto;
+  padding: var(--np-space-1);
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  min-height: 28px;
+  padding: 3px var(--np-space-2);
+  border-radius: var(--np-radius-sm);
+  outline: none;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  color: var(--np-text);
+  cursor: default;
+}
+
+.item[data-hovered],
+.item[data-focused] {
+  background: var(--np-surface-3);
+}
+
+.item:focus-visible {
+  box-shadow: none;
+}
+
+.item[data-disabled] {
+  color: var(--np-text-disabled);
+}
+
+.itemIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--np-text-2);
+}
+
+.itemIcon :global(svg) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+}
+
+.itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemDescription {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.item[data-disabled] .itemDescription,
+.item[data-disabled] .itemIcon {
+  color: var(--np-text-disabled);
+}
+
+/* The selected item carries a check, not a colored row. */
+.check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+  color: var(--np-accent);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
