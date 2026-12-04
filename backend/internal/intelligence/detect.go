@@ -580,7 +580,7 @@ func (e *Engine) corroborate(ctx context.Context, ps *passState) error {
 					OnsetAt: &at,
 					Routing: &anomaly.Routing{RoutingKind: m.Latest.Kind, Prefix: m.Prefix, OriginASN: m.Latest.OriginASN,
 						PreviousOriginASN: m.Latest.PreviousOriginASN, RPKI: m.Latest.RPKI, PeersSeen: m.Latest.PeersSeen,
-						Summary: m.Latest.Summary, RelatedTargets: m.Targets, RelatedASNs: m.ASNs, Events: m.Events},
+						Summary: m.Latest.Summary, SummaryText: m.Latest.SummaryText, RelatedTargets: m.Targets, RelatedASNs: m.ASNs, Events: m.Events},
 					Explanation: fmt.Sprintf("The routing observatory recorded %d notable event(s) of kind %s for %s in the last %d s. The prefix or its origin belongs to a monitored target or node network.",
 						m.Events, m.Latest.Kind, m.Prefix, int(cfg.RoutingLookback.Seconds()))}})
 		}

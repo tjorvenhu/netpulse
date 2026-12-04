@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // PlatformHealth is the optional view of the platform's own state. When it is
@@ -267,6 +268,9 @@ type RoutingEvent struct {
 	PeersSeen         int
 	Severity          string
 	Summary           string
+	// SummaryText is Summary as a key with params, nil for rows written
+	// before keys existed.
+	SummaryText *loctext.LocalizedText
 }
 
 // Monitored is what the platform watches: the networks of its targets and

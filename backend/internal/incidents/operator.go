@@ -47,7 +47,7 @@ func (e *Engine) operate(ctx context.Context, incidentID uuid.UUID, actor *uuid.
 			return err
 		}
 		inc.UpdatedAt = now
-		inc.Summary = Summary(inc.Analysis.Observations, inc.state())
+		inc.setSummary(inc.Analysis.Observations, inc.Analysis.ObservationsText, inc.state())
 		if err := updateIncident(ctx, tx, inc, loaded); err != nil {
 			return err
 		}

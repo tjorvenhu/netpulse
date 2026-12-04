@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // Severity uses the scale of the anomalies table.
@@ -80,7 +82,11 @@ type Notable struct {
 	Severity          Severity
 	// Summary is one plain English sentence with the numbers.
 	Summary string
-	Details map[string]any
+	// SummaryText is Summary as a key with params (package loctext), nil
+	// when there is none. It is stored in the details of the
+	// routing_notable row and of the anomaly as "summary_text".
+	SummaryText *loctext.LocalizedText
+	Details     map[string]any
 
 	// Anomaly fields.
 	Fingerprint string

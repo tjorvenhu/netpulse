@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // OrgResolver tells which organisation an AS belongs to
@@ -446,6 +448,7 @@ func (g *engine) observeOrigin(now time.Time, e *Event, entry *WatchEntry, ps *p
 		sb.WriteString("; both ASes are configured as siblings")
 	}
 
+	text := originChangeText(e.Prefix, entry, origin, previous, moreSpecific, peers, len(collectors), v, relation, orgNew)
 	details := map[string]any{
 		"suspected":        true,
 		"confidence":       "medium",
@@ -475,7 +478,7 @@ func (g *engine) observeOrigin(now time.Time, e *Event, entry *WatchEntry, ps *p
 		At: now, Kind: KindOriginChange, AnomalyKind: AnomalyOriginChange,
 		Prefix: e.Prefix, OriginASN: origin, PreviousOriginASN: previous, Path: c.path,
 		Collectors: collectors, PeersSeen: peers, PeerASNs: peerASNs, RPKI: v.Status,
-		Severity: severityFromRank(rank), Summary: sb.String(), Details: details,
+		Severity: severityFromRank(rank), Summary: sb.String(), SummaryText: text, Details: details,
 		Fingerprint: fingerprint(AnomalyOriginChange, e.Prefix.String(), strconv.FormatUint(uint64(origin), 10)),
 		ScopeType:   "prefix", ScopeID: e.Prefix.String(),
 		Dimension: map[string]any{"ip_version": e.IPVersion(), "origin_asn": origin},
@@ -687,11 +690,12 @@ func (g *engine) observeInvalid(now time.Time, e *Event, entry *WatchEntry, out 
 	}
 	summary := fmt.Sprintf("RPKI-invalid announcement of %s by %s (%s), seen by %s on %s; not necessarily an attack",
 		e.Prefix, who, why, plural(peers, "peer", "peers"), plural(len(collectors), "collector", "collectors"))
+	text := rpkiInvalidText(e.Prefix, e.OriginASN, v, peers, len(collectors))
 	return append(out, Notable{
 		At: now, Kind: KindRPKIInvalid, AnomalyKind: AnomalyRPKIInvalid,
 		Prefix: e.Prefix, OriginASN: e.OriginASN, Path: c.path,
 		Collectors: collectors, PeersSeen: peers, PeerASNs: peerASNs, RPKI: RPKIInvalid,
-		Severity: sev, Summary: summary,
+		Severity: sev, Summary: summary, SummaryText: text,
 		Details: map[string]any{
 			"suspected":       true,
 			"confidence":      "low",
@@ -799,11 +803,13 @@ func (g *engine) observeLeak(now time.Time, e *Event, entry *WatchEntry, out []N
 	summary := fmt.Sprintf("Possible route leak for %s: %s appears between %s and %s in paths from %s on %s; low confidence",
 		e.Prefix, asName(pattern[1]), asName(pattern[0]), asName(pattern[2]),
 		plural(peerASNs, "peer network", "peer networks"), plural(len(collectors), "collector", "collectors"))
+	text := loctext.New("routing.leak_suspected", loctext.P{"prefix": e.Prefix.String(), "leaker": pattern[1], "upstream": pattern[0],
+		"learned_from": pattern[2], "peer_asns": peerASNs, "collectors": len(collectors)})
 	return append(out, Notable{
 		At: now, Kind: KindLeakSuspected, AnomalyKind: AnomalyLeakSuspected,
 		Prefix: e.Prefix, OriginASN: e.OriginASN, Path: c.path,
 		Collectors: collectors, PeersSeen: peers, PeerASNs: peerASNs, RPKI: e.RPKI,
-		Severity: sev, Summary: summary,
+		Severity: sev, Summary: summary, SummaryText: text,
 		Details: map[string]any{
 			"suspected":        true,
 			"confidence":       "low",

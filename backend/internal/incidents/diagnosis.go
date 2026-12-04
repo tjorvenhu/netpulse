@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
+	"github.com/tjorvenhu/netpulse/backend/internal/loctext"
 )
 
 // DiagnosticsRequest asks the scheduler for a bounded set of one-off
@@ -165,7 +166,10 @@ type TraceComparison struct {
 
 // DiagnosisScope names what was diagnosed.
 type DiagnosisScope struct {
-	Label           string // target or provider name
+	Label string // target or provider name
+	// LabelText is Label as a client phrases it (a name or a LocalizedText),
+	// nil when unknown.
+	LabelText       any
 	ComparisonLabel string // "other DNS resolvers", "comparable targets"
 }
 
@@ -175,7 +179,29 @@ type Finding struct {
 	Rule       string
 	Summary    string
 	Hypothesis string
-	Data       map[string]any
+	// HypothesisText is Hypothesis as a key with params, nil when there is
+	// none.
+	HypothesisText *ltext
+	Data           map[string]any
+}
+
+// comparisonText is the nested text of a comparison label of
+// comparisonLabel.
+func comparisonText(label string) *ltext {
+	kind := ""
+	switch label {
+	case "other DNS resolvers":
+		kind = "dns_resolvers"
+	case "other CDNs":
+		kind = "cdns"
+	case "other cloud regions":
+		kind = "cloud_regions"
+	case "comparable targets", "":
+		kind = "comparable"
+	default:
+		return nil
+	}
+	return loctext.New("incident.comparison", loctext.P{"kind": kind})
 }
 
 const (
@@ -235,12 +261,29 @@ func FirstDivergence(a, b []uint32) int {
 // side it compares.
 func DeriveDiagnosis(results []DiagnosticResult, traces []TraceComparison, scope DiagnosisScope, cfg Config) []Finding {
 	label := scope.Label
+	labelText := scope.LabelText
 	if label == "" {
-		label = "the target"
+		label, labelText = "the target", loctext.New("incident.label.the_target", nil)
 	}
 	alternatives := scope.ComparisonLabel
+	altText := comparisonText(alternatives)
 	if alternatives == "" {
 		alternatives = "comparable targets"
+	}
+	// about is a hypothesis key that names the label, nil when the label or
+	// another nested text has no key form.
+	about := func(key string, p loctext.P) *ltext {
+		if labelText == nil {
+			return nil
+		}
+		if p == nil {
+			p = loctext.P{}
+		}
+		if alt, ok := p["alternatives"]; ok && alt.(*ltext) == nil {
+			return nil
+		}
+		p["label"] = labelText
+		return loctext.New(key, p)
 	}
 	var tcp, tlsHTTP, v4, v6, inside, outside, altInside tally
 	for _, r := range results {
@@ -276,38 +319,44 @@ func DeriveDiagnosis(results []DiagnosticResult, traces []TraceComparison, scope
 	var out []Finding
 	if tcp.healthy(cfg) && tlsHTTP.failing(cfg) {
 		out = append(out, Finding{Rule: "tcp_ok_tls_or_http_fails",
-			Summary:    fmt.Sprintf("Diagnostics: TCP connections to %s succeed (%s) while TLS or HTTP requests fail (%s).", label, tcp.phrase("ok"), tlsHTTP.phrase("fail")),
-			Hypothesis: fmt.Sprintf("TCP connections to %s succeed while TLS or HTTP requests fail, which points at the TLS or application layer rather than at basic reachability.", label),
-			Data:       map[string]any{"tcp": tcp.data(), "tls_http": tlsHTTP.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: TCP connections to %s succeed (%s) while TLS or HTTP requests fail (%s).", label, tcp.phrase("ok"), tlsHTTP.phrase("fail")),
+			Hypothesis:     fmt.Sprintf("TCP connections to %s succeed while TLS or HTTP requests fail, which points at the TLS or application layer rather than at basic reachability.", label),
+			HypothesisText: about("incident.diagnosis.tcp_ok_tls_fails", nil),
+			Data:           map[string]any{"tcp": tcp.data(), "tls_http": tlsHTTP.data()}})
 	}
 	if v4.healthy(cfg) && v6.failing(cfg) {
 		out = append(out, Finding{Rule: "ipv4_ok_ipv6_fails",
-			Summary:    fmt.Sprintf("Diagnostics: %s works over IPv4 (%s) and fails over IPv6 (%s).", label, v4.phrase("ok"), v6.phrase("fail")),
-			Hypothesis: "Diagnostic measurements work over IPv4 and fail over IPv6, which points at the IPv6 path or the IPv6 address of the service.",
-			Data:       map[string]any{"ipv4": v4.data(), "ipv6": v6.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: %s works over IPv4 (%s) and fails over IPv6 (%s).", label, v4.phrase("ok"), v6.phrase("fail")),
+			Hypothesis:     "Diagnostic measurements work over IPv4 and fail over IPv6, which points at the IPv6 path or the IPv6 address of the service.",
+			HypothesisText: loctext.New("incident.diagnosis.ipv4_ok_ipv6_fails", nil),
+			Data:           map[string]any{"ipv4": v4.data(), "ipv6": v6.data()}})
 	}
 	if v6.healthy(cfg) && v4.failing(cfg) {
 		out = append(out, Finding{Rule: "ipv6_ok_ipv4_fails",
-			Summary:    fmt.Sprintf("Diagnostics: %s works over IPv6 (%s) and fails over IPv4 (%s).", label, v6.phrase("ok"), v4.phrase("fail")),
-			Hypothesis: "Diagnostic measurements work over IPv6 and fail over IPv4, which points at the IPv4 path or the IPv4 address of the service.",
-			Data:       map[string]any{"ipv4": v4.data(), "ipv6": v6.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: %s works over IPv6 (%s) and fails over IPv4 (%s).", label, v6.phrase("ok"), v4.phrase("fail")),
+			Hypothesis:     "Diagnostic measurements work over IPv6 and fail over IPv4, which points at the IPv4 path or the IPv4 address of the service.",
+			HypothesisText: loctext.New("incident.diagnosis.ipv6_ok_ipv4_fails", nil),
+			Data:           map[string]any{"ipv4": v4.data(), "ipv6": v6.data()}})
 	}
 	if altInside.healthy(cfg) {
 		out = append(out, Finding{Rule: "alternatives_ok",
-			Summary:    fmt.Sprintf("Diagnostics: %s answered normally from the affected area (%s).", alternatives, altInside.phrase("ok")),
-			Hypothesis: fmt.Sprintf("%s work from the affected area, which points at %s rather than at the access networks.", upperFirst(alternatives), label),
-			Data:       map[string]any{"comparison_inside": altInside.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: %s answered normally from the affected area (%s).", alternatives, altInside.phrase("ok")),
+			Hypothesis:     fmt.Sprintf("%s work from the affected area, which points at %s rather than at the access networks.", upperFirst(alternatives), label),
+			HypothesisText: about("incident.diagnosis.alternatives_ok", loctext.P{"alternatives": altText}),
+			Data:           map[string]any{"comparison_inside": altInside.data()}})
 	} else if altInside.failing(cfg) {
 		out = append(out, Finding{Rule: "alternatives_fail",
-			Summary:    fmt.Sprintf("Diagnostics: %s also fail from the affected area (%s).", alternatives, altInside.phrase("fail")),
-			Hypothesis: fmt.Sprintf("%s also fail from the affected area, which points at the affected networks rather than at %s.", upperFirst(alternatives), label),
-			Data:       map[string]any{"comparison_inside": altInside.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: %s also fail from the affected area (%s).", alternatives, altInside.phrase("fail")),
+			Hypothesis:     fmt.Sprintf("%s also fail from the affected area, which points at the affected networks rather than at %s.", upperFirst(alternatives), label),
+			HypothesisText: about("incident.diagnosis.alternatives_fail", loctext.P{"alternatives": altText}),
+			Data:           map[string]any{"comparison_inside": altInside.data()}})
 	}
 	if inside.failing(cfg) && outside.healthy(cfg) {
 		out = append(out, Finding{Rule: "inside_fails_outside_ok",
-			Summary:    fmt.Sprintf("Diagnostics: %s fails from inside the affected area (%s) and works from outside (%s).", label, inside.phrase("fail"), outside.phrase("ok")),
-			Hypothesis: "Diagnostic measurements fail inside the affected area and work outside, which suggests the problem is limited to that area.",
-			Data:       map[string]any{"inside": inside.data(), "outside": outside.data()}})
+			Summary:        fmt.Sprintf("Diagnostics: %s fails from inside the affected area (%s) and works from outside (%s).", label, inside.phrase("fail"), outside.phrase("ok")),
+			Hypothesis:     "Diagnostic measurements fail inside the affected area and work outside, which suggests the problem is limited to that area.",
+			HypothesisText: loctext.New("incident.diagnosis.inside_fails_outside_ok", nil),
+			Data:           map[string]any{"inside": inside.data(), "outside": outside.data()}})
 	}
 
 	compared, changed := 0, 0
@@ -354,8 +403,9 @@ func DeriveDiagnosis(results []DiagnosticResult, traces []TraceComparison, scope
 		out = append(out, Finding{Rule: "path_changed",
 			Summary: fmt.Sprintf("Diagnostic traceroutes from %d of %s show an AS path that differs from the last path before the incident. %s.",
 				changed, plural(compared, "node", "nodes"), detail),
-			Hypothesis: fmt.Sprintf("The route to %s changed at AS hop %d. The change may be related. This is not confirmed.", label, hop+1),
-			Data:       map[string]any{"compared": compared, "changed": changed, "as_hop": hop + 1, "as_before": ex.before, "as_after": ex.after}})
+			Hypothesis:     fmt.Sprintf("The route to %s changed at AS hop %d. The change may be related. This is not confirmed.", label, hop+1),
+			HypothesisText: about("incident.diagnosis.path_changed", loctext.P{"hop": hop + 1}),
+			Data:           map[string]any{"compared": compared, "changed": changed, "as_hop": hop + 1, "as_before": ex.before, "as_after": ex.after}})
 	}
 	return out
 }

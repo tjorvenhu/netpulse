@@ -1,0 +1,5921 @@
+[
+  {
+    "en": "1 of 1 node in AS3320 went offline together.",
+    "text": {
+      "key": "incident.observation.dropout",
+      "params": {
+        "label": "AS3320",
+        "offline": 1,
+        "total": 1
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "1 of 1 node in AS3320 went offline together. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout",
+          "params": {
+            "label": "AS3320",
+            "offline": 1,
+            "total": 1
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "2 of 3 monitored targets of ExampleCloud are affected at the same time, which suggests a problem at the provider rather than at a single service.",
+    "text": {
+      "key": "incident.hypothesis.provider_wide_of",
+      "params": {
+        "affected": 2,
+        "name": "ExampleCloud",
+        "total": 3
+      }
+    }
+  },
+  {
+    "en": "4 further anomalies are linked as evidence.",
+    "text": {
+      "key": "incident.observation.further",
+      "params": {
+        "count": 4
+      }
+    }
+  },
+  {
+    "en": "6 of 30 measured paths from AS3320 changed to an AS path not seen in the previous 7 days.",
+    "text": {
+      "key": "incident.observation.path_from",
+      "params": {
+        "changed": 6,
+        "days": 7,
+        "label": "AS3320",
+        "observed": 30
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes.",
+    "text": {
+      "key": "incident.observation.dropout_within",
+      "params": {
+        "label": "Germany (DE)",
+        "offline": 8,
+        "total": 12,
+        "window": {
+          "key": "common.duration.minutes",
+          "params": {
+            "count": 10
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 12 nodes in Germany (DE) went offline within 10 minutes. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.dropout_within",
+          "params": {
+            "label": "Germany (DE)",
+            "offline": 8,
+            "total": 12,
+            "window": {
+              "key": "common.duration.minutes",
+              "params": {
+                "count": 10
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "8 of 20 measured paths to Quad9 changed to an AS path not seen in the previous 7 days.",
+    "text": {
+      "key": "incident.observation.path_to",
+      "params": {
+        "changed": 8,
+        "days": 7,
+        "label": "Quad9",
+        "observed": 20
+      }
+    }
+  },
+  {
+    "en": "A routing change on a related prefix (192.0.2.0/24) was observed at about the same time. It may be related. This is not confirmed.",
+    "text": {
+      "key": "incident.hypothesis.routing_change",
+      "params": {
+        "prefix": "192.0.2.0/24"
+      }
+    }
+  },
+  {
+    "en": "A routing event was observed for prefix 192.0.2.0/24: visibility loss.",
+    "text": {
+      "key": "incident.observation.routing_event",
+      "params": {
+        "event": {
+          "key": "incident.routing_kind",
+          "params": {
+            "kind": "visibility_loss"
+          }
+        },
+        "prefix": "192.0.2.0/24"
+      }
+    }
+  },
+  {
+    "en": "A routing event was observed on a related prefix.",
+    "text": {
+      "key": "incident.observation.routing_unknown",
+      "params": {}
+    }
+  },
+  {
+    "en": "AS3320 Deutsche Telekom AG: connectivity problems seen from inside the network",
+    "text": {
+      "key": "incident.title.isp_inside",
+      "params": {
+        "label": "AS3320 Deutsche Telekom AG"
+      }
+    }
+  },
+  {
+    "en": "AS3320 Deutsche Telekom AG: elevated latency from inside the network",
+    "text": {
+      "key": "incident.title.latency_inside",
+      "params": {
+        "label": "AS3320 Deutsche Telekom AG"
+      }
+    }
+  },
+  {
+    "en": "AS3320: connectivity problems seen from inside the network",
+    "text": {
+      "key": "incident.title.isp_inside",
+      "params": {
+        "label": "AS3320"
+      }
+    }
+  },
+  {
+    "en": "AS3320: elevated latency from inside the network",
+    "text": {
+      "key": "incident.title.latency_inside",
+      "params": {
+        "label": "AS3320"
+      }
+    }
+  },
+  {
+    "en": "AS3320: nodes went offline together",
+    "text": {
+      "key": "incident.title.nodes_offline",
+      "params": {
+        "label": "AS3320"
+      }
+    }
+  },
+  {
+    "en": "Comparable targets work from the affected area, which points at the target rather than at the access networks.",
+    "text": {
+      "key": "incident.diagnosis.alternatives_ok",
+      "params": {
+        "alternatives": {
+          "key": "incident.comparison",
+          "params": {
+            "kind": "comparable"
+          }
+        },
+        "label": {
+          "key": "incident.label.the_target",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS Example Shop: queries failing",
+    "text": {
+      "key": "incident.title.dns_failing",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Cloudflare DNS failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Cloudflare DNS",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Google Public DNS failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Google Public DNS",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 0 % of 0 measurements between 12:00 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:00:00Z",
+        "label": "Quad9",
+        "networks": 0,
+        "observing": 0,
+        "share": 0,
+        "to": "2026-11-18T12:05:00Z",
+        "total": 0,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 25 % of 80 measurements between 12:00 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:00:00Z",
+        "label": "Quad9",
+        "networks": 0,
+        "observing": 0,
+        "share": 25,
+        "to": "2026-11-18T12:05:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 5 % of 80 measurements between 12:05 and 12:15 UTC. At the peak, 1 of 40 nodes in 1 network saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 1,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "networks": 1,
+        "observing": 40,
+        "share": 5,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 50 % of 80 measurements between 2026-11-18 11:30 and 2026-11-19 00:10 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T11:30:00Z",
+        "label": "Quad9",
+        "networks": 0,
+        "observing": 0,
+        "share": 50,
+        "to": "2026-11-19T00:10:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 6,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "networks": 3,
+        "observing": 40,
+        "share": 7.4,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 420,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 7.4 % of 420 measurements between 12:05 and 12:15 UTC. At the peak, 6 of 40 nodes in 3 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 6,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 3,
+            "observing": 40,
+            "share": 7.4,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 420,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 680,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS queries to Quad9 failed for 70 % of 680 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Quad9",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 680,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "DNS resolver Example Shop: elevated failure rate",
+    "text": {
+      "key": "incident.title.resolver_elevated",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "DNS resolver Example Shop: queries failing",
+    "text": {
+      "key": "incident.title.resolver_failing",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "DNS resolver Quad9: elevated failure rate",
+    "text": {
+      "key": "incident.title.resolver_elevated",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "DNS resolver Quad9: queries failing",
+    "text": {
+      "key": "incident.title.resolver_failing",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Diagnostic measurements fail inside the affected area and work outside, which suggests the problem is limited to that area.",
+    "text": {
+      "key": "incident.diagnosis.inside_fails_outside_ok",
+      "params": {}
+    }
+  },
+  {
+    "en": "Diagnostic measurements work over IPv4 and fail over IPv6, which points at the IPv6 path or the IPv6 address of the service.",
+    "text": {
+      "key": "incident.diagnosis.ipv4_ok_ipv6_fails",
+      "params": {}
+    }
+  },
+  {
+    "en": "Diagnostic measurements work over IPv6 and fail over IPv4, which points at the IPv4 path or the IPv4 address of the service.",
+    "text": {
+      "key": "incident.diagnosis.ipv6_ok_ipv4_fails",
+      "params": {}
+    }
+  },
+  {
+    "en": "Example Games: elevated latency",
+    "text": {
+      "key": "incident.title.latency",
+      "params": {
+        "label": "Example Games"
+      }
+    }
+  },
+  {
+    "en": "Example Games: packet loss",
+    "text": {
+      "key": "incident.title.loss",
+      "params": {
+        "label": "Example Games"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: TLS handshakes failing",
+    "text": {
+      "key": "incident.title.tls",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: elevated failure rate",
+    "text": {
+      "key": "incident.title.elevated",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: failing over IPv6",
+    "text": {
+      "key": "incident.title.ipv6",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: not reachable from several networks",
+    "text": {
+      "key": "incident.title.unreachable",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: packet loss",
+    "text": {
+      "key": "incident.title.loss",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "Example Shop: problems with a concurrent origin change on a related prefix",
+    "text": {
+      "key": "incident.title.origin_change",
+      "params": {
+        "label": "Example Shop"
+      }
+    }
+  },
+  {
+    "en": "ExampleCDN Edge: failing over IPv4",
+    "text": {
+      "key": "incident.title.ipv4",
+      "params": {
+        "label": "ExampleCDN Edge"
+      }
+    }
+  },
+  {
+    "en": "ExampleCloud (2 targets): elevated failure rate",
+    "text": {
+      "key": "incident.title.elevated",
+      "params": {
+        "label": {
+          "key": "incident.label.provider_targets",
+          "params": {
+            "count": 2,
+            "name": "ExampleCloud"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, DNS queries to Cloudflare DNS failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Cloudflare DNS",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, DNS queries to Google Public DNS failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Google Public DNS",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, DNS queries to Quad9 failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Quad9",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, DNS queries to Quad9 failed for 90 % of 50 measurements between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:05:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Quad9",
+        "to": "2026-11-18T12:15:00Z",
+        "total": 50,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, HTTP requests to ExampleCDN Edge failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "ExampleCDN Edge",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, HTTP requests to ExampleCloud AP failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "ExampleCloud AP",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, HTTP requests to ExampleCloud EU failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "ExampleCloud EU",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, HTTP requests to ExampleCloud US failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "ExampleCloud US",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, IPv6 pings to Example Games failed for 80 % of 40 measurements between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:05:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 80,
+        "target": "Example Games",
+        "to": "2026-11-18T12:15:00Z",
+        "total": 40,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 6,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, pings to Example Games failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Example Games",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "From AS3320 Deutsche Telekom AG, pings to Reference Anchor failed for 90 % of 10 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_from",
+      "params": {
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "share": 90,
+        "target": "Reference Anchor",
+        "to": "2026-11-18T12:05:00Z",
+        "total": 10,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Germany (DE): connectivity problems across several networks",
+    "text": {
+      "key": "incident.title.regional",
+      "params": {
+        "label": "Germany (DE)"
+      }
+    }
+  },
+  {
+    "en": "Germany (DE): nodes went offline together",
+    "text": {
+      "key": "incident.title.nodes_offline",
+      "params": {
+        "label": "Germany (DE)"
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Example Shop",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Example Shop",
+        "networks": 12,
+        "observing": 40,
+        "share": 75,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 400,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to Example Shop failed for 75 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 75,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCDN Edge failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCDN Edge",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud AP failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud AP",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 20,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud EU",
+        "networks": 10,
+        "observing": 40,
+        "share": 30,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 400,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 30 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 20,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "ExampleCloud EU",
+            "networks": 10,
+            "observing": 40,
+            "share": 30,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud EU failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud EU",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud US failed for 24 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 20 of 40 nodes in 10 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 20,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud US",
+        "networks": 10,
+        "observing": 40,
+        "share": 24,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 400,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "HTTP requests to ExampleCloud US failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud US",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working.",
+    "text": {
+      "key": "incident.observation.divergence",
+      "params": {
+        "bad": "4",
+        "from": "2026-11-18T12:05:00Z",
+        "good": "6",
+        "label": "ExampleCDN Edge",
+        "share": 40,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 300,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "http"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 HTTP requests to ExampleCDN Edge failed for 40 % of 300 measurements between 12:05 and 12:15 UTC, while IPv6 kept working. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence",
+          "params": {
+            "bad": "4",
+            "from": "2026-11-18T12:05:00Z",
+            "good": "6",
+            "label": "ExampleCDN Edge",
+            "share": 40,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 300,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "http"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 pings to Example Games failed for 50 % of 80 measurements between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Example Games",
+        "networks": 0,
+        "observing": 0,
+        "share": 50,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 4,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv4 works while IPv6 fails, which suggests a problem on the IPv6 path or at the IPv6 address of the service.",
+    "text": {
+      "key": "incident.hypothesis.ipv6_only",
+      "params": {}
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.divergence_both",
+      "params": {
+        "bad": "6",
+        "bad_share": 60,
+        "bad_total": 300,
+        "from": "2026-11-18T12:05:00Z",
+        "good": "4",
+        "good_share": 1,
+        "good_total": 300,
+        "label": "Quad9",
+        "to": "2026-11-18T12:15:00Z",
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "dns"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 DNS queries to Quad9 failed for 60 % of 300 measurements, while IPv4 failed for 1 % of 300, between 12:05 and 12:15 UTC. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.divergence_both",
+          "params": {
+            "bad": "6",
+            "bad_share": 60,
+            "bad_total": 300,
+            "from": "2026-11-18T12:05:00Z",
+            "good": "4",
+            "good_share": 1,
+            "good_total": 300,
+            "label": "Quad9",
+            "to": "2026-11-18T12:15:00Z",
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "dns"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "IPv6 works while IPv4 fails, which suggests a problem on the IPv4 path or at the IPv4 address of the service.",
+    "text": {
+      "key": "incident.hypothesis.ipv4_only",
+      "params": {}
+    }
+  },
+  {
+    "en": "Latency is elevated without additional failures or packet loss, which suggests congestion or a longer path rather than an outage.",
+    "text": {
+      "key": "incident.hypothesis.latency_without_loss",
+      "params": {}
+    }
+  },
+  {
+    "en": "Latency to Quad9 is above its baseline since 12:03 UTC.",
+    "text": {
+      "key": "incident.observation.latency_above",
+      "params": {
+        "as_of": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "since": "2026-11-18T12:03:00Z"
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused.",
+    "text": {
+      "key": "incident.observation.platform",
+      "params": {
+        "details": [
+          {
+            "key": "incident.platform_detail.mass_offline",
+            "params": {
+              "offline": 14,
+              "total": 40
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: 14 of 40 nodes went offline at once. Conclusions about the Internet are paused. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.mass_offline",
+                "params": {
+                  "offline": 14,
+                  "total": 40
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: degraded",
+    "text": {
+      "key": "incident.title.platform_degraded",
+      "params": {}
+    }
+  },
+  {
+    "en": "Measurement platform: ingest lag, measurement volume collapsed",
+    "text": {
+      "key": "incident.title.platform",
+      "params": {
+        "reasons": [
+          {
+            "key": "incident.platform_reason",
+            "params": {
+              "reason": "ingest_lag"
+            }
+          },
+          {
+            "key": "incident.platform_reason",
+            "params": {
+              "reason": "volume_collapse"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: many nodes offline at once",
+    "text": {
+      "key": "incident.title.platform",
+      "params": {
+        "reasons": [
+          {
+            "key": "incident.platform_reason",
+            "params": {
+              "reason": "mass_offline"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 1260 s old. Conclusions about the Internet are paused.",
+    "text": {
+      "key": "incident.observation.platform",
+      "params": {
+        "details": [
+          {
+            "key": "incident.platform_detail.ingest_lag",
+            "params": {
+              "seconds": 1260
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused.",
+    "text": {
+      "key": "incident.observation.platform",
+      "params": {
+        "details": [
+          {
+            "key": "incident.platform_detail.ingest_lag",
+            "params": {
+              "seconds": 420
+            }
+          },
+          {
+            "key": "incident.platform_detail.volume",
+            "params": {
+              "share": 12
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurement platform: the newest measurement is 420 s old, measurement volume is at 12 % of the expected volume. Conclusions about the Internet are paused. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.platform",
+          "params": {
+            "details": [
+              {
+                "key": "incident.platform_detail.ingest_lag",
+                "params": {
+                  "seconds": 420
+                }
+              },
+              {
+                "key": "incident.platform_detail.volume",
+                "params": {
+                  "share": 12
+                }
+              }
+            ]
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurements to ExampleCloud failed for 50 % of 80 measurements between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "ExampleCloud",
+        "networks": 0,
+        "observing": 0,
+        "share": 50,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": ""
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Measurements to target 0b0b0b0b failed for 50 % of 80 measurements between 12:05 and 12:15 UTC.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:05:00Z",
+        "label": {
+          "key": "incident.label.target_id",
+          "params": {
+            "id": "0b0b0b0b"
+          }
+        },
+        "networks": 0,
+        "observing": 0,
+        "share": 50,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 80,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": ""
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.latency_from",
+      "params": {
+        "affected": 4,
+        "after_ms": 22,
+        "as_of": "2026-11-18T12:05:00Z",
+        "before_ms": 8.4,
+        "change": 156,
+        "label": "AS3320 Deutsche Telekom AG",
+        "networks": 1,
+        "observing": 5,
+        "since": "2026-11-18T12:05:00Z"
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency from AS3320 Deutsche Telekom AG rose from 8.4 ms to 22 ms (+156 %), seen from 4 of 5 nodes in 1 network since 12:05 UTC. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_from",
+          "params": {
+            "affected": 4,
+            "after_ms": 22,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 8.4,
+            "change": 156,
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.latency_to",
+      "params": {
+        "affected": 20,
+        "after_ms": 54,
+        "as_of": "2026-11-18T12:05:00Z",
+        "before_ms": 30,
+        "change": 80,
+        "label": "Example Games",
+        "networks": 10,
+        "observing": 40,
+        "since": "2026-11-18T12:05:00Z"
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Example Games rose from 30 ms to 54 ms (+80 %), seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.latency_to",
+          "params": {
+            "affected": 20,
+            "after_ms": 54,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before_ms": 30,
+            "change": 80,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Median latency to Quad9 rose from 14 ms to 21 ms (+50 %) since 2026-11-17 23:00 UTC.",
+    "text": {
+      "key": "incident.observation.latency_to",
+      "params": {
+        "affected": 0,
+        "after_ms": 21,
+        "as_of": "2026-11-18T12:05:00Z",
+        "before_ms": 14,
+        "change": 50,
+        "label": "Quad9",
+        "networks": 0,
+        "observing": 0,
+        "since": "2026-11-17T23:00:00Z"
+      }
+    }
+  },
+  {
+    "en": "Most common failure types in the last window: DNS timeouts (190), SERVFAIL answers (12).",
+    "text": {
+      "key": "incident.observation.error_classes",
+      "params": {
+        "classes": [
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "dns_timeout",
+              "count": 190
+            }
+          },
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "dns_servfail",
+              "count": 12
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Most common failure types in the last window: SERVFAIL answers (9), DNS timeouts (2).",
+    "text": {
+      "key": "incident.observation.error_classes",
+      "params": {
+        "classes": [
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "dns_servfail",
+              "count": 9
+            }
+          },
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "dns_timeout",
+              "count": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Most common failure types in the last window: expired certificates (198).",
+    "text": {
+      "key": "incident.observation.error_classes",
+      "params": {
+        "classes": [
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "tls_cert_expired",
+              "count": 198
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Most common failure types in the last window: timeouts (12).",
+    "text": {
+      "key": "incident.observation.error_classes",
+      "params": {
+        "classes": [
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "timeout",
+              "count": 12
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Most common failure types in the last window: timeouts (90), refused connections (40), HTTP error statuses (12).",
+    "text": {
+      "key": "incident.observation.error_classes",
+      "params": {
+        "classes": [
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "timeout",
+              "count": 90
+            }
+          },
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "connection_refused",
+              "count": 40
+            }
+          },
+          {
+            "key": "incident.error_class",
+            "params": {
+              "class": "http_status",
+              "count": 12
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "en": "Most failed DNS queries are SERVFAIL answers, which suggests the resolver is reachable but cannot resolve names.",
+    "text": {
+      "key": "incident.hypothesis.dns_servfail",
+      "params": {}
+    }
+  },
+  {
+    "en": "Most failed DNS queries are timeouts, which suggests the resolver is not reachable or not answering.",
+    "text": {
+      "key": "incident.hypothesis.dns_timeouts",
+      "params": {}
+    }
+  },
+  {
+    "en": "Nodes going offline is missing data, not proof of an outage. The network may be down, or the nodes may have lost contact for another reason.",
+    "text": {
+      "key": "incident.hypothesis.dropout_only",
+      "params": {}
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 100 measurements between 12:01 and 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.availability_nodes",
+      "params": {
+        "affected": 0,
+        "from": "2026-11-18T12:01:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "networks": 0,
+        "observing": 0,
+        "share": 90,
+        "target_networks": 0,
+        "targets": 0,
+        "to": "2026-11-18T12:05:00Z",
+        "total": 100
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected.",
+    "text": {
+      "key": "incident.observation.availability_nodes",
+      "params": {
+        "affected": 5,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "AS3320 Deutsche Telekom AG",
+        "networks": 1,
+        "observing": 5,
+        "share": 90,
+        "target_networks": 3,
+        "targets": 3,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 1000
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in AS3320 Deutsche Telekom AG failed 90 % of 1000 measurements to 3 targets in 3 networks between 12:05 and 12:15 UTC. At the peak, 5 of 5 nodes there were affected. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 5,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "AS3320 Deutsche Telekom AG",
+            "networks": 1,
+            "observing": 5,
+            "share": 90,
+            "target_networks": 3,
+            "targets": 3,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 1000
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected.",
+    "text": {
+      "key": "incident.observation.availability_nodes",
+      "params": {
+        "affected": 9,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Germany (DE)",
+        "networks": 3,
+        "observing": 12,
+        "share": 34,
+        "target_networks": 0,
+        "targets": 0,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 900
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Nodes in Germany (DE) failed 34 % of 900 measurements between 12:05 and 12:15 UTC. At the peak, 9 of 12 nodes there were affected. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability_nodes",
+          "params": {
+            "affected": 9,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Germany (DE)",
+            "networks": 3,
+            "observing": 12,
+            "share": 34,
+            "target_networks": 0,
+            "targets": 0,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 900
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Only 3 of 12 observing networks are affected, which suggests a partial or regional problem rather than one that affects all users of Quad9.",
+    "text": {
+      "key": "incident.hypothesis.partial",
+      "params": {
+        "affected": 3,
+        "label": "Quad9",
+        "observing": 12
+      }
+    }
+  },
+  {
+    "en": "Only 3 of 12 observing networks see the failures of 10 monitored targets, which suggests a regional problem rather than a global one.",
+    "text": {
+      "key": "incident.hypothesis.partial_global",
+      "params": {
+        "affected": 3,
+        "label": {
+          "key": "incident.label.monitored_targets",
+          "params": {
+            "count": 10
+          }
+        },
+        "observing": 12
+      }
+    }
+  },
+  {
+    "en": "Other DNS resolvers also fail from the affected area, which points at the affected networks rather than at Quad9.",
+    "text": {
+      "key": "incident.diagnosis.alternatives_fail",
+      "params": {
+        "alternatives": {
+          "key": "incident.comparison",
+          "params": {
+            "kind": "dns_resolvers"
+          }
+        },
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Other DNS resolvers work from the affected area, which points at Quad9 rather than at the access networks.",
+    "text": {
+      "key": "incident.diagnosis.alternatives_ok",
+      "params": {
+        "alternatives": {
+          "key": "incident.comparison",
+          "params": {
+            "kind": "dns_resolvers"
+          }
+        },
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0 % to 3.3 % since 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.loss_rose",
+      "params": {
+        "affected": 0,
+        "after": 3.3,
+        "as_of": "2026-11-18T12:05:00Z",
+        "before": 0,
+        "label": "Example Games",
+        "networks": 0,
+        "observing": 0,
+        "since": "2026-11-18T12:05:00Z"
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.loss_rose",
+      "params": {
+        "affected": 20,
+        "after": 12,
+        "as_of": "2026-11-18T12:05:00Z",
+        "before": 0.5,
+        "label": "Example Games",
+        "networks": 10,
+        "observing": 40,
+        "since": "2026-11-18T12:05:00Z"
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Example Games rose from 0.5 % to 12 %, seen from 20 of 40 nodes in 10 networks since 12:05 UTC. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.loss_rose",
+          "params": {
+            "affected": 20,
+            "after": 12,
+            "as_of": "2026-11-18T12:05:00Z",
+            "before": 0.5,
+            "label": "Example Games",
+            "networks": 10,
+            "observing": 40,
+            "since": "2026-11-18T12:05:00Z"
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Packet loss to Quad9 is above its baseline since 12:05 UTC.",
+    "text": {
+      "key": "incident.observation.loss_above",
+      "params": {
+        "affected": 0,
+        "as_of": "2026-11-18T12:05:00Z",
+        "label": "Quad9",
+        "networks": 0,
+        "observing": 0,
+        "since": "2026-11-18T12:05:00Z"
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Example Games",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Example Games failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Games",
+            "networks": 12,
+            "observing": 40,
+            "share": 70,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 100,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "ping"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "Pings to Reference Anchor failed for 70 % of 100 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Reference Anchor",
+        "networks": 12,
+        "observing": 40,
+        "share": 70,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 100,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "ping"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Quad9 reports a problem on its status page.",
+    "text": {
+      "key": "incident.observation.external_unknown",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Quad9 reports on its status page: \"Resolver issues in Europe\" (status: investigating).",
+    "text": {
+      "key": "incident.observation.external_status",
+      "params": {
+        "name": "Quad9",
+        "status": "investigating",
+        "title": "Resolver issues in Europe"
+      }
+    }
+  },
+  {
+    "en": "Quad9 reports on its status page: \"Resolver issues\".",
+    "text": {
+      "key": "incident.observation.external",
+      "params": {
+        "name": "Quad9",
+        "title": "Resolver issues"
+      }
+    }
+  },
+  {
+    "en": "Quad9: failing over IPv6",
+    "text": {
+      "key": "incident.title.ipv6",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Quad9: problems with a concurrent origin change on a related prefix",
+    "text": {
+      "key": "incident.title.origin_change",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Quad9: problems with a concurrent routing change",
+    "text": {
+      "key": "incident.title.routing_change",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Several traceroute paths to Quad9 changed.",
+    "text": {
+      "key": "incident.observation.path_several",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "TCP connections to Quad9 succeed while TLS or HTTP requests fail, which points at the TLS or application layer rather than at basic reachability.",
+    "text": {
+      "key": "incident.diagnosis.tcp_ok_tls_fails",
+      "params": {
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures.",
+    "text": {
+      "key": "incident.observation.availability",
+      "params": {
+        "affected": 28,
+        "from": "2026-11-18T12:05:00Z",
+        "label": "Example Shop",
+        "networks": 12,
+        "observing": 40,
+        "share": 100,
+        "to": "2026-11-18T12:15:00Z",
+        "total": 400,
+        "what": {
+          "key": "incident.measurements",
+          "params": {
+            "ip": 0,
+            "type": "tls"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Closed as a false positive.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.false_positive",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed at 12:08 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed_at",
+          "params": {
+            "at": "2026-11-18T12:08:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Confirmed.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals since 12:20 UTC. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring_since",
+          "params": {
+            "since": "2026-11-18T12:20:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. No further signals. The recovery is being watched.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.monitoring",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Not confirmed yet.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.not_confirmed",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved at 12:30 UTC.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved_at",
+          "params": {
+            "at": "2026-11-18T12:30:00Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "TLS handshakes to Example Shop failed for 100 % of 400 measurements between 12:05 and 12:15 UTC. At the peak, 28 of 40 nodes in 12 networks saw failures. Resolved.",
+    "text": {
+      "key": "incident.summary",
+      "params": {
+        "observation": {
+          "key": "incident.observation.availability",
+          "params": {
+            "affected": 28,
+            "from": "2026-11-18T12:05:00Z",
+            "label": "Example Shop",
+            "networks": 12,
+            "observing": 40,
+            "share": 100,
+            "to": "2026-11-18T12:15:00Z",
+            "total": 400,
+            "what": {
+              "key": "incident.measurements",
+              "params": {
+                "ip": 0,
+                "type": "tls"
+              }
+            }
+          }
+        },
+        "state": {
+          "key": "incident.state.resolved",
+          "params": {}
+        }
+      }
+    }
+  },
+  {
+    "en": "The measurement platform reports a problem.",
+    "text": {
+      "key": "incident.observation.platform_unknown",
+      "params": {}
+    }
+  },
+  {
+    "en": "The origin of 192.0.2.0/24 changed from AS19281 to AS64999 at about the same time. This can be a hijack or a legitimate change. It is not confirmed.",
+    "text": {
+      "key": "incident.hypothesis.origin_changed",
+      "params": {
+        "origin": 64999,
+        "prefix": "192.0.2.0/24",
+        "previous": 19281
+      }
+    }
+  },
+  {
+    "en": "The pattern is limited to nodes in AS3320 Deutsche Telekom AG, which suggests a problem in or near that network.",
+    "text": {
+      "key": "incident.hypothesis.limited_to_asn",
+      "params": {
+        "label": "AS3320 Deutsche Telekom AG"
+      }
+    }
+  },
+  {
+    "en": "The pattern is limited to nodes in AS3320, which suggests a problem in or near that network.",
+    "text": {
+      "key": "incident.hypothesis.limited_to_asn",
+      "params": {
+        "label": "AS3320"
+      }
+    }
+  },
+  {
+    "en": "The pattern is limited to nodes in Germany (DE), across 3 networks, which suggests a regional problem.",
+    "text": {
+      "key": "incident.hypothesis.limited_to_country_networks",
+      "params": {
+        "label": "Germany (DE)",
+        "networks": 3
+      }
+    }
+  },
+  {
+    "en": "The pattern is limited to nodes in Germany (DE), which suggests a regional problem.",
+    "text": {
+      "key": "incident.hypothesis.limited_to_country",
+      "params": {
+        "label": "Germany (DE)"
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 10 independent networks in 6 countries, which suggests a problem at Example Games or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 6,
+        "label": "Example Games",
+        "networks": 10
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 10 independent networks in 6 countries, which suggests a problem at ExampleCDN Edge or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 6,
+        "label": "ExampleCDN Edge",
+        "networks": 10
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 10 independent networks in 6 countries, which suggests a problem at ExampleCloud (2 targets) or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 6,
+        "label": {
+          "key": "incident.label.provider_targets",
+          "params": {
+            "count": 2,
+            "name": "ExampleCloud"
+          }
+        },
+        "networks": 10
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 10 independent networks in 6 countries, which suggests a problem at Quad9 or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 6,
+        "label": "Quad9",
+        "networks": 10
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 12 independent networks in 8 countries and affects 10 monitored targets, which suggests a widespread problem rather than a problem at a single service.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks_global",
+      "params": {
+        "countries": 8,
+        "label": {
+          "key": "incident.label.monitored_targets",
+          "params": {
+            "count": 10
+          }
+        },
+        "networks": 12
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 12 independent networks in 8 countries, which suggests a problem at Example Shop or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 8,
+        "label": "Example Shop",
+        "networks": 12
+      }
+    }
+  },
+  {
+    "en": "The problem is seen from 12 independent networks in 8 countries, which suggests a problem at Quad9 or close to it rather than in the access networks.",
+    "text": {
+      "key": "incident.hypothesis.seen_from_many_networks",
+      "params": {
+        "countries": 8,
+        "label": "Quad9",
+        "networks": 12
+      }
+    }
+  },
+  {
+    "en": "The route to Quad9 changed at AS hop 2. The change may be related. This is not confirmed.",
+    "text": {
+      "key": "incident.diagnosis.path_changed",
+      "params": {
+        "hop": 2,
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "The route to Quad9 changed at AS hop 3. The change may be related. This is not confirmed.",
+    "text": {
+      "key": "incident.diagnosis.path_changed",
+      "params": {
+        "hop": 3,
+        "label": "Quad9"
+      }
+    }
+  },
+  {
+    "en": "Widespread failures across 10 monitored targets",
+    "text": {
+      "key": "incident.title.widespread",
+      "params": {
+        "label": {
+          "key": "incident.label.monitored_targets",
+          "params": {
+            "count": 10
+          }
+        }
+      }
+    }
+  },
+  {
+    "en": "Widespread failures across 2 monitored targets",
+    "text": {
+      "key": "incident.title.widespread",
+      "params": {
+        "label": {
+          "key": "incident.label.monitored_targets",
+          "params": {
+            "count": 2
+          }
+        }
+      }
+    }
+  }
+]
