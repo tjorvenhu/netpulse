@@ -544,6 +544,9 @@ func TestRunLoopAndTrigger(t *testing.T) {
 	w := newDBWorld(t, worldSpec{Nodes: 20, Countries: 5, ASNs: 10, Targets: 10, Seed: 3})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	// A trigger before the start (the catalog load does this) is served by
+	// the run at start and causes no second run.
+	w.svc.Trigger(TriggerPlanChange)
 	go func() { done <- w.svc.Run(ctx) }()
 	waitFor := func(what string, n int) {
 		t.Helper()
@@ -557,6 +560,13 @@ func TestRunLoopAndTrigger(t *testing.T) {
 		t.Fatalf("timed out waiting for %s", what)
 	}
 	waitFor("the run at start", 1)
+	if got := w.count(t, `SELECT count(*) FROM scheduler_runs WHERE trigger = 'interval,plan_change'`); got != 1 {
+		t.Fatal("the run at start does not record the trigger it served")
+	}
+	time.Sleep(triggerDebounce + 500*time.Millisecond)
+	if got := w.count(t, `SELECT count(*) FROM scheduler_runs`); got != 1 {
+		t.Fatalf("%d runs, want 1: a trigger served by the run at start ran again", got)
+	}
 	// A burst of triggers leads to one more run, with the reasons recorded.
 	w.svc.Trigger(TriggerNodeChange)
 	w.svc.Trigger(TriggerTargetChange)

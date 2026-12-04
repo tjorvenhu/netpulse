@@ -171,6 +171,11 @@ the target is an anchor, on `protocol.AllowedPorts` for the type. A target that 
 plan needs (DNS over TLS against a resolver without port 853) is skipped for that plan without a
 warning.
 
+The agent API puts this port into the task (`protocol.Target.Port`). Its order: a top-level `port`
+in the params, then the column `port` of the assignment or job, then the first port of the target
+that the type may use. The scheduler never writes `port` into the params: the agent modules decode
+params strictly and would reject the task.
+
 Params are the plan's params with the target's `measurement_config.<type>.params` laid over them.
 The target wins, because it carries what only the target knows: the TLS server name, the DoH path,
 the zone to ask an authoritative server for.
@@ -211,7 +216,20 @@ highest priority wins per setting. A policy can only restrict.
 
 `Service.Run` plans at start, every `scheduler.interval_sec`, and two seconds after `Trigger` was
 called (several triggers in that time become one run). Callers trigger after a change to nodes,
-targets, plans or incidents.
+targets, plans or incidents. A run at start or after the interval also serves the triggers that
+came before it and names them in `scheduler_runs.trigger` (`interval,plan_change`); no second run
+follows for them.
+
+In the server (`cmd/netpulse-server/modules.go`, role `scheduler`):
+
+- The registry calls `Trigger` after every change to targets, plans and the blocklist
+  (`registry.Deps.OnPlanChange`).
+- The node events `status`, `network_change`, `location_change`, `capabilities_change` and
+  `retired` on the bus trigger `node_change`.
+- The built-in catalog is loaded before the first run. A catalog that fails to load is logged and
+  the scheduler plans with what the database holds.
+- `registry.Service.Run` revalidates all targets every six hours with the system resolver and
+  removes expired blocklist entries. `coverage.Service.Run` writes a snapshot every five minutes.
 
 One run is one transaction: take the advisory lock, read the input, plan, write the difference.
 Only one controller plans at a time. The loop skips its turn when another instance holds the lock,

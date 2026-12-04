@@ -17,13 +17,16 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
+	"github.com/tjorvenhu/netpulse/backend/internal/coverage"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/migrate"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
+	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
 	"github.com/tjorvenhu/netpulse/backend/migrations"
 )
 
@@ -49,6 +52,9 @@ type app struct {
 	discovery *discovery.Runner
 	routing   *routing.Service
 	notify    *notify.Engine
+	scheduler *scheduler.Service
+	registry  *registry.Service
+	coverage  *coverage.Service
 }
 
 // module is one part of the server: an HTTP surface, background work, or both.

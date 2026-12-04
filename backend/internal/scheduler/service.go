@@ -133,11 +133,26 @@ func (s *Service) Trigger(reason string) {
 	}
 }
 
+// intervalTrigger is the trigger of a run at start or after the interval.
+// Triggers that arrived before it are served by it and named with it.
+func (s *Service) intervalTrigger() string {
+	select {
+	case <-s.wake:
+	default:
+	}
+	if r := s.takeReasons(); r != "" {
+		return TriggerInterval + "," + r
+	}
+	return TriggerInterval
+}
+
+// takeReasons returns the pending trigger reasons, joined, and clears them.
+// It returns "" when there are none.
 func (s *Service) takeReasons() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.reasons) == 0 {
-		return TriggerManual
+		return ""
 	}
 	list := make([]string, 0, len(s.reasons))
 	for r := range s.reasons {
@@ -152,21 +167,31 @@ func (s *Service) takeReasons() string {
 // and one shortly after every Trigger. It returns when ctx is cancelled. A
 // failed run is logged and the loop goes on.
 func (s *Service) Run(ctx context.Context) error {
-	timer := time.NewTimer(0)
+	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
+	first := true
 	for {
-		trigger := TriggerInterval
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-		case <-s.wake:
+		var trigger string
+		if first {
+			first = false
+			trigger = s.intervalTrigger()
+		} else {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(triggerDebounce):
+			case <-timer.C:
+				trigger = s.intervalTrigger()
+			case <-s.wake:
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(triggerDebounce):
+				}
+				if trigger = s.takeReasons(); trigger == "" {
+					// An interval run already served these triggers.
+					continue
+				}
 			}
-			trigger = s.takeReasons()
 		}
 		res, err := s.run(ctx, trigger, false)
 		switch {
