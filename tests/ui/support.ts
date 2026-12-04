@@ -17,7 +17,10 @@ export interface Problems {
 function watch(page: Page): Problems {
   const problems: Problems = { console: [], uncaught: [] };
   page.on('console', (message) => {
-    if (message.type() === 'error') problems.console.push(message.text());
+    if (message.type() !== 'error') return;
+    // "Failed to load resource" names no URL in its text.
+    const { url } = message.location();
+    problems.console.push(url ? `${message.text()} (${url})` : message.text());
   });
   page.on('pageerror', (error) => problems.uncaught.push(String(error)));
   return problems;
