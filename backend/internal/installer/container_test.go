@@ -107,7 +107,7 @@ func TestInstallInContainer(t *testing.T) {
 	runIn := func(script string) (string, error) {
 		cmd := exec.Command(docker, "run", "--rm", "--add-host=host.docker.internal:host-gateway",
 			"-v", dir+":/t:ro", "-e", "CURL_CA_BUNDLE=/t/ca.pem",
-			"buildpack-deps:bookworm-curl", "sh", "-ec",
+			"buildpack-deps:bookworm-curl@sha256:47829a8a72a39ce95fd43d0676572a3e6b7488caa2d6cadae9fe90b0ff77e755", "sh", "-ec",
 			"mkdir -p /run/systemd/system /tmp/bin && cp /t/stub/systemctl /tmp/bin/ && chmod +x /tmp/bin/systemctl && export PATH=/tmp/bin:$PATH\n"+script)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

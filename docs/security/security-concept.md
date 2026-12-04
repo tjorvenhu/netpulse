@@ -689,8 +689,9 @@ Limits:
 
 - Dependabot does not update the digest in `# syntax=` lines. Update it by hand with
   `docker buildx imagetools inspect docker/dockerfile:1`.
-- Images used only by tests in Go code are pinned by tag (`buildpack-deps:bookworm-curl` in
-  `backend/internal/installer/container_test.go`).
+- The image used only by tests in Go code (`buildpack-deps:bookworm-curl` in
+  `backend/internal/installer/container_test.go`) is pinned by digest in the code. Dependabot
+  does not see it; update it by hand like the `# syntax=` lines.
 - The check covers the agent binaries. Container images are not checked for reproducibility:
   BuildKit attestations and layer timestamps differ between builds.
 - A release built with another Go patch version than a rebuild gives different bytes.
