@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
 
@@ -63,6 +64,13 @@ type Config struct {
 	Enrollment EnrollmentLimits
 	Nodes      NodeTuning
 	Ingest     IngestTuning
+
+	// GeoIP holds the NETPULSE_GEOIP_*, NETPULSE_MAXMIND_*, NETPULSE_IPINFO_*,
+	// NETPULSE_RIPESTAT_* and NETPULSE_PEERINGDB_API_KEY settings.
+	GeoIP geoip.Config
+	// PeeringDBSync switches the daily sync of network types off, for
+	// installations without outbound access.
+	PeeringDBSync bool
 }
 
 // EnrollmentLimits bounds what the unauthenticated enrollment endpoint accepts.
@@ -140,6 +148,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		DBMaxConns:    int32(l.integer("NETPULSE_DB_MAX_CONNS", 20, 2, 1000)),
 
 		PublicEnrollment: l.boolean("NETPULSE_PUBLIC_ENROLLMENT", false),
+		PeeringDBSync:    l.boolean("NETPULSE_PEERINGDB_SYNC", true),
 		DemoMode:         l.boolean("NETPULSE_DEMO_MODE", false),
 		MetricsToken:     l.str("NETPULSE_METRICS_TOKEN", ""),
 		OTLPEndpoint:     strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
@@ -208,6 +217,10 @@ func Load(getenv func(string) string) (*Config, error) {
 		l.fail("NETPULSE_TRUSTED_PROXIES", "%v", err)
 	}
 	c.TrustedProxies = proxies
+
+	if c.GeoIP, err = geoip.ConfigFromEnv(getenv); err != nil {
+		l.problems = append(l.problems, strings.TrimPrefix(err.Error(), "geoip: "))
+	}
 
 	level, err := platform.ParseLogLevel(getenv("NETPULSE_LOG_LEVEL"))
 	if err != nil {

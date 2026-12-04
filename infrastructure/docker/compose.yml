@@ -85,6 +85,8 @@ services:
       NETPULSE_NATS_URL: ${NETPULSE_NATS_URL:-nats://nats:4222}
     ports:
       - "${NETPULSE_HTTP_BIND:-127.0.0.1:8080}:8080"
+    volumes:
+      - serverdata:/data
     read_only: true
     cap_drop:
       - ALL
@@ -96,3 +98,4 @@ volumes:
   pgdata:
   chdata:
   natsdata:
+  serverdata:

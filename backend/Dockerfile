@@ -20,11 +20,17 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd backend && go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/netpulse-server ./cmd/netpulse-server
+RUN mkdir -p /out/data/geoip
 
 # Static binary on an image without shell or package manager, with CA
 # certificates and time zone data, running as an unprivileged user.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/netpulse-server /netpulse-server
+# The only place the server writes to: downloaded location databases. A volume
+# mounted here inherits the owner, so the unprivileged user can write to it.
+COPY --from=build --chown=nonroot:nonroot /out/data /data
+ENV NETPULSE_GEOIP_DIR=/data/geoip
+VOLUME /data
 USER nonroot:nonroot
 EXPOSE 8080
 # The image has no curl: the binary asks its own /healthz.
