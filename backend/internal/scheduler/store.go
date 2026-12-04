@@ -471,12 +471,14 @@ WHERE i.status NOT IN ('resolved', 'false_positive')`)
 const latencyMinSamples = 20
 
 // loadLatency reads the optional topological signal: the median latency per
-// node network and target over the last 24 hours.
+// node network and target over the last 24 hours. The quantile levels must be
+// the ones the aggregate state was built with: ClickHouse refuses to merge a
+// quantilesTDigest state with a different parameter list.
 func loadLatency(ctx context.Context, ch driver.Conn) (map[LatencyKey]float32, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	rows, err := ch.Query(ctx, `
-SELECT toString(target_id) AS target, node_asn, toFloat32(quantilesTDigestMerge(0.5)(latency)[1]) AS p50
+SELECT toString(target_id) AS target, node_asn, toFloat32(quantilesTDigestMerge(0.5, 0.9, 0.95, 0.99)(latency)[1]) AS p50
 FROM agg_1h
 WHERE bucket >= now() - INTERVAL 24 HOUR AND type IN ('ping', 'tcp') AND node_asn != 0
 GROUP BY target_id, node_asn

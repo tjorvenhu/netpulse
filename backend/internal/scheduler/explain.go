@@ -254,6 +254,31 @@ func (p *planner) explainPair(pi *planInfo, pr *pairInfo, ni *nodeInfo, ti *targ
 	if v := matchesNodeSelector(ni.n, &pi.p.NodeSelector); !v.ok() {
 		return v
 	}
+	// What does not depend on the run is checked directly: a regional pair
+	// only visits the nodes around the target, so a node far away leaves no
+	// trace.
+	if !p.familyOK(ni, ti) {
+		return verdict{VerdictNoAddressFamily, fmt.Sprintf("The target needs IPv%d and the node does not have it.", ti.t.IPVersion)}
+	}
+	if v := operatorAllowsCategory(ni.n, ti.t.Category); !v.ok() {
+		return v
+	}
+	if ti.t.AnchorNodeID != "" && ti.t.AnchorNodeID == ni.n.ID {
+		return verdict{VerdictSelfMeasurement, "The target is this node's own anchor endpoint."}
+	}
+	farKm := -1.0
+	if !pr.spread {
+		_, d, inside := p.proximity(pr, ni, ti)
+		if !inside {
+			if d >= 0 {
+				return verdict{VerdictTooFar, fmt.Sprintf("The node is %.0f km from the target, the plan allows %.0f km.", d, pr.hardKm)}
+			}
+			return verdict{VerdictTooFar, "The node's position is unknown and it is not in the target's country, so the plan's distance limit cannot be met."}
+		}
+		if d > pr.softKm {
+			farKm = d
+		}
+	}
 	if pt == nil {
 		pt = &planTrace{}
 	}
@@ -276,6 +301,9 @@ func (p *planner) explainPair(pi *planInfo, pr *pairInfo, ni *nodeInfo, ti *targ
 			text += fmt.Sprintf(" The target's request budget allowed %d fewer observers than the plan wanted.", pt.budgetCut)
 		}
 		return verdict{VerdictBetterPerspectives, text}
+	}
+	if farKm >= 0 {
+		return verdict{VerdictBetterPerspectives, fmt.Sprintf("The node is %.0f km from the target. Enough nodes inside the regional coverage area of %.0f km were available.", farKm, pr.softKm)}
 	}
 	if chosen >= pi.p.NodesPerTarget {
 		return verdict{VerdictBetterPerspectives, fmt.Sprintf("The plan already has its %d observers for this target.", pi.p.NodesPerTarget)}
