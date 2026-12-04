@@ -175,6 +175,14 @@
   border-radius: var(--np-radius-sm);
 }
 
+.map {
+  position: relative;
+  flex: 1;
+  min-height: 420px;
+  overflow: hidden;
+  border-radius: var(--np-radius-sm);
+}
+
 .mapText {
   max-width: 40ch;
   font-size: var(--np-text-sm);

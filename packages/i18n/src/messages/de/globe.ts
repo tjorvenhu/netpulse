@@ -1,4 +1,7 @@
-export const globe = {
+import type { Shape } from '../../translator';
+import type { globe as en } from '../en/globe';
+
+export const globe: Shape<typeof en> = {
   globeLabel: 'Globus des beobachteten Internets',
   mapLabel: 'Karte des beobachteten Internets',
   instructions3d:

@@ -4,3 +4,5 @@
 /coverage/
 
 next-env.d.ts
+# Copied from @netpulse/globe by `pnpm globe-assets`.
+/public/globe/

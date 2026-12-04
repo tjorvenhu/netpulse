@@ -27,6 +27,7 @@ import { BarList, type BarListItem } from '@netpulse/ui/charts';
 import { useT } from '@/i18n/client';
 
 import { formatSeconds } from './format';
+import { OverviewGlobe } from './OverviewGlobe';
 import styles from './Overview.module.css';
 
 export interface OverviewViewProps {
@@ -220,11 +221,20 @@ function NodesSection({ nodes }: { nodes: AdminOverview['nodes'] }) {
 
 function MapSlot() {
   const t = useT();
+  const globe = useQuery('public/globe', (api, signal) => api.public.globe(undefined, { signal }), {
+    refreshInterval: 60_000,
+  });
   return (
     <Section title={t('overview.map.title')} className={styles.mapSection}>
-      <div className={styles.mapSlot}>
-        <p className={styles.mapText}>{t('overview.map.unavailable')}</p>
-      </div>
+      {globe.error && !globe.data ? (
+        <div className={styles.mapSlot}>
+          <p className={styles.mapText}>{t('overview.map.unavailable')}</p>
+        </div>
+      ) : (
+        <div className={styles.map}>
+          <OverviewGlobe data={globe.data} dataTime={globe.meta?.freshness?.newest_data_at} demo={globe.meta?.demo} />
+        </div>
+      )}
     </Section>
   );
 }

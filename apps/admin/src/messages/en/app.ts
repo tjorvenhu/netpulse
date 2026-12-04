@@ -161,7 +161,7 @@ export const overview = {
   },
   map: {
     title: 'Map',
-    unavailable: 'The map is not part of this build.',
+    unavailable: 'The map data could not be loaded.',
   },
 };
 

@@ -3,7 +3,6 @@ import { apiDocs, community, coverage } from './community';
 import { countries } from './countries';
 import { data } from './data';
 import { explore } from './explore';
-import { globe } from './globe';
 import { ixps } from './ixps';
 import { join } from './join';
 import { overview } from './overview';
@@ -30,7 +29,6 @@ export const de = {
   services,
   ixps,
   data,
-  globe,
   join,
   apiDocs,
   auth,

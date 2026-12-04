@@ -160,7 +160,7 @@ export const overview = {
   },
   map: {
     title: 'Karte',
-    unavailable: 'Die Karte ist in diesem Build nicht enthalten.',
+    unavailable: 'Die Kartendaten konnten nicht geladen werden.',
   },
 };
 
