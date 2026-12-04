@@ -47,6 +47,8 @@ import type {
 } from './types';
 import type {
   AdminRecord,
+  ApiKey,
+  ApiKeyCreate,
   BulkNodeRequest,
   BulkNodeResult,
   CloudProviderStats,
@@ -54,9 +56,17 @@ import type {
   LatencyMatrix,
   LoginRequest,
   MfaVerifyRequest,
+  NotificationChannel,
+  NotificationChannelCreate,
+  NotificationChannelUpdate,
+  NotificationRule,
+  NotificationRuleCreate,
+  NotificationRuleUpdate,
   PlatformStatus,
   RegistryEntity,
   Replay,
+  ReportCreate,
+  ReportReceipt,
   SavedView,
   SavedViewCreate,
   SavedViewPatch,
@@ -75,6 +85,7 @@ import type {
   TargetValidation,
 } from './types-ops';
 import type {
+  CreatedAPIKey,
   Export as AccountExport,
   MFADisableRequest,
   MFAEnabledResponse,
@@ -466,6 +477,47 @@ export function createApiClient(transport: Transport) {
       /** Deletes the account after the password was confirmed. Own nodes are retired. */
       deleteAccount: (password: string, o?: RequestOptions) =>
         call<void>('DELETE', `${PUBLIC}/me`, undefined, { password }, o),
+      /** Own API keys, revoked ones included, newest first. At most 10 active keys. */
+      apiKeys: {
+        list: (o?: RequestOptions) => get<ApiKey[]>(`${PUBLIC}/me/api-keys`, undefined, o),
+        /** 201. `key` is the only time the full key is shown. */
+        create: (body: ApiKeyCreate, o?: RequestOptions) =>
+          post<CreatedAPIKey>(`${PUBLIC}/me/api-keys`, body, o),
+        revoke: (id: string, o?: RequestOptions) => del(`${PUBLIC}/me/api-keys/${seg(id)}`, o),
+        /** Revokes the key and creates a new one with the same settings, shown once. */
+        rotate: (id: string, o?: RequestOptions) =>
+          post<CreatedAPIKey>(`${PUBLIC}/me/api-keys/${seg(id)}/rotate`, undefined, o),
+      },
+      /** Own notification channels and rules. The configuration of a channel is write-only. */
+      notifications: {
+        channels: {
+          list: (o?: RequestOptions) =>
+            get<NotificationChannel[]>(`${PUBLIC}/me/notifications/channels`, undefined, o),
+          create: (body: NotificationChannelCreate, o?: RequestOptions) =>
+            post<NotificationChannel>(`${PUBLIC}/me/notifications/channels`, body, o),
+          update: (id: string, body: NotificationChannelUpdate, o?: RequestOptions) =>
+            patch<NotificationChannel>(`${PUBLIC}/me/notifications/channels/${seg(id)}`, body, o),
+          /** The rules of the channel are deleted with it. */
+          remove: (id: string, o?: RequestOptions) =>
+            del(`${PUBLIC}/me/notifications/channels/${seg(id)}`, o),
+        },
+        rules: {
+          list: (o?: RequestOptions) =>
+            get<NotificationRule[]>(`${PUBLIC}/me/notifications/rules`, undefined, o),
+          create: (body: NotificationRuleCreate, o?: RequestOptions) =>
+            post<NotificationRule>(`${PUBLIC}/me/notifications/rules`, body, o),
+          update: (id: string, body: NotificationRuleUpdate, o?: RequestOptions) =>
+            patch<NotificationRule>(`${PUBLIC}/me/notifications/rules/${seg(id)}`, body, o),
+          remove: (id: string, o?: RequestOptions) =>
+            del(`${PUBLIC}/me/notifications/rules/${seg(id)}`, o),
+        },
+      },
+    },
+
+    /** Opt-out, abuse and data removal reports. No account needed, 5 per hour and address. */
+    reports: {
+      create: (body: ReportCreate, o?: RequestOptions) =>
+        post<ReportReceipt>(`${PUBLIC}/reports`, body, o),
     },
 
     community: {
