@@ -596,17 +596,13 @@ the server container. Find it on the host with `docker network ls` and
 1. The server applies the migrations and creates its plan signing key. The key is sealed with
    `NETPULSE_SECRET_KEY` and stored in PostgreSQL.
 
-2. The first administrator. When the users table is empty and a bootstrap address is
-   configured, the server creates a super administrator with that address and a random
-   one-time password. The password is written to the server log exactly once:
+2. The first administrator. When the users table is empty and `NETPULSE_BOOTSTRAP_EMAIL` is
+   set, the server creates a super administrator with that address and a random one-time
+   password. The password is written to the server log exactly once:
 
    ```bash
    docker compose --env-file .env -f infrastructure/docker/compose.yml logs server | grep "first administrator"
    ```
-
-   The name of the variable for the bootstrap address is fixed during integration and will be
-   in `.env.example`. In the auth package under construction it is the option
-   `BootstrapEmail`.
 
 3. Sign in at the admin URL with that address and password. The account must set a new
    password and a second factor before the admin API opens. Store the recovery codes.
