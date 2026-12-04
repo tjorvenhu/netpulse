@@ -56,6 +56,37 @@ function ringCentroid(ring: Float64Array): { lon: number; lat: number } {
   return { lon: cx / (3 * area), lat: cy / (3 * area) };
 }
 
+/**
+ * Makes a ring usable in the flat lon/lat plane. The source data is stitched:
+ * a ring that crosses the antimeridian jumps from +180 to -180, and the ring
+ * of Antarctica runs once around the globe without ever touching the pole.
+ * Here the longitudes are made continuous (they may leave the range of
+ * -180 to 180, e.g. Chukotka reaches 190), and a ring around a pole is closed
+ * through that pole. Returns a flat, closed [lon, lat, ...] array.
+ */
+export function unwrapRing(ring: readonly (readonly number[])[]): Float64Array {
+  const n = ring.length;
+  const out: number[] = [];
+  let offset = 0;
+  let latSum = 0;
+  for (let i = 0; i < n; i++) {
+    const lon = ring[i]![0]!;
+    if (i > 0) {
+      const step = lon - ring[i - 1]![0]!;
+      if (step > 180) offset -= 360;
+      else if (step < -180) offset += 360;
+    }
+    out.push(lon + offset, ring[i]![1]!);
+    latSum += ring[i]![1]!;
+  }
+  if (offset !== 0 && n > 0) {
+    // Once around the globe: the ring encloses a pole.
+    const pole = latSum < 0 ? -90 : 90;
+    out.push(out[out.length - 2]!, pole, out[0]!, pole, out[0]!, out[1]!);
+  }
+  return new Float64Array(out);
+}
+
 export function decodeWorld(topology: WorldTopology): World {
   const object = topology.objects.countries;
   const collection = feature(topology, object);
@@ -70,24 +101,21 @@ export function decodeWorld(topology: WorldTopology): World {
     let center = { lon: 0, lat: 0 };
     const polygons = raw.map((polygon) =>
       polygon.map((ring, ringIndex) => {
-        const flat = new Float64Array(ring.length * 2);
-        for (let i = 0; i < ring.length; i++) {
-          const lon = ring[i]![0]!;
-          const lat = ring[i]![1]!;
-          flat[i * 2] = lon;
-          flat[i * 2 + 1] = lat;
-          if (ringIndex === 0) {
+        const flat = unwrapRing(ring);
+        if (ringIndex === 0) {
+          for (let i = 0; i < flat.length; i += 2) {
+            const lon = flat[i]!;
+            const lat = flat[i + 1]!;
             if (lon < bbox[0]) bbox[0] = lon;
             if (lat < bbox[1]) bbox[1] = lat;
             if (lon > bbox[2]) bbox[2] = lon;
             if (lat > bbox[3]) bbox[3] = lat;
           }
-        }
-        if (ringIndex === 0) {
           const area = Math.abs(ringArea(flat));
           if (area > largest) {
             largest = area;
             center = ringCentroid(flat);
+            center.lon = wrapLon(center.lon);
           }
         }
         return flat;
@@ -152,13 +180,14 @@ export class CountryIndex {
         this.polygonCountry.push(country.index);
         this.polygonRings.push(rings);
         this.polygonBox.push(minLon, minLat, maxLon, maxLat);
-        const c0 = this.column(minLon);
-        const c1 = this.column(maxLon);
+        // Unwrapped rings may reach past 180 degrees: columns wrap around.
+        const c0 = Math.floor((minLon + 180) / CountryIndex.CELL);
+        const c1 = Math.min(Math.floor((maxLon + 180) / CountryIndex.CELL), c0 + this.columns - 1);
         const r0 = this.row(minLat);
         const r1 = this.row(maxLat);
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
-            const key = r * this.columns + c;
+            const key = r * this.columns + (((c % this.columns) + this.columns) % this.columns);
             (this.buckets[key] ??= []).push(id);
           }
         }
@@ -181,12 +210,17 @@ export class CountryIndex {
     if (!bucket) return -1;
     for (const id of bucket) {
       const b = id * 4;
-      if (x < this.polygonBox[b]! || lat < this.polygonBox[b + 1]! || x > this.polygonBox[b + 2]! || lat > this.polygonBox[b + 3]!) continue;
+      if (lat < this.polygonBox[b + 1]! || lat > this.polygonBox[b + 3]!) continue;
+      const minLon = this.polygonBox[b]!;
+      const maxLon = this.polygonBox[b + 2]!;
+      // The polygon may be stored shifted by a full turn.
+      const px = x < minLon ? x + 360 : x > maxLon ? x - 360 : x;
+      if (px < minLon || px > maxLon) continue;
       const rings = this.polygonRings[id]!;
-      if (!pointInRing(x, lat, rings[0]!)) continue;
+      if (!pointInRing(px, lat, rings[0]!)) continue;
       let inHole = false;
       for (let h = 1; h < rings.length; h++) {
-        if (pointInRing(x, lat, rings[h]!)) {
+        if (pointInRing(px, lat, rings[h]!)) {
           inHole = true;
           break;
         }

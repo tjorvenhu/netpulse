@@ -180,10 +180,10 @@ export const DEFAULT_LOOK: EarthLook = {
   landGamma: 1.25,
   landGain: 0.62,
   tintAmount: 0.3,
-  nightFloor: 0.3,
+  nightFloor: 0.46,
   flatLight: 0.72,
-  cityLights: 0.5,
-  specular: 0.16,
+  cityLights: 0.85,
+  specular: 0.11,
   relief: 2.4,
   rim: 0.3,
   halo: 0.5,
@@ -366,6 +366,7 @@ export class LineLayer {
   private readonly color = new Vector4(1, 1, 1, 1);
   private readonly uniforms: Record<string, IUniform>;
   private static base: BufferGeometry | null = null;
+  private enabled = true;
 
   constructor(shared: SharedUniforms, width: number, renderOrder: number, fadeWithData = false) {
     this.uniforms = {
@@ -394,7 +395,17 @@ export class LineLayer {
     geometry.setAttribute("iStart", new InterleavedBufferAttribute(buffer, 3, 0));
     geometry.setAttribute("iEnd", new InterleavedBufferAttribute(buffer, 3, 3));
     geometry.instanceCount = segments.length / 6;
-    this.mesh.visible = segments.length > 0;
+    this.mesh.visible = this.enabled && segments.length > 0;
+  }
+
+  /** Switches the layer off without dropping its geometry (level of detail). */
+  set shown(value: boolean) {
+    this.enabled = value;
+    this.mesh.visible = value && this.mesh.geometry.instanceCount > 0;
+  }
+
+  get shown(): boolean {
+    return this.enabled;
   }
 
   setColor(color: Rgba, alphaScale = 1): void {

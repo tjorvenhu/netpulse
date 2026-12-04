@@ -439,5 +439,5 @@ export function openIncidents(incidents: readonly GlobeIncident[]): GlobeInciden
 
 /** Height of an arc above the surface in earth radii: proportional to the distance it spans. */
 export function arcHeight(angle: number): number {
-  return 0.004 + 0.3 * (angle / Math.PI);
+  return 0.004 + 0.14 * (angle / Math.PI);
 }

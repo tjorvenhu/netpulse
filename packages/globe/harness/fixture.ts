@@ -177,7 +177,7 @@ export function generateFixture(options: FixtureOptions, land: CountryIndex): Gl
   for (let i = 0; i < options.links && cells.length > 0; i++) {
     const cell = pick(cells);
     const byDistance = [...targets].sort((a, b) => distance(cell, a) - distance(cell, b));
-    const target = random() < 0.7 ? byDistance[Math.floor(random() * 3)]! : pick(targets);
+    const target = random() < 0.86 ? byDistance[Math.floor(random() * 3)]! : pick(targets);
     const roll = random();
     links.push({
       id: `link-${i}`,

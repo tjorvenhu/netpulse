@@ -86,6 +86,10 @@ void main() {
   vec3 landColor = mix(vec3(lum), day, uSaturation);
   landColor = pow(landColor, vec3(uLandGamma)) * uLandGain;
   landColor = mix(landColor, uLandTint * (0.25 + 1.6 * lum), uTintAmount);
+  // Shoulder: ice and desert stay lighter than forest, but never so bright
+  // that they compete with the data drawn on top.
+  float peak = max(max(landColor.r, landColor.g), landColor.b);
+  landColor /= 1.0 + 1.1 * peak * peak;
 
   // Water: palette colors, modulated by the bathymetry of the imagery so
   // that shelves and trenches stay visible as a quiet texture.
@@ -120,7 +124,7 @@ void main() {
 
 #ifdef USE_SPECULAR
   vec3 h = normalize(uSunDir + v);
-  float spec = pow(max(dot(n, h), 0.0), 42.0);
+  float spec = pow(max(dot(n, h), 0.0), 110.0);
   color += mix(uAtmosphere, vec3(1.0), 0.5) * spec * uSpecular * (1.0 - land) * dayAmount * uDayNight;
 #endif
 
@@ -199,8 +203,9 @@ void main() {
   vec2 normal = vec2(-dir.y, dir.x);
   float halfWidth = max(uWidth * uPixelRatio, 1.0) * 0.5 + 1.0;
   vec4 clip = mix(a, b, position.x);
-  // Half a pixel past each end closes the gap between consecutive segments.
-  vec2 offset = normal * position.y * halfWidth + dir * (position.x - 0.5);
+  // No caps: consecutive segments butt against each other. Overlapping caps
+  // would add up where a coastline has several segments within one pixel.
+  vec2 offset = normal * position.y * halfWidth;
   clip.xy += offset / (uViewport * 0.5) * clip.w;
   vSide = position.y * halfWidth;
   vFacing = facing(mix(iStart, iEnd, position.x));
@@ -554,6 +559,7 @@ varying float vSide;
 varying float vHalf;
 varying float vT;
 varying float vArc;
+varying float vFront;
 varying vec4 vColor;
 varying vec4 vParams;
 
@@ -566,7 +572,12 @@ vec3 arcPoint(float t) {
 void main() {
   float t = position.x;
   float dt = 0.5 / uSegments;
-  vec4 c = projectionMatrix * modelViewMatrix * vec4(arcPoint(t), 1.0);
+  vec3 world = arcPoint(t);
+  // Cosine of the angle to the point below the camera, minus that of the
+  // horizon: positive on the near side of the globe.
+  float camDistance = length(cameraPosition);
+  vFront = dot(normalize(world), cameraPosition) / camDistance - 1.0 / camDistance;
+  vec4 c = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
   vec4 a = projectionMatrix * modelViewMatrix * vec4(arcPoint(max(t - dt, 0.0)), 1.0);
   vec4 b = projectionMatrix * modelViewMatrix * vec4(arcPoint(min(t + dt, 1.0)), 1.0);
   vec2 dir = b.xy / b.w * uViewport - a.xy / a.w * uViewport;
@@ -593,11 +604,15 @@ varying float vSide;
 varying float vHalf;
 varying float vT;
 varying float vArc;
+varying float vFront;
 varying vec4 vColor;
 varying vec4 vParams;
 
 void main() {
   float alpha = 1.0 - smoothstep(vHalf - 0.5, vHalf + 0.5, abs(vSide));
+  // An arc that passes over the horizon fades out instead of looping
+  // around the outside of the globe.
+  alpha *= smoothstep(0.0, 0.1, vFront);
   // Length along the ground in CSS pixels at the centre of the view. The
   // pattern travels from the measuring side to the target.
   float px = vArc / uPxWorld - uTime * 9.0 * uMotion;
@@ -609,7 +624,7 @@ void main() {
     // Measured links: a continuous line with a brighter stretch moving along it.
     float phase = fract(px / 34.0);
     float bright = smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.38, 0.5, phase));
-    alpha *= mix(0.42, 1.0, bright);
+    alpha *= mix(0.36, 1.0, bright);
   }
   alpha *= smoothstep(0.0, 0.03, vT) * (1.0 - smoothstep(0.97, 1.0, vT));
   alpha *= vColor.a * uOpacity * (1.0 + vParams.w * 0.35);

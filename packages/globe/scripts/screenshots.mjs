@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const outIndex = args.indexOf("--out");
 const outDir = path.resolve(outIndex >= 0 ? args[outIndex + 1] : path.join(packageDir, ".cache/shots"));
 const useGpu = args.includes("--gpu");
-const filters = args.filter((arg, index) => !arg.startsWith("--") && index !== outIndex + 1);
+const filters = args.filter((arg, index) => !arg.startsWith("--") && (outIndex < 0 || index !== outIndex + 1));
 
 const DESKTOP = { width: 1920, height: 1080 };
 const LAPTOP = { width: 1440, height: 900 };
@@ -63,7 +63,8 @@ try {
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(`[${name}] ${error.message}`));
     page.on("console", (message) => {
-      if (message.type() === "error" || message.type() === "warning") console.error(`[${name}] ${message.text()}`);
+      // SwiftShader reports every texture upload as a "GPU stall"; that is noise here.
+      if ((message.type() === "error" || message.type() === "warning") && !message.text().includes("GL Driver Message")) console.log(`[${name}] ${message.text()}`);
     });
     // SwiftShader would get the low tier from "auto". Ask for the tier a real
     // device of this size gets, so the screenshots show what visitors see.
@@ -83,3 +84,5 @@ try {
   await browser.close();
   await harness.close();
 }
+// Vite keeps file watchers alive for a while after close().
+process.exit(0);

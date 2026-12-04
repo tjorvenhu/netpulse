@@ -96,8 +96,8 @@
 
 .readout {
   position: absolute;
-  left: var(--np-space-4);
-  bottom: var(--np-space-4);
+  left: var(--np-space-3);
+  bottom: var(--np-space-3);
   display: grid;
   gap: 2px;
   margin: 0;
@@ -106,7 +106,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--np-text-2);
   pointer-events: none;
-  text-shadow: 0 0 6px var(--np-globe-space), 0 0 2px var(--np-globe-space);
+  padding: var(--np-space-2) var(--np-space-3);
+  border-radius: var(--np-radius-sm);
+  background: color-mix(in srgb, var(--np-globe-space) 78%, transparent);
 }
 
 .readoutRow {
@@ -341,7 +343,7 @@
   max-height: min(52cqh, 420px);
   overflow-y: auto;
   padding: var(--np-space-3);
-  background: var(--np-overlay);
+  background: color-mix(in srgb, var(--np-surface) 94%, transparent);
   box-shadow: 0 0 0 1px var(--np-line-strong);
   font-size: var(--np-text-xs);
   color: var(--np-text-2);
@@ -620,8 +622,8 @@
 /* Narrow containers: phones, the globe in a column. */
 @container (max-width: 560px) {
   .readout {
-    left: var(--np-space-3);
-    bottom: var(--np-space-3);
+    left: var(--np-space-2);
+    bottom: var(--np-space-2);
     font-size: var(--np-text-2xs);
   }
 

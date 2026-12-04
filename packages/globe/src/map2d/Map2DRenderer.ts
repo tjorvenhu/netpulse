@@ -66,6 +66,7 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   private offsetX = 0;
   private offsetY = 0;
   private clusterDeg = 0;
+  private drawnArcLimit = Infinity;
 
   private spherePath = new Path2D();
   private graticulePath = new Path2D();
@@ -279,7 +280,7 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   }
 
   pickAt(x: number, y: number, tolerance: number): EntityRef | null {
-    return pickScene(this.scene, this, x, y, { tolerance, arcLimit: Infinity, countries: this.countryIndex });
+    return pickScene(this.scene, this, x, y, { tolerance, arcLimit: this.arcLimit(), countries: this.countryIndex });
   }
 
   groundAt(x: number, y: number, out: LatLon): boolean {
@@ -340,7 +341,8 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   }
 
   markScale(): number {
-    return clamp(this.zoom ** 0.26, 0.85, 2.1);
+    // The whole world fits the view at zoom 1, at about a third of the globe's scale.
+    return clamp(0.62 * this.zoom ** 0.4, 0.62, 2.1);
   }
 
   /** A line that jumps further than this between two samples crosses the edge of the map. */
@@ -351,6 +353,11 @@ export class Map2DRenderer implements RendererAdapter, Projector {
   // -------------------------------------------------------------------------
   // View
   // -------------------------------------------------------------------------
+
+  /** Zoomed out only the most relevant links are drawn, as on the globe. */
+  private arcLimit(): number {
+    return this.zoom < 1.6 ? 120 : Infinity;
+  }
 
   private altitude(): number {
     return REFERENCE_ALTITUDE / this.zoom;
@@ -397,6 +404,8 @@ export class Map2DRenderer implements RendererAdapter, Projector {
     if (grid !== this.clusterDeg) {
       this.clusterDeg = grid;
       this.rebuildScene();
+    } else if (this.arcLimit() !== this.drawnArcLimit) {
+      this.rebuildDynamic();
     }
     this.emitView();
   }
@@ -431,21 +440,37 @@ export class Map2DRenderer implements RendererAdapter, Projector {
     if (!world) return;
     this.borderPath = this.pathOf({ type: "MultiLineString", coordinates: world.borders });
     this.coastPath = this.pathOf({ type: "MultiLineString", coordinates: world.coast });
-    // The data is planar lon/lat cut at the antimeridian. Projecting ring by
-    // ring keeps it that way; spherical polygon clipping would misread
-    // Antarctica, whose outline runs along the edge of the map.
+    // The rings are planar lon/lat with continuous longitudes (see
+    // unwrapRing): a ring that crosses the antimeridian reaches past 180
+    // degrees. It is drawn once as it is and once moved by a full turn; the
+    // clip to the outline of the map keeps the right part of each copy.
+    const centreX = this.projection([0, 0])?.[0] ?? 0;
     const land = new Path2D();
     this.countryPaths = world.countries.map((country) => {
       const path = new Path2D();
       for (const rings of country.polygons) {
         for (const ring of rings) {
+          let min = Infinity;
+          let max = -Infinity;
           for (let i = 0; i < ring.length; i += 2) {
-            const point = this.projection([ring[i]!, ring[i + 1]!]);
-            if (!point) continue;
-            if (i === 0) path.moveTo(point[0], point[1]);
-            else path.lineTo(point[0], point[1]);
+            if (ring[i]! < min) min = ring[i]!;
+            if (ring[i]! > max) max = ring[i]!;
           }
-          path.closePath();
+          const shifts = max > 180 ? [0, -360] : min < -180 ? [0, 360] : [0];
+          for (const shift of shifts) {
+            for (let i = 0; i < ring.length; i += 2) {
+              const lon = ring[i]! + shift;
+              const lat = ring[i + 1]!;
+              // In this projection x is linear in longitude along a parallel,
+              // so a longitude past the edge can be extrapolated.
+              const edge = this.projection([clamp(lon, -180, 180), lat]);
+              if (!edge) continue;
+              const x = Math.abs(lon) > 180 ? centreX + (edge[0] - centreX) * (Math.abs(lon) / 180) : edge[0];
+              if (i === 0) path.moveTo(x, edge[1]);
+              else path.lineTo(x, edge[1]);
+            }
+            path.closePath();
+          }
         }
       }
       land.addPath(path);
@@ -485,7 +510,9 @@ export class Map2DRenderer implements RendererAdapter, Projector {
       ),
     );
     const groups = new Map<string, { state: ObservedState; estimate: boolean; lines: number[][][] }>();
-    for (const arc of scene.arcs) {
+    const limit = this.arcLimit();
+    this.drawnArcLimit = limit;
+    for (const arc of limit < scene.arcs.length ? scene.arcs.slice(0, limit) : scene.arcs) {
       const key = `${arc.state}|${arc.estimate}`;
       let group = groups.get(key);
       if (!group) {
@@ -718,8 +745,9 @@ export class Map2DRenderer implements RendererAdapter, Projector {
       world.countries.forEach((country, index) => {
         const path = this.countryPaths[index];
         if (!path) return;
-        const color = fillColor(theme, countryFill(country.code ? records.get(country.code) : undefined, key));
-        if (color) ctx.fillStyle = toCss(color, 0.72);
+        const fill = countryFill(country.code ? records.get(country.code) : undefined, key);
+        const color = fillColor(theme, fill);
+        if (color) ctx.fillStyle = toCss(color, fill.kind === "state" ? 0.5 : 0.66);
         else if (pattern) ctx.fillStyle = pattern;
         else return;
         ctx.fill(path);

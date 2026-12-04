@@ -71,6 +71,8 @@ const BASE_FOV = 40;
 /** Ambient animation (arc dashes, incident echo) is slow; half the frame rate is enough for it. */
 const AMBIENT_FRAME_MS = 30;
 const SUN_UPDATE_MS = 30_000;
+/** World units per CSS pixel below which the detailed coastlines are drawn (about altitude 1.4 at 900 px height). */
+const FINE_LINES_PX_WORLD = 0.00115;
 
 function deviceCapabilities(renderer: RendererLike): DeviceCapabilities {
   let name = "";
@@ -117,6 +119,10 @@ export class GlobeEngine implements RendererAdapter, Projector {
   private readonly graticule: LineLayer;
   private readonly coast: LineLayer;
   private readonly borders: LineLayer;
+  /** Detailed lines, shown instead of the coarse ones once the view is close enough to resolve them. */
+  private readonly coastFine: LineLayer;
+  private readonly bordersFine: LineLayer;
+  private fineLines = false;
   private readonly cableLines: LineLayer;
   private readonly fills: FillLayer;
   private readonly marks: MarkLayer;
@@ -200,6 +206,10 @@ export class GlobeEngine implements RendererAdapter, Projector {
     this.graticule = new LineLayer(this.shared, 1, 3);
     this.coast = new LineLayer(this.shared, 1, 4);
     this.borders = new LineLayer(this.shared, 1, 4);
+    this.coastFine = new LineLayer(this.shared, 1, 4);
+    this.bordersFine = new LineLayer(this.shared, 1, 4);
+    this.coastFine.shown = false;
+    this.bordersFine.shown = false;
     this.cableLines = new LineLayer(this.shared, 1.2, 4, true);
     this.fills = new FillLayer(this.shared);
     this.rings = new RingLayer(this.shared);
@@ -213,6 +223,8 @@ export class GlobeEngine implements RendererAdapter, Projector {
       this.graticule.mesh,
       this.coast.mesh,
       this.borders.mesh,
+      this.coastFine.mesh,
+      this.bordersFine.mesh,
       this.cableLines.mesh,
       this.rings.mesh,
       this.pulses.mesh,
@@ -614,6 +626,14 @@ export class GlobeEngine implements RendererAdapter, Projector {
     // Marks grow a little when zooming in, far less than the map does.
     this.shared.uScale.value = clamp((2.4 / altitude) ** 0.26, 0.85, 2.1);
 
+    // Detailed coastlines only where a pixel can resolve them; from far away
+    // they would be noise. The band between the two limits avoids flicker.
+    const pxWorld = this.shared.uPxWorld.value;
+    if (this.fineLines ? pxWorld > FINE_LINES_PX_WORLD * 1.12 : pxWorld < FINE_LINES_PX_WORLD) {
+      this.fineLines = !this.fineLines;
+      this.applyLineDetail();
+    }
+
     const grid = clusterGridForAltitude(altitude, this.clusterDeg);
     const limit = this.arcLimitFor(altitude);
     if (grid !== this.clusterDeg) {
@@ -629,7 +649,15 @@ export class GlobeEngine implements RendererAdapter, Projector {
 
   /** Far away only the most relevant links are drawn; the rest appears when zooming in. */
   private arcLimitFor(altitude: number): number {
-    return altitude > 1.5 ? Math.round(this.profile.maxLinks * 0.45) : this.profile.maxLinks;
+    return altitude > 1.5 ? Math.round(this.profile.maxLinks * 0.3) : this.profile.maxLinks;
+  }
+
+  private applyLineDetail(): void {
+    const fine = this.fineLines && this.coastFine.segmentCount > 0;
+    this.coastFine.shown = fine;
+    this.bordersFine.shown = fine;
+    this.coast.shown = !fine;
+    this.borders.shown = !fine;
   }
 
   private facesCamera(x: number, y: number, z: number): boolean {
@@ -709,10 +737,11 @@ export class GlobeEngine implements RendererAdapter, Projector {
           if (records.size === 0) return null;
           const fill = countryFill(code ? records.get(code) : undefined, key);
           const color = fillColor(theme, fill);
-          return color ? { color: withAlpha(color, 0.66), hatch: false } : { color: null, hatch: true };
+          // The state scale covers most of the world in one color, so it is kept quieter than the classed scales.
+          return color ? { color: withAlpha(color, fill.kind === "state" ? 0.5 : 0.66), hatch: false } : { color: null, hatch: true };
         }
         const severity = code ? tinted.get(code) : undefined;
-        return severity ? { color: withAlpha(theme.severity[severity], 0.14), hatch: false } : null;
+        return severity ? { color: withAlpha(theme.severity[severity], 0.1), hatch: false } : null;
       },
       1,
     );
@@ -734,6 +763,8 @@ export class GlobeEngine implements RendererAdapter, Projector {
     this.graticule.setColor(theme.graticule);
     this.coast.setColor(theme.border, 1.15);
     this.borders.setColor(theme.border, 0.8);
+    this.coastFine.setColor(theme.border, 1.15);
+    this.bordersFine.setColor(theme.border, 0.8);
     this.cableLines.setColor(withAlpha(theme.info, 0.55));
     this.invalidate();
   }
@@ -749,7 +780,7 @@ export class GlobeEngine implements RendererAdapter, Projector {
       loadEarthTexture(assetUrl(this.assetBaseUrl, `earth-${kind}-${tier}.webp`), kind === "day" ? "color" : "gray", anisotropy, signal);
     try {
       // First paint: the small tier of everything, in parallel.
-      const worldLow = loadWorld(assetUrl(this.assetBaseUrl, "countries-110m.json"), signal).then((world) => this.setWorld(world));
+      const worldLow = loadWorld(assetUrl(this.assetBaseUrl, "countries-110m.json"), signal).then((world) => this.setWorld(world, false));
       const [day, night, aux] = await Promise.all([texture("day", "2k"), texture("night", "2k"), texture("aux", "2k")]);
       if (this.disposed) return;
       this.earth.setTextures(day, night, aux);
@@ -777,19 +808,20 @@ export class GlobeEngine implements RendererAdapter, Projector {
         this.invalidate();
       }
       if (this.profile.geo === "50m" && !this.disposed) {
-        this.setWorld(await loadWorld(assetUrl(this.assetBaseUrl, "countries-50m.json"), signal));
+        this.setWorld(await loadWorld(assetUrl(this.assetBaseUrl, "countries-50m.json"), signal), true);
       }
     } catch (error) {
       if (!signal.aborted) this.callbacks.onAssetError?.(error);
     }
   }
 
-  private setWorld(world: World): void {
+  private setWorld(world: World, fine: boolean): void {
     if (this.disposed) return;
     this.world = world;
     this.countryIndex = new CountryIndex(world);
-    this.coast.setSegments(linesToSegments(world.coast));
-    this.borders.setSegments(linesToSegments(world.borders));
+    (fine ? this.coastFine : this.coast).setSegments(linesToSegments(world.coast));
+    (fine ? this.bordersFine : this.borders).setSegments(linesToSegments(world.borders));
+    this.applyLineDetail();
     this.callbacks.onWorld?.(world);
     this.invalidate();
     const build = ++this.fillBuild;
@@ -834,6 +866,8 @@ export class GlobeEngine implements RendererAdapter, Projector {
     this.graticule.dispose();
     this.coast.dispose();
     this.borders.dispose();
+    this.coastFine.dispose();
+    this.bordersFine.dispose();
     this.cableLines.dispose();
     this.fills.dispose();
     this.marks.dispose();
