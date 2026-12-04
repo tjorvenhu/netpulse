@@ -252,14 +252,14 @@ func (a *API) annotations(ctx context.Context, tr httpx.TimeRange, f rollupFilte
 		args = append(args, ids)
 		conds = append(conds, fmt.Sprintf("i.affected_targets && $%d::uuid[]", len(args)))
 	}
-	rows, err := a.d.Pool.Query(ctx, `SELECT i.id::text, i.public_id, i.title, i.severity, i.started_at, i.resolved_at FROM incidents i
+	rows, err := a.d.Pool.Query(ctx, `SELECT i.id::text, i.public_id, i.title, i.analysis->'title_text', i.severity, i.started_at, i.resolved_at FROM incidents i
 		WHERE `+strings.Join(conds, " AND ")+` ORDER BY i.started_at, i.id LIMIT 50`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("publicapi: annotations: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (contract.Annotation, error) {
 		var an contract.Annotation
-		return an, row.Scan(&an.IncidentID, &an.PublicID, &an.Title, &an.Severity, &an.From, &an.To)
+		return an, row.Scan(&an.IncidentID, &an.PublicID, &an.Title, &an.TitleText, &an.Severity, &an.From, &an.To)
 	})
 }
 

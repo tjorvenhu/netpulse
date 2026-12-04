@@ -9,7 +9,7 @@
  * backend/api/openapi.yaml and docs/api/contract.md for the values.
  */
 
-import type { GlobeData, SessionInfo, SourceRef, TargetStats } from "./types";
+import type { GlobeData, LocalizedText, SessionInfo, SourceRef, TargetStats } from "./types";
 
 export interface APIKey {
   created_at: string;
@@ -30,6 +30,7 @@ export interface Annotation {
   public_id: string;
   severity: string;
   title: string;
+  title_text?: LocalizedText | null;
   to: string | null;
 }
 
@@ -313,7 +314,9 @@ export interface IncidentAnalysis {
   confirmed_cause: string | null;
   explanation: string[];
   hypotheses: string[];
+  hypotheses_text?: (LocalizedText | null)[];
   observations: string[];
+  observations_text?: (LocalizedText | null)[];
 }
 
 export interface IncidentEntity {

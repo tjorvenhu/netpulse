@@ -25,7 +25,8 @@ const (
 func globeIncidents(open []contract.IncidentSummary) []contract.GlobeIncident {
 	out := make([]contract.GlobeIncident, 0, len(open))
 	for _, i := range open {
-		g := contract.GlobeIncident{ID: i.ID, PublicID: i.PublicID, Title: i.Title, Severity: i.Severity, Status: i.Status, Countries: i.AffectedCountries}
+		g := contract.GlobeIncident{ID: i.ID, PublicID: i.PublicID, Title: i.Title, TitleText: i.TitleText, Severity: i.Severity, Status: i.Status,
+			Countries: i.AffectedCountries}
 		// The marker sits at the centre of the first affected country. An
 		// extent is not known, so there is no radius.
 		for _, c := range i.AffectedCountries {

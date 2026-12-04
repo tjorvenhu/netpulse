@@ -56,6 +56,7 @@ var registry = map[string]any{
 	"IncidentEvent":       IncidentEvent{},
 	"IncidentEvidence":    IncidentEvidence{},
 	"RoutingEventSummary": RoutingEventSummary{},
+	"LocalizedText":       LocalizedText{},
 	"TargetStats":         TargetStats{},
 	"TargetDetail":        TargetDetail{},
 	"CountrySummary":      CountrySummary{},

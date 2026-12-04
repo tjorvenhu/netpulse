@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -749,8 +750,26 @@ func testIncidents(t *testing.T, e *env) {
 			main = inc
 		}
 	}
+	// Keys stored with the analysis are served next to the English texts. A
+	// list of keys that does not match the English list is served as nulls.
+	if _, err := e.pool.Exec(context.Background(), `UPDATE incidents SET analysis = analysis || jsonb_build_object(
+		'title_text', '{"key":"incident.title.elevated","params":{"label":"Quad9"}}'::jsonb,
+		'summary_text', '{"key":"incident.state.resolved","params":{}}'::jsonb,
+		'observations_text', '[{"key":"incident.observation.further","params":{"count":4}}]'::jsonb,
+		'hypotheses_text', (SELECT jsonb_agg('{"key":"x","params":{}}'::jsonb) FROM generate_series(0, jsonb_array_length(analysis->'hypotheses'))))
+		WHERE id = $1`, main.ID); err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{main.ID.String(), main.PublicID} {
 		d, meta := get[contract.IncidentDetail](t, h, path("/incidents/"+id))
+		if d.TitleText == nil || d.TitleText.Key != "incident.title.elevated" || d.TitleText.Params["label"] != "Quad9" ||
+			d.SummaryText == nil || d.SummaryText.Key != "incident.state.resolved" ||
+			len(d.Analysis.ObservationsText) != 1 || d.Analysis.ObservationsText[0] == nil || d.Analysis.ObservationsText[0].Params["count"] != 4.0 {
+			t.Errorf("texts: title %+v, summary %+v, observations %+v", d.TitleText, d.SummaryText, d.Analysis.ObservationsText)
+		}
+		if len(d.Analysis.HypothesesText) != len(d.Analysis.Hypotheses) || slices.ContainsFunc(d.Analysis.HypothesesText, func(x *contract.LocalizedText) bool { return x != nil }) {
+			t.Errorf("hypotheses %d, texts %+v", len(d.Analysis.Hypotheses), d.Analysis.HypothesesText)
+		}
 		if d.PublicID != main.PublicID || d.Summary == "" || d.ConfirmedAt == nil || len(d.Analysis.Observations) != 1 || d.Analysis.ConfirmedCause != nil {
 			t.Errorf("incident detail = %+v", d)
 		}

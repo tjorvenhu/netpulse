@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,6 +97,8 @@ type AdminIncidentDetail struct {
 	// ChartsAvailable is false when the measurement store could not be asked:
 	// an empty charts list then does not mean that nothing was measured.
 	ChartsAvailable bool `json:"charts_available"`
+	// SummaryText is Summary as a key with params, null when there is none.
+	SummaryText *contract.LocalizedText `json:"summary_text,omitempty"`
 }
 
 // IncidentCreate is the body of POST /incidents.
@@ -173,12 +176,13 @@ const incidentColumns = `i.id::text, i.public_id, i.title, i.category, i.status,
 	round(i.confidence::numeric, 2)::float8, i.started_at, i.updated_at, i.resolved_at,
 	i.affected_countries, i.affected_asns, i.affected_providers, i.nodes_affected, i.nodes_observing, i.asns_affected,
 	i.visibility, i.origin, i.recovering_since, i.correlation_key, i.created_by::text, i.affected_targets::text[],
-	i.detected_at, i.confirmed_at`
+	i.detected_at, i.confirmed_at, i.analysis->'title_text'`
 
 func incidentDest(s *AdminIncident) []any {
 	return []any{&s.ID, &s.PublicID, &s.Title, &s.Category, &s.Status, &s.Severity, &s.Impact, &s.Confidence, &s.StartedAt, &s.UpdatedAt, &s.ResolvedAt,
 		&s.AffectedCountries, &s.AffectedASNs, &s.AffectedProviders, &s.NodesAffected, &s.NodesObserving, &s.ASNsAffected,
-		&s.Visibility, &s.Origin, &s.RecoveringSince, &s.CorrelationKey, &s.CreatedBy, &s.AffectedTargets, &s.DetectedAt, &s.ConfirmedAt}
+		&s.Visibility, &s.Origin, &s.RecoveringSince, &s.CorrelationKey, &s.CreatedBy, &s.AffectedTargets, &s.DetectedAt, &s.ConfirmedAt,
+		&s.TitleText}
 }
 
 // incidentKey resolves the {id} segment: a UUID or a public ID.
@@ -315,7 +319,7 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request) error {
 	if err := pool.QueryRow(ctx, `SELECT summary, analysis FROM incidents WHERE id = $1`, d.ID).Scan(&d.Summary, &analysis); err != nil {
 		return err
 	}
-	_ = json.Unmarshal(analysis, &d.Analysis)
+	d.SummaryText = contract.DecodeAnalysis(analysis, &d.Analysis)
 
 	rows, err := pool.Query(ctx, `SELECT e.id::text, e.at, e.kind, e.from_value, e.to_value, e.message, e.public, e.actor_user_id::text, u.email::text, e.details
 		FROM incident_events e LEFT JOIN users u ON u.id = e.actor_user_id
@@ -519,16 +523,22 @@ func (x incidentRow) audit() map[string]any {
 // store writes the editable state. updated_at always moves forward, also when
 // two changes fall into the same clock reading: the public API finds changed
 // incidents by polling this column.
-func (x incidentRow) store(ctx context.Context, tx pgx.Tx, analysis []byte, now time.Time) error {
+//
+// drop names keys of analysis to remove: the key forms of texts an operator
+// has edited (title_text, summary_text), which no longer match.
+func (x incidentRow) store(ctx context.Context, tx pgx.Tx, analysis []byte, drop []string, now time.Time) error {
 	if analysis == nil {
 		analysis = []byte("{}")
 	}
+	if drop == nil {
+		drop = []string{}
+	}
 	_, err := tx.Exec(ctx, `UPDATE incidents SET title = $2, summary = $3, category = $4, status = $5, severity = $6, impact = $7, confidence = $8,
 		visibility = $9, started_at = $10, confirmed_at = $11, recovering_since = $12, resolved_at = $13, affected_countries = $14, affected_asns = $15,
-		affected_providers = $16, affected_targets = $17::uuid[], analysis = analysis || $18::jsonb,
+		affected_providers = $16, affected_targets = $17::uuid[], analysis = (analysis || $18::jsonb) - $20::text[],
 		updated_at = GREATEST($19::timestamptz, updated_at + interval '1 millisecond') WHERE id = $1`,
 		x.ID, x.Title, x.Summary, x.Category, x.Status, x.Severity, x.Impact, x.Confidence, x.Visibility, x.StartedAt, x.ConfirmedAt, x.RecoveringSince,
-		x.ResolvedAt, x.Countries, x.ASNs, x.Providers, x.Targets, analysis, now)
+		x.ResolvedAt, x.Countries, x.ASNs, x.Providers, x.Targets, analysis, now, drop)
 	if pgCode(err) == pgUniqueViolation {
 		return httpx.Conflict("Another open incident has the same correlation key. Resolve or merge that one first.")
 	}
@@ -906,6 +916,24 @@ func (a *API) createIncident(w http.ResponseWriter, r *http.Request) error {
 	return httpx.Created(w, out, a.d.Meta())
 }
 
+// staleTexts names the key forms in analysis that a cleaned analysis makes
+// stale: those of the English lists it changes. They would phrase the old
+// sentences.
+func staleTexts(clean []byte, stored contract.IncidentAnalysis) []string {
+	var c contract.IncidentAnalysis
+	if err := json.Unmarshal(clean, &c); err != nil {
+		return []string{"observations_text", "hypotheses_text"}
+	}
+	var out []string
+	if !slices.Equal(c.Observations, stored.Observations) {
+		out = append(out, "observations_text")
+	}
+	if !slices.Equal(c.Hypotheses, stored.Hypotheses) {
+		out = append(out, "hypotheses_text")
+	}
+	return out
+}
+
 func cleanAnalysis(in *contract.IncidentAnalysis, fields *[]contract.ProblemField) []byte {
 	list := func(name string, items []string) []string {
 		out := []string{}
@@ -1029,6 +1057,7 @@ func (a *API) patchIncident(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Validation("The incident was not changed.", httpx.Field("started_at", "must not be after the time the incident was resolved"))
 		}
 		diff := auth.Diff(old.audit(), x.audit())
+		var drop []string
 		if analysis != nil {
 			var before []byte
 			if err := tx.QueryRow(ctx, `SELECT analysis FROM incidents WHERE id = $1`, x.ID).Scan(&before); err != nil {
@@ -1036,6 +1065,8 @@ func (a *API) patchIncident(w http.ResponseWriter, r *http.Request) error {
 			}
 			var b contract.IncidentAnalysis
 			_ = json.Unmarshal(before, &b)
+			drop = staleTexts(analysis, b)
+			b.ObservationsText, b.HypothesesText = nil, nil
 			bb, _ := httpx.Encode(b)
 			if string(bb) != string(analysis) {
 				diff["analysis"] = map[string]any{"from": json.RawMessage(bb), "to": json.RawMessage(analysis)}
@@ -1045,7 +1076,13 @@ func (a *API) patchIncident(w http.ResponseWriter, r *http.Request) error {
 			out, err = loadIncident(ctx, tx, "i.id = $1", x.ID)
 			return err
 		}
-		if err := x.store(ctx, tx, analysis, now); err != nil {
+		if x.Title != old.Title {
+			drop = append(drop, "title_text")
+		}
+		if x.Summary != old.Summary {
+			drop = append(drop, "summary_text")
+		}
+		if err := x.store(ctx, tx, analysis, drop, now); err != nil {
 			return err
 		}
 		if err := x.syncScope(ctx, tx, scope); err != nil {
@@ -1130,7 +1167,7 @@ func (a *API) addIncidentEvent(w http.ResponseWriter, r *http.Request) error {
 			if out, err = insertIncidentEvent(ctx, tx, x.ID, now, "note", "", "", message, public, actor.UserID); err != nil {
 				return err
 			}
-			if err := x.store(ctx, tx, nil, now); err != nil {
+			if err := x.store(ctx, tx, nil, nil, now); err != nil {
 				return err
 			}
 			return auth.AuditRequest(ctx, tx, r, "incident.note", "incident", x.ID.String(), map[string]any{"event_id": out.ID, "public": public})
@@ -1139,7 +1176,7 @@ func (a *API) addIncidentEvent(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("The incident already has the status " + old.Status + ".")
 		}
 		x.setStatus(in.Status, now)
-		if err := x.store(ctx, tx, nil, now); err != nil {
+		if err := x.store(ctx, tx, nil, nil, now); err != nil {
 			return err
 		}
 		public := x.Visibility == visibilityPublic

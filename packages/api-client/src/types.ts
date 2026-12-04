@@ -145,6 +145,28 @@ export interface SiteMeta {
 }
 
 // ---------------------------------------------------------------------------
+// Generated texts in the reader's language
+// ---------------------------------------------------------------------------
+
+/**
+ * A parameter of a LocalizedText: a number, a value that is not a word (a name, a prefix, a code,
+ * a UTC time in RFC 3339), a flag, a nested text, or a list of nested texts that is joined with a
+ * comma.
+ */
+export type LocalizedTextParam = string | number | boolean | LocalizedText | LocalizedText[];
+
+/**
+ * A sentence the server generates, as a stable key with structured params. It stands next to the
+ * English field it phrases (for example `title_text` next to `title`). A client renders it from
+ * its dictionary (@netpulse/i18n, namespace "texts") and shows the English field when the text is
+ * absent or null, or when it does not know the key or a nested key.
+ */
+export interface LocalizedText {
+  key: string;
+  params: Record<string, LocalizedTextParam>;
+}
+
+// ---------------------------------------------------------------------------
 // Public: overview (GET /api/v1/overview)
 // ---------------------------------------------------------------------------
 
@@ -197,7 +219,7 @@ export interface TimeseriesResponse {
   resolution: Resolution;
   series: Series[];
   /** Incidents overlapping the range, for chart annotations. */
-  annotations: { incident_id: string; public_id: string; title: string; severity: Severity; from: string; to: string | null }[];
+  annotations: { incident_id: string; public_id: string; title: string; title_text?: LocalizedText | null; severity: Severity; from: string; to: string | null }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -251,6 +273,8 @@ export interface GlobeIncident {
   id: string;
   public_id: string;
   title: string;
+  /** `title` as a key with params. Absent or null: show `title`. */
+  title_text?: LocalizedText | null;
   severity: Severity;
   status: IncidentStatus;
   countries: string[];
@@ -314,10 +338,14 @@ export interface IncidentSummary {
   nodes_affected: number;
   nodes_observing: number;
   asns_affected: number;
+  /** `title` as a key with params. Absent or null: show `title`. */
+  title_text?: LocalizedText | null;
 }
 
 export interface IncidentDetail extends IncidentSummary {
   summary: string;
+  /** `summary` as a key with params. Absent or null: show `summary`. */
+  summary_text?: LocalizedText | null;
   detected_at: string;
   confirmed_at: string | null;
   analysis: {
@@ -329,6 +357,12 @@ export interface IncidentDetail extends IncidentSummary {
     confirmed_cause: string | null;
     /** Why the engine opened the incident, rule by rule. */
     explanation: string[];
+    /**
+     * `observations` and `hypotheses` as keys with params, entry by entry: the same length, null
+     * where an entry has none. Absent: show the English lists. `explanation` has no key form.
+     */
+    observations_text?: (LocalizedText | null)[];
+    hypotheses_text?: (LocalizedText | null)[];
   };
   timeline: IncidentEvent[];
   evidence: IncidentEvidence[];
@@ -363,6 +397,8 @@ export interface RoutingEventSummary {
   origin_name: string | null;
   previous_origin_asn: number | null;
   summary: string;
+  /** `summary` as a key with params. Absent or null: show `summary`. */
+  summary_text?: LocalizedText | null;
   severity: Severity;
   /** Routing anomalies are suspicions until confirmed. */
   suspected: boolean;
