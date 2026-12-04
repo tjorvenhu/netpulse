@@ -57,12 +57,13 @@ export const join: typeof en = {
       beta: 'Beta',
       canary: 'Canary',
     },
-    channelHint: 'Stabil, außer Sie wollen neue Versionen testen.',
+    channelHint: 'Der Agent meldet seinen Kanal an die Plattform. Er aktualisiert sich nicht selbst.',
     token: 'Anmeldetoken',
     tokenHint: 'Nur nötig, wo die Betreiber einen verlangen. Sonst leer lassen.',
     tokenInvalid: 'Ein Token enthält nur Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich.',
     paused: 'Pausiert starten',
-    pausedHint: 'Der Knoten sendet nur Heartbeats und misst nichts, bis Sie ihn in Ihrem Konto fortsetzen.',
+    pausedHint:
+      'Der Knoten sendet nur Heartbeats und misst nichts. Diese Pause gilt lokal: Weder die Plattform noch Ihr Konto kann sie aufheben. Zum Messen entfernen Sie NETPULSE_PAUSED aus /etc/netpulse/agent.conf und starten den Dienst neu.',
     readFirst: 'Herunterladen, lesen, installieren',
     readFirstHint: 'Empfohlen. Das Skript ist kurz. Lesen Sie es, bevor Sie es als root ausführen.',
     oneLine: 'In einer Zeile',
@@ -96,6 +97,7 @@ export const join: typeof en = {
     noPrivileged: 'Der Container braucht eine Fähigkeit, NET_RAW. Starten Sie ihn nie mit --privileged.',
   },
   facts: {
+    title: 'Versionen',
     version: 'Aktuelle Agent-Version',
     channels: 'Release-Kanäle',
     noRelease: 'Noch kein Release veröffentlicht',

@@ -56,12 +56,13 @@ export const join = {
       beta: 'Beta',
       canary: 'Canary',
     },
-    channelHint: 'Stable unless you want to test new versions.',
+    channelHint: 'The agent reports its channel to the platform. It does not update itself.',
     token: 'Enrollment token',
     tokenHint: 'Only needed where the operators require one. Leave empty otherwise.',
     tokenInvalid: 'A token contains only letters, digits, dot, hyphen and underscore.',
     paused: 'Start paused',
-    pausedHint: 'The node sends heartbeats only and measures nothing until you resume it in your account.',
+    pausedHint:
+      'The node sends heartbeats only and measures nothing. This pause is local: neither the platform nor your account can lift it. To start measuring, remove NETPULSE_PAUSED from /etc/netpulse/agent.conf and restart the service.',
     readFirst: 'Download, read, install',
     readFirstHint: 'Recommended. The script is short. Read it before you run it as root.',
     oneLine: 'In one line',
@@ -95,6 +96,7 @@ export const join = {
     noPrivileged: 'The container needs one capability, NET_RAW. Never run it with --privileged.',
   },
   facts: {
+    title: 'Releases',
     version: 'Current agent version',
     channels: 'Release channels',
     noRelease: 'No release published yet',
