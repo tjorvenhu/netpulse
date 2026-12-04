@@ -7,7 +7,7 @@
 # release workflow: CGO_ENABLED=0, -trimpath, -buildvcs=false, the same
 # -ldflags with fixed values.
 #
-#   .github/scripts/reproducible-agent.sh                 linux/amd64 linux/arm64 linux/arm
+#   .github/scripts/reproducible-agent.sh                 linux/amd64 linux/arm64 linux/arm windows/amd64 windows/arm64
 #   TARGETS="linux/amd64" .github/scripts/reproducible-agent.sh
 #
 # Go writes no timestamps into a binary, so SOURCE_DATE_EPOCH does not change
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-targets="${TARGETS:-linux/amd64 linux/arm64 linux/arm}"
+targets="${TARGETS:-linux/amd64 linux/arm64 linux/arm windows/amd64 windows/arm64}"
 ldflags="-s -w -X main.version=0.0.0-repro -X main.commit=0000000 -X main.releaseKeys=${REPRO_RELEASE_KEYS:-} -X main.updateHosts=github.com"
 
 export CGO_ENABLED=0 GOWORK=off GOFLAGS=-mod=readonly GOTOOLCHAIN=local
