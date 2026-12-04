@@ -69,6 +69,10 @@ type Config struct {
 	// GeoIP holds the NETPULSE_GEOIP_*, NETPULSE_MAXMIND_*, NETPULSE_IPINFO_*,
 	// NETPULSE_RIPESTAT_* and NETPULSE_PEERINGDB_API_KEY settings.
 	GeoIP geoip.Config
+	// GeoIPFixedFile names a JSON table of prefixes with location and network
+	// that is asked before the databases (private measurement networks, the
+	// end-to-end environment). See geoip.FixedEntry.
+	GeoIPFixedFile string
 	// DataDir is the one directory the server writes files to (location
 	// databases, cached downloads of external sources).
 	DataDir string
@@ -170,6 +174,7 @@ func Load(getenv func(string) string) (*Config, error) {
 
 		PublicEnrollment: l.boolean("NETPULSE_PUBLIC_ENROLLMENT", false),
 		DataDir:          l.str("NETPULSE_DATA_DIR", "data"),
+		GeoIPFixedFile:   l.str("NETPULSE_GEOIP_FIXED_FILE", ""),
 		DiscoverySync:    l.boolean("NETPULSE_DISCOVERY_SYNC", true),
 		SMTP: SMTP{
 			Addr:        l.str("NETPULSE_SMTP_ADDR", ""),
