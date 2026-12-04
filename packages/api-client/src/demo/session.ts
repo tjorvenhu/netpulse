@@ -37,43 +37,48 @@ import { DAY, HOUR, iso, MINUTE, rngFor } from './rng';
 
 const MAX_AGE_SEC = 8 * 3600;
 
+/** The permissions of the role administrator, as backend/internal/auth/rbac.go grants them. */
 export const ADMIN_PERMISSIONS: readonly string[] = [
   'nodes.read',
   'nodes.write',
+  'groups.write',
   'targets.read',
+  'targets.write',
   'targets.review',
+  'blocklist.write',
   'plans.read',
   'plans.write',
-  'incidents.read',
-  'incidents.write',
-  'community.read',
-  'community.write',
-  'settings.read',
-  'users.read',
-  'audit.read',
-  'releases.read',
-  'system.read',
-];
-
-/**
- * Permissions of the operations area that the demo administrator holds as well, after the role
- * matrix of the server (backend/internal/auth/rbac.go). The emergency stop reset is not one of
- * them: it belongs to super administrators.
- */
-export const OPS_PERMISSIONS: readonly string[] = [
   'measurements.read',
-  'coverage.read',
-  'enrollment.read',
-  'groups.write',
-  'targets.write',
-  'blocklist.write',
   'scheduler.run',
   'scheduler.emergency_stop',
   'jobs.write',
   'campaigns.write',
+  'incidents.read',
+  'incidents.write',
+  'routing.read',
+  'routing.write',
+  'coverage.read',
   'discovery.sync',
-  'policies.write',
+  'reports.write',
+  'community.read',
+  'community.write',
+  'settings.read',
+  'settings.write',
+  'users.read',
+  'users.write',
+  'audit.read',
+  'releases.read',
+  'releases.write',
+  'notifications.read',
+  'notifications.write',
+  'apikeys.read',
+  'apikeys.write',
+  'enrollment.read',
   'enrollment.write',
+  'policies.write',
+  'storage.write',
+  'views.write',
+  'system.read',
 ];
 
 const WEB_PERMISSIONS: readonly string[] = ['me.read', 'me.write', 'nodes.own'];
@@ -142,7 +147,7 @@ function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): 
       mfa_enabled: admin || webMfaEnabled(ctx.options),
     },
     mfa_verified: mfaVerified,
-    permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS, ...OPS_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
+    permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
     expires_at: iso(ctx.now + 8 * HOUR),
   };
 }

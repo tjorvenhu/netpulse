@@ -156,6 +156,13 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
   `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
   `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.
+- Admin, notifications: `POST /notifications/channels/{id}/test` (`notifications.write`) sends the test
+  message of a platform channel at once and answers `ChannelTestResult` (`{sent, error, channel}`). A
+  refused message is `sent: false` with the reason, not an error status. A platform channel is verified
+  by its first accepted test message; before that the notifier sends it nothing. `503` in a process
+  without the role `notify`.
+- Admin overview: `pipeline.rejected_1h` and `pipeline.duplicates_1h` are `null` instead of `0`,
+  like in `GET /pipeline`: no table records what the ingest refused or dropped as a duplicate.
 - `POST /users` invites: the account is created without a password and a link to set one is mailed.
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with

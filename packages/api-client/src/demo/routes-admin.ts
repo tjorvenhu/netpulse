@@ -1809,8 +1809,8 @@ export function overview(ctx: Ctx): Reply<AdminOverview> {
       pipeline: {
         queue_depth: numberOrNull(pipeline.queue_depth),
         ingest_lag_sec: numberOrNull(pipeline.ingest_lag_sec),
-        rejected_1h: numberOrNull(pipeline.rejected_last_hour) ?? 0,
-        duplicates_1h: numberOrNull(pipeline.duplicates_last_hour) ?? 0,
+        rejected_1h: numberOrNull(pipeline.rejected_last_hour),
+        duplicates_1h: numberOrNull(pipeline.duplicates_last_hour),
       },
       storage: {
         postgres_bytes: numberOrNull(storage.postgres_bytes),
@@ -1881,7 +1881,6 @@ export function health(ctx: Ctx): Reply<SystemHealth> {
       metrics: {
         results_per_sec: numberOrNull(pipeline.results_per_sec),
         lag_sec: numberOrNull(pipeline.ingest_lag_sec),
-        queue_depth: numberOrNull(pipeline.queue_depth),
       },
       checked_at: checkedAt,
     },
@@ -1950,12 +1949,8 @@ export function health(ctx: Ctx): Reply<SystemHealth> {
       name: 'NATS JetStream',
       state: ok,
       detail: '',
-      metrics: {
-        streams: 5,
-        consumers: 9,
-        messages_pending: numberOrNull(pipeline.queue_depth),
-        slow_consumers: 0,
-      },
+      // The server pings the bus and reports no figures of its own.
+      metrics: {},
       checked_at: checkedAt,
     },
   ];

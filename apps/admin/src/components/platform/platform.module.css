@@ -1,0 +1,131 @@
+/* Releases, rollouts, pipeline, queues, storage and logs. */
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-1);
+  white-space: nowrap;
+}
+
+.state svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.ok {
+  color: var(--np-ok);
+}
+
+.warn {
+  color: var(--np-warn);
+}
+
+.crit {
+  color: var(--np-crit);
+}
+
+.info {
+  color: var(--np-info);
+}
+
+.muted {
+  color: var(--np-text-3);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--np-space-5);
+}
+
+.artifact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+  padding: var(--np-space-3);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-sm);
+}
+
+.artifactHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.artifactList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifactItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-1);
+  padding-bottom: var(--np-space-3);
+  border-bottom: 1px solid var(--np-line);
+  font-size: var(--np-text-sm);
+}
+
+.artifactItem:last-child {
+  border-bottom: 0;
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.prose {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--np-text-2);
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-5);
+}
+
+.drawerTitle {
+  margin: 0;
+  font-size: var(--np-text-sm);
+  font-weight: var(--np-weight-semibold);
+  color: var(--np-text);
+}
+
+.message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+.nodeField {
+  width: min(100%, 280px);
+}
+
+/* One line in a table cell: rows have a fixed height. */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

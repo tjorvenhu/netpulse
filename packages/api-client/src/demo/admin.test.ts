@@ -368,7 +368,7 @@ describe('records and documents', () => {
   it('searches, sorts and pages a record list', async () => {
     const logs = await client.admin.records('audit-logs', { limit: 20, sort: '-at' });
     expect(logs.data).toHaveLength(20);
-    expect(logs.page?.total).toBe(120);
+    expect(logs.page?.total).toBeNull(); // listAudit in manage/keys.go counts nothing
     expect(logs.page?.next_cursor).not.toBeNull();
     const times = logs.data.map((row) => String(row.at));
     expect(times).toEqual([...times].sort().reverse());
@@ -393,9 +393,10 @@ describe('records and documents', () => {
     expect(registrations.every((row) => pending.has(row.id))).toBe(true);
 
     const overview = (await client.admin.overview()).data;
-    const storage = (await client.admin.document('storage')).data;
-    expect(overview.storage.clickhouse_bytes).toBe(storage.clickhouse_bytes);
-    const pipeline = (await client.admin.document('pipeline')).data;
+    const storage = (await client.admin.storage.get()).data;
+    expect(overview.storage.clickhouse_bytes).toBe(storage.clickhouse.bytes_on_disk);
+    expect(overview.storage.postgres_bytes).toBe(storage.postgres.database_bytes);
+    const pipeline = (await client.admin.pipeline()).data;
     expect(overview.pipeline.ingest_lag_sec).toBe(pipeline.ingest_lag_sec);
     const failing = overview.feeds.filter((feed) => feed.health !== 'ok');
     expect(failing).toHaveLength(1);

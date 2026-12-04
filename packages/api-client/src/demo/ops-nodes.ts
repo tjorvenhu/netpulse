@@ -376,6 +376,12 @@ function groupMembers(world: World, group: DemoGroup): AdminNode[] {
   return world.nodes.filter((node) => group.nodeIds.has(node.id));
 }
 
+/** A node group as rollouts see it: its name and members, or null once it is deleted. */
+export function demoGroupScope(world: World, now: number, id: string): { name: string; members: AdminNode[] } | null {
+  const group = nodeOps(world, now).groups.find((entry) => entry.id === id);
+  return group ? { name: group.name, members: groupMembers(world, group) } : null;
+}
+
 function toGroup(world: World, ops: NodeOps, group: DemoGroup): NodeGroup {
   return {
     id: group.id,

@@ -1,0 +1,103 @@
+/* Pages of the community administration. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--np-space-6);
+  align-items: start;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--np-space-4);
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1);
+}
+
+.line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2);
+}
+
+.flags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--np-space-2);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.message {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--np-text-sm);
+  color: var(--np-text);
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-6);
+  max-width: 720px;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: var(--np-space-2);
+  padding: 0;
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-semibold);
+  color: var(--np-text);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--np-space-4);
+}

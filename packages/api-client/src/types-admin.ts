@@ -170,10 +170,10 @@ export interface AdminNodeLive {
 }
 
 export interface AdminPipelineSummary {
-  duplicates_1h: number;
+  duplicates_1h: number | null;
   ingest_lag_sec: number | null;
   queue_depth: number | null;
-  rejected_1h: number;
+  rejected_1h: number | null;
 }
 
 export interface AdminRoutingEvent {
@@ -414,6 +414,12 @@ export interface ChannelPatch {
   config: ChannelConfig | null;
   enabled: boolean | null;
   name: string | null;
+}
+
+export interface ChannelTestResult {
+  channel: ManageChannel;
+  error: string;
+  sent: boolean;
 }
 
 export interface ClickHouseStorage {

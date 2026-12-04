@@ -1030,7 +1030,9 @@ components:
     AdminPipelineSummary:
       properties:
         duplicates_1h:
-          type: integer
+          type:
+            - integer
+            - "null"
         ingest_lag_sec:
           type:
             - integer
@@ -1040,7 +1042,9 @@ components:
             - integer
             - "null"
         rejected_1h:
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - duplicates_1h
         - ingest_lag_sec
@@ -1986,6 +1990,19 @@ components:
         - config
         - enabled
         - name
+      type: object
+    ChannelTestResult:
+      properties:
+        channel:
+          $ref: '#/components/schemas/ManageChannel'
+        error:
+          type: string
+        sent:
+          type: boolean
+      required:
+        - channel
+        - error
+        - sent
       type: object
     ClickHouseStorage:
       properties:
@@ -12937,6 +12954,64 @@ paths:
       tags:
         - Notifications
       x-auth: permission
+      x-permission: notifications.write
+  /api/admin/v1/notifications/channels/{id}/test:
+    post:
+      operationId: post_api_admin_v1_notifications_channels_by_id_test
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelTestResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The component this route depends on is not connected (unavailable)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Send a test message to a platform channel now (a channel verified by test becomes verified)
+      tags:
+        - Notifications
+      x-auth: permission
+      x-needs: ChannelTester
       x-permission: notifications.write
   /api/admin/v1/notifications/deliveries:
     get:

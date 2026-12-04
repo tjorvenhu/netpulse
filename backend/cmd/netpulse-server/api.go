@@ -102,6 +102,11 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	if a.discovery != nil {
 		deps.Discovery = discoverySyncer{a.discovery}
 	}
+	// Only a process with the role notify has the engine. Elsewhere the test
+	// route of a channel answers 503.
+	if a.notify != nil {
+		deps.ChannelTester = a.notify
+	}
 	a.wirePlanner(&deps)
 	adm := adminapi.New(deps)
 

@@ -5,6 +5,11 @@ import { opsNodes } from './ops-nodes';
 import { opsPlanning } from './ops-planning';
 import { opsTargets } from './ops-targets';
 import { nav, routes } from './routes';
+import { accounts } from './accounts';
+import { community } from './community';
+import { intel } from './intel';
+import { platform } from './platform';
+import { work } from './work';
 
 export const de = {
   nav,
@@ -24,4 +29,9 @@ export const de = {
   opsNodes,
   opsPlanning,
   opsTargets,
+  work,
+  intel,
+  platform,
+  community,
+  accounts,
 };

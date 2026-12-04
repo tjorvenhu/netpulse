@@ -121,6 +121,9 @@ export interface Reply<T = unknown> {
 }
 
 export type Handler = (ctx: Ctx) => Reply;
+
+/** One route of a demo module: method, path pattern with :params, handler. */
+export type DemoRoute = [method: HttpMethod, pattern: string, handler: Handler];
 export type TextHandler = (ctx: Ctx) => string;
 
 export function param(ctx: Ctx, name: string): string {

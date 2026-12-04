@@ -1,0 +1,48 @@
+/* Building blocks of the work pages: forms in dialogs and drawers, action rows, notes. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--np-space-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2);
+  align-items: center;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.cellActions {
+  display: inline-flex;
+  gap: var(--np-space-1);
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}

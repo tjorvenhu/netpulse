@@ -240,8 +240,10 @@ type AdminSchedulerSummary struct {
 type AdminPipelineSummary struct {
 	QueueDepth   *int64 `json:"queue_depth"`
 	IngestLagSec *int64 `json:"ingest_lag_sec"`
-	Rejected1h   int64  `json:"rejected_1h"`
-	Duplicates1h int64  `json:"duplicates_1h"`
+	// Rejected1h and Duplicates1h are null: no table records what the ingest
+	// refused or dropped as a duplicate.
+	Rejected1h   *int64 `json:"rejected_1h"`
+	Duplicates1h *int64 `json:"duplicates_1h"`
 }
 
 type AdminStorageSummary struct {

@@ -6,6 +6,10 @@
 import type { ApiRequest, HttpMethod, Transport } from '../transport';
 import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
+import { ACCOUNT_ROUTES } from './admin-accounts';
+import { COMMUNITY_ADMIN_ROUTES } from './admin-community';
+import { INTEL_ROUTES } from './admin-intel';
+import { PLATFORM_ROUTES } from './admin-platform';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
 import * as explore from './explore';
@@ -122,6 +126,11 @@ route('POST', `${ADMIN}/auth/login`, session.adminLogin);
 route('POST', `${ADMIN}/auth/mfa/verify`, session.adminMfaVerify);
 route('POST', `${ADMIN}/auth/logout`, session.adminLogout);
 route('GET', `${ADMIN}/session`, session.adminSession);
+
+// Admin API: typed modules. They stand before the older handlers below and win where both match.
+for (const [method, pattern, handler] of [...INTEL_ROUTES, ...PLATFORM_ROUTES, ...COMMUNITY_ADMIN_ROUTES, ...ACCOUNT_ROUTES]) {
+  route(method, pattern, handler);
+}
 
 // Admin API: overview, fleet, measurements.
 route('GET', `${ADMIN}/overview`, admin.overview);

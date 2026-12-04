@@ -5,6 +5,11 @@ import { opsNodes } from './ops-nodes';
 import { opsPlanning } from './ops-planning';
 import { opsTargets } from './ops-targets';
 import { nav, routes } from './routes';
+import { accounts } from './accounts';
+import { community } from './community';
+import { intel } from './intel';
+import { platform } from './platform';
+import { work } from './work';
 
 /**
  * Messages of the operations center. One export per namespace. A new page adds its namespace
@@ -28,4 +33,9 @@ export const en = {
   opsNodes,
   opsPlanning,
   opsTargets,
+  work,
+  intel,
+  platform,
+  community,
+  accounts,
 };

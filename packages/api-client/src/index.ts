@@ -8,6 +8,7 @@ import type { Envelope, Problem } from './types';
 export * from './types';
 export * from './types-additions';
 export type * from './types-community';
+export type * from './types-admin-ops';
 export type * from './types-ops';
 export * from './client-ops';
 /**
@@ -29,6 +30,7 @@ export type {
   TOTPSetup,
 } from './types-public';
 export * from './client';
+export * from './client-admin-ops';
 export * from './errors';
 export * from './transport';
 export * from './stream';
