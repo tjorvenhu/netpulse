@@ -358,6 +358,16 @@
     "level",
     "nodes_reporting"
   ],
+  "CreatedOperatorToken": [
+    "created_at",
+    "expires_at",
+    "id",
+    "last_used_at",
+    "name",
+    "prefix",
+    "revoked_at",
+    "token"
+  ],
   "Envelope": [
     "data",
     "meta",
@@ -665,6 +675,19 @@
     "kind",
     "message",
     "severity"
+  ],
+  "OperatorToken": [
+    "created_at",
+    "expires_at",
+    "id",
+    "last_used_at",
+    "name",
+    "prefix",
+    "revoked_at"
+  ],
+  "OperatorTokenCreate": [
+    "expires_in_days",
+    "name"
   ],
   "Overview": [
     "incidents",

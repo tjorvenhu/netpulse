@@ -62,6 +62,7 @@ erDiagram
   users ||--o{ webauthn_challenges : answers
   users ||--o{ user_tokens : receives
   users ||--o{ api_keys : owns
+  users ||--o{ operator_tokens : creates
   users ||--o{ organization_members : joins
   organizations ||--o{ organization_members : has
   organizations ||--o{ organization_invitations : invites
@@ -109,6 +110,14 @@ erDiagram
     text prefix UK
     bytea key_hash UK
     int rate_limit_per_min
+    timestamptz revoked_at
+  }
+  operator_tokens {
+    uuid id PK
+    uuid user_id FK
+    text prefix UK
+    bytea token_hash UK
+    timestamptz expires_at
     timestamptz revoked_at
   }
   audit_logs {

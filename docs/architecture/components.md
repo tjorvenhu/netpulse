@@ -259,7 +259,7 @@ derived from that. The package never writes to `nodes` directly and never reads 
 |---|---|
 | Code | `backend/internal/publicapi`, `backend/internal/auth`, `backend/internal/httpx` |
 | Role | `api` |
-| Owns | `users`, `sessions`, `user_tokens`, `api_keys`, `webauthn_credentials` and `webauthn_challenges` (passkeys, `passkeys.go`). Organizations (`organizations`, `organization_members`, `organization_invitations`) are managed by `backend/internal/publicapi/account` and `backend/internal/adminapi/manage`, with the shared rules in `backend/internal/organizations` |
+| Owns | `users`, `sessions`, `user_tokens`, `api_keys`, `operator_tokens` (read-only MCP access, served by `backend/internal/adminapi/mcp`), `webauthn_credentials` and `webauthn_challenges` (passkeys, `passkeys.go`). Organizations (`organizations`, `organization_members`, `organization_invitations`) are managed by `backend/internal/publicapi/account` and `backend/internal/adminapi/manage`, with the shared rules in `backend/internal/organizations` |
 | HTTP | `/api/v1/*`, OpenAPI at `/api/v1/openapi.json` |
 
 Anonymous read access to aggregated data, optional API keys with their own rate limit, session

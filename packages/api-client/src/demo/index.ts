@@ -16,6 +16,7 @@ import { PLATFORM_ROUTES } from './admin-platform';
 import { QueryReader, unknownRoute, type Ctx, type Handler, type TextHandler } from './http';
 import { document, DOCUMENT_RESOURCES, RECORD_RESOURCES, records } from './records';
 import * as explore from './explore';
+import { OPERATOR_TOKEN_ROUTES } from './operator-tokens';
 import { OPS_NODES_ROUTES } from './ops-nodes';
 import { OPS_PLANNING_ROUTES } from './ops-planning';
 import { OPS_TARGETS_ROUTES } from './ops-targets';
@@ -143,7 +144,13 @@ route('POST', `${ADMIN}/auth/mfa/enable`, session.adminMfaEnable);
 route('POST', `${ADMIN}/auth/mfa/recovery-codes`, session.adminMfaRecoveryCodes);
 
 // Admin API: typed modules. They stand before the older handlers below and win where both match.
-for (const [method, pattern, handler] of [...INTEL_ROUTES, ...PLATFORM_ROUTES, ...COMMUNITY_ADMIN_ROUTES, ...ACCOUNT_ROUTES]) {
+for (const [method, pattern, handler] of [
+  ...INTEL_ROUTES,
+  ...PLATFORM_ROUTES,
+  ...COMMUNITY_ADMIN_ROUTES,
+  ...ACCOUNT_ROUTES,
+  ...OPERATOR_TOKEN_ROUTES,
+]) {
   route(method, pattern, handler);
 }
 

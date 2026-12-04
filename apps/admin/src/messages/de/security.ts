@@ -1,4 +1,4 @@
-/** Sicherheit des eigenen Kontos: zweite Faktoren und Passkeys. */
+/** Sicherheit des eigenen Kontos: zweite Faktoren, Passkeys und Zugangstoken für KI-Assistenten. */
 export const security = {
   password: 'Passwort',
   passwordHint: 'Das Passwort Ihres Kontos.',
@@ -119,5 +119,44 @@ export const security = {
     label: 'Wiederherstellungscodes',
     done: 'Codes sind gespeichert',
     file: 'Wiederherstellungscodes Ihres Kontos bei {brand}, angelegt am {date}. Jeder Code gilt einmal.',
+  },
+  tokens: {
+    title: 'Zugangstoken für KI-Assistenten',
+    text: 'Ein KI-Assistent wie Claude Code liest über MCP, mit den Leserechten Ihres Kontos.',
+    columns: {
+      name: 'Name',
+      prefix: 'Präfix',
+      created: 'Angelegt',
+      lastUsed: 'Zuletzt genutzt',
+      expires: 'Läuft ab',
+      state: 'Zustand',
+    },
+    state: { active: 'Aktiv', expired: 'Abgelaufen', revoked: 'Widerrufen' },
+    empty: 'Noch keine Zugangstoken',
+    emptyText: 'Ein Token liest nur. Es kann nichts ändern.',
+    create: 'Token anlegen',
+    createTitle: 'Zugangstoken anlegen',
+    createText:
+      'Das Token liest nur, mit den Rechten Ihres Kontos. Es läuft nach der gewählten Zeit ab. Sie können es jederzeit widerrufen.',
+    name: 'Name',
+    nameHint: 'Bis zu 80 Zeichen, zum Beispiel das Gerät oder der Assistent.',
+    validity: 'Gültig für',
+    validityHint: 'Danach funktioniert das Token nicht mehr.',
+    days: '{count, plural, one {# Tag} other {# Tage}}',
+    created: 'Token angelegt',
+    secretTitle: 'Token {name}',
+    secretText: 'Das Token wird nur dieses eine Mal gezeigt. Kopieren Sie es jetzt.',
+    secretLabel: 'Zugangstoken',
+    commandText:
+      'Um diesen Server in Claude Code einzutragen, führen Sie diesen Befehl im Terminal aus.',
+    commandLabel: 'Befehl für Claude Code',
+    secretDone: 'Token gespeichert',
+    revoke: '{name} widerrufen',
+    revokeTitle: 'Token {name} widerrufen?',
+    revokeText:
+      'Das Token funktioniert ab sofort nicht mehr. Assistenten, die es nutzen, verlieren den Zugang.',
+    revokeSubmit: 'Widerrufen',
+    revoked: 'Token widerrufen',
+    failed: 'Das Token wurde nicht geändert',
   },
 };

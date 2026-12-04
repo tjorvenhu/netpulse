@@ -69,6 +69,22 @@ the full key once at creation. Stored as SHA-256 (`api_keys.key_hash`). Each key
 (default `read`), its own rate limit (default 120 requests per minute), an optional expiry and a
 revocation time. A key never grants more than the role of its owner.
 
+### Operator access tokens (MCP)
+
+Format `Authorization: Bearer npo_<prefix>_<secret>`, separate from the API keys. A signed-in
+staff account (analyst and above, with its second factor presented) creates them for itself in
+the Operations Center (`/security`). The full token is shown once and stored as SHA-256
+(`operator_tokens.token_hash`). Every token expires, 1 to 90 days after creation (default 30), and
+can be revoked; at most 10 are active per account. A token acts with the read permissions
+(`*.read`) of its owner's role only (`auth.Identity.ReadOnly`) and is accepted only by
+`POST /api/admin/v1/mcp`: the rest of the admin API reads sessions from the cookie and ignores the
+header. It is refused for a disabled, deleted or leaving account, a role below analyst, a pending
+password change, and an account whose role requires a second factor that it does not have.
+Creating and revoking are audited (`operator_token.create`, `operator_token.revoke`). What the
+endpoint returns leaves the installation to an AI service: it withholds addresses, host names,
+exact locations, names and owners of nodes and personal data at the source and masks addresses,
+emails, URLs and `host:port` in every answer (`../api/mcp.md`).
+
 ### Roles and permissions
 
 Roles are fixed (`users.role`). A session carries the permissions derived from its role
@@ -112,7 +128,7 @@ Rules:
 | Plan signatures | Ed25519 | controller keys | `controller_keys`, private key sealed | runbook below |
 | Release signatures | Ed25519 | release key | private: the GitHub Actions secret `NETPULSE_RELEASE_SIGNING_KEY` of the environment `release`, on no NetPulse server. Public: built into the agent, and `NETPULSE_RELEASE_KEY` on server and agent | runbook below |
 | Sealing of stored secrets | AES-256-GCM, random nonce per value, one version byte | derived from `NETPULSE_SECRET_KEY` with HKDF-SHA-256 and a purpose label | columns ending in `_enc` | `netpulse-server rekey`, runbook below |
-| Bearer secrets (sessions, API keys, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
+| Bearer secrets (sessions, API keys, operator access tokens, enrollment tokens, claim codes, email tokens) | SHA-256 of a random value | none | columns ending in `_hash` | by reissuing |
 | Passwords | argon2id | none | `users.password_hash` | on password change |
 | Transport | TLS, terminated at the reverse proxy | certificate of the deployment | reverse proxy | by the proxy (ACME) |
 | Body integrity of agent requests | SHA-256 inside the signed message | none | not stored | not applicable |
@@ -633,6 +649,8 @@ defaults.
 | Public API, anonymous | 600 requests per minute. Pages the website and the operations center render on the server count for the visitor: they pass on `X-Forwarded-For`, believed from `NETPULSE_TRUSTED_PROXIES` only | source address | config (`NETPULSE_PUBLIC_RATE_PER_MIN`) |
 | Explore (`GET /measurements`), anonymous | a sixth of the anonymous limit (100 per minute) on top of the general limit | source address | code |
 | Public API with key | 120 requests per minute | key | schema |
+| MCP endpoint (`POST /api/admin/v1/mcp`) | 120 requests per minute | operator access token | code (`mcp.RatePerTokenPerMin`) |
+| MCP endpoint, before the token is checked | 300 requests per minute | source address | code (`mcp.RatePerAddrPerMin`) |
 | Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
 | Server-sent event streams | 6 at the same time | source address | code (`sse.Options.MaxPerIP`) |
 | Login | 10 per minute per address, lockout after 8 failures in a row per account | address, account | code |
@@ -662,7 +680,7 @@ from the proxy and shares one bucket, or clients can fake the header.
 
 | Topic | Rule |
 |---|---|
-| What is logged | every mutation through the admin API, every node action, sign-ins and failed sign-ins of admin sessions, changes of role, second factor and API keys, enrollment token use, emergency stop and resume, key rotation, retention changes, moderation actions, manual awards |
+| What is logged | every mutation through the admin API, every node action, sign-ins and failed sign-ins of admin sessions, changes of role, second factor, API keys and operator access tokens, enrollment token use, emergency stop and resume, key rotation, retention changes, moderation actions, manual awards |
 | How | one row in `audit_logs`, written in the same transaction as the change. If the entry cannot be written, the change does not happen |
 | Fields | time, actor type (`user`, `api_key`, `system`, `node`), actor ID and label, action as `entity.verb` (for example `node.quarantine`, `target.approve`), entity type and ID, source address, details |
 | Details | old and new value of what changed, and the reason the actor gave. Never secrets, tokens, passwords or full keys. Key material appears as a fingerprint |

@@ -100,7 +100,7 @@ flowchart TB
 
 | ID | Boundary | Crossing it |
 |---|---|---|
-| B1 | Internet to public and admin API | HTTP requests, cookies, API keys |
+| B1 | Internet to public and admin API | HTTP requests, cookies, API keys, operator access tokens (MCP) |
 | B2 | Agent to controller | signed requests, signed plans, unsigned responses |
 | B3 | Agent to targets | measurement traffic out, hostile responses in |
 | B4 | Agent to its own host and local network | must not be crossed at all |
@@ -207,6 +207,7 @@ name without a dot.
 | B1-8 | Injection into exports and feeds | T | formulas executed in a spreadsheet, broken feeds, mass mentions in chat channels | CSV exports (`/nodes/export.csv`, Explore with `Accept: text/csv`) prefix cells that start with `=`, `+`, `-`, `@`, tab or carriage return with `'` (`csvText` in `backend/internal/adminapi/nodes.go`, `csvSafe` in `backend/internal/publicapi/explore.go`). The feeds are written with `encoding/xml`. Notification templates escape per channel format, and Discord messages go out with empty `allowed_mentions` (`backend/internal/notify/send.go`) | tests exist for the Explore CSV (`publicapi/api_test.go`) and for the Discord and Slack escaping (`notify/channels_test.go`), not for every format |
 | B1-9 | Log injection | T, R | forged log lines, misleading operators | `log/slog` with the JSON handler: values are JSON strings, line breaks and control characters are escaped. Agent supplied text is length limited before logging | a log viewer that renders values as HTML would reintroduce B1-7 |
 | B1-10 | Scraping and enumeration | I | bulk collection of whatever is public | rate limits. Aggregation (B8). Identical answers for unknown and private handles | public data is public |
+| B1-11 | Operator access token (MCP) stolen or misused, or the AI service it feeds learns private data | I, E | an attacker or the AI provider reads the operations center | the token only reads: it holds the `*.read` permissions of its owner and is accepted only by `POST /api/admin/v1/mcp`, every other admin route ignores it. Mandatory expiry (at most 90 days), revocation, SHA-256 storage, shown once, rate limit per token, `Origin` check against DNS rebinding, refusal when the owner is disabled or lacks a required second factor. Creating and revoking are audited. Answers are picked field by field and pass a last mask for addresses, emails, URLs and `host:port`, so node addresses, host names, exact locations, node names and owners and personal data do not reach the AI service (`../api/mcp.md`) | reads through a token are not audited, only `last_used_at` is kept. The token holder sees everything the owner may read, incident texts and target names included. A host name without a port inside free text is not masked |
 
 Sources of untrusted strings (B1-7):
 

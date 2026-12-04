@@ -951,6 +951,17 @@ export interface CreatedAPIKey {
   user_id: string | null;
 }
 
+export interface CreatedOperatorToken {
+  created_at: string;
+  expires_at: string;
+  id: string;
+  last_used_at: string | null;
+  name: string;
+  prefix: string;
+  revoked_at: string | null;
+  token: string;
+}
+
 export interface DeleteAccountRequest {
   challenge_id?: string;
   code?: string;
@@ -2040,6 +2051,21 @@ export interface ObservedReporting {
   networks: number;
   nodes: number;
   window_min: number;
+}
+
+export interface OperatorToken {
+  created_at: string;
+  expires_at: string;
+  id: string;
+  last_used_at: string | null;
+  name: string;
+  prefix: string;
+  revoked_at: string | null;
+}
+
+export interface OperatorTokenCreate {
+  expires_in_days: number;
+  name: string;
 }
 
 export interface Organization {
@@ -3434,6 +3460,9 @@ export interface OperationResponses {
   "POST /api/admin/v1/notifications/rules": ManageRule;
   "DELETE /api/admin/v1/notifications/rules/{id}": void;
   "PATCH /api/admin/v1/notifications/rules/{id}": ManageRule;
+  "GET /api/admin/v1/operator-tokens": OperatorToken[];
+  "POST /api/admin/v1/operator-tokens": CreatedOperatorToken;
+  "DELETE /api/admin/v1/operator-tokens/{id}": void;
   "GET /api/admin/v1/organizations": AdminOrganization[];
   "DELETE /api/admin/v1/organizations/{id}": void;
   "GET /api/admin/v1/organizations/{id}": AdminOrganizationDetail;
@@ -3653,6 +3682,7 @@ export interface OperationBodies {
   "PATCH /api/admin/v1/notifications/channels/{id}": ChannelPatch;
   "POST /api/admin/v1/notifications/rules": RuleCreate;
   "PATCH /api/admin/v1/notifications/rules/{id}": RulePatch;
+  "POST /api/admin/v1/operator-tokens": OperatorTokenCreate;
   "DELETE /api/admin/v1/organizations/{id}": AdminOrganizationDelete;
   "PATCH /api/admin/v1/organizations/{id}": AdminOrganizationPatch;
   "POST /api/admin/v1/plans": PlanInput;
@@ -3813,6 +3843,9 @@ export interface OperationQueries {
   "POST /api/admin/v1/notifications/rules": never;
   "DELETE /api/admin/v1/notifications/rules/{id}": never;
   "PATCH /api/admin/v1/notifications/rules/{id}": never;
+  "GET /api/admin/v1/operator-tokens": never;
+  "POST /api/admin/v1/operator-tokens": never;
+  "DELETE /api/admin/v1/operator-tokens/{id}": never;
   "GET /api/admin/v1/organizations": "cursor" | "kind" | "limit" | "q" | "sort" | "status";
   "DELETE /api/admin/v1/organizations/{id}": never;
   "GET /api/admin/v1/organizations/{id}": never;

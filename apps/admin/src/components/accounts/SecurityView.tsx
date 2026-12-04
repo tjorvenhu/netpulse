@@ -4,7 +4,13 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { passkeysSupported, type Envelope, type MFAStatus, type Passkey } from '@netpulse/api-client';
+import {
+  passkeysSupported,
+  type Envelope,
+  type MFAStatus,
+  type OperatorToken,
+  type Passkey,
+} from '@netpulse/api-client';
 import { useApiClient, useQuery } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -36,6 +42,7 @@ import {
   RenewCodesDialog,
 } from './OwnAccount';
 import ownStyles from './ownAccount.module.css';
+import { OperatorTokens } from './OperatorTokens';
 import { Mark } from './parts';
 
 const noSubscription = () => () => {};
@@ -45,16 +52,25 @@ const NAME_MAX = 60;
 
 export interface SecurityViewProps {
   brandName: string;
+  /** Base of the MCP endpoint in the command for Claude Code. */
+  adminUrl: string;
   initialStatus: Envelope<MFAStatus> | undefined;
   initialPasskeys: Envelope<Passkey[]> | undefined;
+  initialTokens: Envelope<OperatorToken[]> | undefined;
 }
 
 /**
  * Password and second factors of the signed-in operator: the overview of /auth/mfa, the
- * authenticator app and the passkeys, with add, rename and delete. Every operator sees this
- * page for the own account.
+ * authenticator app and the passkeys, with add, rename and delete, then the access tokens for
+ * AI assistants. Every operator sees this page for the own account.
  */
-export function SecurityView({ brandName, initialStatus, initialPasskeys }: SecurityViewProps) {
+export function SecurityView({
+  brandName,
+  adminUrl,
+  initialStatus,
+  initialPasskeys,
+  initialTokens,
+}: SecurityViewProps) {
   const t = useT();
   const router = useRouter();
   const factors = useQuery<MFAStatus>(
@@ -306,6 +322,8 @@ export function SecurityView({ brandName, initialStatus, initialPasskeys }: Secu
           />
         </div>
       </Section>
+
+      <OperatorTokens adminUrl={adminUrl} initial={initialTokens} />
 
       {canAdd ? (
         <AddPasskeyDialog

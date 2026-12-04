@@ -134,6 +134,7 @@ async function walk(client: Client): Promise<void> {
   await adm.auth.session();
   await adm.auth.mfaStatus();
   await adm.auth.passkeys.list();
+  await adm.operatorTokens.list();
   const adminOrgs = await adm.organizations.list();
   await adm.organizations.get(adminOrgs.data[0]?.id ?? '');
   await adm.overview();

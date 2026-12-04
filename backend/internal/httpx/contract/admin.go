@@ -503,3 +503,29 @@ type CellActivity struct {
 type StreamHeartbeat struct {
 	At Time `json:"at"`
 }
+
+// OperatorToken is an operator access token of the signed-in account (GET
+// /api/admin/v1/operator-tokens). The secret is not part of it.
+type OperatorToken struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Prefix     string `json:"prefix"`
+	CreatedAt  Time   `json:"created_at"`
+	LastUsedAt *Time  `json:"last_used_at"`
+	ExpiresAt  Time   `json:"expires_at"`
+	RevokedAt  *Time  `json:"revoked_at"`
+}
+
+// CreatedOperatorToken is the answer of POST /api/admin/v1/operator-tokens.
+// Token is the only time the full token is shown.
+type CreatedOperatorToken struct {
+	OperatorToken
+	Token string `json:"token"`
+}
+
+// OperatorTokenCreate is the body of POST /api/admin/v1/operator-tokens.
+type OperatorTokenCreate struct {
+	Name string `json:"name"`
+	// ExpiresInDays is 1 to 90, 30 when absent or 0.
+	ExpiresInDays int `json:"expires_in_days"`
+}

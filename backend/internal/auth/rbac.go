@@ -1,6 +1,9 @@
 package auth
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Role is an account role. Roles are ordered: each one includes the ones
 // before it.
@@ -137,6 +140,13 @@ func MinRole(permission string) (Role, bool) {
 func (r Role) Can(permission string) bool {
 	min, ok := permissionMinRole[permission]
 	return ok && r.AtLeast(min)
+}
+
+// IsReadPermission reports whether a permission only reads: its name ends
+// in ".read". views.write is not one, although analysts hold it.
+func IsReadPermission(permission string) bool {
+	_, known := permissionMinRole[permission]
+	return known && strings.HasSuffix(permission, ".read")
 }
 
 // PermissionsOf lists the permissions of a role, sorted.
