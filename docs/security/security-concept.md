@@ -368,7 +368,10 @@ install script, which embeds a copy in `backend/internal/installer`) differs fro
   release was staged and the agent wants to be started again (next section)
 - `RestartPreventExitStatus=2`: a configuration error is not restarted
 - `RestrictAddressFamilies=AF_INET AF_INET6` only. The agent does not list network interfaces
-- no `SystemCallFilter=` line
+- `SystemCallFilter=@system-service` and `SystemCallFilter=~@privileged` with
+  `SystemCallErrorNumber=EPERM`: a refused call is an error in the log, not a killed process.
+  `systemd-analyze verify` accepts the unit and `systemd-analyze security --offline=yes` rates it
+  1.5 (Debian trixie, 2026-12-04). Not yet run on a host under systemd
 - `MemoryHigh=192M` and `LimitNOFILE=8192` in addition to the limits above
 
 ### Agent updates

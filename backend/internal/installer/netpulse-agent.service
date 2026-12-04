@@ -74,6 +74,12 @@ RemoveIPC=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
+# System calls: the set systemd defines for ordinary services, without the
+# privileged ones. A refused call fails with EPERM instead of killing the
+# process, so it shows up in the log.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 # The agent speaks IPv4 and IPv6 and nothing else.
 RestrictAddressFamilies=AF_INET AF_INET6
 
