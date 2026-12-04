@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { AdminIncidentDetail } from '@netpulse/api-client';
 import { useApiClient } from '@netpulse/api-client/react';
 import { Select, Switch, Textarea, Input, useConfirm, useToast } from '@netpulse/ui';
 
 import { FormDialog } from '@/components/work/FormDialog';
+import { useKeepOpen } from '@/components/work/useKeepOpen';
 import workStyles from '@/components/work/work.module.css';
 import { useT } from '@/i18n/client';
 
@@ -19,26 +20,6 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called after the change was saved. */
   onDone: () => void;
-}
-
-/**
- * FormDialog closes when its action resolves. A cancelled confirmation resolves too, so the
- * dialogs below swallow that one close to keep what the operator typed.
- */
-function useKeepOpen(onOpenChange: (open: boolean) => void) {
-  const keep = useRef(false);
-  return {
-    keepOpen: () => {
-      keep.current = true;
-    },
-    changeOpen: (open: boolean) => {
-      if (!open && keep.current) {
-        keep.current = false;
-        return;
-      }
-      onOpenChange(open);
-    },
-  };
 }
 
 /** PATCH status and message. Closing the incident asks first. */

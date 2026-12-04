@@ -78,14 +78,47 @@ interface RetentionDef {
   def: number;
   min: number;
   max: number;
+  /** Member of the rollup chain: not kept longer than the next member. */
+  chain?: boolean;
+  /** 0 days removes the TTL. */
+  unlimited?: boolean;
+  /** A PostgreSQL table: the cleanup job applies the setting, no TTL is altered. */
+  postgres?: boolean;
 }
 
+/** retentionDefs of storage.go: the chain from the finest to the coarsest data, then the tables that stand alone. */
 const RETENTION: readonly RetentionDef[] = [
-  { key: 'retention.raw_days', table: 'measurements', def: 7, min: 1, max: 90 },
-  { key: 'retention.agg_1m_days', table: 'agg_1m', def: 30, min: 1, max: 365 },
-  { key: 'retention.agg_5m_days', table: 'agg_5m', def: 90, min: 1, max: 1095 },
-  { key: 'retention.agg_1h_days', table: 'agg_1h', def: 730, min: 30, max: 3650 },
+  { key: 'retention.raw_days', table: 'measurements', def: 7, min: 1, max: 90, chain: true },
+  { key: 'retention.agg_1m_days', table: 'agg_1m', def: 30, min: 1, max: 365, chain: true },
+  { key: 'retention.agg_5m_days', table: 'agg_5m', def: 90, min: 1, max: 1095, chain: true },
+  { key: 'retention.agg_1h_days', table: 'agg_1h', def: 730, min: 30, max: 3650, chain: true },
+  { key: 'retention.agg_1d_days', table: 'agg_1d', def: 0, min: 0, max: 36500, chain: true, unlimited: true },
+  { key: 'retention.traceroute_days', table: 'traceroutes', def: 30, min: 1, max: 365 },
+  { key: 'retention.node_metrics_days', table: 'node_metrics', def: 30, min: 1, max: 365 },
+  { key: 'retention.agg_node_1h_days', table: 'agg_node_1h', def: 730, min: 30, max: 3650 },
+  { key: 'retention.routing_raw_days', table: 'routing_events', def: 7, min: 1, max: 90 },
+  { key: 'retention.audit_log_days', table: 'audit_logs', def: 730, min: 90, max: 3650, postgres: true },
 ];
+
+function daysText(days: number): string {
+  return days === 0 ? 'unlimited' : `${days} days`;
+}
+
+/** chainViolation of storage.go: the first pair of chain members whose order is broken, or null. */
+function chainViolation(days: readonly number[]): [fine: number, coarse: number] | null {
+  let prev = -1;
+  for (let i = 0; i < RETENTION.length; i += 1) {
+    const def = RETENTION[i];
+    if (!def?.chain) continue;
+    if (prev >= 0) {
+      const fineUnlimited = Boolean(RETENTION[prev]?.unlimited) && days[prev] === 0;
+      const coarseUnlimited = Boolean(def.unlimited) && days[i] === 0;
+      if (!coarseUnlimited && (fineUnlimited || (days[prev] ?? 0) > (days[i] ?? 0))) return [prev, i];
+    }
+    prev = i;
+  }
+  return null;
+}
 
 const DAILY_TABLES = ['measurements', 'traceroutes', 'node_metrics', 'agg_1m', 'routing_events'];
 const NO_REWRITE_NOTE =
@@ -771,6 +804,7 @@ function retentionSettings(s: PlatformState): RetentionSetting[] {
       max_days: def.max,
       stored: stored !== undefined,
       table: def.table,
+      // The demo applies every change in full, so ClickHouse and the cleanup job follow the setting.
       applied_days: days,
       updated_at: stored?.at ?? null,
       updated_by: stored ? stored.by : null,
@@ -808,7 +842,8 @@ const CLICKHOUSE_TABLES: [name: string, share: number, ttl: number | null][] = [
   ['agg_5m', 0.04, null],
   ['agg_1h', 0.03, null],
   ['agg_1d', 0.01, null],
-  ['routing_events', 0.02, 180],
+  ['agg_node_1h', 0.01, null],
+  ['routing_events', 0.01, null],
 ];
 
 function storage(ctx: Ctx): Reply<Storage> {
@@ -816,7 +851,11 @@ function storage(ctx: Ctx): Reply<Storage> {
   const s = state(world);
   const rng = rngFor(world.seed, 'platform-storage');
   const retention = retentionSettings(s);
-  const ttlOf = (table: string): number | null => retention.find((entry) => entry.table === table)?.days ?? null;
+  // A table without TTL is what 0 days of an unlimited setting means.
+  const ttlOf = (table: string): number | null => {
+    const days = retention.find((entry) => entry.table === table)?.days;
+    return days === undefined || days === 0 ? null : days;
+  };
 
   const postgres: PostgresTable[] = POSTGRES_TABLES.map(([name, rows, kb]) => {
     const total = Math.round(kb * 1024 * rng.float(0.9, 1.1));
@@ -876,7 +915,7 @@ function storage(ctx: Ctx): Reply<Storage> {
       retention,
       notes: [
         `growth lists the rows and bytes each day of data occupies now, from the daily partitions of ${DAILY_TABLES.join(', ')}. A day beyond the retention of a table no longer counts its rows.`,
-        'The retention settings control measurements, agg_1m, agg_5m and agg_1h. The other tables keep the TTL of the schema (ttl_days).',
+        'The retention settings control measurements, agg_1m, agg_5m, agg_1h, agg_1d, traceroutes, node_metrics, agg_node_1h, routing_events and the PostgreSQL audit log. The other tables keep the TTL of the schema (ttl_days).',
       ],
     },
   };
@@ -908,32 +947,44 @@ function patchRetention(ctx: Ctx): Reply<RetentionResult> {
 
   const current = retentionSettings(s);
   const target = RETENTION.map((def, index) => want.get(def.key) ?? current[index]?.days ?? def.def);
-  for (let i = 1; i < RETENTION.length; i += 1) {
-    const fine = RETENTION[i - 1];
-    const coarse = RETENTION[i];
-    const fineDays = target[i - 1] ?? 0;
-    const coarseDays = target[i] ?? 0;
-    if (fine && coarse && fineDays > coarseDays) {
+  const violation = chainViolation(target);
+  if (violation) {
+    const [f, c] = violation;
+    const fine = RETENTION[f];
+    const coarse = RETENTION[c];
+    if (fine && coarse) {
       const field = want.has(coarse.key) ? coarse.key : fine.key;
       throw validation(
         [
           {
             field,
-            message: `${fine.key} (${fineDays} days) must not be longer than ${coarse.key} (${coarseDays} days): a coarser rollup must not expire before a finer one`,
+            message: `${fine.key} (${daysText(target[f] ?? 0)}) must not be longer than ${coarse.key} (${daysText(target[c] ?? 0)}): a coarser rollup must not expire before a finer one`,
           },
         ],
         'The retention was not changed.',
       );
     }
   }
+  // The order in which the server alters the tables: longer retentions from the coarsest table
+  // down, shorter ones from the finest table up.
+  const longer = (index: number): boolean => {
+    const def = RETENTION[index];
+    const from = current[index]?.days ?? def?.def ?? 0;
+    const to = target[index] ?? 0;
+    if (def?.unlimited && (to === 0 || from === 0)) return to === 0 && from !== 0;
+    return to > from;
+  };
+  const order: number[] = [];
+  for (let i = RETENTION.length - 1; i >= 0; i -= 1) if (want.has(RETENTION[i]?.key ?? '') && longer(i)) order.push(i);
+  for (let i = 0; i < RETENTION.length; i += 1) if (want.has(RETENTION[i]?.key ?? '') && !longer(i)) order.push(i);
   const changed: RetentionChange[] = [];
-  RETENTION.forEach((def, index) => {
-    const to = want.get(def.key);
-    if (to === undefined) return;
-    const from = current[index]?.days ?? def.def;
-    changed.push({ key: def.key, table: def.table, from_days: from, to_days: to });
+  for (const index of order) {
+    const def = RETENTION[index];
+    const to = target[index];
+    if (!def || to === undefined) continue;
+    changed.push({ key: def.key, table: def.table, from_days: current[index]?.days ?? def.def, to_days: to });
     s.retention.set(def.key, { days: to, at: iso(ctx.now), by: OPERATOR_ID });
-  });
+  }
   return {
     data: {
       retention: retentionSettings(s),
