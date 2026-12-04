@@ -40,6 +40,8 @@ type nodeRow struct {
 	RegisteredAt    time.Time
 	FirstResultAt   *time.Time
 	Score           float64
+	LastHeartbeatAt *time.Time
+	UptimeSec       *int64 // uptime_sec of the last heartbeat, nil when not reported
 }
 
 type stateRow struct {
@@ -70,7 +72,8 @@ func (e *Engine) loadNodes(ctx context.Context) ([]nodeRow, error) {
 		       CASE WHEN ipv4 IS NOT NULL AND family(ipv4) = 4 THEN network(set_masklen(ipv4, 24))::text ELSE '' END,
 		       CASE WHEN ipv6 IS NOT NULL AND family(ipv6) = 6 THEN network(set_masklen(ipv6, 48))::text ELSE '' END,
 		       has_ipv4, agent_version, agent_channel, agent_os, agent_os_family, agent_arch, agent_runtime,
-		       protocol_version, capabilities, registered_at, first_result_at, trust_score
+		       protocol_version, capabilities, registered_at, first_result_at, trust_score, last_heartbeat_at,
+		       CASE WHEN jsonb_typeof(last_metrics->'uptime_sec') = 'number' THEN (last_metrics->>'uptime_sec')::numeric::bigint END
 		FROM nodes
 		WHERE status NOT IN ('revoked', 'retired') AND trust_level <> 'revoked'
 		ORDER BY id`)
@@ -86,7 +89,8 @@ func (e *Engine) loadNodes(ctx context.Context) ([]nodeRow, error) {
 		var score float32
 		if err := rows.Scan(&n.ID, &n.Name, &n.Status, &n.Level, &n.Health, &n.Ownership, &n.ASN, &n.Country,
 			&lat, &lon, &n.NetworkType, &n.Prefix24, &n.Prefix48, &n.HasIPv4, &n.AgentVersion, &n.Channel,
-			&n.OS, &n.OSFamily, &n.Arch, &n.Runtime, &n.ProtocolVersion, &caps, &n.RegisteredAt, &n.FirstResultAt, &score); err != nil {
+			&n.OS, &n.OSFamily, &n.Arch, &n.Runtime, &n.ProtocolVersion, &caps, &n.RegisteredAt, &n.FirstResultAt, &score,
+			&n.LastHeartbeatAt, &n.UptimeSec); err != nil {
 			return nil, fmt.Errorf("trust: scan node: %w", err)
 		}
 		if lat != nil && lon != nil {
@@ -547,6 +551,128 @@ func (e *Engine) queryHeartbeats(ctx context.Context, from7, from24, from1h, to 
 		if u, err := uuid.Parse(id); err == nil {
 			out[u] = h
 		}
+	}
+	return out, rows.Err()
+}
+
+// queryOffline returns the periods in [from, to) in which a node sent no
+// heartbeat for longer than gap: from node_metrics.heartbeat_gap_ms, and the
+// silence since the last heartbeat when it is longer than gap. heard holds
+// the nodes with any heartbeat in the period.
+func (e *Engine) queryOffline(ctx context.Context, from, to time.Time, gap time.Duration) (offline map[uuid.UUID][]Span, heard map[uuid.UUID]bool, err error) {
+	rows, err := e.ch.Query(ctx, `
+		SELECT toString(node_id), toInt64(toUnixTimestamp64Milli(at)) - toInt64(heartbeat_gap_ms), toInt64(toUnixTimestamp64Milli(at)), 0
+		FROM node_metrics
+		WHERE at >= ? AND at < ? AND heartbeat_gap_ms > ?
+		UNION ALL
+		SELECT toString(node_id), toInt64(toUnixTimestamp64Milli(max(at))), toInt64(?) * 1000, 1
+		FROM node_metrics
+		WHERE at >= ? AND at < ?
+		GROUP BY node_id`,
+		from, to, uint32(gap.Milliseconds()), to.Unix(), from, to)
+	if err != nil {
+		return nil, nil, fmt.Errorf("trust: offline periods: %w", err)
+	}
+	defer rows.Close()
+	offline, heard = map[uuid.UUID][]Span{}, map[uuid.UUID]bool{}
+	for rows.Next() {
+		var id string
+		var a, b int64
+		var last uint8
+		if err := rows.Scan(&id, &a, &b, &last); err != nil {
+			return nil, nil, fmt.Errorf("trust: scan offline periods: %w", err)
+		}
+		u, err := uuid.Parse(id)
+		if err != nil {
+			continue
+		}
+		if last == 1 {
+			heard[u] = true
+			if time.Duration(b-a)*time.Millisecond <= gap {
+				continue
+			}
+		}
+		if b > a {
+			offline[u] = append(offline[u], Span{From: time.UnixMilli(a).UTC(), To: time.UnixMilli(b).UTC()})
+		}
+	}
+	return offline, heard, rows.Err()
+}
+
+// startTolerance is how far two estimates of one agent start may lie apart:
+// the time a heartbeat travels and the whole seconds of uptime_sec.
+const startTolerance = 10 * time.Second
+
+// recordStarts derives the agent start of every node from its last
+// heartbeat (time received minus the reported uptime) and stores it when it
+// is new. The engine runs every trust.interval_sec, so two restarts within
+// one interval are one start here.
+func (e *Engine) recordStarts(ctx context.Context, list []nodeRow, from time.Time) error {
+	type last struct {
+		at      time.Time
+		version string
+	}
+	rows, err := e.pool.Query(ctx, `SELECT DISTINCT ON (node_id) node_id, started_at, agent_version
+		FROM node_agent_starts ORDER BY node_id, started_at DESC`)
+	if err != nil {
+		return fmt.Errorf("trust: load agent starts: %w", err)
+	}
+	newest := map[uuid.UUID]last{}
+	for rows.Next() {
+		var id uuid.UUID
+		var l last
+		if err := rows.Scan(&id, &l.at, &l.version); err != nil {
+			rows.Close()
+			return fmt.Errorf("trust: scan agent starts: %w", err)
+		}
+		newest[id] = l
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("trust: load agent starts: %w", err)
+	}
+
+	batch := &pgx.Batch{}
+	for _, n := range list {
+		if n.LastHeartbeatAt == nil || n.UptimeSec == nil || *n.UptimeSec < 0 {
+			continue
+		}
+		at := n.LastHeartbeatAt.Add(-time.Duration(*n.UptimeSec) * time.Second).UTC().Truncate(time.Second)
+		if at.Before(from) {
+			continue
+		}
+		prev, ok := newest[n.ID]
+		if ok && (at.Sub(prev.at).Abs() <= startTolerance || at.Before(prev.at)) {
+			continue
+		}
+		afterUpdate := ok && prev.version != "" && n.AgentVersion != "" && prev.version != n.AgentVersion
+		batch.Queue(`INSERT INTO node_agent_starts (node_id, started_at, agent_version, after_update)
+			VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, n.ID, at, n.AgentVersion, afterUpdate)
+	}
+	if batch.Len() == 0 {
+		return nil
+	}
+	if err := e.pool.SendBatch(ctx, batch).Close(); err != nil {
+		return fmt.Errorf("trust: record agent starts: %w", err)
+	}
+	return nil
+}
+
+// loadStarts returns the recorded agent starts since from.
+func (e *Engine) loadStarts(ctx context.Context, from time.Time) (map[uuid.UUID][]AgentStart, error) {
+	rows, err := e.pool.Query(ctx, `SELECT node_id, started_at, after_update FROM node_agent_starts WHERE started_at >= $1`, from)
+	if err != nil {
+		return nil, fmt.Errorf("trust: load agent starts: %w", err)
+	}
+	defer rows.Close()
+	out := map[uuid.UUID][]AgentStart{}
+	for rows.Next() {
+		var id uuid.UUID
+		var s AgentStart
+		if err := rows.Scan(&id, &s.At, &s.AfterUpdate); err != nil {
+			return nil, fmt.Errorf("trust: scan agent starts: %w", err)
+		}
+		out[id] = append(out[id], s)
 	}
 	return out, rows.Err()
 }

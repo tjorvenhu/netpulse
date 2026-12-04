@@ -78,6 +78,7 @@ need separate numbers. The ranges in use:
 | 0011 | `0011_cleanup.sql` | | retention cleanup |
 | 0012 | `0012_component_health.sql` | | health of server components |
 | 0013 | `0013_agent_updates.sql` | | agent releases and rollouts |
+| 0022 | `0022_trust_agent_starts.sql` | | trust indicator I5 |
 
 PostgreSQL 0006 and ClickHouse 0003, 0004 and 0007 onwards are not used. A later migration must
 not depend on an earlier number of another workstream unless that dependency is real and stated.

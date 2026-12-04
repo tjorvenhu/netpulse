@@ -18,11 +18,16 @@ const (
 	IndicatorASNBurst     = "I2"
 	IndicatorSyncEnroll   = "I3"
 	IndicatorFingerprint  = "I4"
+	IndicatorCorrelated   = "I5"
 )
 
 var indicatorWeight = map[string]float64{
 	IndicatorSharedPrefix: 1, IndicatorASNBurst: 1, IndicatorSyncEnroll: 1, IndicatorFingerprint: 0.5,
+	IndicatorCorrelated: 1.5,
 }
+
+// maxEvidencePairs bounds the I5 pairs kept as evidence of one group.
+const maxEvidencePairs = 50
 
 // SybilNode is what the indicators know about one node.
 type SybilNode struct {
@@ -37,11 +42,30 @@ type SybilNode struct {
 
 // SybilResult is the verdict for one node.
 type SybilResult struct {
-	Flag           string      `json:"flag"`
-	Score          float64     `json:"score"`
-	Indicators     []string    `json:"indicators"`
-	Members        []uuid.UUID `json:"members"`
-	TrustedMembers int         `json:"trusted_members"`
+	Flag           string          `json:"flag"`
+	Score          float64         `json:"score"`
+	Indicators     []string        `json:"indicators"`
+	Members        []uuid.UUID     `json:"members"`
+	TrustedMembers int             `json:"trusted_members"`
+	Evidence       []SybilEvidence `json:"evidence,omitempty"`
+}
+
+// SybilEvidence is why one indicator fired in a group: which members it
+// covers and what they share. Only the operations center reads it.
+type SybilEvidence struct {
+	Indicator string      `json:"indicator"`
+	Members   []uuid.UUID `json:"members"`
+	// Prefix is the shared /24 or /48 (I1).
+	Prefix string `json:"prefix,omitempty"`
+	// ASN is the network of a burst or of synchronized enrollments (I2, I3).
+	ASN int64 `json:"asn,omitempty"`
+	// Fingerprint is the shared capability fingerprint (I3 across networks, I4).
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// From and To bound the registrations of the members (I2, I3).
+	From *time.Time `json:"from,omitempty"`
+	To   *time.Time `json:"to,omitempty"`
+	// Pairs are the correlated pairs (I5), at most 50.
+	Pairs []CorrelatedPair `json:"pairs,omitempty"`
 }
 
 // Fingerprint is the capability fingerprint of a node: SHA-256 of the fields
@@ -63,13 +87,18 @@ func Fingerprint(os, osFamily, osVersion, arch, runtime string, cpuCores, memory
 type sybilGroup struct {
 	indicator string
 	members   []int
+	// key identifies what the members share, so that the evidence of
+	// overlapping windows of one indicator is merged.
+	key   string
+	ev    SybilEvidence
+	pairs []CorrelatedPair
 }
 
-// EvaluateSybil computes the indicators I1 to I4 over all nodes in service
-// and returns the verdict of every node that is part of a group. Groups that
-// share a node are joined; the weights of the distinct indicators that fired
-// in a joined group are added.
-func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]SybilResult {
+// EvaluateSybil computes the indicators I1 to I4 over all nodes in service,
+// takes the I5 pairs from Correlate, and returns the verdict of every node
+// that is part of a group. Groups that share a node are joined; the weights
+// of the distinct indicators that fired in a joined group are added.
+func EvaluateSybil(nodes []SybilNode, correlated []CorrelatedPair, now time.Time, cfg Config) map[uuid.UUID]SybilResult {
 	var groups []sybilGroup
 
 	// I1: shared /24 or /48.
@@ -82,9 +111,10 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 			byPrefix["6 "+n.Prefix48] = append(byPrefix["6 "+n.Prefix48], i)
 		}
 	}
-	for _, m := range byPrefix {
+	for k, m := range byPrefix {
 		if len(m) >= cfg.SharedPrefixMinNodes {
-			groups = append(groups, sybilGroup{IndicatorSharedPrefix, m})
+			prefix := k[2:]
+			groups = append(groups, sybilGroup{indicator: IndicatorSharedPrefix, members: m, key: k, ev: SybilEvidence{Prefix: prefix}})
 		}
 	}
 
@@ -120,7 +150,18 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 		}
 		return in, before
 	}
-	for _, idx := range byASN {
+	span := func(in []int) (from, to *time.Time) {
+		a, b := nodes[in[0]].RegisteredAt, nodes[in[0]].RegisteredAt
+		for _, j := range in[1:] {
+			if at := nodes[j].RegisteredAt; at.Before(a) {
+				a = at
+			} else if at.After(b) {
+				b = at
+			}
+		}
+		return &a, &b
+	}
+	for asn, idx := range byASN {
 		sortByRegistration(idx)
 		for _, i := range idx {
 			end := nodes[i].RegisteredAt
@@ -131,15 +172,19 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 			// and burst_share of the nodes already in the ASN.
 			in, before := window(idx, end, 24*time.Hour, false)
 			if float64(len(in)) > math.Max(float64(cfg.BurstMinNodes), cfg.BurstShare*float64(before)) {
-				groups = append(groups, sybilGroup{IndicatorASNBurst, in})
+				from, to := span(in)
+				groups = append(groups, sybilGroup{indicator: IndicatorASNBurst, members: in, key: fmt.Sprint(asn),
+					ev: SybilEvidence{ASN: asn, From: from, To: to}})
 			}
 			// I3: synchronized enrollment within one ASN.
 			if in, _ := window(idx, end, cfg.SyncWindow, true); len(in) >= cfg.SyncASNMinNodes {
-				groups = append(groups, sybilGroup{IndicatorSyncEnroll, in})
+				from, to := span(in)
+				groups = append(groups, sybilGroup{indicator: IndicatorSyncEnroll, members: in, key: fmt.Sprint("asn ", asn),
+					ev: SybilEvidence{ASN: asn, From: from, To: to}})
 			}
 		}
 	}
-	for _, idx := range byPrint {
+	for fp, idx := range byPrint {
 		sortByRegistration(idx)
 		for _, i := range idx {
 			end := nodes[i].RegisteredAt
@@ -147,7 +192,24 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 				continue
 			}
 			if in, _ := window(idx, end, cfg.SyncWindow, true); len(in) >= cfg.SyncAnyMinNodes {
-				groups = append(groups, sybilGroup{IndicatorSyncEnroll, in})
+				from, to := span(in)
+				groups = append(groups, sybilGroup{indicator: IndicatorSyncEnroll, members: in, key: "print " + fp,
+					ev: SybilEvidence{Fingerprint: fp, From: from, To: to}})
+			}
+		}
+	}
+
+	// I5: correlated pairs, joined into groups.
+	if len(correlated) > 0 {
+		index := make(map[uuid.UUID]int, len(nodes))
+		for i, n := range nodes {
+			index[n.ID] = i
+		}
+		for _, p := range correlated {
+			a, okA := index[p.A]
+			b, okB := index[p.B]
+			if okA && okB && a != b {
+				groups = append(groups, sybilGroup{indicator: IndicatorCorrelated, members: []int{a, b}, pairs: []CorrelatedPair{p}})
 			}
 		}
 	}
@@ -164,7 +226,7 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 			}
 		}
 		if same {
-			groups = append(groups, sybilGroup{IndicatorFingerprint, g.members})
+			groups = append(groups, sybilGroup{indicator: IndicatorFingerprint, members: g.members, key: fp, ev: SybilEvidence{Fingerprint: fp}})
 		}
 	}
 
@@ -191,12 +253,22 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 		}
 	}
 	fired := map[int]map[string]bool{}
+	evidence := map[int]map[string]*evidenceAcc{}
 	for _, g := range groups {
 		root := find(g.members[0])
 		if fired[root] == nil {
 			fired[root] = map[string]bool{}
+			evidence[root] = map[string]*evidenceAcc{}
 		}
 		fired[root][g.indicator] = true
+		k := g.indicator + "|" + g.key
+		acc := evidence[root][k]
+		if acc == nil {
+			acc = &evidenceAcc{ev: g.ev, members: map[int]bool{}}
+			acc.ev.Indicator = g.indicator
+			evidence[root][k] = acc
+		}
+		acc.add(g)
 	}
 	members := map[int][]int{}
 	for j := range inGroup {
@@ -213,7 +285,7 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 		}
 		sort.Strings(ind)
 		sort.Slice(m, func(a, b int) bool { return nodes[m[a]].ID.String() < nodes[m[b]].ID.String() })
-		res := SybilResult{Score: score, Indicators: ind}
+		res := SybilResult{Score: score, Indicators: ind, Evidence: collectEvidence(evidence[root], nodes)}
 		switch {
 		case score >= cfg.SybilHard:
 			res.Flag = SybilHard
@@ -231,4 +303,60 @@ func EvaluateSybil(nodes []SybilNode, now time.Time, cfg Config) map[uuid.UUID]S
 		}
 	}
 	return out
+}
+
+// evidenceAcc merges the evidence of the groups of one indicator and key:
+// every window of a burst is a group of its own.
+type evidenceAcc struct {
+	ev      SybilEvidence
+	members map[int]bool
+	pairs   []CorrelatedPair
+}
+
+func (a *evidenceAcc) add(g sybilGroup) {
+	for _, j := range g.members {
+		a.members[j] = true
+	}
+	if g.ev.From != nil && (a.ev.From == nil || g.ev.From.Before(*a.ev.From)) {
+		a.ev.From = g.ev.From
+	}
+	if g.ev.To != nil && (a.ev.To == nil || g.ev.To.After(*a.ev.To)) {
+		a.ev.To = g.ev.To
+	}
+	a.pairs = append(a.pairs, g.pairs...)
+}
+
+func collectEvidence(accs map[string]*evidenceAcc, nodes []SybilNode) []SybilEvidence {
+	out := make([]SybilEvidence, 0, len(accs))
+	for _, a := range accs {
+		ev := a.ev
+		for j := range a.members {
+			ev.Members = append(ev.Members, nodes[j].ID)
+		}
+		sort.Slice(ev.Members, func(x, y int) bool { return ev.Members[x].String() < ev.Members[y].String() })
+		if len(a.pairs) > 0 {
+			ev.Pairs = append([]CorrelatedPair(nil), a.pairs...)
+			sort.Slice(ev.Pairs, func(x, y int) bool {
+				if ev.Pairs[x].A != ev.Pairs[y].A {
+					return ev.Pairs[x].A.String() < ev.Pairs[y].A.String()
+				}
+				return ev.Pairs[x].B.String() < ev.Pairs[y].B.String()
+			})
+			if len(ev.Pairs) > maxEvidencePairs {
+				ev.Pairs = ev.Pairs[:maxEvidencePairs]
+			}
+		}
+		out = append(out, ev)
+	}
+	sort.Slice(out, func(x, y int) bool {
+		if out[x].Indicator != out[y].Indicator {
+			return out[x].Indicator < out[y].Indicator
+		}
+		return evidenceKey(out[x]) < evidenceKey(out[y])
+	})
+	return out
+}
+
+func evidenceKey(e SybilEvidence) string {
+	return fmt.Sprintf("%s|%d|%s|%v", e.Prefix, e.ASN, e.Fingerprint, e.Members)
 }

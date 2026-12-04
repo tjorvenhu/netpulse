@@ -68,7 +68,9 @@ type PassResult struct {
 	MassStop    bool           `json:"mass_quarantine_stop"`
 	HeldBack    []uuid.UUID    `json:"held_back,omitempty"` // automatic quarantines dropped by the mass stop
 	SybilGroups int            `json:"sybil_groups"`
-	Vouching    bool           `json:"network_can_vouch"`
+	// CorrelatedPairs counts the pairs of nodes indicator I5 fired for.
+	CorrelatedPairs int  `json:"correlated_pairs"`
+	Vouching        bool `json:"network_can_vouch"`
 }
 
 // Engine is the trust engine.
@@ -168,7 +170,8 @@ func (e *Engine) pass(ctx context.Context) (loop.Result, error) {
 		e.mu.Unlock()
 		return loop.Result{Items: res.Nodes, Details: map[string]any{
 			"nodes": res.Nodes, "paused": res.Paused, "changes": res.Changes, "mass_quarantine_stop": res.MassStop,
-			"held_back": len(res.HeldBack), "sybil_groups": res.SybilGroups, "network_can_vouch": res.Vouching,
+			"held_back": len(res.HeldBack), "sybil_groups": res.SybilGroups, "correlated_pairs": res.CorrelatedPairs,
+			"network_can_vouch": res.Vouching,
 		}}, err
 	}
 
@@ -322,7 +325,12 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time, cfg Config, res *P
 	}
 	vouch := trustedOnline >= cfg.MinPeers && len(trustedASNs) >= cfg.MinPeerASNs
 	res.Vouching = vouch
-	sybil := EvaluateSybil(sybilNodes, now, cfg)
+	correlated, err := e.correlate(ctx, list, now, cfg)
+	if err != nil {
+		return nil, err
+	}
+	res.CorrelatedPairs = len(correlated)
+	sybil := EvaluateSybil(sybilNodes, correlated, now, cfg)
 	groups := map[uuid.UUID]bool{}
 	for _, r := range sybil {
 		if r.Flag != SybilNone && len(r.Members) > 0 {
@@ -414,6 +422,36 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time, cfg Config, res *P
 	}
 
 	return evals, e.massStop(ctx, evals, trustedAll, now, cfg, res)
+}
+
+// correlate records the agent starts of this run and evaluates indicator
+// I5 over the last correlated_days.
+func (e *Engine) correlate(ctx context.Context, list []nodeRow, now time.Time, cfg Config) ([]CorrelatedPair, error) {
+	from := now.Add(-time.Duration(cfg.CorrelatedDays) * 24 * time.Hour)
+	if err := e.recordStarts(ctx, list, from); err != nil {
+		return nil, err
+	}
+	starts, err := e.loadStarts(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	offline, heard, err := e.queryOffline(ctx, from, now, cfg.OfflineGap)
+	if err != nil {
+		return nil, err
+	}
+	registered := make(map[uuid.UUID]time.Time, len(list))
+	for _, n := range list {
+		registered[n.ID] = n.RegisteredAt
+		if !heard[n.ID] {
+			// No heartbeat in the whole period, so node_metrics has no gap row.
+			start := from
+			if n.RegisteredAt.After(start) {
+				start = n.RegisteredAt
+			}
+			offline[n.ID] = []Span{{From: start, To: now}}
+		}
+	}
+	return Correlate(CorrelationInput{From: from, To: now, Registered: registered, Offline: offline, Starts: starts}, cfg), nil
 }
 
 // massStop drops the automatic quarantines of this run when, together with
@@ -635,6 +673,13 @@ func (e *Engine) prune(ctx context.Context, now time.Time, cfg Config) error {
 		WHERE (previous_level = '' AND computed_at < $1) OR computed_at < $2`, hourly, changes)
 	if err != nil {
 		return fmt.Errorf("trust: prune history: %w", err)
+	}
+	// The newest start of a node stays: it tells the next run whether the
+	// agent was updated.
+	if _, err := e.pool.Exec(ctx, `DELETE FROM node_agent_starts s
+		WHERE started_at < $1 AND EXISTS (SELECT 1 FROM node_agent_starts n WHERE n.node_id = s.node_id AND n.started_at > s.started_at)`,
+		now.Add(-time.Duration(cfg.CorrelatedDays)*24*time.Hour)); err != nil {
+		return fmt.Errorf("trust: prune agent starts: %w", err)
 	}
 	return nil
 }

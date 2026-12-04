@@ -350,3 +350,72 @@ func TestEngineSafeguards(t *testing.T) {
 		t.Errorf("loop status: %v", st.Details)
 	}
 }
+
+func TestEngineCorrelated(t *testing.T) {
+	w := newWorld(t)
+
+	// T1 and T2 were offline together three times in the last week; nobody
+	// else was.
+	hb, err := w.ch.PrepareBatch(w.ctx, `INSERT INTO node_metrics (node_id, at, status, heartbeat_gap_ms)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, day := range []int{1, 3, 5} {
+		back := w.now.Add(-time.Duration(day)*24*time.Hour + 17*time.Second)
+		for _, name := range []string{"T1", "T2"} {
+			if err := hb.Append(w.nodes[name].id, back, "online", uint32(40*time.Minute/time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := hb.Send(); err != nil {
+		t.Fatal(err)
+	}
+
+	res := w.run()
+	if res.CorrelatedPairs != 1 || res.SybilGroups != 1 {
+		t.Fatalf("run: %+v", res)
+	}
+	for _, name := range []string{"T1", "T2"} {
+		if s := w.state(name); s.Health != "suspicious" || s.Level != "trusted" {
+			t.Errorf("%s: %+v, want suspicious and still trusted (two trusted members are no reason to reduce)", name, s)
+		}
+	}
+	var raw []byte
+	if err := w.pool.QueryRow(w.ctx, `SELECT inputs->'sybil' FROM node_trust_state WHERE node_id = $1`, w.nodes["T1"].id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var sy trust.SybilResult
+	if err := json.Unmarshal(raw, &sy); err != nil {
+		t.Fatal(err)
+	}
+	if sy.Flag != trust.SybilSoft || len(sy.Members) != 2 || len(sy.Evidence) != 1 || len(sy.Evidence[0].Pairs) != 1 ||
+		sy.Evidence[0].Pairs[0].OfflinePeriods != 3 || sy.Evidence[0].Pairs[0].OfflineJaccard != 1 {
+		t.Fatalf("stored group: %s", raw)
+	}
+	if n := w.count(`SELECT count(*) FROM node_events WHERE kind = 'security' AND node_id = $1`, w.nodes["T1"].id); n != 1 {
+		t.Errorf("%d security events for T1, want 1", n)
+	}
+
+	// Agent starts: derived from the last heartbeat, stored once, a new
+	// version marks the next start as an update.
+	t3 := w.nodes["T3"].id
+	w.exec(`UPDATE nodes SET last_heartbeat_at = $2, last_metrics = '{"uptime_sec": 3600}', agent_version = '1.0.0' WHERE id = $1`, t3, w.now)
+	w.now = w.now.Add(time.Minute)
+	w.run()
+	w.exec(`UPDATE nodes SET last_heartbeat_at = $2, last_metrics = '{"uptime_sec": 3661}' WHERE id = $1`, t3, w.now.Add(time.Second))
+	w.now = w.now.Add(time.Minute)
+	w.run()
+	if n := w.count(`SELECT count(*) FROM node_agent_starts WHERE node_id = $1`, t3); n != 1 {
+		t.Fatalf("%d starts after two heartbeats of one start, want 1", n)
+	}
+	w.exec(`UPDATE nodes SET last_heartbeat_at = $2, last_metrics = '{"uptime_sec": 20}', agent_version = '1.1.0' WHERE id = $1`, t3, w.now)
+	w.now = w.now.Add(time.Minute)
+	w.run()
+	if n := w.count(`SELECT count(*) FROM node_agent_starts WHERE node_id = $1 AND after_update`, t3); n != 1 {
+		t.Fatalf("%d starts after an update, want 1", n)
+	}
+	if n := w.count(`SELECT count(*) FROM node_agent_starts WHERE node_id = $1`, t3); n != 2 {
+		t.Fatalf("%d starts, want 2", n)
+	}
+}
