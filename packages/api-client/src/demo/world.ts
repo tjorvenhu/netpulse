@@ -994,29 +994,45 @@ function buildPlans(seed: number, dayStart: number, targets: DemoTarget[]): Meas
   });
 }
 
+const DEMO_OWNER = 'Demo Operator';
+
+/** The views of a new world: two of the demo operator, one a colleague shared. */
 function buildSavedViews(seed: number, dayStart: number): SavedView[] {
   const rng = rngFor(seed, 'saved-views');
-  const owner = { id: rng.uuid(), label: 'Demo Operator' };
   return [
     {
-      id: `view-${rng.hex(12)}`,
-      resource: 'nodes',
+      id: rng.uuid(),
+      scope: 'admin.nodes',
       name: 'Offline for more than a day',
+      query: {
+        filters: { status: ['offline'] },
+        sort: 'last_heartbeat_at',
+        columns: ['status', 'name', 'country', 'asn', 'last_heartbeat_at'],
+      },
       shared: true,
-      owner,
-      state: { filters: { status: ['offline'] }, sort: 'last_heartbeat_at', columns: ['name', 'status', 'country', 'asn', 'last_heartbeat_at'] },
+      own: true,
+      owner_name: DEMO_OWNER,
       created_at: iso(dayStart - 41 * DAY),
-      updated_at: iso(dayStart - 9 * DAY),
     },
     {
-      id: `view-${rng.hex(12)}`,
-      resource: 'nodes',
+      id: rng.uuid(),
+      scope: 'admin.nodes',
       name: 'Anchors by error rate',
+      query: { filters: { role: ['anchor'] }, sort: '-error_rate', dense: true },
       shared: false,
-      owner,
-      state: { filters: { role: ['anchor'] }, sort: '-error_rate', dense: true },
+      own: true,
+      owner_name: DEMO_OWNER,
       created_at: iso(dayStart - 12 * DAY),
-      updated_at: iso(dayStart - 12 * DAY),
+    },
+    {
+      id: rng.uuid(),
+      scope: 'admin.nodes',
+      name: 'Mobile networks with working IPv6',
+      query: { filters: { network_type: ['MOB'], ipv6: ['true'] } },
+      shared: true,
+      own: false,
+      owner_name: 'Keiko Arai',
+      created_at: iso(dayStart - 27 * DAY),
     },
   ];
 }

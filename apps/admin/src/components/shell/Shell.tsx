@@ -100,13 +100,19 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
 
   const search = useCallback(
     async (query: string, signal: AbortSignal): Promise<CommandSection[]> => {
-      const found = await api.admin.search(query, { signal });
-      const items = found.data.map((result: SearchResult) => ({
-        id: `${result.kind}:${result.id}`,
-        label: result.label,
-        detail: `${t(`shell.kind.${result.kind}`)} · ${result.detail}`,
-        href: result.href,
-      }));
+      // The server answers queries of 2 to 100 characters. Pages are matched locally all the same.
+      const text = query.trim();
+      if ([...text].length < 2) return [];
+      const found = await api.admin.search(text.slice(0, 100), undefined, { signal });
+      const items = found.data.results.map((result: SearchResult) => {
+        const kind = isSearchKind(result.kind) ? t(`shell.kind.${result.kind}`) : result.kind;
+        return {
+          id: `${result.kind}:${result.id}`,
+          label: result.title,
+          detail: result.subtitle === '' ? kind : `${kind} · ${result.subtitle}`,
+          href: result.href,
+        };
+      });
       return [{ id: 'results', title: t('shell.results'), items }];
     },
     [api, t],
@@ -254,6 +260,13 @@ export function Shell({ brandName, publicUrl, platform, initialCollapsed, childr
       />
     </div>
   );
+}
+
+const SEARCH_KINDS = ['node', 'target', 'incident', 'asn', 'user'] as const;
+
+/** Kinds of GET /search with a label. A kind of a newer server is shown as it comes. */
+function isSearchKind(kind: string): kind is (typeof SEARCH_KINDS)[number] {
+  return (SEARCH_KINDS as readonly string[]).includes(kind);
 }
 
 function PlatformState({ state }: { state: ObservedState | null }) {

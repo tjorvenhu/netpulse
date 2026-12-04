@@ -4,6 +4,8 @@ import type {
   NodeHealth,
   NodeStatus,
   Ownership,
+  SavedViewScope,
+  SavedViewState,
   TrustLevel,
 } from '@netpulse/api-client';
 
@@ -63,7 +65,35 @@ export const SORTABLE = new Set<string>([
 
 export const DEFAULT_SORT: NodeSort = { id: 'name', desc: false };
 export const PAGE_SIZE = 100;
-export const SAVED_VIEW_RESOURCE = 'nodes';
+export const SAVED_VIEW_SCOPE: SavedViewScope = 'admin.nodes';
+
+function stringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((entry): entry is string => typeof entry === 'string');
+}
+
+/**
+ * The table state stored in the query of a saved view. The server keeps any JSON object there,
+ * so fields of the wrong type are left out instead of trusted.
+ */
+export function readSavedViewState(query: Record<string, unknown>): SavedViewState {
+  const state: SavedViewState = {};
+  if (typeof query.q === 'string') state.q = query.q;
+  if (typeof query.sort === 'string') state.sort = query.sort;
+  if (typeof query.dense === 'boolean') state.dense = query.dense;
+  const columns = stringList(query.columns);
+  if (columns) state.columns = columns;
+  const filters = query.filters;
+  if (filters !== null && typeof filters === 'object' && !Array.isArray(filters)) {
+    const out: Record<string, string[]> = {};
+    for (const [key, entry] of Object.entries(filters as Record<string, unknown>)) {
+      const values = stringList(entry);
+      if (values) out[key] = values;
+    }
+    state.filters = out;
+  }
+  return state;
+}
 
 /** "field" or "-field" to a sort, when the field is sortable. */
 export function parseSort(value: string | undefined | null): NodeSort | null {
@@ -142,7 +172,9 @@ function list<T extends string>(filters: NodeFilters, key: string): T[] | undefi
 /** Search and filters as parameters of the list and export endpoints. Sort is separate. */
 export function toListParams(q: string, filters: NodeFilters): AdminNodeListParams {
   const ipv6 = filters.ipv6?.[0];
-  const asn = (filters.asn ?? []).map(Number).filter((value) => Number.isInteger(value) && value > 0);
+  const asn = (filters.asn ?? [])
+    .map(Number)
+    .filter((value) => Number.isInteger(value) && value > 0);
   return {
     q: q || undefined,
     status: list<NodeStatus>(filters, 'status'),

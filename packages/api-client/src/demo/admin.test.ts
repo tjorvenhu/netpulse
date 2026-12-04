@@ -283,62 +283,80 @@ describe('plans, scheduler and targets', () => {
 describe('search and saved views', () => {
   const client = demoClient(63);
 
-  it('finds nodes, targets, incidents, networks, countries and pages', async () => {
+  it('finds nodes, targets, incidents, networks and staff accounts in the shape of the server', async () => {
     const node = await firstNode(client, 'online');
     const byName = (await client.admin.search(node.name)).data;
-    expect(byName[0]).toMatchObject({ kind: 'node', id: node.id, href: `/nodes/${node.id}` });
+    expect(byName.query).toBe(node.name);
+    expect(byName.results[0]).toMatchObject({ kind: 'node', id: node.id, title: node.name, href: `/nodes/${node.id}` });
 
     const kinds = new Set<string>();
-    for (const q of ['de-', 'dns', 'outage', 'telekom', 'germany', 'health']) {
-      for (const result of (await client.admin.search(q)).data) {
+    for (const q of ['de-', 'dns', 'outage', 'telekom', 'AS3320', 'operator']) {
+      for (const result of (await client.admin.search(q)).data.results) {
         kinds.add(result.kind);
         expect(result.href.startsWith('/')).toBe(true);
-        expect(result.label).not.toBe('');
+        expect(result.title).not.toBe('');
       }
     }
-    expect([...kinds].sort()).toEqual(expect.arrayContaining(['country', 'incident', 'network', 'node', 'page', 'target']));
-    expect((await client.admin.search('health')).data).toContainEqual(expect.objectContaining({ kind: 'page', href: '/health' }));
-    expect((await client.admin.search('nodes')).data).toContainEqual(expect.objectContaining({ kind: 'page', href: '/nodes' }));
-    expect((await client.admin.search('')).data).toEqual([]);
-    expect((await client.admin.search('zzzzqqqq')).data).toEqual([]);
+    expect([...kinds].sort()).toEqual(['asn', 'incident', 'node', 'target', 'user']);
+    expect((await client.admin.search('AS3320')).data.results).toContainEqual(
+      expect.objectContaining({ kind: 'asn', id: '3320', href: '/nodes?asn=3320' }),
+    );
+    expect((await client.admin.search('zzzzqqqq')).data.results).toEqual([]);
+    expect((await problemOf(client.admin.search('x'))).fieldErrors).toHaveProperty('q');
+    expect((await client.admin.search('de-', { limit: 2 })).data.results.filter((hit) => hit.kind === 'node')).toHaveLength(2);
   });
 
-  it('creates, changes and deletes saved views', async () => {
-    const initial = (await client.admin.savedViews.list('nodes')).data;
-    expect(initial).toHaveLength(2);
-    expect((await client.admin.savedViews.list('targets')).data).toEqual([]);
+  it('creates, changes and deletes own saved views; shared views of others stay read only', async () => {
+    const initial = (await client.admin.savedViews.list('admin.nodes')).data;
+    expect(initial).toHaveLength(3);
+    expect(initial.filter((view) => !view.own)).toEqual([
+      expect.objectContaining({ shared: true, owner_name: 'Keiko Arai' }),
+    ]);
+    expect((await client.admin.savedViews.list('admin.targets')).data).toEqual([]);
+    expect((await problemOf(client.admin.savedViews.list('nodes' as 'admin.nodes'))).fieldErrors).toHaveProperty('scope');
 
     const created = (
       await client.admin.savedViews.create({
-        resource: 'nodes',
+        scope: 'admin.nodes',
         name: 'Mobile nodes in Brazil',
         shared: false,
-        state: { filters: { country: ['BR'], network_type: ['MOB'] }, sort: '-uptime_sec', columns: ['name', 'status'] },
+        query: { filters: { country: ['BR'], network_type: ['MOB'] }, sort: '-uptime_sec', columns: ['name', 'status'] },
       })
     ).data;
-    expect(created.id).not.toBe('');
-    expect(created.owner?.label).toBe('Demo Operator');
-    expect(created.state.filters).toEqual({ country: ['BR'], network_type: ['MOB'] });
-    expect((await client.admin.savedViews.list('nodes')).data).toHaveLength(3);
+    expect(created).toMatchObject({ scope: 'admin.nodes', own: true, owner_name: 'Demo Operator', shared: false });
+    expect(created.query.filters).toEqual({ country: ['BR'], network_type: ['MOB'] });
+    expect((await client.admin.savedViews.list('admin.nodes')).data).toHaveLength(4);
 
-    const duplicate = await problemOf(
-      client.admin.savedViews.create({ resource: 'nodes', name: 'mobile nodes in brazil', shared: false, state: {} }),
+    const badScope = await problemOf(
+      client.admin.savedViews.create({ scope: 'nodes' as 'admin.nodes', name: 'x', shared: false, query: {} }),
     );
-    expect(duplicate.fieldErrors).toHaveProperty('name');
+    expect(badScope.fieldErrors).toHaveProperty('scope');
+    const badQuery = await problemOf(
+      client.admin.savedViews.create({ scope: 'admin.nodes', name: 'x', shared: false, query: [] }),
+    );
+    expect(badQuery.fieldErrors).toHaveProperty('query');
+    const noName = await problemOf(client.admin.savedViews.create({ scope: 'admin.nodes', name: ' ', shared: false, query: {} }));
+    expect(noName.fieldErrors).toHaveProperty('name');
 
     const updated = (await client.admin.savedViews.update(created.id, { name: 'Mobile, Brazil', shared: true })).data;
     expect(updated.name).toBe('Mobile, Brazil');
     expect(updated.shared).toBe(true);
-    expect(updated.state.sort).toBe('-uptime_sec');
+    expect(updated.query.sort).toBe('-uptime_sec');
+
+    const foreign = initial.find((view) => !view.own);
+    expect((await problemOf(client.admin.savedViews.update(foreign?.id ?? '', { name: 'Mine now' }))).code).toBe('not_found');
+    expect((await problemOf(client.admin.savedViews.remove(foreign?.id ?? ''))).code).toBe('not_found');
 
     await client.admin.savedViews.remove(created.id);
-    expect((await client.admin.savedViews.list('nodes')).data).toHaveLength(2);
+    expect((await client.admin.savedViews.list('admin.nodes')).data).toHaveLength(3);
     expect((await problemOf(client.admin.savedViews.remove(created.id))).code).toBe('not_found');
   });
 
-  it('applies the state of a seeded view to the node list', async () => {
-    for (const view of (await client.admin.savedViews.list('nodes')).data) {
-      const page = await client.admin.nodes.list({ ...view.state.filters, sort: view.state.sort, limit: 5 });
+  it('applies the query of a seeded view to the node list', async () => {
+    for (const view of (await client.admin.savedViews.list('admin.nodes')).data) {
+      const filters = view.query.filters as Record<string, string[]>;
+      const sort = typeof view.query.sort === 'string' ? view.query.sort : undefined;
+      const page = await client.admin.nodes.list({ ...filters, sort, limit: 5 });
       expect(page.data.length).toBeGreaterThan(0);
     }
   });

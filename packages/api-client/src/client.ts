@@ -54,8 +54,10 @@ import type {
   MfaVerifyRequest,
   PlatformStatus,
   SavedView,
-  SavedViewInput,
-  SearchResult,
+  SavedViewCreate,
+  SavedViewPatch,
+  SavedViewScope,
+  SearchResponse,
 } from './types-additions';
 import { opsAdminApi } from './client-ops';
 import type {
@@ -447,7 +449,9 @@ export function createApiClient(transport: Transport) {
     },
     overview: (o?: RequestOptions) => get<AdminOverview>(`${ADMIN}/overview`, undefined, o),
     health: (o?: RequestOptions) => get<SystemHealth>(`${ADMIN}/system/health`, undefined, o),
-    search: (q: string, o?: RequestOptions) => get<SearchResult[]>(`${ADMIN}/search`, { q }, o),
+    /** `q` needs 2 to 100 characters. Results per kind, only kinds the role may read. */
+    search: (q: string, params?: { limit?: number | undefined }, o?: RequestOptions) =>
+      get<SearchResponse>(`${ADMIN}/search`, { q, ...params }, o),
 
     nodes: {
       list: (params?: AdminNodeListParams, o?: RequestOptions) =>
@@ -558,12 +562,13 @@ export function createApiClient(transport: Transport) {
         get<RoutingEventSummary[]>(`${ADMIN}/routing/events`, params, o),
     },
 
+    /** Own views and the views others shared. Only the owner changes or deletes a view. */
     savedViews: {
-      list: (resource: string, o?: RequestOptions) =>
-        get<SavedView[]>(`${ADMIN}/saved-views`, { resource }, o),
-      create: (body: SavedViewInput, o?: RequestOptions) =>
+      list: (scope?: SavedViewScope | readonly SavedViewScope[], o?: RequestOptions) =>
+        get<SavedView[]>(`${ADMIN}/saved-views`, { scope }, o),
+      create: (body: SavedViewCreate & { scope: SavedViewScope }, o?: RequestOptions) =>
         post<SavedView>(`${ADMIN}/saved-views`, body, o),
-      update: (id: string, body: Partial<SavedViewInput>, o?: RequestOptions) =>
+      update: (id: string, body: Partial<SavedViewPatch>, o?: RequestOptions) =>
         patch<SavedView>(`${ADMIN}/saved-views/${seg(id)}`, body, o),
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/saved-views/${seg(id)}`, o),
     },

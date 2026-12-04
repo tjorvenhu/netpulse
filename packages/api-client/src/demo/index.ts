@@ -15,6 +15,7 @@ import { DEFAULT_SEED, iso } from './rng';
 import * as admin from './routes-admin';
 import * as community from './routes-community';
 import * as pub from './routes-public';
+import * as views from './saved-views';
 import * as session from './session';
 import { getWorld, syncWorld } from './world';
 
@@ -111,7 +112,7 @@ route('GET', `${ADMIN}/session`, session.adminSession);
 // Admin API: overview, fleet, measurements.
 route('GET', `${ADMIN}/overview`, admin.overview);
 route('GET', `${ADMIN}/system/health`, admin.health);
-route('GET', `${ADMIN}/search`, admin.search);
+route('GET', `${ADMIN}/search`, views.search);
 route('GET', `${ADMIN}/nodes`, admin.nodes);
 textRoute('GET', `${ADMIN}/nodes/export.csv`, admin.nodesCsv);
 route('POST', `${ADMIN}/nodes/bulk`, admin.nodesBulk);
@@ -142,10 +143,10 @@ route('POST', `${ADMIN}/targets/:id/validate`, admin.validateTarget);
 route('GET', `${ADMIN}/incidents`, admin.incidents);
 route('GET', `${ADMIN}/incidents/:id`, admin.incident);
 route('GET', `${ADMIN}/routing/events`, pub.routingEventList);
-route('GET', `${ADMIN}/saved-views`, admin.savedViews);
-route('POST', `${ADMIN}/saved-views`, admin.createSavedView);
-route('PATCH', `${ADMIN}/saved-views/:id`, admin.updateSavedView);
-route('DELETE', `${ADMIN}/saved-views/:id`, admin.deleteSavedView);
+route('GET', `${ADMIN}/saved-views`, views.savedViews);
+route('POST', `${ADMIN}/saved-views`, views.createSavedView);
+route('PATCH', `${ADMIN}/saved-views/:id`, views.updateSavedView);
+route('DELETE', `${ADMIN}/saved-views/:id`, views.deleteSavedView);
 
 // Admin API: community.
 route('GET', `${ADMIN}/community/contributors`, community.adminContributors);

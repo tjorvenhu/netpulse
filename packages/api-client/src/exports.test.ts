@@ -6,8 +6,8 @@ describe('generated contract types', () => {
   it('are exported as namespaces next to the hand-written types of the same name', () => {
     expectTypeOf<AdminWire.SavedView>().toEqualTypeOf<AdminDirect.SavedView>();
     expectTypeOf<PublicWire.LatencyMatrix>().toEqualTypeOf<PublicDirect.LatencyMatrix>();
-    // The flat names stay the hand-written ones.
-    expectTypeOf<SavedView>().not.toEqualTypeOf<AdminWire.SavedView>();
+    // SavedView follows the server now. LatencyMatrix is still the hand-written one.
+    expectTypeOf<SavedView>().toEqualTypeOf<AdminWire.SavedView>();
     expectTypeOf<LatencyMatrix>().not.toEqualTypeOf<PublicWire.LatencyMatrix>();
   });
 });

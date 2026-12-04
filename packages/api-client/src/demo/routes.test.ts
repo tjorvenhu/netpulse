@@ -128,7 +128,7 @@ async function walk(client: Client): Promise<void> {
   const adminIncidents = await adm.incidents.list();
   await adm.incidents.get(adminIncidents.data[0]?.id ?? '');
   await adm.routing.events();
-  await adm.savedViews.list('nodes');
+  await adm.savedViews.list('admin.nodes');
   const contributors = await adm.community.contributors.list({ limit: 5 });
   await adm.community.contributors.get(contributors.data[0]?.user_id ?? '');
   await adm.community.achievements();

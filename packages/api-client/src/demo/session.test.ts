@@ -32,7 +32,7 @@ describe('admin session', () => {
       client.admin.records('users'),
       client.admin.document('settings'),
       client.admin.nodes.exportCsv(),
-      client.admin.savedViews.create({ resource: 'nodes', name: 'x', shared: false, state: {} }),
+      client.admin.savedViews.create({ scope: 'admin.nodes', name: 'x', shared: false, query: {} }),
     ]) {
       const problem = await problemOf(call);
       expect(problem.status).toBe(401);
