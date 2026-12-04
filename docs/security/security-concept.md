@@ -135,6 +135,14 @@ How an agent comes to trust a new controller key is not fixed in `protocol/` yet
 below include the proposed rule: a key list is accepted only if it is signed by a key the agent
 already pins.
 
+State of the code when this was written: the agent pins the keys of its first enrollment and
+never replaces them. It does not call the key list route, and a later enrollment does not
+change the pin. Until the proposed rule is implemented, a new controller key reaches only
+agents whose operators add it to `NETPULSE_CONTROLLER_KEY` (several keys can be listed), or
+agents that are installed again. A rotation before that point would cut off every other node.
+Do not rotate the controller key of a network with community nodes until the agent supports
+it.
+
 1. A super administrator creates a new key. The server generates the pair, seals the private
    key and stores it in `controller_keys` with `active = true`. The old key stays active.
 2. The server announces both keys in `GET /agent/v1/controller-keys` and in every
