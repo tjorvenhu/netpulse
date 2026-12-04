@@ -945,13 +945,15 @@ func TestBlocklist(t *testing.T) {
 	ctl := testcontroller.New()
 	defer ctl.Close()
 	one, two := modtest.Listen(t, nil), modtest.Listen(t, nil)
-	startAgent(t, ctl, t.TempDir(), setup{})
+	a := startAgent(t, ctl, t.TempDir(), setup{})
 	id := node(t, ctl)
 
 	taskOne, taskTwo := tcpTask("one", one), tcpTask("two", two)
 	taskOne.Target.Host, taskTwo.Target.Host = "one.netpulse-agent-test.org", "two.netpulse-agent-test.org"
 	ctl.SetPlan(id, protocol.Plan{Version: "v1", Tasks: []protocol.Task{taskOne, taskTwo},
-		Blocklist: []string{"two.netpulse-agent-test.org", "203.0.113.0/24"}})
+		// ASN entries cannot be enforced by the agent: they block nothing,
+		// open nothing and do not disturb the other entries.
+		Blocklist: []string{"AS64500", "two.netpulse-agent-test.org", "asn:64501", "203.0.113.0/24"}})
 	waitFor(t, "results for the open target and the block report", func() bool {
 		return len(resultsOf(ctl, id, "one")) >= 3 && len(resultsOf(ctl, id, "two")) >= 1
 	})
@@ -966,6 +968,9 @@ func TestBlocklist(t *testing.T) {
 		if !r.Success {
 			t.Errorf("open target failed: %+v", r)
 		}
+	}
+	if logs := a.logs.String(); !strings.Contains(logs, "autonomous systems") || strings.Contains(logs, "not understood") {
+		t.Errorf("ASN entries: log does not show them as left to the controller:\n%s", logs)
 	}
 
 	// The blocklist also wins over the operator's exemption for loopback.
