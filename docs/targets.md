@@ -152,7 +152,13 @@ What the registry enforces for the category:
 | `throughput` in `protocols` only for category `throughput` | `throughput_needs_category` |
 | category `throughput` is an anchor | `throughput_needs_anchor` |
 | category `throughput` has a hostname, not an IP literal | `throughput_needs_hostname` |
+| category `throughput` lists the protocol `throughput` | `throughput_needs_protocol` |
+| category `throughput` offers port 443 | `throughput_needs_port` |
 | approval of category `throughput` only with basis `own_infrastructure` | `throughput_needs_own_infrastructure` |
+
+An anchor of category `anchor` cannot carry `throughput` any more: the protocol needs the
+category `throughput`. The operations API answers the same rules as field errors (`is_anchor`,
+`host`, `protocols`, `ports`).
 
 Throughput endpoints are not listed on the public site. The agent accepts a throughput task only
 for hosts the plan lists in its signed field `throughput.hosts`, which the controller fills from

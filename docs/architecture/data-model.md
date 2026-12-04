@@ -657,6 +657,7 @@ Nodes:
 | `incident_snapshots` | MergeTree | month | `(incident_id, at)` | none | incident state over time, for replay |
 | `agg_node_target_1m` (0002) | SummingMergeTree | day | `(bucket, target_id, node_id)` | 2 days | success counts per node and target, by `received_at`, for the node state machine |
 | `agg_perspective_1m` (0005) | AggregatingMergeTree | day | `(bucket, target_id, type, ip_version, node_id, node_country, node_asn)` | 3 days | per node perspective, with low-quality rows counted apart, for the detectors |
+| `throughputs` (0007) | MergeTree | month of `started_at` | `(direction, node_country, node_asn, started_at, node_id)` | 400 days | one row per throughput result: direction, bytes, Mbit/s (null on failure), handshake times, retransmits, node country, ASN, network type, trust, quality (`throughput.md`) |
 
 Every rollup on measurements has its own materialized view that reads from `measurements`. No
 rollup is built from another rollup. An insert into `measurements` therefore feeds eight views.

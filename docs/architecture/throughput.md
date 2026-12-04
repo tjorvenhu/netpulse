@@ -196,7 +196,7 @@ asks operators on such links not to enable throughput.
 | `bytes` | payload bytes moved by all streams |
 | `transfer_ms` | from the first payload byte to the last, longest stream |
 | `mbps` | `bytes × 8 / transfer_ms / 1000`. 0 when nothing moved |
-| `ttfb_ms` | time from sending the transfer request to the first response byte, first stream |
+| `ttfb_ms` | time from sending the hello request on stream 0 to the first byte of its answer |
 | `connect_ms`, `tls_ms` | of the first stream |
 | `tcp_retransmits` | segments retransmitted by the agent's side, summed over the streams, from `TCP_INFO` on Linux. Absent elsewhere. No privileges needed |
 | `limited_by` | `bytes` (byte cap reached), `time` (time cap reached) or `complete` (the transfer ended by itself) |
@@ -236,6 +236,11 @@ usual dimensions (time, type, IP version, country, ASN). The value obeys the pri
 every measured value (`../api/privacy-aggregation.md`): it is null when the throughput tests of
 the group come from too few nodes or networks, judged on the throughput tests alone, not on the
 other measurements of the group. Per-target rows for throughput endpoints are never public.
+
+The website offers both metrics on the Groups tab of Explore (`Download (Mbit/s)`,
+`Upload (Mbit/s)`) and the measurement type `throughput` in the scope. The demo transport of
+`packages/api-client` answers them with labelled synthetic values and withholds them by the same
+rule, with a quarter of a group's nodes counted as testing nodes.
 
 ## What is not done
 

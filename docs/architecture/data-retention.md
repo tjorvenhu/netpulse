@@ -37,6 +37,7 @@ expires them by TTL. Values marked "cleanup job" are PostgreSQL rows that the cl
 | `incident_snapshots` | incident state over time | unlimited | schema | none |
 | `agg_node_target_1m` | success per node and target, for the node state machine | 2 days | schema (0002) | none, fixed |
 | `agg_perspective_1m` | per node perspective, for the detectors | 3 days | schema (0005) | none, fixed |
+| `throughputs` | one row per throughput test, with node ID | 400 days | schema (0007) | none, fixed |
 
 These are the final keys. `PATCH /api/admin/v1/storage/retention` accepts all of them (see the
 limits below). Tables with "none" in the last column keep the TTL of the schema.
@@ -315,6 +316,7 @@ ALTER TABLE measurements DELETE WHERE node_id = {node:UUID}
 ALTER TABLE traceroutes  DELETE WHERE node_id = {node:UUID}
 ALTER TABLE node_metrics DELETE WHERE node_id = {node:UUID}
 ALTER TABLE agg_node_1h  DELETE WHERE node_id = {node:UUID}
+ALTER TABLE throughputs  DELETE WHERE node_id = {node:UUID}
 ```
 
 3. The rollups `agg_1m` to `agg_1d` are not changed. They hold no node ID. A node appears in
