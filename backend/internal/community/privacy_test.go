@@ -330,8 +330,16 @@ func TestPublicResponsesLeakNothing(t *testing.T) {
 	find := func(body []byte) []string {
 		var found []string
 		report := func(format string, args ...any) { found = append(found, fmt.Sprintf(format, args...)) }
+		// The ids of needs and events are random: one of them can contain a
+		// number from the list above. They are checked below, not here.
+		masked := uuidPattern.ReplaceAllFunc(body, func(id []byte) []byte {
+			if allowedIDs[strings.ToLower(string(id))] {
+				return []byte("allowed-id")
+			}
+			return id
+		})
 		for _, s := range secrets {
-			if bytes.Contains(body, []byte(s.value)) {
+			if bytes.Contains(masked, []byte(s.value)) {
 				report("contains %s %q", s.what, s.value)
 			}
 		}

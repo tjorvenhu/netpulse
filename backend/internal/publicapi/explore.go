@@ -275,7 +275,7 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, exp
 	}
 	tp, err := a.exploreThroughput(ctx, e, res, from)
 	if err != nil {
-		return nil, chq.Row{}, now, err
+		return nil, o, err
 	}
 	slugs := map[uuid.UUID]string{}
 	if grouped[chq.DimTarget] {
@@ -329,7 +329,7 @@ func (a *API) explore(ctx context.Context, r *http.Request) (*ExploreResult, exp
 		for _, m := range e.metrics {
 			switch dir := throughputMetrics[m.name]; {
 			case dir != "":
-				x.Values[m.name] = tp.value(row, dir, e.byTime, singleASN)
+				x.Values[m.name] = tp.value(row, dir, e.byTime, singleASN, published)
 			case m.fact || !withhold:
 				x.Values[m.name] = m.value(row)
 			default:
@@ -384,8 +384,10 @@ func (a *API) exploreThroughput(ctx context.Context, e exploreQuery, res chq.Res
 
 // value is the median rate of the group of row in a direction, null without
 // tests or when the tests of the group (over time: of its series) come from
-// too few nodes or networks.
-func (tp exploreThroughputs) value(row chq.Row, direction string, byTime, singleASN bool) *float64 {
+// too few nodes or networks. published is the privacy gate of the row: the
+// throughput tests of a group come from fewer nodes than its other
+// measurements, so they are gated on their own count.
+func (tp exploreThroughputs) value(row chq.Row, direction string, byTime, singleASN bool, published func(chq.Row) bool) *float64 {
 	g, ok := tp.groups[groupKey(row)]
 	if !ok {
 		return nil
@@ -398,7 +400,7 @@ func (tp exploreThroughputs) value(row chq.Row, direction string, byTime, single
 			return nil
 		}
 	}
-	if insufficient(judged.Counts(direction), singleASN) {
+	if insufficient(judged.Counts(direction), singleASN) || !published(judged.Counts(direction)) {
 		return nil
 	}
 	return r2(g.Side(direction).Median)
