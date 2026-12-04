@@ -37,6 +37,10 @@ export const login = {
   passkeyFailedTitle: 'Passkey sign-in failed',
   passkeyUnsupported: 'This browser or device does not support passkeys for this site.',
   passkeyFailed: 'The browser reported an error. Try again.',
+  passkeyRejected:
+    'This passkey was not accepted. Try another passkey, or sign in with email and password.',
+  passkeyFactorRejected:
+    'This passkey was not accepted. Try another passkey, or enter a code.',
   passkeyUnavailableTitle: 'Passkeys not available',
   passkeyUnavailable: 'The server cannot check passkeys right now.',
   passkeyDemo:
