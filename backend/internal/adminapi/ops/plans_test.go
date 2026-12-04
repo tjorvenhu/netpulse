@@ -345,12 +345,16 @@ func TestScheduler(t *testing.T) {
 		t.Fatalf("status after the resume: %v", st)
 	}
 	e.bumped("resume", versions, reachable)
-	if e.count(stopCmd+` AND status <> 'revoked'`, "refresh_plan", "Cleared with the operator") != 23 {
-		t.Fatal("refresh_plan did not reach the nodes")
+	// An agent leaves the stopped mode only on resume or pause, so every
+	// node that got the stop gets one of the two.
+	if e.count(stopCmd+` AND status <> 'revoked' AND NOT paused`, "resume", "Cleared with the operator") != 22 ||
+		e.count(stopCmd+` AND status = 'revoked'`, "resume", "Cleared with the operator") != 0 {
+		t.Fatal("resume did not reach exactly the running nodes")
 	}
 	// A node that was paused on its own stays paused and is not told to resume.
-	if e.count(`SELECT count(*) FROM nodes WHERE id = $1 AND paused AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(pending_commands) c WHERE c->>'type' = 'resume')`, paused) != 1 {
-		t.Fatal("the paused node was resumed")
+	if e.count(`SELECT count(*) FROM nodes WHERE id = $1 AND paused AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(pending_commands) c WHERE c->>'type' = 'resume')`, paused) != 1 ||
+		e.count(stopCmd+` AND id = $3`, "pause", "Cleared with the operator", paused) != 1 {
+		t.Fatal("the paused node was resumed, or not told to stay paused")
 	}
 	root.mutate(409, "POST", "/scheduler/resume", nil)
 	if e.text(`SELECT value::text FROM system_settings WHERE key = 'scheduler.emergency_stop'`) != "false" {
