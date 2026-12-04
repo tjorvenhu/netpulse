@@ -17,6 +17,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/manage"
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi/ops"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
 )
@@ -43,6 +44,7 @@ type (
 // API is the admin API. Create it with New, then call Mount once.
 type API struct {
 	d  Deps
+	ch *chq.Client
 	rt *httpx.Router
 }
 
@@ -52,7 +54,11 @@ func New(d Deps) *API {
 	if d.Broker == nil {
 		d.Broker = sse.NewBroker(sse.Options{Logger: d.Logger, Clock: d.Clock})
 	}
-	return &API{d: d}
+	a := &API{d: d, ch: chq.New(d.CH, chq.AdminLimits)}
+	if d.Pool != nil {
+		a.addStreamPollers()
+	}
+	return a
 }
 
 // Mount registers all routes of the admin API on mux.
