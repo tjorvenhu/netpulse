@@ -281,6 +281,18 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
+  tests/ui:
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1.65.2
+        version: 1.65.2
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
 packages:
 
   '@adobe/css-tools@4.5.0':

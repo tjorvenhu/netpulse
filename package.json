@@ -13,7 +13,8 @@
     "format": "prettier --write \"{apps,packages}/**/*.{ts,tsx,css,json,mjs}\" \"*.{json,mjs}\"",
     "format:check": "prettier --check \"{apps,packages}/**/*.{ts,tsx,css,json,mjs}\" \"*.{json,mjs}\"",
     "icons": "node tooling/icons.mjs",
-    "test:e2e": "pnpm --filter @netpulse/web --filter @netpulse/admin test:e2e"
+    "test:e2e": "pnpm --filter @netpulse/web --filter @netpulse/admin test:e2e",
+    "test:ui": "pnpm --filter @netpulse/ui-smoke smoke"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
