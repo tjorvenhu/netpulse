@@ -177,8 +177,9 @@ export function DataTable<T>({
   };
 
   const resetColumns = () => {
+    // Visibility and widths go back to the defaults of the columns. The density stays.
     updateStored((previous) => (previous.dense === undefined ? {} : { dense: previous.dense }));
-    if (visibilityProp !== undefined) onColumnVisibilityChange?.(resolveVisibility(columns, undefined));
+    onColumnVisibilityChange?.(resolveVisibility(columns, undefined));
   };
 
   // Sorting: one column at a time.
@@ -273,6 +274,19 @@ export function DataTable<T>({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const activeIndex = rowCount === 0 ? -1 : Math.min(focusedIndex, rowCount - 1);
   const focusPending = useRef(false);
+  /** True while a Tab key press is being handled, anywhere on the page. */
+  const tabbing = useRef(false);
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      tabbing.current = true;
+      setTimeout(() => {
+        tabbing.current = false;
+      }, 0);
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   // The row with the keyboard focus stays mounted when it scrolls out of the window, otherwise
   // the focus would fall back to the page.
@@ -361,6 +375,30 @@ export function DataTable<T>({
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
+    if (event.key === 'Tab') {
+      // The rows are one tab stop, as in every grid: Tab leaves the current row for what comes
+      // after the table, not for the checkbox of the next row. The other rows are taken out of
+      // the tab order for the moment in which the browser picks the next element.
+      const grid = event.currentTarget;
+      const current =
+        target.closest('[role="row"][data-index]') ??
+        grid.querySelector(`[role="row"][data-index="${activeIndex}"]`);
+      const skipped: HTMLElement[] = [];
+      for (const row of grid.querySelectorAll<HTMLElement>('[role="row"][data-index]')) {
+        if (row !== current && !row.inert) {
+          row.inert = true;
+          skipped.push(row);
+        }
+      }
+      // Restored as soon as the focus has moved. The timer covers a Tab that leaves the page.
+      const restore = () => {
+        document.removeEventListener('focusin', restore, true);
+        for (const row of skipped) row.inert = false;
+      };
+      document.addEventListener('focusin', restore, true);
+      setTimeout(restore, 0);
+      return;
+    }
     // Keys pressed inside a cell (checkbox, link, button) belong to that control.
     if (target.getAttribute('role') !== 'row' || target.dataset.index === undefined) return;
     const index = Number(target.dataset.index);
@@ -406,8 +444,23 @@ export function DataTable<T>({
   };
 
   const onGridFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const grid = event.currentTarget;
     const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"][data-index]');
-    if (row) setFocusedIndex(Number(row.dataset.index));
+    if (!row) return;
+    const index = Number(row.dataset.index);
+    // Shift+Tab from below the table reaches the last row in the DOM first. The table has one
+    // current row, so the focus goes there. A click, a script or a screen reader may focus any row.
+    const from = event.relatedTarget;
+    const entered = !(from instanceof Node) || !grid.contains(from);
+    if (entered && tabbing.current && index !== activeIndex) {
+      const current = grid.querySelector<HTMLElement>(`[role="row"][data-index="${activeIndex}"]`);
+      if (current) {
+        virtualizer.scrollToIndex(activeIndex, { align: 'auto' });
+        current.focus({ preventScroll: true });
+        return;
+      }
+    }
+    setFocusedIndex(index);
   };
 
   const onGridDoubleClick = (event: MouseEvent<HTMLDivElement>) => {

@@ -53,7 +53,9 @@ export interface DataTableProps<T> {
    * array on every render sorts and renders everything again.
    */
   columns: DataTableColumn<T>[];
+  /** The loaded rows. Keep the array stable between changes too: no `data ?? []` in the JSX. */
   rows: T[];
+  /** A stable id of the record, not its index: selection and focus follow it. */
   getRowId: (row: T) => string;
   'aria-label': string;
 

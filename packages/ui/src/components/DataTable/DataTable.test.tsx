@@ -1,5 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DataTable } from './DataTable';
@@ -436,5 +438,96 @@ describe('DataTable keyboard', () => {
 
     await user.dblClick(within(bodyRows()[2]!).getByText('Bravo'));
     expect(onRowAction).toHaveBeenLastCalledWith(rows[2]);
+  });
+
+  it('returns to the current row when Tab comes back from below the table', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <DataTable<Resolver>
+          aria-label="Resolvers"
+          columns={columns}
+          rows={manyRows(20)}
+          getRowId={(row) => row.id}
+          rowHref={(row) => `/resolvers/${row.id}`}
+        />
+        <button type="button">After</button>
+      </>,
+    );
+    // A script (or a screen reader) may focus any row.
+    bodyRows()[3]!.focus();
+    expect(document.activeElement).toHaveAttribute('data-index', '3');
+
+    screen.getByRole('button', { name: 'After' }).focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toHaveAttribute('role', 'row');
+    expect(document.activeElement).toHaveAttribute('data-index', '3');
+  });
+
+  it('follows the row link on Enter when there is no row action', async () => {
+    const user = userEvent.setup();
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    renderTable({ rowHref: (row) => `/resolvers/${row.id}` });
+    screen.getByRole('link', { name: 'alpha' }).addEventListener('click', followed);
+
+    bodyRows()[1]!.focus();
+    await user.keyboard('{Enter}');
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DataTable on the server', () => {
+  it('renders a first window of rows without any measurement', () => {
+    const html = renderToString(
+      <DataTable<Resolver>
+        aria-label="Resolvers"
+        columns={columns}
+        rows={manyRows(5000)}
+        getRowId={(row) => row.id}
+      />,
+    );
+    const rowCount = html.match(/role="row"/g)?.length ?? 0;
+    // The head, the 30 rows of the first paint and the overscan.
+    expect(rowCount).toBeGreaterThanOrEqual(31);
+    expect(rowCount).toBeLessThan(60);
+    expect(html).toContain('aria-rowcount="5001"');
+  });
+
+  it('hydrates without a mismatch and applies the stored state afterwards', async () => {
+    localStorage.setItem(
+      'np.table.test-hydrate',
+      JSON.stringify({ dense: true, visibility: { asn: false } }),
+    );
+    const element = (
+      <DataTable<Resolver>
+        aria-label="Resolvers"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => row.id}
+        storageKey="test-hydrate"
+      />
+    );
+    const container = document.createElement('div');
+    document.body.append(container);
+    container.innerHTML = renderToString(element);
+    // The server knows nothing of what the browser has stored.
+    expect(container.querySelector('[data-dense]')).toBeNull();
+    expect(container.querySelector('[data-column-id="asn"]')).not.toBeNull();
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onRecoverableError = vi.fn();
+    let root: Root | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, element, { onRecoverableError });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-dense]')).not.toBeNull();
+    expect(container.querySelector('[data-column-id="asn"]')).toBeNull();
+
+    act(() => root?.unmount());
+    container.remove();
+    consoleError.mockRestore();
   });
 });

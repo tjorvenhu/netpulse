@@ -219,10 +219,6 @@
   text-align: right;
 }
 
-.grow {
-  flex-grow: 1;
-}
-
 /* Resize handle: a 9 px wide target at the right edge, drawn as a 1 px line. */
 
 .resizer {
@@ -316,14 +312,21 @@
   box-shadow: inset 2px 0 0 var(--np-accent);
 }
 
-/* An outline, not the ring of the tokens: a ring outside the row would be cut off by the
-   scroll container and covered by the neighbouring rows. */
+/* The focus ring is drawn inside the row and above its cells. The ring of the tokens lies
+   outside the element: the scroll container would cut it off and the next row would cover it. */
 .row:focus-visible {
   z-index: 1;
-  outline: 2px solid var(--np-accent);
-  outline-offset: -2px;
   border-radius: 0;
   box-shadow: none;
+}
+
+.row:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1px;
+  z-index: 2;
+  border: 2px solid var(--np-accent);
+  pointer-events: none;
 }
 
 .row[data-actionable] {
@@ -347,6 +350,12 @@
 
 .cell.alignEnd {
   font-variant-numeric: tabular-nums;
+}
+
+/* The last visible column takes the width that the others leave. */
+.headCell.grow,
+.cell.grow {
+  flex-grow: 1;
 }
 
 .mono {
