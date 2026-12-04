@@ -595,6 +595,34 @@ from the proxy and shares one bucket, or clients can fake the header.
 Node lifecycle events that no person caused (status changes, renames, address changes) go to
 `node_events`, not to the audit log.
 
+## Build and supply chain
+
+| Topic | Rule | Where |
+|---|---|---|
+| Go and npm dependencies | `go.sum` and `pnpm-lock.yaml` pin versions and hashes. CI installs with `--frozen-lockfile` | module roots, repository root |
+| Base images | every `FROM` and every `image:` of a third party is pinned as `tag@sha256:<digest>` of the multi-arch index, also the Dockerfile frontend in `# syntax=` | `backend/Dockerfile`, `agent/Dockerfile`, `apps/*/Dockerfile`, `tests/e2e/target/Dockerfile`, `infrastructure/docker/compose*.yml`, `tests/e2e/compose.yml` |
+| GitHub Actions | pinned by commit SHA, the version as a comment | `.github/workflows/*.yml` |
+| Updates | Dependabot opens grouped pull requests once a week for Go modules, the pnpm workspace, base images in Dockerfiles and Compose files, and actions. It changes tag and digest, or version and commit, together | `.github/dependabot.yml` |
+| Known vulnerabilities | `govulncheck` for `protocol`, `agent` and `backend` (only code that is called counts), `pnpm audit --prod --audit-level high`. On every pull request, on `main` and every Monday | `.github/workflows/supply-chain.yml`, govulncheck pinned in `.github/tools/go.mod` |
+| Reproducible agent | the agent is built twice from copies at different paths with empty build caches and the flags of the release (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags`) for `linux/amd64`, `linux/arm64` and `linux/arm`. The SHA-256 must match | `.github/scripts/reproducible-agent.sh`, same workflow |
+| Release artifacts | SPDX bills of materials, build provenance, Sigstore signatures of images and the checksum file, Ed25519 signatures of the agent builds | `.github/workflows/release.yml`, "Agent updates" above |
+
+Limits:
+
+- Dependabot does not update the digest in `# syntax=` lines. Update it by hand with
+  `docker buildx imagetools inspect docker/dockerfile:1`.
+- Images used only by tests in Go code are pinned by tag (`buildpack-deps:bookworm-curl` in
+  `backend/internal/installer/container_test.go`).
+- The check covers the agent binaries. Container images are not checked for reproducibility:
+  BuildKit attestations and layer timestamps differ between builds.
+- A release built with another Go patch version than a rebuild gives different bytes.
+  `go version -m netpulse-agent-linux-amd64` shows the version used.
+- Security updates of Dependabot are a repository setting, not part of this file.
+
+To rebuild a published agent and compare it: check out the tag, use the Go version that
+`go version -m` shows, and run the build line of `release.yml` with the same version, commit,
+release keys and update hosts.
+
 ## Emergency procedures
 
 Each runbook names who may act, what to do, how to verify it and how to get back.

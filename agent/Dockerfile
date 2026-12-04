@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # NetPulse agent image.
 #
@@ -14,7 +14,7 @@
 #
 #   docker buildx build -f agent/Dockerfile --platform linux/amd64,linux/arm64 ...
 
-FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG VERSION=dev
