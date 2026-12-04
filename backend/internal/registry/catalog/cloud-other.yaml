@@ -1,0 +1,2278 @@
+# Further cloud and hosting providers: one target per region or location.
+#
+# Only providers whose own documentation lists a public endpoint per region
+# (checked on 2026-12-03):
+#
+#   oracle-cloud  Object Storage API endpoint objectstorage.<region>.oraclecloud.com.
+#                 The OCI API reference lists it for all 44 regions of the
+#                 commercial realm OC1. GET / answers 404 with a JSON error.
+#   digitalocean  Spaces (object storage) endpoint <region>.digitaloceanspaces.com.
+#                 The Spaces reference documents the pattern, the availability
+#                 page lists the 13 datacenters. GET / answers 200 with an
+#                 empty bucket list.
+#   ovhcloud      The network test hosts of the official OVHcloud network
+#                 speed test (proof.ovh.net), one per site. HEAD / only,
+#                 never a test file.
+#   hetzner       Object Storage endpoint <location>.your-objectstorage.com,
+#                 listed for the three locations that offer it. GET / answers
+#                 200 with an empty bucket list.
+#   scaleway      Object Storage endpoint s3.<region>.scw.cloud, listed for
+#                 four regions. GET / answers 200 with a text banner.
+#
+# Status codes were checked with one request each against two or three hosts
+# per provider. Every target is a hostname, so ip_version is 0 (not set).
+# No dual_stack tag: none of the pages states IPv6 for these exact hostnames.
+# Coordinates are approximations of the city the provider names.
+#
+# The defaults below carry everything the providers share. Each target sets
+# its provider, source_url, approval_note and HTTP check; the note and the
+# HTTP check are written once per provider and repeated by YAML alias.
+
+defaults:
+  category: cloud
+  scope: regional
+  anycast: false
+  protocols: [http, tcp, tls]
+  ports: [443]
+  measurement_config:
+    http:
+      params: {path: "/", expect_status: [200]}
+      interval_sec: 300
+    tcp: {interval_sec: 300}
+    tls: {interval_sec: 21600}
+  priority: 55
+  max_requests_per_min: 10
+  max_nodes: 20
+  min_nodes: 3
+  geo_accuracy_km: 100
+  approval_basis: operator_documented
+
+providers:
+  - slug: oracle-cloud
+    name: Oracle Cloud Infrastructure
+    kind: cloud
+    website: https://www.oracle.com/cloud/
+    status_page_url: https://ocistatus.oraclecloud.com/
+    country: US
+  - slug: digitalocean
+    name: DigitalOcean
+    kind: cloud
+    website: https://www.digitalocean.com/
+    status_page_url: https://status.digitalocean.com/
+    status_api_url: https://status.digitalocean.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: US
+  - slug: ovhcloud
+    name: OVHcloud
+    kind: cloud
+    website: https://www.ovhcloud.com/
+    status_page_url: https://network.status-ovhcloud.com/
+    status_api_url: https://network.status-ovhcloud.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: FR
+  - slug: hetzner
+    name: Hetzner
+    kind: hosting
+    website: https://www.hetzner.com/
+    status_page_url: https://status.hetzner.com/
+    country: DE
+  - slug: scaleway
+    name: Scaleway
+    kind: cloud
+    website: https://www.scaleway.com/
+    status_page_url: https://status.scaleway.com/
+    status_api_url: https://status.scaleway.com/api/v2/summary.json
+    status_api_kind: statuspage_io
+    country: FR
+
+entities:
+  # oracle-cloud
+  - kind: cloud_provider
+    slug: oracle-cloud
+    name: Oracle Cloud Infrastructure
+    provider: oracle-cloud
+    website: https://www.oracle.com/cloud/
+  - kind: cloud_region
+    slug: oracle-cloud-ap-sydney-1
+    name: Oracle Cloud ap-sydney-1 (Sydney)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: AU
+    continent: OC
+    region_name: ap-sydney-1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-melbourne-1
+    name: Oracle Cloud ap-melbourne-1 (Melbourne)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: AU
+    continent: OC
+    region_name: ap-melbourne-1
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-sa-saopaulo-1
+    name: Oracle Cloud sa-saopaulo-1 (Sao Paulo)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: BR
+    continent: SA
+    region_name: sa-saopaulo-1
+    city: Sao Paulo
+    latitude: -23.55
+    longitude: -46.63
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-sa-vinhedo-1
+    name: Oracle Cloud sa-vinhedo-1 (Vinhedo)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: BR
+    continent: SA
+    region_name: sa-vinhedo-1
+    city: Vinhedo
+    latitude: -23.03
+    longitude: -46.98
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ca-montreal-1
+    name: Oracle Cloud ca-montreal-1 (Montreal)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CA
+    continent: NA
+    region_name: ca-montreal-1
+    city: Montreal
+    latitude: 45.50
+    longitude: -73.57
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ca-toronto-1
+    name: Oracle Cloud ca-toronto-1 (Toronto)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CA
+    continent: NA
+    region_name: ca-toronto-1
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-sa-santiago-1
+    name: Oracle Cloud sa-santiago-1 (Santiago)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CL
+    continent: SA
+    region_name: sa-santiago-1
+    city: Santiago
+    latitude: -33.45
+    longitude: -70.67
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-sa-valparaiso-1
+    name: Oracle Cloud sa-valparaiso-1 (Valparaiso)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CL
+    continent: SA
+    region_name: sa-valparaiso-1
+    city: Valparaiso
+    latitude: -33.05
+    longitude: -71.62
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-sa-bogota-1
+    name: Oracle Cloud sa-bogota-1 (Bogota)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CO
+    continent: SA
+    region_name: sa-bogota-1
+    city: Bogota
+    latitude: 4.71
+    longitude: -74.07
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-paris-1
+    name: Oracle Cloud eu-paris-1 (Paris)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: FR
+    continent: EU
+    region_name: eu-paris-1
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-marseille-1
+    name: Oracle Cloud eu-marseille-1 (Marseille)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: FR
+    continent: EU
+    region_name: eu-marseille-1
+    city: Marseille
+    latitude: 43.30
+    longitude: 5.37
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-frankfurt-1
+    name: Oracle Cloud eu-frankfurt-1 (Frankfurt)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: DE
+    continent: EU
+    region_name: eu-frankfurt-1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-hyderabad-1
+    name: Oracle Cloud ap-hyderabad-1 (Hyderabad)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: IN
+    continent: AS
+    region_name: ap-hyderabad-1
+    city: Hyderabad
+    latitude: 17.39
+    longitude: 78.49
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-mumbai-1
+    name: Oracle Cloud ap-mumbai-1 (Mumbai)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: IN
+    continent: AS
+    region_name: ap-mumbai-1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-batam-1
+    name: Oracle Cloud ap-batam-1 (Batam)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: ID
+    continent: AS
+    region_name: ap-batam-1
+    city: Batam
+    latitude: 1.08
+    longitude: 104.03
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-il-jerusalem-1
+    name: Oracle Cloud il-jerusalem-1 (Jerusalem)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: IL
+    continent: AS
+    region_name: il-jerusalem-1
+    city: Jerusalem
+    latitude: 31.77
+    longitude: 35.21
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-milan-1
+    name: Oracle Cloud eu-milan-1 (Milan)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: IT
+    continent: EU
+    region_name: eu-milan-1
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-turin-1
+    name: Oracle Cloud eu-turin-1 (Turin)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: IT
+    continent: EU
+    region_name: eu-turin-1
+    city: Turin
+    latitude: 45.07
+    longitude: 7.69
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-osaka-1
+    name: Oracle Cloud ap-osaka-1 (Osaka)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: JP
+    continent: AS
+    region_name: ap-osaka-1
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-tokyo-1
+    name: Oracle Cloud ap-tokyo-1 (Tokyo)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: JP
+    continent: AS
+    region_name: ap-tokyo-1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-kulai-2
+    name: Oracle Cloud ap-kulai-2 (Kulai)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: MY
+    continent: AS
+    region_name: ap-kulai-2
+    city: Kulai
+    latitude: 1.66
+    longitude: 103.60
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-mx-queretaro-1
+    name: Oracle Cloud mx-queretaro-1 (Queretaro)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: MX
+    continent: NA
+    region_name: mx-queretaro-1
+    city: Queretaro
+    latitude: 20.59
+    longitude: -100.39
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-mx-monterrey-1
+    name: Oracle Cloud mx-monterrey-1 (Monterrey)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: MX
+    continent: NA
+    region_name: mx-monterrey-1
+    city: Monterrey
+    latitude: 25.69
+    longitude: -100.32
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-af-casablanca-1
+    name: Oracle Cloud af-casablanca-1 (Casablanca)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: MA
+    continent: AF
+    region_name: af-casablanca-1
+    city: Casablanca
+    latitude: 33.57
+    longitude: -7.59
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-amsterdam-1
+    name: Oracle Cloud eu-amsterdam-1 (Amsterdam)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: NL
+    continent: EU
+    region_name: eu-amsterdam-1
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-me-riyadh-1
+    name: Oracle Cloud me-riyadh-1 (Riyadh)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: SA
+    continent: AS
+    region_name: me-riyadh-1
+    city: Riyadh
+    latitude: 24.71
+    longitude: 46.68
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-me-jeddah-1
+    name: Oracle Cloud me-jeddah-1 (Jeddah)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: SA
+    continent: AS
+    region_name: me-jeddah-1
+    city: Jeddah
+    latitude: 21.49
+    longitude: 39.19
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-singapore-1
+    name: Oracle Cloud ap-singapore-1 (Singapore)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: SG
+    continent: AS
+    region_name: ap-singapore-1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-singapore-2
+    name: Oracle Cloud ap-singapore-2 (Singapore West)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: SG
+    continent: AS
+    region_name: ap-singapore-2
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-af-johannesburg-1
+    name: Oracle Cloud af-johannesburg-1 (Johannesburg)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: ZA
+    continent: AF
+    region_name: af-johannesburg-1
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-seoul-1
+    name: Oracle Cloud ap-seoul-1 (Seoul)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: KR
+    continent: AS
+    region_name: ap-seoul-1
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-ap-chuncheon-1
+    name: Oracle Cloud ap-chuncheon-1 (Chuncheon)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: KR
+    continent: AS
+    region_name: ap-chuncheon-1
+    city: Chuncheon
+    latitude: 37.88
+    longitude: 127.73
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-madrid-1
+    name: Oracle Cloud eu-madrid-1 (Madrid)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: ES
+    continent: EU
+    region_name: eu-madrid-1
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-madrid-3
+    name: Oracle Cloud eu-madrid-3 (Madrid 3)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: ES
+    continent: EU
+    region_name: eu-madrid-3
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-stockholm-1
+    name: Oracle Cloud eu-stockholm-1 (Stockholm)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: SE
+    continent: EU
+    region_name: eu-stockholm-1
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-eu-zurich-1
+    name: Oracle Cloud eu-zurich-1 (Zurich)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: CH
+    continent: EU
+    region_name: eu-zurich-1
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-me-abudhabi-1
+    name: Oracle Cloud me-abudhabi-1 (Abu Dhabi)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: AE
+    continent: AS
+    region_name: me-abudhabi-1
+    city: Abu Dhabi
+    latitude: 24.45
+    longitude: 54.38
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-me-dubai-1
+    name: Oracle Cloud me-dubai-1 (Dubai)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: AE
+    continent: AS
+    region_name: me-dubai-1
+    city: Dubai
+    latitude: 25.20
+    longitude: 55.27
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-uk-london-1
+    name: Oracle Cloud uk-london-1 (London)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: GB
+    continent: EU
+    region_name: uk-london-1
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-uk-cardiff-1
+    name: Oracle Cloud uk-cardiff-1 (Newport)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: GB
+    continent: EU
+    region_name: uk-cardiff-1
+    city: Newport
+    latitude: 51.58
+    longitude: -3.00
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-us-ashburn-1
+    name: Oracle Cloud us-ashburn-1 (Ashburn)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: US
+    continent: NA
+    region_name: us-ashburn-1
+    city: Ashburn
+    latitude: 39.04
+    longitude: -77.49
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-us-chicago-1
+    name: Oracle Cloud us-chicago-1 (Chicago)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: US
+    continent: NA
+    region_name: us-chicago-1
+    city: Chicago
+    latitude: 41.88
+    longitude: -87.63
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-us-phoenix-1
+    name: Oracle Cloud us-phoenix-1 (Phoenix)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: US
+    continent: NA
+    region_name: us-phoenix-1
+    city: Phoenix
+    latitude: 33.45
+    longitude: -112.07
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - kind: cloud_region
+    slug: oracle-cloud-us-sanjose-1
+    name: Oracle Cloud us-sanjose-1 (San Jose)
+    provider: oracle-cloud
+    parent: cloud_provider/oracle-cloud
+    country: US
+    continent: NA
+    region_name: us-sanjose-1
+    city: San Jose
+    latitude: 37.34
+    longitude: -121.89
+    geo_accuracy_km: 100
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+
+  # digitalocean
+  - kind: cloud_provider
+    slug: digitalocean
+    name: DigitalOcean
+    provider: digitalocean
+    website: https://www.digitalocean.com/
+  - kind: cloud_region
+    slug: digitalocean-nyc3
+    name: DigitalOcean nyc3 (New York City)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: nyc3
+    city: New York City
+    latitude: 40.71
+    longitude: -74.01
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-ams3
+    name: DigitalOcean ams3 (Amsterdam)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: NL
+    continent: EU
+    region_name: ams3
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-sfo2
+    name: DigitalOcean sfo2 (San Francisco)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: sfo2
+    city: San Francisco
+    latitude: 37.77
+    longitude: -122.42
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-sfo3
+    name: DigitalOcean sfo3 (San Francisco)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: sfo3
+    city: San Francisco
+    latitude: 37.77
+    longitude: -122.42
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-sgp1
+    name: DigitalOcean sgp1 (Singapore)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: SG
+    continent: AS
+    region_name: sgp1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-lon1
+    name: DigitalOcean lon1 (London)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: GB
+    continent: EU
+    region_name: lon1
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-fra1
+    name: DigitalOcean fra1 (Frankfurt)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: DE
+    continent: EU
+    region_name: fra1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-tor1
+    name: DigitalOcean tor1 (Toronto)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: CA
+    continent: NA
+    region_name: tor1
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-blr1
+    name: DigitalOcean blr1 (Bangalore)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: IN
+    continent: AS
+    region_name: blr1
+    city: Bangalore
+    latitude: 12.97
+    longitude: 77.59
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-syd1
+    name: DigitalOcean syd1 (Sydney)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: AU
+    continent: OC
+    region_name: syd1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-atl1
+    name: DigitalOcean atl1 (Atlanta)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: atl1
+    city: Atlanta
+    latitude: 33.75
+    longitude: -84.39
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-ric1
+    name: DigitalOcean ric1 (Richmond)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: ric1
+    city: Richmond
+    latitude: 37.54
+    longitude: -77.44
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - kind: cloud_region
+    slug: digitalocean-mkc1
+    name: DigitalOcean mkc1 (Kansas City)
+    provider: digitalocean
+    parent: cloud_provider/digitalocean
+    country: US
+    continent: NA
+    region_name: mkc1
+    city: Kansas City
+    latitude: 39.10
+    longitude: -94.58
+    geo_accuracy_km: 100
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+
+  # ovhcloud
+  - kind: cloud_provider
+    slug: ovhcloud
+    name: OVHcloud
+    provider: ovhcloud
+    website: https://www.ovhcloud.com/
+  - kind: cloud_region
+    slug: ovhcloud-eu-west-rbx
+    name: OVHcloud eu-west-rbx (Roubaix)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: FR
+    continent: EU
+    region_name: eu-west-rbx
+    city: Roubaix
+    latitude: 50.69
+    longitude: 3.17
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-eu-west-gra
+    name: OVHcloud eu-west-gra (Gravelines)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: FR
+    continent: EU
+    region_name: eu-west-gra
+    city: Gravelines
+    latitude: 50.99
+    longitude: 2.13
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-eu-west-sbg
+    name: OVHcloud eu-west-sbg (Strasbourg)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: FR
+    continent: EU
+    region_name: eu-west-sbg
+    city: Strasbourg
+    latitude: 48.57
+    longitude: 7.75
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-eu-west-par
+    name: OVHcloud eu-west-par (Paris)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: FR
+    continent: EU
+    region_name: eu-west-par
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-eu-west-eri
+    name: OVHcloud eu-west-eri (Erith)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: GB
+    continent: EU
+    region_name: eu-west-eri
+    city: Erith
+    latitude: 51.48
+    longitude: 0.18
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-ca-east-bhs
+    name: OVHcloud ca-east-bhs (Beauharnois)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: CA
+    continent: NA
+    region_name: ca-east-bhs
+    city: Beauharnois
+    latitude: 45.31
+    longitude: -73.87
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-us-east-vin
+    name: OVHcloud us-east-vin (Vint Hill)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: US
+    continent: NA
+    region_name: us-east-vin
+    city: Vint Hill
+    latitude: 38.74
+    longitude: -77.67
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-us-west-hil
+    name: OVHcloud us-west-hil (Hillsboro)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: US
+    continent: NA
+    region_name: us-west-hil
+    city: Hillsboro
+    latitude: 45.52
+    longitude: -122.99
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-ap-south-mum
+    name: OVHcloud ap-south-mum (Mumbai)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: IN
+    continent: AS
+    region_name: ap-south-mum
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-ap-southeast-sgp
+    name: OVHcloud ap-southeast-sgp (Singapore)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: SG
+    continent: AS
+    region_name: ap-southeast-sgp
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+  - kind: cloud_region
+    slug: ovhcloud-ap-southeast-syd
+    name: OVHcloud ap-southeast-syd (Sydney)
+    provider: ovhcloud
+    parent: cloud_provider/ovhcloud
+    country: AU
+    continent: OC
+    region_name: ap-southeast-syd
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 100
+    source_url: https://proof.ovh.net/
+
+  # hetzner
+  - kind: cloud_provider
+    slug: hetzner
+    name: Hetzner
+    provider: hetzner
+    website: https://www.hetzner.com/
+  - kind: cloud_region
+    slug: hetzner-fsn1
+    name: Hetzner fsn1 (Falkenstein)
+    provider: hetzner
+    parent: cloud_provider/hetzner
+    country: DE
+    continent: EU
+    region_name: fsn1
+    city: Falkenstein
+    latitude: 50.48
+    longitude: 12.37
+    geo_accuracy_km: 100
+    source_url: https://docs.hetzner.com/cloud/general/locations/
+  - kind: cloud_region
+    slug: hetzner-nbg1
+    name: Hetzner nbg1 (Nuremberg)
+    provider: hetzner
+    parent: cloud_provider/hetzner
+    country: DE
+    continent: EU
+    region_name: nbg1
+    city: Nuremberg
+    latitude: 49.45
+    longitude: 11.08
+    geo_accuracy_km: 100
+    source_url: https://docs.hetzner.com/cloud/general/locations/
+  - kind: cloud_region
+    slug: hetzner-hel1
+    name: Hetzner hel1 (Helsinki)
+    provider: hetzner
+    parent: cloud_provider/hetzner
+    country: FI
+    continent: EU
+    region_name: hel1
+    city: Helsinki
+    latitude: 60.17
+    longitude: 24.94
+    geo_accuracy_km: 100
+    source_url: https://docs.hetzner.com/cloud/general/locations/
+
+  # scaleway
+  - kind: cloud_provider
+    slug: scaleway
+    name: Scaleway
+    provider: scaleway
+    website: https://www.scaleway.com/
+  - kind: cloud_region
+    slug: scaleway-fr-par
+    name: Scaleway fr-par (Paris)
+    provider: scaleway
+    parent: cloud_provider/scaleway
+    country: FR
+    continent: EU
+    region_name: fr-par
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+  - kind: cloud_region
+    slug: scaleway-nl-ams
+    name: Scaleway nl-ams (Amsterdam)
+    provider: scaleway
+    parent: cloud_provider/scaleway
+    country: NL
+    continent: EU
+    region_name: nl-ams
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+    geo_accuracy_km: 100
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+  - kind: cloud_region
+    slug: scaleway-pl-waw
+    name: Scaleway pl-waw (Warsaw)
+    provider: scaleway
+    parent: cloud_provider/scaleway
+    country: PL
+    continent: EU
+    region_name: pl-waw
+    city: Warsaw
+    latitude: 52.23
+    longitude: 21.01
+    geo_accuracy_km: 100
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+  - kind: cloud_region
+    slug: scaleway-it-mil
+    name: Scaleway it-mil (Milan)
+    provider: scaleway
+    parent: cloud_provider/scaleway
+    country: IT
+    continent: EU
+    region_name: it-mil
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+    geo_accuracy_km: 100
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+
+targets:
+  # oracle-cloud
+  - slug: oracle-cloud-ap-sydney-1
+    name: Oracle Cloud ap-sydney-1 (Sydney), Object Storage endpoint
+    host: objectstorage.ap-sydney-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: &oracle_note >-
+      The OCI API reference lists objectstorage.<region>.oraclecloud.com as
+      the Object Storage API endpoint of this region. NetPulse sends one
+      unauthenticated GET / per node every five minutes, without credentials;
+      the API answers 404 with a JSON error.
+    measurement_config: &oracle_config
+      http:
+        params: {path: "/", expect_status: [404]}
+        interval_sec: 300
+    entity: cloud_region/oracle-cloud-ap-sydney-1
+    country: AU
+    continent: OC
+    region_name: ap-sydney-1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+  - slug: oracle-cloud-ap-melbourne-1
+    name: Oracle Cloud ap-melbourne-1 (Melbourne), Object Storage endpoint
+    host: objectstorage.ap-melbourne-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-melbourne-1
+    country: AU
+    continent: OC
+    region_name: ap-melbourne-1
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+  - slug: oracle-cloud-sa-saopaulo-1
+    name: Oracle Cloud sa-saopaulo-1 (Sao Paulo), Object Storage endpoint
+    host: objectstorage.sa-saopaulo-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-sa-saopaulo-1
+    country: BR
+    continent: SA
+    region_name: sa-saopaulo-1
+    city: Sao Paulo
+    latitude: -23.55
+    longitude: -46.63
+  - slug: oracle-cloud-sa-vinhedo-1
+    name: Oracle Cloud sa-vinhedo-1 (Vinhedo), Object Storage endpoint
+    host: objectstorage.sa-vinhedo-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-sa-vinhedo-1
+    country: BR
+    continent: SA
+    region_name: sa-vinhedo-1
+    city: Vinhedo
+    latitude: -23.03
+    longitude: -46.98
+  - slug: oracle-cloud-ca-montreal-1
+    name: Oracle Cloud ca-montreal-1 (Montreal), Object Storage endpoint
+    host: objectstorage.ca-montreal-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ca-montreal-1
+    country: CA
+    continent: NA
+    region_name: ca-montreal-1
+    city: Montreal
+    latitude: 45.50
+    longitude: -73.57
+  - slug: oracle-cloud-ca-toronto-1
+    name: Oracle Cloud ca-toronto-1 (Toronto), Object Storage endpoint
+    host: objectstorage.ca-toronto-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ca-toronto-1
+    country: CA
+    continent: NA
+    region_name: ca-toronto-1
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+  - slug: oracle-cloud-sa-santiago-1
+    name: Oracle Cloud sa-santiago-1 (Santiago), Object Storage endpoint
+    host: objectstorage.sa-santiago-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-sa-santiago-1
+    country: CL
+    continent: SA
+    region_name: sa-santiago-1
+    city: Santiago
+    latitude: -33.45
+    longitude: -70.67
+  - slug: oracle-cloud-sa-valparaiso-1
+    name: Oracle Cloud sa-valparaiso-1 (Valparaiso), Object Storage endpoint
+    host: objectstorage.sa-valparaiso-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-sa-valparaiso-1
+    country: CL
+    continent: SA
+    region_name: sa-valparaiso-1
+    city: Valparaiso
+    latitude: -33.05
+    longitude: -71.62
+  - slug: oracle-cloud-sa-bogota-1
+    name: Oracle Cloud sa-bogota-1 (Bogota), Object Storage endpoint
+    host: objectstorage.sa-bogota-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-sa-bogota-1
+    country: CO
+    continent: SA
+    region_name: sa-bogota-1
+    city: Bogota
+    latitude: 4.71
+    longitude: -74.07
+  - slug: oracle-cloud-eu-paris-1
+    name: Oracle Cloud eu-paris-1 (Paris), Object Storage endpoint
+    host: objectstorage.eu-paris-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-paris-1
+    country: FR
+    continent: EU
+    region_name: eu-paris-1
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: oracle-cloud-eu-marseille-1
+    name: Oracle Cloud eu-marseille-1 (Marseille), Object Storage endpoint
+    host: objectstorage.eu-marseille-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-marseille-1
+    country: FR
+    continent: EU
+    region_name: eu-marseille-1
+    city: Marseille
+    latitude: 43.30
+    longitude: 5.37
+  - slug: oracle-cloud-eu-frankfurt-1
+    name: Oracle Cloud eu-frankfurt-1 (Frankfurt), Object Storage endpoint
+    host: objectstorage.eu-frankfurt-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-frankfurt-1
+    country: DE
+    continent: EU
+    region_name: eu-frankfurt-1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+  - slug: oracle-cloud-ap-hyderabad-1
+    name: Oracle Cloud ap-hyderabad-1 (Hyderabad), Object Storage endpoint
+    host: objectstorage.ap-hyderabad-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-hyderabad-1
+    country: IN
+    continent: AS
+    region_name: ap-hyderabad-1
+    city: Hyderabad
+    latitude: 17.39
+    longitude: 78.49
+  - slug: oracle-cloud-ap-mumbai-1
+    name: Oracle Cloud ap-mumbai-1 (Mumbai), Object Storage endpoint
+    host: objectstorage.ap-mumbai-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-mumbai-1
+    country: IN
+    continent: AS
+    region_name: ap-mumbai-1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+  - slug: oracle-cloud-ap-batam-1
+    name: Oracle Cloud ap-batam-1 (Batam), Object Storage endpoint
+    host: objectstorage.ap-batam-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-batam-1
+    country: ID
+    continent: AS
+    region_name: ap-batam-1
+    city: Batam
+    latitude: 1.08
+    longitude: 104.03
+  - slug: oracle-cloud-il-jerusalem-1
+    name: Oracle Cloud il-jerusalem-1 (Jerusalem), Object Storage endpoint
+    host: objectstorage.il-jerusalem-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-il-jerusalem-1
+    country: IL
+    continent: AS
+    region_name: il-jerusalem-1
+    city: Jerusalem
+    latitude: 31.77
+    longitude: 35.21
+  - slug: oracle-cloud-eu-milan-1
+    name: Oracle Cloud eu-milan-1 (Milan), Object Storage endpoint
+    host: objectstorage.eu-milan-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-milan-1
+    country: IT
+    continent: EU
+    region_name: eu-milan-1
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+  - slug: oracle-cloud-eu-turin-1
+    name: Oracle Cloud eu-turin-1 (Turin), Object Storage endpoint
+    host: objectstorage.eu-turin-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-turin-1
+    country: IT
+    continent: EU
+    region_name: eu-turin-1
+    city: Turin
+    latitude: 45.07
+    longitude: 7.69
+  - slug: oracle-cloud-ap-osaka-1
+    name: Oracle Cloud ap-osaka-1 (Osaka), Object Storage endpoint
+    host: objectstorage.ap-osaka-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-osaka-1
+    country: JP
+    continent: AS
+    region_name: ap-osaka-1
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+  - slug: oracle-cloud-ap-tokyo-1
+    name: Oracle Cloud ap-tokyo-1 (Tokyo), Object Storage endpoint
+    host: objectstorage.ap-tokyo-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-tokyo-1
+    country: JP
+    continent: AS
+    region_name: ap-tokyo-1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+  - slug: oracle-cloud-ap-kulai-2
+    name: Oracle Cloud ap-kulai-2 (Kulai), Object Storage endpoint
+    host: objectstorage.ap-kulai-2.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-kulai-2
+    country: MY
+    continent: AS
+    region_name: ap-kulai-2
+    city: Kulai
+    latitude: 1.66
+    longitude: 103.60
+  - slug: oracle-cloud-mx-queretaro-1
+    name: Oracle Cloud mx-queretaro-1 (Queretaro), Object Storage endpoint
+    host: objectstorage.mx-queretaro-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-mx-queretaro-1
+    country: MX
+    continent: NA
+    region_name: mx-queretaro-1
+    city: Queretaro
+    latitude: 20.59
+    longitude: -100.39
+  - slug: oracle-cloud-mx-monterrey-1
+    name: Oracle Cloud mx-monterrey-1 (Monterrey), Object Storage endpoint
+    host: objectstorage.mx-monterrey-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-mx-monterrey-1
+    country: MX
+    continent: NA
+    region_name: mx-monterrey-1
+    city: Monterrey
+    latitude: 25.69
+    longitude: -100.32
+  - slug: oracle-cloud-af-casablanca-1
+    name: Oracle Cloud af-casablanca-1 (Casablanca), Object Storage endpoint
+    host: objectstorage.af-casablanca-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-af-casablanca-1
+    country: MA
+    continent: AF
+    region_name: af-casablanca-1
+    city: Casablanca
+    latitude: 33.57
+    longitude: -7.59
+  - slug: oracle-cloud-eu-amsterdam-1
+    name: Oracle Cloud eu-amsterdam-1 (Amsterdam), Object Storage endpoint
+    host: objectstorage.eu-amsterdam-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-amsterdam-1
+    country: NL
+    continent: EU
+    region_name: eu-amsterdam-1
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+  - slug: oracle-cloud-me-riyadh-1
+    name: Oracle Cloud me-riyadh-1 (Riyadh), Object Storage endpoint
+    host: objectstorage.me-riyadh-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-me-riyadh-1
+    country: SA
+    continent: AS
+    region_name: me-riyadh-1
+    city: Riyadh
+    latitude: 24.71
+    longitude: 46.68
+  - slug: oracle-cloud-me-jeddah-1
+    name: Oracle Cloud me-jeddah-1 (Jeddah), Object Storage endpoint
+    host: objectstorage.me-jeddah-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-me-jeddah-1
+    country: SA
+    continent: AS
+    region_name: me-jeddah-1
+    city: Jeddah
+    latitude: 21.49
+    longitude: 39.19
+  - slug: oracle-cloud-ap-singapore-1
+    name: Oracle Cloud ap-singapore-1 (Singapore), Object Storage endpoint
+    host: objectstorage.ap-singapore-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-singapore-1
+    country: SG
+    continent: AS
+    region_name: ap-singapore-1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: oracle-cloud-ap-singapore-2
+    name: Oracle Cloud ap-singapore-2 (Singapore West), Object Storage endpoint
+    host: objectstorage.ap-singapore-2.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-singapore-2
+    country: SG
+    continent: AS
+    region_name: ap-singapore-2
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: oracle-cloud-af-johannesburg-1
+    name: Oracle Cloud af-johannesburg-1 (Johannesburg), Object Storage endpoint
+    host: objectstorage.af-johannesburg-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-af-johannesburg-1
+    country: ZA
+    continent: AF
+    region_name: af-johannesburg-1
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+  - slug: oracle-cloud-ap-seoul-1
+    name: Oracle Cloud ap-seoul-1 (Seoul), Object Storage endpoint
+    host: objectstorage.ap-seoul-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-seoul-1
+    country: KR
+    continent: AS
+    region_name: ap-seoul-1
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+  - slug: oracle-cloud-ap-chuncheon-1
+    name: Oracle Cloud ap-chuncheon-1 (Chuncheon), Object Storage endpoint
+    host: objectstorage.ap-chuncheon-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-ap-chuncheon-1
+    country: KR
+    continent: AS
+    region_name: ap-chuncheon-1
+    city: Chuncheon
+    latitude: 37.88
+    longitude: 127.73
+  - slug: oracle-cloud-eu-madrid-1
+    name: Oracle Cloud eu-madrid-1 (Madrid), Object Storage endpoint
+    host: objectstorage.eu-madrid-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-madrid-1
+    country: ES
+    continent: EU
+    region_name: eu-madrid-1
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+  - slug: oracle-cloud-eu-madrid-3
+    name: Oracle Cloud eu-madrid-3 (Madrid 3), Object Storage endpoint
+    host: objectstorage.eu-madrid-3.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-madrid-3
+    country: ES
+    continent: EU
+    region_name: eu-madrid-3
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+  - slug: oracle-cloud-eu-stockholm-1
+    name: Oracle Cloud eu-stockholm-1 (Stockholm), Object Storage endpoint
+    host: objectstorage.eu-stockholm-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-stockholm-1
+    country: SE
+    continent: EU
+    region_name: eu-stockholm-1
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+  - slug: oracle-cloud-eu-zurich-1
+    name: Oracle Cloud eu-zurich-1 (Zurich), Object Storage endpoint
+    host: objectstorage.eu-zurich-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-eu-zurich-1
+    country: CH
+    continent: EU
+    region_name: eu-zurich-1
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+  - slug: oracle-cloud-me-abudhabi-1
+    name: Oracle Cloud me-abudhabi-1 (Abu Dhabi), Object Storage endpoint
+    host: objectstorage.me-abudhabi-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-me-abudhabi-1
+    country: AE
+    continent: AS
+    region_name: me-abudhabi-1
+    city: Abu Dhabi
+    latitude: 24.45
+    longitude: 54.38
+  - slug: oracle-cloud-me-dubai-1
+    name: Oracle Cloud me-dubai-1 (Dubai), Object Storage endpoint
+    host: objectstorage.me-dubai-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-me-dubai-1
+    country: AE
+    continent: AS
+    region_name: me-dubai-1
+    city: Dubai
+    latitude: 25.20
+    longitude: 55.27
+  - slug: oracle-cloud-uk-london-1
+    name: Oracle Cloud uk-london-1 (London), Object Storage endpoint
+    host: objectstorage.uk-london-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-uk-london-1
+    country: GB
+    continent: EU
+    region_name: uk-london-1
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+  - slug: oracle-cloud-uk-cardiff-1
+    name: Oracle Cloud uk-cardiff-1 (Newport), Object Storage endpoint
+    host: objectstorage.uk-cardiff-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-uk-cardiff-1
+    country: GB
+    continent: EU
+    region_name: uk-cardiff-1
+    city: Newport
+    latitude: 51.58
+    longitude: -3.00
+  - slug: oracle-cloud-us-ashburn-1
+    name: Oracle Cloud us-ashburn-1 (Ashburn), Object Storage endpoint
+    host: objectstorage.us-ashburn-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-us-ashburn-1
+    country: US
+    continent: NA
+    region_name: us-ashburn-1
+    city: Ashburn
+    latitude: 39.04
+    longitude: -77.49
+  - slug: oracle-cloud-us-chicago-1
+    name: Oracle Cloud us-chicago-1 (Chicago), Object Storage endpoint
+    host: objectstorage.us-chicago-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-us-chicago-1
+    country: US
+    continent: NA
+    region_name: us-chicago-1
+    city: Chicago
+    latitude: 41.88
+    longitude: -87.63
+  - slug: oracle-cloud-us-phoenix-1
+    name: Oracle Cloud us-phoenix-1 (Phoenix), Object Storage endpoint
+    host: objectstorage.us-phoenix-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-us-phoenix-1
+    country: US
+    continent: NA
+    region_name: us-phoenix-1
+    city: Phoenix
+    latitude: 33.45
+    longitude: -112.07
+  - slug: oracle-cloud-us-sanjose-1
+    name: Oracle Cloud us-sanjose-1 (San Jose), Object Storage endpoint
+    host: objectstorage.us-sanjose-1.oraclecloud.com
+    provider: oracle-cloud
+    source_url: https://docs.oracle.com/en-us/iaas/api/
+    approval_note: *oracle_note
+    measurement_config: *oracle_config
+    entity: cloud_region/oracle-cloud-us-sanjose-1
+    country: US
+    continent: NA
+    region_name: us-sanjose-1
+    city: San Jose
+    latitude: 37.34
+    longitude: -121.89
+
+  # digitalocean
+  - slug: digitalocean-nyc3
+    name: DigitalOcean nyc3 (New York City), Spaces endpoint
+    host: nyc3.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: &digitalocean_note >-
+      DigitalOcean documents <region>.digitaloceanspaces.com as the Spaces
+      endpoint of a datacenter region and lists this datacenter as a Spaces
+      region. NetPulse sends one unauthenticated GET / per node every five
+      minutes, without credentials; the endpoint answers 200 with an empty
+      bucket list.
+    measurement_config: &digitalocean_config
+      http:
+        params: {path: "/", expect_status: [200]}
+        interval_sec: 300
+    entity: cloud_region/digitalocean-nyc3
+    country: US
+    continent: NA
+    region_name: nyc3
+    city: New York City
+    latitude: 40.71
+    longitude: -74.01
+  - slug: digitalocean-ams3
+    name: DigitalOcean ams3 (Amsterdam), Spaces endpoint
+    host: ams3.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-ams3
+    country: NL
+    continent: EU
+    region_name: ams3
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+  - slug: digitalocean-sfo2
+    name: DigitalOcean sfo2 (San Francisco), Spaces endpoint
+    host: sfo2.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-sfo2
+    country: US
+    continent: NA
+    region_name: sfo2
+    city: San Francisco
+    latitude: 37.77
+    longitude: -122.42
+  - slug: digitalocean-sfo3
+    name: DigitalOcean sfo3 (San Francisco), Spaces endpoint
+    host: sfo3.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-sfo3
+    country: US
+    continent: NA
+    region_name: sfo3
+    city: San Francisco
+    latitude: 37.77
+    longitude: -122.42
+  - slug: digitalocean-sgp1
+    name: DigitalOcean sgp1 (Singapore), Spaces endpoint
+    host: sgp1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-sgp1
+    country: SG
+    continent: AS
+    region_name: sgp1
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: digitalocean-lon1
+    name: DigitalOcean lon1 (London), Spaces endpoint
+    host: lon1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-lon1
+    country: GB
+    continent: EU
+    region_name: lon1
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+  - slug: digitalocean-fra1
+    name: DigitalOcean fra1 (Frankfurt), Spaces endpoint
+    host: fra1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-fra1
+    country: DE
+    continent: EU
+    region_name: fra1
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+  - slug: digitalocean-tor1
+    name: DigitalOcean tor1 (Toronto), Spaces endpoint
+    host: tor1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-tor1
+    country: CA
+    continent: NA
+    region_name: tor1
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+  - slug: digitalocean-blr1
+    name: DigitalOcean blr1 (Bangalore), Spaces endpoint
+    host: blr1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-blr1
+    country: IN
+    continent: AS
+    region_name: blr1
+    city: Bangalore
+    latitude: 12.97
+    longitude: 77.59
+  - slug: digitalocean-syd1
+    name: DigitalOcean syd1 (Sydney), Spaces endpoint
+    host: syd1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-syd1
+    country: AU
+    continent: OC
+    region_name: syd1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+  - slug: digitalocean-atl1
+    name: DigitalOcean atl1 (Atlanta), Spaces endpoint
+    host: atl1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-atl1
+    country: US
+    continent: NA
+    region_name: atl1
+    city: Atlanta
+    latitude: 33.75
+    longitude: -84.39
+  - slug: digitalocean-ric1
+    name: DigitalOcean ric1 (Richmond), Spaces endpoint
+    host: ric1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-ric1
+    country: US
+    continent: NA
+    region_name: ric1
+    city: Richmond
+    latitude: 37.54
+    longitude: -77.44
+  - slug: digitalocean-mkc1
+    name: DigitalOcean mkc1 (Kansas City), Spaces endpoint
+    host: mkc1.digitaloceanspaces.com
+    provider: digitalocean
+    source_url: https://docs.digitalocean.com/products/spaces/details/availability/
+    approval_note: *digitalocean_note
+    measurement_config: *digitalocean_config
+    entity: cloud_region/digitalocean-mkc1
+    country: US
+    continent: NA
+    region_name: mkc1
+    city: Kansas City
+    latitude: 39.10
+    longitude: -94.58
+
+  # ovhcloud
+  - slug: ovhcloud-eu-west-rbx
+    name: OVHcloud eu-west-rbx (Roubaix), network test host
+    host: lil1-rbx.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: &ovhcloud_note >-
+      The OVHcloud network speed test page lists this host as the test server
+      of the site and publishes it for bandwidth and route tests. NetPulse
+      sends one HEAD / per node every five minutes, without credentials, and
+      never requests a test file.
+    measurement_config: &ovhcloud_config
+      http:
+        params: {path: "/", method: HEAD, expect_status: [200]}
+        interval_sec: 300
+    entity: cloud_region/ovhcloud-eu-west-rbx
+    country: FR
+    continent: EU
+    region_name: eu-west-rbx
+    city: Roubaix
+    latitude: 50.69
+    longitude: 3.17
+  - slug: ovhcloud-eu-west-gra
+    name: OVHcloud eu-west-gra (Gravelines), network test host
+    host: lil2-gra.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-eu-west-gra
+    country: FR
+    continent: EU
+    region_name: eu-west-gra
+    city: Gravelines
+    latitude: 50.99
+    longitude: 2.13
+  - slug: ovhcloud-eu-west-sbg
+    name: OVHcloud eu-west-sbg (Strasbourg), network test host
+    host: sxb1-sbg.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-eu-west-sbg
+    country: FR
+    continent: EU
+    region_name: eu-west-sbg
+    city: Strasbourg
+    latitude: 48.57
+    longitude: 7.75
+  - slug: ovhcloud-eu-west-par
+    name: OVHcloud eu-west-par (Paris), network test host
+    host: par3-cch.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-eu-west-par
+    country: FR
+    continent: EU
+    region_name: eu-west-par
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: ovhcloud-eu-west-eri
+    name: OVHcloud eu-west-eri (Erith), network test host
+    host: lon1-eri.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-eu-west-eri
+    country: GB
+    continent: EU
+    region_name: eu-west-eri
+    city: Erith
+    latitude: 51.48
+    longitude: 0.18
+  - slug: ovhcloud-ca-east-bhs
+    name: OVHcloud ca-east-bhs (Beauharnois), network test host
+    host: ymq1-bhs.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-ca-east-bhs
+    country: CA
+    continent: NA
+    region_name: ca-east-bhs
+    city: Beauharnois
+    latitude: 45.31
+    longitude: -73.87
+  - slug: ovhcloud-us-east-vin
+    name: OVHcloud us-east-vin (Vint Hill), network test host
+    host: was1-vin.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-us-east-vin
+    country: US
+    continent: NA
+    region_name: us-east-vin
+    city: Vint Hill
+    latitude: 38.74
+    longitude: -77.67
+  - slug: ovhcloud-us-west-hil
+    name: OVHcloud us-west-hil (Hillsboro), network test host
+    host: pdx1-hil.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-us-west-hil
+    country: US
+    continent: NA
+    region_name: us-west-hil
+    city: Hillsboro
+    latitude: 45.52
+    longitude: -122.99
+  - slug: ovhcloud-ap-south-mum
+    name: OVHcloud ap-south-mum (Mumbai), network test host
+    host: bom1-ynm1.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-ap-south-mum
+    country: IN
+    continent: AS
+    region_name: ap-south-mum
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+  - slug: ovhcloud-ap-southeast-sgp
+    name: OVHcloud ap-southeast-sgp (Singapore), network test host
+    host: sin1-sgp.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-ap-southeast-sgp
+    country: SG
+    continent: AS
+    region_name: ap-southeast-sgp
+    city: Singapore
+    latitude: 1.35
+    longitude: 103.82
+  - slug: ovhcloud-ap-southeast-syd
+    name: OVHcloud ap-southeast-syd (Sydney), network test host
+    host: syd1-sy2.speedtest.network.ovh.net
+    provider: ovhcloud
+    source_url: https://proof.ovh.net/
+    approval_note: *ovhcloud_note
+    measurement_config: *ovhcloud_config
+    entity: cloud_region/ovhcloud-ap-southeast-syd
+    country: AU
+    continent: OC
+    region_name: ap-southeast-syd
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+
+  # hetzner
+  - slug: hetzner-fsn1
+    name: Hetzner fsn1 (Falkenstein), Object Storage endpoint
+    host: fsn1.your-objectstorage.com
+    provider: hetzner
+    source_url: https://docs.hetzner.com/storage/object-storage/overview/
+    approval_note: &hetzner_note >-
+      The Hetzner Object Storage documentation lists
+      <location>.your-objectstorage.com as the public S3 endpoint of this
+      location. NetPulse sends one unauthenticated GET / per node every five
+      minutes, without credentials; the endpoint answers 200 with an empty
+      bucket list.
+    measurement_config: &hetzner_config
+      http:
+        params: {path: "/", expect_status: [200]}
+        interval_sec: 300
+    entity: cloud_region/hetzner-fsn1
+    country: DE
+    continent: EU
+    region_name: fsn1
+    city: Falkenstein
+    latitude: 50.48
+    longitude: 12.37
+  - slug: hetzner-nbg1
+    name: Hetzner nbg1 (Nuremberg), Object Storage endpoint
+    host: nbg1.your-objectstorage.com
+    provider: hetzner
+    source_url: https://docs.hetzner.com/storage/object-storage/overview/
+    approval_note: *hetzner_note
+    measurement_config: *hetzner_config
+    entity: cloud_region/hetzner-nbg1
+    country: DE
+    continent: EU
+    region_name: nbg1
+    city: Nuremberg
+    latitude: 49.45
+    longitude: 11.08
+  - slug: hetzner-hel1
+    name: Hetzner hel1 (Helsinki), Object Storage endpoint
+    host: hel1.your-objectstorage.com
+    provider: hetzner
+    source_url: https://docs.hetzner.com/storage/object-storage/overview/
+    approval_note: *hetzner_note
+    measurement_config: *hetzner_config
+    entity: cloud_region/hetzner-hel1
+    country: FI
+    continent: EU
+    region_name: hel1
+    city: Helsinki
+    latitude: 60.17
+    longitude: 24.94
+
+  # scaleway
+  - slug: scaleway-fr-par
+    name: Scaleway fr-par (Paris), Object Storage endpoint
+    host: s3.fr-par.scw.cloud
+    provider: scaleway
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+    approval_note: &scaleway_note >-
+      The Scaleway Object Storage documentation lists s3.<region>.scw.cloud as
+      the regional endpoint of this region. NetPulse sends one unauthenticated
+      GET / per node every five minutes, without credentials; the endpoint
+      answers 200 with a text banner.
+    measurement_config: &scaleway_config
+      http:
+        params: {path: "/", expect_status: [200]}
+        interval_sec: 300
+    entity: cloud_region/scaleway-fr-par
+    country: FR
+    continent: EU
+    region_name: fr-par
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: scaleway-nl-ams
+    name: Scaleway nl-ams (Amsterdam), Object Storage endpoint
+    host: s3.nl-ams.scw.cloud
+    provider: scaleway
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+    approval_note: *scaleway_note
+    measurement_config: *scaleway_config
+    entity: cloud_region/scaleway-nl-ams
+    country: NL
+    continent: EU
+    region_name: nl-ams
+    city: Amsterdam
+    latitude: 52.37
+    longitude: 4.90
+  - slug: scaleway-pl-waw
+    name: Scaleway pl-waw (Warsaw), Object Storage endpoint
+    host: s3.pl-waw.scw.cloud
+    provider: scaleway
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+    approval_note: *scaleway_note
+    measurement_config: *scaleway_config
+    entity: cloud_region/scaleway-pl-waw
+    country: PL
+    continent: EU
+    region_name: pl-waw
+    city: Warsaw
+    latitude: 52.23
+    longitude: 21.01
+  - slug: scaleway-it-mil
+    name: Scaleway it-mil (Milan), Object Storage endpoint
+    host: s3.it-mil.scw.cloud
+    provider: scaleway
+    source_url: https://www.scaleway.com/en/docs/object-storage/concepts/
+    approval_note: *scaleway_note
+    measurement_config: *scaleway_config
+    entity: cloud_region/scaleway-it-mil
+    country: IT
+    continent: EU
+    region_name: it-mil
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+
+excluded:
+  - name: Oracle Cloud Serbia Central (eu-jovanovac-1)
+    reason: >-
+      Listed on the regions page with realm key OC20, not OC1. The API
+      reference lists no objectstorage endpoint under oraclecloud.com for it.
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - name: Oracle Government Cloud and dedicated realms
+    reason: >-
+      Separate realms for single organisations or governments (US Government,
+      US Defense, UK Sovereign, Australia Government and Defence). Left out on
+      purpose.
+    source_url: https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm
+  - name: Oracle Object Storage dedicated and Swift endpoints
+    reason: >-
+      Variants of the same service. Dedicated endpoints contain a customer
+      namespace (<namespace>.objectstorage.<region>.oci.customer-oci.com); the
+      dual-stack form exists only there, so no target carries the dual_stack
+      tag.
+    source_url: https://docs.oracle.com/en-us/iaas/Content/Object/Concepts/dedicatedendpoints.htm
+  - name: DigitalOcean datacenters without Spaces (NYC1, NYC2, MEM1, legacy AMS2 and SFO1)
+    reason: >-
+      No Spaces endpoint, and no other documented public endpoint per
+      datacenter. No entity and no target.
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - name: "DigitalOcean speed test hosts (speedtest-<datacenter>.digitalocean.com)"
+    reason: >-
+      Found only in community posts. No page of the DigitalOcean documentation
+      that lists them was found.
+    source_url: https://docs.digitalocean.com/platform/regional-availability/
+  - name: OVHcloud Paris availability zones 2 and 3
+    host: par3-ieb.speedtest.network.ovh.net
+    reason: >-
+      The page lists three hosts for the region eu-west-par (par3-cch,
+      par3-ieb, par3-mr9), one per zone. One target per region: zone 1
+      (par3-cch) is used.
+    source_url: https://proof.ovh.net/
+  - name: OVHcloud site names proof.ovh.net, proof.ovh.ca, proof.ovh.us
+    host: rbx.proof.ovh.net
+    reason: >-
+      The older per-site names (rbx.proof.ovh.net, bhs.proof.ovh.ca,
+      vin.proof.ovh.us, ...) answer with a redirect to the
+      speedtest.network.ovh.net hosts that the page shows. The shown hosts are
+      used directly.
+    source_url: https://proof.ovh.net/
+  - name: OVHcloud regions without a test host (eu-west-lim, eu-south-mil, eu-central-waw, ca-east-tor)
+    reason: >-
+      The page data names these regions but lists no test server for them.
+    source_url: https://proof.ovh.net/
+  - name: Ping against the OVHcloud test hosts
+    reason: >-
+      The page publishes the hosts for ping, mtr and traceroute as well. Not
+      listed in protocols because no built-in plan runs ping against the
+      category cloud, and the catalog check rejects a protocol that no plan
+      can measure.
+    source_url: https://proof.ovh.net/
+  - name: Hetzner locations without Object Storage (ash, hil, sin)
+    reason: >-
+      The Object Storage documentation lists endpoints for fsn1, nbg1 and hel1
+      only. Ashburn, Hillsboro and Singapore have no documented public
+      endpoint.
+    source_url: https://docs.hetzner.com/cloud/general/locations/
+  - name: "Hetzner speed test hosts (<location>-speed.hetzner.com)"
+    reason: >-
+      Known from third-party lists only. No page of the Hetzner documentation
+      that lists them was found.
+  - name: Akamai Cloud (Linode) speed test hosts
+    host: speedtest.dallas.linode.com
+    reason: >-
+      The Akamai documentation points to the Facilities Speedtest page for the
+      test domains and names only the Dallas host as an example. The speed
+      test page itself refused automated requests on 2026-12-03 (HTTP 403), so
+      the host list could not be verified. Provider left out.
+    source_url: https://techdocs.akamai.com/cloud-computing/docs/how-to-choose-a-data-center
+  - name: Vultr looking glass and ping hosts
+    reason: >-
+      The Vultr FAQ that is said to list the hosts refused automated requests
+      on 2026-12-03 (HTTP 403). Hostnames are only known from third-party
+      lists. Provider left out.
+    source_url: https://www.vultr.com/resources/faq/
+  - name: IBM Cloud and Alibaba Cloud
+    reason: >-
+      Not evaluated in this pass.

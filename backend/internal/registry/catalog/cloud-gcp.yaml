@@ -1,0 +1,1083 @@
+# Google Cloud: one target per region.
+#
+# Region list: the Compute Engine "Regions and zones" page; the Cloud
+# locations page counts 43 regions (2026-12-03). Endpoint: the Pub/Sub
+# regional endpoint pubsub.<region>.rep.googleapis.com. The Pub/Sub service
+# endpoint documentation lists one for each of the 43 regions and states that
+# requests sent to a regional endpoint are always routed to Pub/Sub in the
+# specified region and never re-routed to other regions.
+#
+# An unauthenticated GET / answers 404 from the Google front end of the
+# service (checked on 2026-12-03 against europe-west3, us-central1 and
+# asia-southeast3, one request each). 404 is therefore the expected status.
+#
+# Every target is a hostname, so ip_version is 0 (not set). The documentation
+# says nothing about IPv6 for these hostnames, so no dual_stack tag.
+# Coordinates are approximations of the place Google names for the region.
+
+defaults:
+  category: cloud
+  provider: google-cloud
+  scope: regional
+  anycast: false
+  protocols: [http, tcp, tls]
+  ports: [443]
+  measurement_config:
+    http:
+      params: {path: "/", expect_status: [404]}
+      interval_sec: 300
+    tcp: {interval_sec: 300}
+    tls: {interval_sec: 21600}
+  priority: 55
+  max_requests_per_min: 10
+  max_nodes: 20
+  min_nodes: 3
+  geo_accuracy_km: 100
+  approval_basis: operator_documented
+  approval_note: >-
+    The Pub/Sub service endpoint documentation lists
+    pubsub.<region>.rep.googleapis.com as the regional endpoint of this region
+    and states that requests to it are always routed to the region. NetPulse
+    sends one unauthenticated GET / per node every five minutes, without
+    credentials; the service front end answers 404.
+  source_url: https://docs.cloud.google.com/pubsub/docs/reference/service_apis_overview
+
+providers:
+  - slug: google-cloud
+    name: Google Cloud
+    kind: cloud
+    website: https://cloud.google.com/
+    status_page_url: https://status.cloud.google.com/
+    status_api_url: https://status.cloud.google.com/incidents.json
+    status_api_kind: custom
+    country: US
+
+entities:
+  - kind: cloud_provider
+    slug: google-cloud
+    name: Google Cloud
+    provider: google-cloud
+    website: https://cloud.google.com/
+  - kind: cloud_region
+    slug: google-cloud-africa-south1
+    name: Google Cloud africa-south1 (Johannesburg)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: ZA
+    continent: AF
+    region_name: africa-south1
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-east1
+    name: Google Cloud asia-east1 (Changhua County)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: TW
+    continent: AS
+    region_name: asia-east1
+    city: Changhua County
+    latitude: 24.05
+    longitude: 120.52
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-east2
+    name: Google Cloud asia-east2 (Hong Kong)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: HK
+    continent: AS
+    region_name: asia-east2
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-northeast1
+    name: Google Cloud asia-northeast1 (Tokyo)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: JP
+    continent: AS
+    region_name: asia-northeast1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-northeast2
+    name: Google Cloud asia-northeast2 (Osaka)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: JP
+    continent: AS
+    region_name: asia-northeast2
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-northeast3
+    name: Google Cloud asia-northeast3 (Seoul)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: KR
+    continent: AS
+    region_name: asia-northeast3
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-south1
+    name: Google Cloud asia-south1 (Mumbai)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: IN
+    continent: AS
+    region_name: asia-south1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-south2
+    name: Google Cloud asia-south2 (Delhi)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: IN
+    continent: AS
+    region_name: asia-south2
+    city: Delhi
+    latitude: 28.61
+    longitude: 77.21
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-southeast1
+    name: Google Cloud asia-southeast1 (Jurong West)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: SG
+    continent: AS
+    region_name: asia-southeast1
+    city: Singapore
+    latitude: 1.34
+    longitude: 103.71
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-southeast2
+    name: Google Cloud asia-southeast2 (Jakarta)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: ID
+    continent: AS
+    region_name: asia-southeast2
+    city: Jakarta
+    latitude: -6.21
+    longitude: 106.85
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-asia-southeast3
+    name: Google Cloud asia-southeast3 (Bangkok)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: TH
+    continent: AS
+    region_name: asia-southeast3
+    city: Bangkok
+    latitude: 13.76
+    longitude: 100.50
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-australia-southeast1
+    name: Google Cloud australia-southeast1 (Sydney)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: AU
+    continent: OC
+    region_name: australia-southeast1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-australia-southeast2
+    name: Google Cloud australia-southeast2 (Melbourne)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: AU
+    continent: OC
+    region_name: australia-southeast2
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-central2
+    name: Google Cloud europe-central2 (Warsaw)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: PL
+    continent: EU
+    region_name: europe-central2
+    city: Warsaw
+    latitude: 52.23
+    longitude: 21.01
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-north1
+    name: Google Cloud europe-north1 (Hamina)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: FI
+    continent: EU
+    region_name: europe-north1
+    city: Hamina
+    latitude: 60.57
+    longitude: 27.20
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-north2
+    name: Google Cloud europe-north2 (Stockholm)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: SE
+    continent: EU
+    region_name: europe-north2
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-southwest1
+    name: Google Cloud europe-southwest1 (Madrid)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: ES
+    continent: EU
+    region_name: europe-southwest1
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west1
+    name: Google Cloud europe-west1 (St. Ghislain)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: BE
+    continent: EU
+    region_name: europe-west1
+    city: St. Ghislain
+    latitude: 50.45
+    longitude: 3.82
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west2
+    name: Google Cloud europe-west2 (London)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: GB
+    continent: EU
+    region_name: europe-west2
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west3
+    name: Google Cloud europe-west3 (Frankfurt)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: DE
+    continent: EU
+    region_name: europe-west3
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west4
+    name: Google Cloud europe-west4 (Eemshaven)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: NL
+    continent: EU
+    region_name: europe-west4
+    city: Eemshaven
+    latitude: 53.44
+    longitude: 6.83
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west6
+    name: Google Cloud europe-west6 (Zurich)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: CH
+    continent: EU
+    region_name: europe-west6
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west8
+    name: Google Cloud europe-west8 (Milan)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: IT
+    continent: EU
+    region_name: europe-west8
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west9
+    name: Google Cloud europe-west9 (Paris)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: FR
+    continent: EU
+    region_name: europe-west9
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west10
+    name: Google Cloud europe-west10 (Berlin)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: DE
+    continent: EU
+    region_name: europe-west10
+    city: Berlin
+    latitude: 52.52
+    longitude: 13.40
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-europe-west12
+    name: Google Cloud europe-west12 (Turin)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: IT
+    continent: EU
+    region_name: europe-west12
+    city: Turin
+    latitude: 45.07
+    longitude: 7.69
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-me-central1
+    name: Google Cloud me-central1 (Doha)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: QA
+    continent: AS
+    region_name: me-central1
+    city: Doha
+    latitude: 25.29
+    longitude: 51.53
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-me-central2
+    name: Google Cloud me-central2 (Dammam)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: SA
+    continent: AS
+    region_name: me-central2
+    city: Dammam
+    latitude: 26.43
+    longitude: 50.10
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-me-west1
+    name: Google Cloud me-west1 (Tel Aviv)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: IL
+    continent: AS
+    region_name: me-west1
+    city: Tel Aviv
+    latitude: 32.09
+    longitude: 34.78
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-northamerica-northeast1
+    name: Google Cloud northamerica-northeast1 (Montreal)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: CA
+    continent: NA
+    region_name: northamerica-northeast1
+    city: Montreal
+    latitude: 45.50
+    longitude: -73.57
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-northamerica-northeast2
+    name: Google Cloud northamerica-northeast2 (Toronto)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: CA
+    continent: NA
+    region_name: northamerica-northeast2
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-northamerica-south1
+    name: Google Cloud northamerica-south1 (Queretaro)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: MX
+    continent: NA
+    region_name: northamerica-south1
+    city: Queretaro
+    latitude: 20.59
+    longitude: -100.39
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-southamerica-east1
+    name: Google Cloud southamerica-east1 (Osasco, Sao Paulo)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: BR
+    continent: SA
+    region_name: southamerica-east1
+    city: Sao Paulo
+    latitude: -23.53
+    longitude: -46.79
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-southamerica-west1
+    name: Google Cloud southamerica-west1 (Santiago)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: CL
+    continent: SA
+    region_name: southamerica-west1
+    city: Santiago
+    latitude: -33.45
+    longitude: -70.67
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-central1
+    name: Google Cloud us-central1 (Council Bluffs, Iowa)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-central1
+    city: Council Bluffs
+    latitude: 41.26
+    longitude: -95.86
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-east1
+    name: Google Cloud us-east1 (Moncks Corner, South Carolina)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-east1
+    city: Moncks Corner
+    latitude: 33.20
+    longitude: -80.01
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-east4
+    name: Google Cloud us-east4 (Ashburn, Virginia)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-east4
+    city: Ashburn
+    latitude: 39.04
+    longitude: -77.49
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-east5
+    name: Google Cloud us-east5 (Columbus, Ohio)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-east5
+    city: Columbus
+    latitude: 39.96
+    longitude: -83.00
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-south1
+    name: Google Cloud us-south1 (Dallas, Texas)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-south1
+    city: Dallas
+    latitude: 32.78
+    longitude: -96.80
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-west1
+    name: Google Cloud us-west1 (The Dalles, Oregon)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-west1
+    city: The Dalles
+    latitude: 45.59
+    longitude: -121.18
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-west2
+    name: Google Cloud us-west2 (Los Angeles, California)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-west2
+    city: Los Angeles
+    latitude: 34.05
+    longitude: -118.24
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-west3
+    name: Google Cloud us-west3 (Salt Lake City, Utah)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-west3
+    city: Salt Lake City
+    latitude: 40.76
+    longitude: -111.89
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+  - kind: cloud_region
+    slug: google-cloud-us-west4
+    name: Google Cloud us-west4 (Las Vegas, Nevada)
+    provider: google-cloud
+    parent: cloud_provider/google-cloud
+    country: US
+    continent: NA
+    region_name: us-west4
+    city: Las Vegas
+    latitude: 36.17
+    longitude: -115.14
+    geo_accuracy_km: 100
+    source_url: https://docs.cloud.google.com/compute/docs/regions-zones
+
+targets:
+  - slug: google-cloud-africa-south1
+    name: Google Cloud africa-south1 (Johannesburg), Pub/Sub regional endpoint
+    host: pubsub.africa-south1.rep.googleapis.com
+    entity: cloud_region/google-cloud-africa-south1
+    country: ZA
+    continent: AF
+    region_name: africa-south1
+    city: Johannesburg
+    latitude: -26.20
+    longitude: 28.05
+  - slug: google-cloud-asia-east1
+    name: Google Cloud asia-east1 (Changhua County), Pub/Sub regional endpoint
+    host: pubsub.asia-east1.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-east1
+    country: TW
+    continent: AS
+    region_name: asia-east1
+    city: Changhua County
+    latitude: 24.05
+    longitude: 120.52
+  - slug: google-cloud-asia-east2
+    name: Google Cloud asia-east2 (Hong Kong), Pub/Sub regional endpoint
+    host: pubsub.asia-east2.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-east2
+    country: HK
+    continent: AS
+    region_name: asia-east2
+    city: Hong Kong
+    latitude: 22.32
+    longitude: 114.17
+  - slug: google-cloud-asia-northeast1
+    name: Google Cloud asia-northeast1 (Tokyo), Pub/Sub regional endpoint
+    host: pubsub.asia-northeast1.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-northeast1
+    country: JP
+    continent: AS
+    region_name: asia-northeast1
+    city: Tokyo
+    latitude: 35.68
+    longitude: 139.69
+    priority: 60
+  - slug: google-cloud-asia-northeast2
+    name: Google Cloud asia-northeast2 (Osaka), Pub/Sub regional endpoint
+    host: pubsub.asia-northeast2.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-northeast2
+    country: JP
+    continent: AS
+    region_name: asia-northeast2
+    city: Osaka
+    latitude: 34.69
+    longitude: 135.50
+  - slug: google-cloud-asia-northeast3
+    name: Google Cloud asia-northeast3 (Seoul), Pub/Sub regional endpoint
+    host: pubsub.asia-northeast3.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-northeast3
+    country: KR
+    continent: AS
+    region_name: asia-northeast3
+    city: Seoul
+    latitude: 37.57
+    longitude: 126.98
+  - slug: google-cloud-asia-south1
+    name: Google Cloud asia-south1 (Mumbai), Pub/Sub regional endpoint
+    host: pubsub.asia-south1.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-south1
+    country: IN
+    continent: AS
+    region_name: asia-south1
+    city: Mumbai
+    latitude: 19.08
+    longitude: 72.88
+  - slug: google-cloud-asia-south2
+    name: Google Cloud asia-south2 (Delhi), Pub/Sub regional endpoint
+    host: pubsub.asia-south2.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-south2
+    country: IN
+    continent: AS
+    region_name: asia-south2
+    city: Delhi
+    latitude: 28.61
+    longitude: 77.21
+  - slug: google-cloud-asia-southeast1
+    name: Google Cloud asia-southeast1 (Jurong West), Pub/Sub regional endpoint
+    host: pubsub.asia-southeast1.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-southeast1
+    country: SG
+    continent: AS
+    region_name: asia-southeast1
+    city: Singapore
+    latitude: 1.34
+    longitude: 103.71
+  - slug: google-cloud-asia-southeast2
+    name: Google Cloud asia-southeast2 (Jakarta), Pub/Sub regional endpoint
+    host: pubsub.asia-southeast2.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-southeast2
+    country: ID
+    continent: AS
+    region_name: asia-southeast2
+    city: Jakarta
+    latitude: -6.21
+    longitude: 106.85
+  - slug: google-cloud-asia-southeast3
+    name: Google Cloud asia-southeast3 (Bangkok), Pub/Sub regional endpoint
+    host: pubsub.asia-southeast3.rep.googleapis.com
+    entity: cloud_region/google-cloud-asia-southeast3
+    country: TH
+    continent: AS
+    region_name: asia-southeast3
+    city: Bangkok
+    latitude: 13.76
+    longitude: 100.50
+  - slug: google-cloud-australia-southeast1
+    name: Google Cloud australia-southeast1 (Sydney), Pub/Sub regional endpoint
+    host: pubsub.australia-southeast1.rep.googleapis.com
+    entity: cloud_region/google-cloud-australia-southeast1
+    country: AU
+    continent: OC
+    region_name: australia-southeast1
+    city: Sydney
+    latitude: -33.87
+    longitude: 151.21
+  - slug: google-cloud-australia-southeast2
+    name: Google Cloud australia-southeast2 (Melbourne), Pub/Sub regional endpoint
+    host: pubsub.australia-southeast2.rep.googleapis.com
+    entity: cloud_region/google-cloud-australia-southeast2
+    country: AU
+    continent: OC
+    region_name: australia-southeast2
+    city: Melbourne
+    latitude: -37.81
+    longitude: 144.96
+  - slug: google-cloud-europe-central2
+    name: Google Cloud europe-central2 (Warsaw), Pub/Sub regional endpoint
+    host: pubsub.europe-central2.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-central2
+    country: PL
+    continent: EU
+    region_name: europe-central2
+    city: Warsaw
+    latitude: 52.23
+    longitude: 21.01
+  - slug: google-cloud-europe-north1
+    name: Google Cloud europe-north1 (Hamina), Pub/Sub regional endpoint
+    host: pubsub.europe-north1.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-north1
+    country: FI
+    continent: EU
+    region_name: europe-north1
+    city: Hamina
+    latitude: 60.57
+    longitude: 27.20
+  - slug: google-cloud-europe-north2
+    name: Google Cloud europe-north2 (Stockholm), Pub/Sub regional endpoint
+    host: pubsub.europe-north2.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-north2
+    country: SE
+    continent: EU
+    region_name: europe-north2
+    city: Stockholm
+    latitude: 59.33
+    longitude: 18.07
+  - slug: google-cloud-europe-southwest1
+    name: Google Cloud europe-southwest1 (Madrid), Pub/Sub regional endpoint
+    host: pubsub.europe-southwest1.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-southwest1
+    country: ES
+    continent: EU
+    region_name: europe-southwest1
+    city: Madrid
+    latitude: 40.42
+    longitude: -3.70
+  - slug: google-cloud-europe-west1
+    name: Google Cloud europe-west1 (St. Ghislain), Pub/Sub regional endpoint
+    host: pubsub.europe-west1.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west1
+    country: BE
+    continent: EU
+    region_name: europe-west1
+    city: St. Ghislain
+    latitude: 50.45
+    longitude: 3.82
+    priority: 60
+  - slug: google-cloud-europe-west2
+    name: Google Cloud europe-west2 (London), Pub/Sub regional endpoint
+    host: pubsub.europe-west2.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west2
+    country: GB
+    continent: EU
+    region_name: europe-west2
+    city: London
+    latitude: 51.51
+    longitude: -0.13
+  - slug: google-cloud-europe-west3
+    name: Google Cloud europe-west3 (Frankfurt), Pub/Sub regional endpoint
+    host: pubsub.europe-west3.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west3
+    country: DE
+    continent: EU
+    region_name: europe-west3
+    city: Frankfurt
+    latitude: 50.11
+    longitude: 8.68
+  - slug: google-cloud-europe-west4
+    name: Google Cloud europe-west4 (Eemshaven), Pub/Sub regional endpoint
+    host: pubsub.europe-west4.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west4
+    country: NL
+    continent: EU
+    region_name: europe-west4
+    city: Eemshaven
+    latitude: 53.44
+    longitude: 6.83
+  - slug: google-cloud-europe-west6
+    name: Google Cloud europe-west6 (Zurich), Pub/Sub regional endpoint
+    host: pubsub.europe-west6.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west6
+    country: CH
+    continent: EU
+    region_name: europe-west6
+    city: Zurich
+    latitude: 47.38
+    longitude: 8.54
+  - slug: google-cloud-europe-west8
+    name: Google Cloud europe-west8 (Milan), Pub/Sub regional endpoint
+    host: pubsub.europe-west8.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west8
+    country: IT
+    continent: EU
+    region_name: europe-west8
+    city: Milan
+    latitude: 45.46
+    longitude: 9.19
+  - slug: google-cloud-europe-west9
+    name: Google Cloud europe-west9 (Paris), Pub/Sub regional endpoint
+    host: pubsub.europe-west9.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west9
+    country: FR
+    continent: EU
+    region_name: europe-west9
+    city: Paris
+    latitude: 48.86
+    longitude: 2.35
+  - slug: google-cloud-europe-west10
+    name: Google Cloud europe-west10 (Berlin), Pub/Sub regional endpoint
+    host: pubsub.europe-west10.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west10
+    country: DE
+    continent: EU
+    region_name: europe-west10
+    city: Berlin
+    latitude: 52.52
+    longitude: 13.40
+  - slug: google-cloud-europe-west12
+    name: Google Cloud europe-west12 (Turin), Pub/Sub regional endpoint
+    host: pubsub.europe-west12.rep.googleapis.com
+    entity: cloud_region/google-cloud-europe-west12
+    country: IT
+    continent: EU
+    region_name: europe-west12
+    city: Turin
+    latitude: 45.07
+    longitude: 7.69
+  - slug: google-cloud-me-central1
+    name: Google Cloud me-central1 (Doha), Pub/Sub regional endpoint
+    host: pubsub.me-central1.rep.googleapis.com
+    entity: cloud_region/google-cloud-me-central1
+    country: QA
+    continent: AS
+    region_name: me-central1
+    city: Doha
+    latitude: 25.29
+    longitude: 51.53
+  - slug: google-cloud-me-central2
+    name: Google Cloud me-central2 (Dammam), Pub/Sub regional endpoint
+    host: pubsub.me-central2.rep.googleapis.com
+    entity: cloud_region/google-cloud-me-central2
+    country: SA
+    continent: AS
+    region_name: me-central2
+    city: Dammam
+    latitude: 26.43
+    longitude: 50.10
+  - slug: google-cloud-me-west1
+    name: Google Cloud me-west1 (Tel Aviv), Pub/Sub regional endpoint
+    host: pubsub.me-west1.rep.googleapis.com
+    entity: cloud_region/google-cloud-me-west1
+    country: IL
+    continent: AS
+    region_name: me-west1
+    city: Tel Aviv
+    latitude: 32.09
+    longitude: 34.78
+  - slug: google-cloud-northamerica-northeast1
+    name: Google Cloud northamerica-northeast1 (Montreal), Pub/Sub regional endpoint
+    host: pubsub.northamerica-northeast1.rep.googleapis.com
+    entity: cloud_region/google-cloud-northamerica-northeast1
+    country: CA
+    continent: NA
+    region_name: northamerica-northeast1
+    city: Montreal
+    latitude: 45.50
+    longitude: -73.57
+  - slug: google-cloud-northamerica-northeast2
+    name: Google Cloud northamerica-northeast2 (Toronto), Pub/Sub regional endpoint
+    host: pubsub.northamerica-northeast2.rep.googleapis.com
+    entity: cloud_region/google-cloud-northamerica-northeast2
+    country: CA
+    continent: NA
+    region_name: northamerica-northeast2
+    city: Toronto
+    latitude: 43.65
+    longitude: -79.38
+  - slug: google-cloud-northamerica-south1
+    name: Google Cloud northamerica-south1 (Queretaro), Pub/Sub regional endpoint
+    host: pubsub.northamerica-south1.rep.googleapis.com
+    entity: cloud_region/google-cloud-northamerica-south1
+    country: MX
+    continent: NA
+    region_name: northamerica-south1
+    city: Queretaro
+    latitude: 20.59
+    longitude: -100.39
+  - slug: google-cloud-southamerica-east1
+    name: Google Cloud southamerica-east1 (Osasco, Sao Paulo), Pub/Sub regional endpoint
+    host: pubsub.southamerica-east1.rep.googleapis.com
+    entity: cloud_region/google-cloud-southamerica-east1
+    country: BR
+    continent: SA
+    region_name: southamerica-east1
+    city: Sao Paulo
+    latitude: -23.53
+    longitude: -46.79
+  - slug: google-cloud-southamerica-west1
+    name: Google Cloud southamerica-west1 (Santiago), Pub/Sub regional endpoint
+    host: pubsub.southamerica-west1.rep.googleapis.com
+    entity: cloud_region/google-cloud-southamerica-west1
+    country: CL
+    continent: SA
+    region_name: southamerica-west1
+    city: Santiago
+    latitude: -33.45
+    longitude: -70.67
+  - slug: google-cloud-us-central1
+    name: Google Cloud us-central1 (Council Bluffs, Iowa), Pub/Sub regional endpoint
+    host: pubsub.us-central1.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-central1
+    country: US
+    continent: NA
+    region_name: us-central1
+    city: Council Bluffs
+    latitude: 41.26
+    longitude: -95.86
+    priority: 60
+  - slug: google-cloud-us-east1
+    name: Google Cloud us-east1 (Moncks Corner, South Carolina), Pub/Sub regional endpoint
+    host: pubsub.us-east1.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-east1
+    country: US
+    continent: NA
+    region_name: us-east1
+    city: Moncks Corner
+    latitude: 33.20
+    longitude: -80.01
+    priority: 60
+  - slug: google-cloud-us-east4
+    name: Google Cloud us-east4 (Ashburn, Virginia), Pub/Sub regional endpoint
+    host: pubsub.us-east4.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-east4
+    country: US
+    continent: NA
+    region_name: us-east4
+    city: Ashburn
+    latitude: 39.04
+    longitude: -77.49
+  - slug: google-cloud-us-east5
+    name: Google Cloud us-east5 (Columbus, Ohio), Pub/Sub regional endpoint
+    host: pubsub.us-east5.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-east5
+    country: US
+    continent: NA
+    region_name: us-east5
+    city: Columbus
+    latitude: 39.96
+    longitude: -83.00
+  - slug: google-cloud-us-south1
+    name: Google Cloud us-south1 (Dallas, Texas), Pub/Sub regional endpoint
+    host: pubsub.us-south1.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-south1
+    country: US
+    continent: NA
+    region_name: us-south1
+    city: Dallas
+    latitude: 32.78
+    longitude: -96.80
+  - slug: google-cloud-us-west1
+    name: Google Cloud us-west1 (The Dalles, Oregon), Pub/Sub regional endpoint
+    host: pubsub.us-west1.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-west1
+    country: US
+    continent: NA
+    region_name: us-west1
+    city: The Dalles
+    latitude: 45.59
+    longitude: -121.18
+  - slug: google-cloud-us-west2
+    name: Google Cloud us-west2 (Los Angeles, California), Pub/Sub regional endpoint
+    host: pubsub.us-west2.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-west2
+    country: US
+    continent: NA
+    region_name: us-west2
+    city: Los Angeles
+    latitude: 34.05
+    longitude: -118.24
+  - slug: google-cloud-us-west3
+    name: Google Cloud us-west3 (Salt Lake City, Utah), Pub/Sub regional endpoint
+    host: pubsub.us-west3.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-west3
+    country: US
+    continent: NA
+    region_name: us-west3
+    city: Salt Lake City
+    latitude: 40.76
+    longitude: -111.89
+  - slug: google-cloud-us-west4
+    name: Google Cloud us-west4 (Las Vegas, Nevada), Pub/Sub regional endpoint
+    host: pubsub.us-west4.rep.googleapis.com
+    entity: cloud_region/google-cloud-us-west4
+    country: US
+    continent: NA
+    region_name: us-west4
+    city: Las Vegas
+    latitude: 36.17
+    longitude: -115.14
+
+excluded:
+  - name: "Pub/Sub locational endpoints (<region>-pubsub.googleapis.com)"
+    host: europe-west3-pubsub.googleapis.com
+    reason: >-
+      Documented for the same 43 regions, but the documentation says requests
+      are almost always routed to the region and that locational endpoints do
+      not provide strong data residency. The regional endpoints are always
+      routed to the region, so they say more about the region itself.
+    source_url: https://docs.cloud.google.com/pubsub/docs/reference/service_apis_overview
+  - name: Pub/Sub global endpoint
+    host: pubsub.googleapis.com
+    reason: >-
+      Routed to a nearby available region, so it does not measure one region.
+    source_url: https://docs.cloud.google.com/pubsub/docs/reference/service_apis_overview
+  - name: "Cloud Storage regional endpoints (storage.<region>.rep.googleapis.com)"
+    reason: >-
+      Documented for all regions and documented to terminate TLS in the
+      region, but the page gives the pattern only and no list of hostnames.
+      Pub/Sub lists every hostname, and one service is used for all regions.
+    source_url: https://docs.cloud.google.com/storage/docs/regional-endpoints
+  - name: Cloud Storage multi-region endpoints (US, EU)
+    reason: >-
+      Not a single region.
+    source_url: https://docs.cloud.google.com/storage/docs/regional-endpoints
+  - name: gcping.com and similar test sites
+    reason: >-
+      Third-party sites, not operated or documented by Google.
