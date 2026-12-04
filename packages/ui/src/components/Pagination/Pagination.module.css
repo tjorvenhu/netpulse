@@ -1,0 +1,44 @@
+/* One line, right aligned: page size, range, previous, next. Sits in the footer of a DataTable. */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--np-space-4);
+  min-height: 40px;
+  padding: 6px var(--np-space-2) 6px var(--np-space-3);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+.size {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.sizeLabel {
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.range {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 640px) {
+  .pagination {
+    gap: var(--np-space-2);
+  }
+
+  .sizeLabel {
+    display: none;
+  }
+}
