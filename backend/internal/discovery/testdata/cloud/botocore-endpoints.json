@@ -1,0 +1,153 @@
+{
+ "partitions": [
+  {
+   "partition": "aws",
+   "partitionName": "AWS Standard",
+   "dnsSuffix": "amazonaws.com",
+   "defaults": {
+    "hostname": "{service}.{region}.{dnsSuffix}",
+    "protocols": [
+     "https"
+    ],
+    "signatureVersions": [
+     "v4"
+    ],
+    "variants": [
+     {
+      "dnsSuffix": "amazonaws.com",
+      "hostname": "{service}-fips.{region}.{dnsSuffix}",
+      "tags": [
+       "fips"
+      ]
+     },
+     {
+      "dnsSuffix": "api.aws",
+      "hostname": "{service}-fips.{region}.{dnsSuffix}",
+      "tags": [
+       "dualstack",
+       "fips"
+      ]
+     },
+     {
+      "dnsSuffix": "api.aws",
+      "hostname": "{service}.{region}.{dnsSuffix}",
+      "tags": [
+       "dualstack"
+      ]
+     }
+    ]
+   },
+   "regions": {
+    "ap-southeast-4": {
+     "description": "Asia Pacific (Melbourne)"
+    },
+    "eu-central-1": {
+     "description": "Europe (Frankfurt)"
+    },
+    "eu-central-2": {
+     "description": "Europe (Zurich)"
+    },
+    "us-east-1": {
+     "description": "US East (N. Virginia)"
+    }
+   },
+   "services": {
+    "ec2": {
+     "defaults": {
+      "protocols": [
+       "http",
+       "https"
+      ]
+     },
+     "endpoints": {
+      "ap-southeast-4": {},
+      "eu-central-1": {
+       "variants": [
+        {
+         "hostname": "ec2.eu-central-1.api.aws",
+         "tags": [
+          "dualstack"
+         ]
+        }
+       ]
+      },
+      "eu-central-2": {},
+      "us-east-1": {
+       "variants": [
+        {
+         "hostname": "ec2-fips.us-east-1.amazonaws.com",
+         "tags": [
+          "fips"
+         ]
+        },
+        {
+         "hostname": "ec2.us-east-1.api.aws",
+         "tags": [
+          "dualstack"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "partition": "aws-cn",
+   "partitionName": "AWS China",
+   "dnsSuffix": "amazonaws.com.cn",
+   "defaults": {
+    "hostname": "{service}.{region}.{dnsSuffix}",
+    "protocols": [
+     "https"
+    ],
+    "signatureVersions": [
+     "v4"
+    ],
+    "variants": [
+     {
+      "dnsSuffix": "amazonaws.com.cn",
+      "hostname": "{service}-fips.{region}.{dnsSuffix}",
+      "tags": [
+       "fips"
+      ]
+     },
+     {
+      "dnsSuffix": "api.amazonwebservices.com.cn",
+      "hostname": "{service}-fips.{region}.{dnsSuffix}",
+      "tags": [
+       "dualstack",
+       "fips"
+      ]
+     },
+     {
+      "dnsSuffix": "api.amazonwebservices.com.cn",
+      "hostname": "{service}.{region}.{dnsSuffix}",
+      "tags": [
+       "dualstack"
+      ]
+     }
+    ]
+   },
+   "regions": {
+    "cn-north-1": {
+     "description": "China (Beijing)"
+    }
+   },
+   "services": {
+    "ec2": {
+     "defaults": {
+      "protocols": [
+       "http",
+       "https"
+      ]
+     },
+     "endpoints": {
+      "cn-north-1": {}
+     }
+    }
+   }
+  }
+ ],
+ "version": 3
+}
