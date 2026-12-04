@@ -1,4 +1,4 @@
-/** Security of the own account: second factors and passkeys. */
+/** Security of the own account: second factors, passkeys and access tokens for AI assistants. */
 export const security = {
   password: 'Password',
   passwordHint: 'The password of your account.',
@@ -112,5 +112,42 @@ export const security = {
     renewText: 'Enter a code from the app. The current recovery codes stop working at once.',
     renewSubmit: 'Create codes',
     renewed: 'New recovery codes created. The old ones no longer work.',
+  },
+  tokens: {
+    title: 'Access tokens for AI assistants',
+    text: 'An AI assistant such as Claude Code reads through MCP, with the read rights of your account.',
+    columns: {
+      name: 'Name',
+      prefix: 'Prefix',
+      created: 'Created',
+      lastUsed: 'Last used',
+      expires: 'Expires',
+      state: 'State',
+    },
+    state: { active: 'Active', expired: 'Expired', revoked: 'Revoked' },
+    empty: 'No access tokens yet',
+    emptyText: 'A token only reads. It cannot change anything.',
+    create: 'Create token',
+    createTitle: 'Create an access token',
+    createText:
+      'The token only reads, with the rights of your account. It expires after the chosen time. You can revoke it at any time.',
+    name: 'Name',
+    nameHint: 'Up to 80 characters, for example the device or the assistant.',
+    validity: 'Valid for',
+    validityHint: 'After that the token stops working.',
+    days: '{count, plural, one {# day} other {# days}}',
+    created: 'Token created',
+    secretTitle: 'Token {name}',
+    secretText: 'The token is shown this one time only. Copy it now.',
+    secretLabel: 'Access token',
+    commandText: 'To add this server to Claude Code, run this command in a terminal.',
+    commandLabel: 'Command for Claude Code',
+    secretDone: 'Token stored',
+    revoke: 'Revoke {name}',
+    revokeTitle: 'Revoke token {name}?',
+    revokeText: 'The token stops working at once. Assistants that use it lose access.',
+    revokeSubmit: 'Revoke',
+    revoked: 'Token revoked',
+    failed: 'The token was not changed',
   },
 };

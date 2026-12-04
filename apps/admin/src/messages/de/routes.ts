@@ -60,6 +60,6 @@ export const routes = {
   notifications: { title: 'Benachrichtigungen', description: 'Plattform-Kanäle, ihre Regeln und Zustellungen.' },
   settings: { title: 'Einstellungen', description: 'Konfiguration der Installation.' },
   dataRights: { title: 'Datenrechte', description: 'Geplante Kontolöschungen und Aufträge, gespeicherte Messdaten zu löschen.' },
-  security: { title: 'Sicherheit', description: 'Passwort, zweite Faktoren und Passkeys Ihres Kontos.' },
+  security: { title: 'Sicherheit', description: 'Passwort, zweite Faktoren, Passkeys und Zugangstoken Ihres Kontos.' },
   devUi: { title: 'Komponentenreferenz', description: 'Jede Komponente des Designsystems in ihren Zuständen.' },
 };
