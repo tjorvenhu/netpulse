@@ -12,8 +12,8 @@ import (
 
 // The tests in this file talk to the real services. They run only with
 // NETPULSE_TEST_INTERNET=1 and make few requests: two database downloads
-// (about 65 MB), two page fetches, two RIPEstat calls and one PeeringDB
-// call.
+// (about 65 MB), two page fetches, two RIPEstat calls and two PeeringDB
+// calls.
 
 func requireInternet(t *testing.T) {
 	t.Helper()
