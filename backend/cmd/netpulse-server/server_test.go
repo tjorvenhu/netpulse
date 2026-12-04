@@ -35,6 +35,7 @@ type testServer struct {
 	base string
 	cfg  *config.Config
 	logs *lockedBuffer
+	env  map[string]string
 	stop func() error
 }
 
@@ -92,7 +93,7 @@ func startServer(t *testing.T, extra map[string]string) *testServer {
 	go func() {
 		done <- run(ctx, cfg, platform.NewLogger(logs, cfg.LogLevel), func(a net.Addr) { listening <- a })
 	}()
-	s := &testServer{cfg: cfg, logs: logs}
+	s := &testServer{cfg: cfg, logs: logs, env: env}
 	stopped := false
 	s.stop = func() error {
 		if stopped {
@@ -362,6 +363,27 @@ func TestServerRoles(t *testing.T) {
 	if !strings.Contains(body, "netpulse_ingest_backlog") || strings.Contains(body, "netpulse_enrollments_total") {
 		t.Fatal("metrics do not match the role: want ingest metrics and no agent API metrics")
 	}
+
+	// The process shares its checks with the admin API of other processes.
+	pool, err := platform.OpenPostgres(context.Background(), s.cfg.DatabaseURL, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var n int
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM component_health WHERE component = 'ingest'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the ingest process did not report its health to component_health")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // TestServerSchedulerRole: the scheduler role loads the built-in target
@@ -424,6 +446,12 @@ func TestServerSchedulerRole(t *testing.T) {
 	if err != nil || enrolled.Status != protocol.NodeOnline {
 		t.Fatalf("enroll: %+v (%v)", enrolled, err)
 	}
+	// A dynamic group of German residential nodes. Nothing but the
+	// scheduler's run rewrites its members after the node moved.
+	if _, err := pool.Exec(ctx, `INSERT INTO node_groups (id, slug, name, kind, rules) VALUES ($1, 'de-res', 'DE residential', 'dynamic',
+		'{"all":[{"field":"country","op":"eq","value":"DE"},{"field":"network_type","op":"eq","value":"RES"}]}')`, platform.NewID()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE nodes SET latitude = 50.11, longitude = 8.68, country = 'DE', continent = 'EU', asn = 3320, network_type = 'RES' WHERE id = $1`,
 		agent.NodeID); err != nil {
 		t.Fatal(err)
@@ -431,6 +459,8 @@ func TestServerSchedulerRole(t *testing.T) {
 	if err := b.Publish(ctx, bus.NodeSubject(bus.NodeEventLocation), map[string]any{"node_id": agent.NodeID}); err != nil {
 		t.Fatal(err)
 	}
+	waitFor("dynamic group member after the node event", `SELECT count(*) FROM node_group_members m JOIN node_groups g ON g.id = m.group_id
+		WHERE g.slug = 'de-res' AND m.source = 'rule' AND m.node_id = '`+agent.NodeID+`'`)
 	waitFor("assignments for the new node", `SELECT count(*) FROM measurement_assignments WHERE active AND node_id = '`+agent.NodeID+`'`)
 	signed, err := agent.Plan(ctx)
 	if err != nil {

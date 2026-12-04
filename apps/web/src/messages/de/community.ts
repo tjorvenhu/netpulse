@@ -1,25 +1,4 @@
-export const join = {
-  title: 'Dem Netz beitreten',
-  description:
-    'Betreiben Sie einen Knoten an Ihrem eigenen Anschluss. Er misst öffentliche Ziele innerhalb Ihrer Grenzen und meldet die Ergebnisse.',
-  whatTitle: 'Was ein Knoten tut',
-  what1: 'Er führt kleine Messungen (Ping, DNS, HTTP, TLS, Traceroute) gegen freigegebene öffentliche Ziele aus.',
-  what2: 'Sie setzen lokale Grenzen am Knoten. Sie gelten vor jedem Plan der Plattform.',
-  what3: 'Er öffnet keinen eingehenden Port und führt nur feste Messarten aus. Befehle kann er nicht ausführen.',
-  installTitle: 'Installation',
-  installDocker: 'Docker',
-  installScript: 'Installationsskript',
-  installHint: 'Verknüpfen Sie den Knoten über seinen einmaligen Code mit Ihrem Konto.',
-  dockerHint: 'Das Image des Agents. Der Startbefehl mit seinen Einstellungen steht in der Dokumentation.',
-  version: 'Aktuelle Agent-Version',
-  channels: 'Release-Kanäle',
-  registrationClosed: 'Die Registrierung ist auf dieser Installation geschlossen. Bitten Sie den Betreiber um eine Einladung.',
-  accountsOff: 'Diese Installation läuft ohne Konten für Mitwirkende. Knoten nimmt der Betreiber auf.',
-  toAccount: 'Konto öffnen',
-  toCoverage: 'Wo Knoten fehlen',
-  toDocs: 'Dokumentation lesen',
-  metaMissing: 'Die Angaben zur Installation konnten nicht geladen werden.',
-};
+import type { community as enCommunity, coverage as enCoverage } from '../en/community';
 
 export const apiDocs = {
   title: 'API',
@@ -41,69 +20,11 @@ export const apiDocs = {
   docsLink: 'Vollständige Referenz',
 };
 
-export const account = {
-  title: 'Konto',
-  description: 'Ihre Knoten, Ihr Beitrag und Ihr öffentliches Profil.',
-  signIn: {
-    title: 'Anmelden',
-    text: 'Melden Sie sich an, um Ihre Knoten und Ihren Beitrag zu sehen.',
-    demoHint: 'Demo-Modus. Melden Sie sich mit {email} und dem Passwort {password} an.',
-    disabled: 'Diese Installation läuft ohne Konten für Mitwirkende.',
-  },
-  signOut: 'Abmelden',
-  signedInAs: 'Angemeldet als {name}',
-  noProfile: 'Sie haben kein öffentliches Profil. Ihre Knoten zählen trotzdem.',
-  profilePublic: 'Öffentliches Profil',
-  profilePrivate: 'Privates Profil',
-  viewProfile: 'Öffentliches Profil ansehen',
-  totals: {
-    title: 'Ihr Beitrag',
-    nodes: 'Knoten online',
-    nodesOf: 'von {total}',
-    pending: 'Ausstehend',
-    countries: 'Länder',
-    networks: 'Netze',
-    measurements30d: 'Messungen, 30 Tage',
-    success30d: 'Erfolgsquote, 30 Tage',
-    uptime30d: 'Betriebszeit, 30 Tage',
-    traffic30d: 'Datenverkehr, 30 Tage',
-    share30d: 'Anteil an allen Messungen',
-  },
-  score: {
-    title: 'Punktzahl',
-    rank: 'Rang {rank} von {of}',
-    unranked: 'Nicht gewertet',
-    perspectives: '{count, plural, one {# unabhängiger Messpunkt} other {# unabhängige Messpunkte}}',
-    counted: '{counted} von {total} Knoten zählen',
-  },
-  nodes: {
-    title: 'Ihre Knoten',
-    tableLabel: 'Ihre Knoten',
-    name: 'Knoten',
-    status: 'Status',
-    location: 'Standort',
-    network: 'Netz',
-    version: 'Version',
-    uptime: 'Betriebszeit 30 T',
-    measurements: 'Messungen 24 h',
-    lastSeen: 'Letzter Heartbeat',
-    counted: 'Zählt',
-    countedYes: 'ja',
-    countedNo: 'nein',
-    emptyTitle: 'Noch keine Knoten',
-    emptyText: 'Installieren Sie einen Knoten und verknüpfen Sie ihn über seinen Code.',
-    install: 'Knoten installieren',
-  },
-  distinctions: 'Auszeichnungen',
-  suggestions: {
-    title: 'Wo ein Knoten von Ihnen helfen würde',
-    emptyText: 'Kein offener Bedarf in der Nähe Ihrer Knoten.',
-  },
-};
-
-export const community = {
+export const community: typeof enCommunity = {
   title: 'Community',
   description: 'Die Menschen, die Knoten betreiben, und die Orte, an denen Knoten fehlen.',
+  voluntary:
+    'Mitmachen ist freiwillig. Ein Knoten läuft ohne Konto, ein Konto ohne öffentliches Profil, und ein Profil bleibt privat, bis es veröffentlicht wird.',
   totals: {
     title: 'Das Netz',
     contributors: 'Mitwirkende',
@@ -141,6 +62,7 @@ export const community = {
     emptyText: 'Zuletzt wurde keine Auszeichnung vergeben.',
   },
   toLeaderboard: 'Rangliste',
+  toAchievements: 'Auszeichnungen',
   toJoin: 'Knoten betreiben',
   leaderboard: {
     title: 'Rangliste',
@@ -193,12 +115,36 @@ export const community = {
     notFoundTitle: 'Kein öffentliches Profil',
     notFoundText: 'Unter diesem Namen gibt es kein öffentliches Profil.',
     back: 'Community',
+    figures: 'Kennzahlen',
+    onlyCounts: 'Was hier steht, hat die Person selbst gewählt. Orte feiner als ein Land sind nie öffentlich.',
+  },
+  achievements: {
+    title: 'Auszeichnungen',
+    description: 'Was Mitwirkende erreichen können, mit den genauen Bedingungen.',
+    rulesTitle: 'Regeln',
+    rule1: 'Auszeichnungen vergibt die regelmäßige Neuberechnung. Niemand bewirbt sich darum.',
+    rule2: 'Eine Auszeichnung wird nie automatisch entzogen. Sinkt ein Wert später, bleibt sie bestehen.',
+    rule3: 'Gestufte Auszeichnungen haben die Stufen I, II und III. Eine höhere Stufe schließt die niedrigeren ein.',
+    rule4: 'Begrenzte Auszeichnungen gibt es nur bis zu einem Stichtag. Der Stichtag steht in den Bedingungen.',
+    rule5: 'Öffentlich sind Auszeichnungen nur auf öffentlichen Profilen.',
+    category: 'Bereich',
+    criteria: 'Bedingungen',
+    grades: '{count, plural, one {Eine Stufe} other {# Stufen}}',
+    limited: 'Begrenzt',
+    heldBy: '{share} der Mitwirkenden',
+    gradesTerm: 'Stufen',
+    heldByTerm: 'Verbreitung',
+    heldByUnknown: 'Zu wenige Mitwirkende, um einen Anteil zu nennen.',
+    emptyTitle: 'Keine Auszeichnungen',
+    emptyText: 'Diese Installation führt keine Auszeichnungen.',
   },
 };
 
-export const coverage = {
+export const coverage: typeof enCoverage = {
   title: 'Abdeckung',
   description: 'Wo dieses Netz Knoten hat und wo es mehr braucht.',
+  privacy:
+    'Zahlen gelten pro Land. Bedarf steht in der Mitte seines Landes oder seiner Region, nie an einem Knoten. Keine Adresse, keine Stadt und kein Knotenname erscheint hier.',
   summary: {
     title: 'Zusammenfassung',
     withNodes: 'Länder mit Knoten',
@@ -210,8 +156,13 @@ export const coverage = {
   },
   map: {
     title: 'Karte',
-    loading: 'Die Karte wird geladen.',
-    unavailable: 'Die Karte ist in diesem Build nicht enthalten. Die Tabelle unten enthält dieselben Daten.',
+    label: 'Weltkarte des Bedarfs an Abdeckung nach Land',
+    failed: 'Die Karte konnte nicht gezeichnet werden. Die Tabellen unten enthalten dieselben Daten.',
+    legend: 'Bedarf pro Land',
+    noData: 'nicht in der Liste',
+    needs: 'Offener Bedarf, in der Mitte seines Landes oder seiner Region',
+    hint: 'Zeigen Sie auf ein Land oder eine Markierung für Einzelheiten. Die Tabellen unten enthalten dieselben Daten.',
+    tooltipCountry: '{country}: {level}, {nodes} von {wanted} Knoten online',
   },
   needs: {
     title: 'Offener Bedarf',
@@ -222,6 +173,7 @@ export const coverage = {
     nodes: 'Knoten',
     nodesValue: '{current} von {wanted}',
     pledges: 'Zusagen',
+    action: 'Ihre Zusage',
     scope: {
       country: 'Land',
       region: 'Region',
@@ -232,6 +184,8 @@ export const coverage = {
     scopeLabel: 'Bereich',
     emptyTitle: 'Kein offener Bedarf',
     emptyText: 'Jeder erfasste Ort und jedes erfasste Netz hat genug Knoten.',
+    pledgeHint: 'Eine Zusage heißt, dass Sie dort einen Knoten aufstellen wollen. Andere sehen, wie viele zugesagt haben, nicht wer.',
+    signInToPledge: 'Zum Zusagen anmelden',
   },
   countries: {
     title: 'Länder',

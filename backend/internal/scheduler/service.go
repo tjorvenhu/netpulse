@@ -25,6 +25,13 @@ type Deps struct {
 	Logger     *slog.Logger
 	// Now is the clock. nil selects time.Now.
 	Now func() time.Time
+	// Prepare is called at the start of every run, while the run holds the
+	// advisory lock, so that only one controller does it at a time. The
+	// server rewrites the members of dynamic node groups here, so that a
+	// node whose country, network or version changed is planned with the
+	// groups it belongs to now. Optional. An error is logged and reported as
+	// a warning of the run; the run goes on with the data as it is.
+	Prepare func(ctx context.Context) error
 }
 
 // Triggers of a run (scheduler_runs.trigger).
@@ -55,10 +62,11 @@ const (
 
 // Service loads the planner's input, runs it and applies the result.
 type Service struct {
-	pool *pgxpool.Pool
-	ch   driver.Conn
-	log  *slog.Logger
-	now  func() time.Time
+	pool    *pgxpool.Pool
+	ch      driver.Conn
+	log     *slog.Logger
+	now     func() time.Time
+	prepare func(ctx context.Context) error
 
 	runMu sync.Mutex // one run at a time in this process
 
@@ -70,7 +78,8 @@ type Service struct {
 // New creates the service. It does not start anything: call Run for the loop
 // or RunOnce for a single run.
 func New(deps Deps) *Service {
-	s := &Service{pool: deps.Pool, ch: deps.ClickHouse, log: deps.Logger, now: deps.Now, reasons: map[string]struct{}{}, wake: make(chan struct{}, 1)}
+	s := &Service{pool: deps.Pool, ch: deps.ClickHouse, log: deps.Logger, now: deps.Now, prepare: deps.Prepare,
+		reasons: map[string]struct{}{}, wake: make(chan struct{}, 1)}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -266,6 +275,16 @@ func (s *Service) run(ctx context.Context, trigger string, wait bool) (res RunRe
 	}
 	started := s.now()
 	wall := time.Now()
+
+	if s.prepare != nil {
+		if perr := s.prepare(ctx); perr != nil {
+			if ctx.Err() != nil {
+				return res, ctx.Err()
+			}
+			s.log.Warn("scheduler: preparing the run failed", "error", perr)
+			res.Warnings = append(res.Warnings, "Preparing the run failed, it plans with the data as it is: "+perr.Error())
+		}
+	}
 
 	set, problems, err := loadSettings(ctx, tx)
 	if err != nil {

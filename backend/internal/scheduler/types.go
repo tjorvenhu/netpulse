@@ -147,6 +147,9 @@ type Node struct {
 	// InactiveSince is when the node stopped being available (offline,
 	// maintenance). Zero when unknown or when the node is available.
 	InactiveSince time.Time `json:"inactive_since"`
+	// LastHeartbeat decides whether a pending or quarantined node is alive:
+	// the node monitor does not switch those statuses to offline.
+	LastHeartbeat time.Time `json:"last_heartbeat,omitempty"`
 
 	TrustLevel string  `json:"trust_level"`
 	TrustScore float64 `json:"trust_score"` // 0..100

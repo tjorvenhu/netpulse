@@ -1,5 +1,6 @@
-import { settle } from '@netpulse/api-client';
+import { settle, type IncidentStatus } from '@netpulse/api-client';
 import {
+  CoverageLine,
   DefinitionList,
   ErrorState,
   Freshness,
@@ -8,7 +9,11 @@ import {
   Section,
   SeverityTag,
   StatusMark,
+  Tag,
 } from '@netpulse/ui';
+
+import { IncidentRows } from '@/components/data/IncidentRows';
+import { RefreshEvery } from '@/components/data/RefreshEvery';
 
 import { getI18n } from '@/i18n/server';
 import { getApi } from '@/lib/api';
@@ -18,14 +23,22 @@ import styles from './status.module.css';
 
 export const generateMetadata = titled('status.title');
 
+const OPEN_STATUSES: IncidentStatus[] = ['suspected', 'investigating', 'confirmed', 'monitoring'];
+const REFRESH_MS = 60_000;
+
 /** State of the platform itself, kept apart from the state of the observed Internet. */
 export default async function StatusPage() {
   const { t, fmt } = await getI18n();
   const api = await getApi();
-  const result = await settle(api.public.status());
+  const [result, open] = await Promise.all([
+    settle(api.public.status()),
+    settle(api.public.incidents.list({ status: OPEN_STATUSES, limit: 10, sort: '-started_at' })),
+  ]);
+  const freshness = result.envelope?.meta.freshness;
 
   return (
     <div className="np-page np-stack">
+      <RefreshEvery ms={REFRESH_MS} />
       <PageHeader
         title={t('status.title')}
         description={t('status.description')}
@@ -89,6 +102,48 @@ export default async function StatusPage() {
                   : []),
               ]}
             />
+          </Section>
+
+          <Section title={t('status.data')} description={t('status.dataNote')}>
+            <DefinitionList
+              variant="rows"
+              items={[
+                {
+                  term: t('status.freshness'),
+                  value: freshness ? <Tag>{t(`state.freshness.${freshness.state}`)}</Tag> : t('ui.noData'),
+                },
+                {
+                  term: t('status.newest'),
+                  value: freshness?.newest_data_at ? (
+                    <span className="np-mono">{fmt.stamp(freshness.newest_data_at)}</span>
+                  ) : (
+                    t('ui.noData')
+                  ),
+                },
+                {
+                  term: t('status.lag'),
+                  value: freshness?.lag_sec != null ? fmt.duration(freshness.lag_sec) : t('ui.noData'),
+                },
+              ]}
+            />
+            <CoverageLine coverage={result.envelope.meta.coverage} />
+            <p className={styles.note}>{t('status.refreshNote')}</p>
+          </Section>
+
+          <Section
+            title={t('status.openIncidents')}
+            count={open.envelope?.data.length}
+            aside={
+              <Link href="/incidents" variant="quiet">
+                {t('status.toIncidents')}
+              </Link>
+            }
+          >
+            {open.ok ? (
+              <IncidentRows incidents={open.envelope.data} emptyTitle={t('status.noOpenIncidents')} />
+            ) : (
+              <ErrorState problem={open.problem} compact />
+            )}
           </Section>
         </div>
       )}

@@ -12,6 +12,8 @@ package protocol
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 )
 
@@ -165,6 +167,69 @@ type ControllerKey struct {
 	KeyID     string     `json:"key_id"`
 	PublicKey string     `json:"public_key"` // Ed25519, base64
 	NotAfter  *time.Time `json:"not_after,omitempty"`
+}
+
+// ControllerKeysResponse is the response of PathControllerKey.
+type ControllerKeysResponse struct {
+	// ControllerKeys is the unsigned list. It is informational: an agent pins
+	// keys only from Signed.
+	ControllerKeys []ControllerKey `json:"controller_keys"`
+	ServerTime     time.Time       `json:"server_time"`
+	// Signed carries the same list for this node, signed by every valid
+	// controller key, so an agent that pinned any one of them can verify it
+	// across a rotation.
+	Signed *SignedKeyList `json:"signed,omitempty"`
+}
+
+// SignedKeyList is a key list signed by the controller. KeyList is the exact
+// byte sequence that was signed (JSON of KeyList).
+type SignedKeyList struct {
+	KeyList    []byte         `json:"key_list"` // base64 in transit
+	Signatures []KeySignature `json:"signatures"`
+}
+
+// KeySignature is one Ed25519 signature over KeyListSigningMessage(KeyList).
+type KeySignature struct {
+	KeyID     string `json:"key_id"`
+	Signature string `json:"signature"`
+}
+
+// KeyList is the signed content of SignedKeyList. NodeID binds the list to
+// one node, so a list fetched by another node cannot be replayed.
+type KeyList struct {
+	NodeID         string          `json:"node_id"`
+	IssuedAt       time.Time       `json:"issued_at"`
+	ControllerKeys []ControllerKey `json:"controller_keys"`
+}
+
+// VerifyKeyList checks s against the trusted keys and returns the list. At
+// least one signature must come from a trusted key that is not expired at now,
+// and the list must be issued for nodeID.
+func VerifyKeyList(s SignedKeyList, trusted []ControllerKey, nodeID string, now time.Time) (KeyList, error) {
+	msg := KeyListSigningMessage(s.KeyList)
+	verified := false
+	for _, sig := range s.Signatures {
+		for _, k := range trusted {
+			if k.KeyID != sig.KeyID || (k.NotAfter != nil && !k.NotAfter.After(now)) {
+				continue
+			}
+			pub, err := DecodePublicKey(k.PublicKey)
+			if err == nil && Verify(pub, msg, sig.Signature) == nil {
+				verified = true
+			}
+		}
+	}
+	if !verified {
+		return KeyList{}, ErrBadSignature
+	}
+	var out KeyList
+	if err := json.Unmarshal(s.KeyList, &out); err != nil {
+		return KeyList{}, fmt.Errorf("protocol: key list: %w", err)
+	}
+	if out.NodeID != nodeID {
+		return KeyList{}, errors.New("protocol: key list issued for another node")
+	}
+	return out, nil
 }
 
 // AgentInfo describes the agent build and its host. Nothing here identifies

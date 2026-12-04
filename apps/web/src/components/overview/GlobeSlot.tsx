@@ -13,11 +13,9 @@ export interface GlobeSlotProps {
   /** meta.freshness of the overview, for the data age in the readout. */
   freshness: Freshness | undefined;
   /**
-   * The globe itself. The slot is the frame: it gives the globe its box and keeps the readout
-   * at the lower left. Without children it says that the 3D view is loading.
-   *
-   * Integration point for @netpulse/globe: render `<GlobeSlot><Globe ... /></GlobeSlot>` in
-   * OverviewView. The child is absolutely positioned and fills the slot.
+   * The globe itself. The slot is the frame that gives the globe its box. The globe brings its
+   * own readout. Without children the slot shows an outline and its own readout (UTC clock,
+   * data age).
    */
   children?: ReactNode;
 }
@@ -58,16 +56,18 @@ export function GlobeSlot({ freshness, children }: GlobeSlotProps) {
           </p>
         </div>
       )}
-      <dl className={styles.readout}>
-        <div>
-          <dt>{t('overview.globe.utc')}</dt>
-          <dd>{now ? fmt.clock(now, { timeZone: 'UTC' }) : '--:--:--'}</dd>
-        </div>
-        <div>
-          <dt>{t('overview.globe.dataAge')}</dt>
-          <dd>{lag === null ? t('ui.noData') : fmt.duration(lag)}</dd>
-        </div>
-      </dl>
+      {children ? null : (
+        <dl className={styles.readout}>
+          <div>
+            <dt>{t('overview.globe.utc')}</dt>
+            <dd>{now ? fmt.clock(now, { timeZone: 'UTC' }) : '--:--:--'}</dd>
+          </div>
+          <div>
+            <dt>{t('overview.globe.dataAge')}</dt>
+            <dd>{lag === null ? t('ui.noData') : fmt.duration(lag)}</dd>
+          </div>
+        </dl>
+      )}
     </section>
   );
 }

@@ -36,6 +36,31 @@ The same state is visible to staff under Operations: pipeline, queues, storage a
 (`GET /api/admin/v1/pipeline`, `/queues`, `/storage`, `/logs`), and the scheduler state under
 Measurements. Use the operations center to look, and metrics with alerts to be woken.
 
+`GET /api/admin/v1/system/health` lists one component per check. Every process registers the
+checks of the roles it runs and writes their results to the PostgreSQL table `component_health`
+every 30 seconds (`backend/internal/observability/healthboard`). The admin API merges its own
+checks with the reports of the other processes, so a split installation shows all roles in one
+list. With the same component in several processes, the worst state wins and its detail names
+the process (host name and process id). A process removes its rows when it stops. A component
+whose only report is older than 90 seconds shows as `unknown` with the time of that report.
+Reports older than a day are deleted.
+
+| Component | Role | Judged from |
+|---|---|---|
+| `postgres`, `clickhouse`, `nats`, `geoip` | every process | a ping, the loaded location databases |
+| `agent_api`, `nodes`, `community` | api | process state; `community` from `community_runs` |
+| `ingest` | ingest | lag and last insert of the process |
+| `scheduler`, `cleanup` | scheduler | `scheduler_runs` and the scheduler settings; `intelligence_loop_state` (row `cleanup`) |
+| `intelligence`, `incidents` | intelligence | `intelligence_loop_state` (rows `intelligence.detector`, `incidents`) |
+| `routing` | routing | RIS Live connection and the writer of the process |
+| `discovery` | discovery, with `NETPULSE_DISCOVERY_SYNC` | `external_sources.health` of the enabled sources |
+| `notify` | notify | `notification_deliveries`: pending deliveries older than 10 minutes, a day of only failures |
+
+Checks that read a table judge the runs of whichever process holds the advisory lock, so every
+process reports the same state. A run job is unknown before its first run, failing when its last
+run failed and none succeeded since, and degraded when nothing succeeded for three intervals. An
+active emergency stop or a switched-off scheduler shows the scheduler as degraded.
+
 ## Metrics
 
 ### Access

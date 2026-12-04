@@ -51,6 +51,10 @@ const (
 	NodeEventCapabilities = "capabilities_change"
 	NodeEventRetired      = "retired"
 	NodeEventMassOffline  = "mass_offline"
+	// NodeEventVersion: the agent reports another version than before. Only
+	// a signal (dynamic node groups can select by version), no node_events
+	// row is written for it.
+	NodeEventVersion = "version_change"
 )
 
 // EventsMaxAge is the retention of StreamEvents.

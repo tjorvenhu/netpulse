@@ -1,0 +1,54 @@
+.frame {
+  position: absolute;
+  inset: 0;
+}
+
+.globe {
+  position: absolute;
+  inset: 0;
+}
+
+/* Time window and country highlight sit at the top left. The top right stays empty. */
+.controls {
+  position: absolute;
+  top: var(--np-space-4);
+  left: var(--np-space-4);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-3);
+  max-width: calc(100% - 2 * var(--np-space-4));
+}
+
+.country {
+  width: 220px;
+}
+
+.replay {
+  position: absolute;
+  top: calc(var(--np-space-4) + var(--np-control-height-sm) + var(--np-space-2));
+  left: var(--np-space-4);
+  z-index: 2;
+  padding: var(--np-space-1) var(--np-space-2);
+  background: var(--np-globe-space);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+@media (max-width: 640px) {
+  .controls {
+    top: var(--np-space-3);
+    left: var(--np-space-3);
+  }
+
+  .country {
+    width: 170px;
+  }
+
+  .replay {
+    top: calc(var(--np-space-3) + 2 * var(--np-control-height-sm) + 2 * var(--np-space-2));
+    left: var(--np-space-3);
+  }
+}

@@ -7,7 +7,7 @@ import type {
   AdminRoutingEvent,
   Envelope,
   Problem,
-  RoutingEventListParams,
+  AdminRoutingEventListParams,
   WatchlistEntry,
 } from '@netpulse/api-client';
 import { useApiClient, useListTable } from '@netpulse/api-client/react';
@@ -99,7 +99,7 @@ function EventsTab({ initial, problem }: { initial: Envelope<AdminRoutingEvent[]
   const word = useWord();
   const [range, setRange] = useState<RangeKey>('7d');
   const [filters, setFilters] = useState<Record<string, string[]>>({});
-  const params = useMemo<RoutingEventListParams>(
+  const params = useMemo<AdminRoutingEventListParams>(
     () => ({ range, kind: filters.kind, severity: filters.severity, rpki: filters.rpki }),
     [range, filters],
   );

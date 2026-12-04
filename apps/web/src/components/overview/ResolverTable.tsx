@@ -56,51 +56,53 @@ export function ResolverTable({ initial }: { initial: Envelope<TargetStats[]> | 
           description={t('overview.resolvers.emptyText')}
         />
       ) : (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{t('overview.resolvers.name')}</th>
-              <th scope="col">{t('overview.resolvers.state')}</th>
-              <th scope="col" className={styles.num}>
-                {t('overview.resolvers.latency')}
-              </th>
-              <th scope="col" className={styles.num}>
-                {t('overview.resolvers.p95')}
-              </th>
-              <th scope="col" className={styles.num}>
-                {t('overview.resolvers.success')}
-              </th>
-              <th scope="col" className={styles.num}>
-                {t('overview.resolvers.nodes')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((target) => (
-              <tr key={target.target_id}>
-                <th scope="row" className={styles.name}>
-                  <span>{target.name}</span>
-                  <span className={styles.host}>{target.host_display}</span>
+        <div className={styles.scroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.resolvers.name')}</th>
+                <th scope="col">{t('overview.resolvers.state')}</th>
+                <th scope="col" className={styles.num}>
+                  {t('overview.resolvers.latency')}
                 </th>
-                <td data-label={t('overview.resolvers.state')}>
-                  <StatusText state={target.state} />
-                </td>
-                <td className={styles.num} data-label={t('overview.resolvers.latency')}>
-                  <Value value={target.median_latency_ms} unit="ms" />
-                </td>
-                <td className={styles.num} data-label={t('overview.resolvers.p95')}>
-                  <Value value={target.p95_latency_ms} unit="ms" />
-                </td>
-                <td className={styles.num} data-label={t('overview.resolvers.success')}>
-                  <Value value={target.success_rate} unit="ratio" />
-                </td>
-                <td className={styles.num} data-label={t('overview.resolvers.nodes')}>
-                  <Value value={target.nodes_reporting} unit="integer" />
-                </td>
+                <th scope="col" className={styles.num}>
+                  {t('overview.resolvers.p95')}
+                </th>
+                <th scope="col" className={styles.num}>
+                  {t('overview.resolvers.success')}
+                </th>
+                <th scope="col" className={styles.num}>
+                  {t('overview.resolvers.nodes')}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.map((target) => (
+                <tr key={target.target_id}>
+                  <th scope="row" className={styles.name}>
+                    <span>{target.name}</span>
+                    <span className={styles.host}>{target.host_display}</span>
+                  </th>
+                  <td data-label={t('overview.resolvers.state')}>
+                    <StatusText state={target.state} />
+                  </td>
+                  <td className={styles.num} data-label={t('overview.resolvers.latency')}>
+                    <Value value={target.median_latency_ms} unit="ms" />
+                  </td>
+                  <td className={styles.num} data-label={t('overview.resolvers.p95')}>
+                    <Value value={target.p95_latency_ms} unit="ms" />
+                  </td>
+                  <td className={styles.num} data-label={t('overview.resolvers.success')}>
+                    <Value value={target.success_rate} unit="ratio" />
+                  </td>
+                  <td className={styles.num} data-label={t('overview.resolvers.nodes')}>
+                    <Value value={target.nodes_reporting} unit="integer" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );

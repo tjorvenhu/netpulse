@@ -1,0 +1,38 @@
+/* The install command generator: options left, the commands right. */
+.generator {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--np-space-8);
+  align-items: start;
+}
+
+.options,
+.commands {
+  display: grid;
+  gap: var(--np-space-6);
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: var(--np-space-2);
+  min-width: 0;
+}
+
+.subhead {
+  margin: 0;
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-medium);
+}
+
+.hint {
+  color: var(--np-text-3);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+@media (max-width: 1023.98px) {
+  .generator {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

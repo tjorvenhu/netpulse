@@ -117,7 +117,7 @@ export interface ExternalStatusListParams extends ListParams {
   q?: Text;
 }
 
-export interface RoutingEventListParams extends ListParams {
+export interface AdminRoutingEventListParams extends ListParams {
   kind?: Many<string>;
   severity?: Many<string>;
   rpki?: Many<string>;
@@ -227,7 +227,7 @@ export function createAdminOpsApi({ get, post, patch, del }: AdminCallHelpers) {
     externalStatus: (params?: ExternalStatusListParams, o?: RequestOptions) =>
       get<ExternalStatusEvent[]>(`${ADMIN}/external-status`, params, o),
     routing: {
-      events: (params?: RoutingEventListParams, o?: RequestOptions) =>
+      events: (params?: AdminRoutingEventListParams, o?: RequestOptions) =>
         get<AdminRoutingEvent[]>(`${ADMIN}/routing/events`, params, o),
       watchlist: {
         list: (params?: WatchlistListParams, o?: RequestOptions) =>

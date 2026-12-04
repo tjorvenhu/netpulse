@@ -24,6 +24,17 @@ interface Props {
   params: Promise<{ handle: string }>;
 }
 
+/** "2025-03" as "March 2025". The API never gives a day here, on purpose. */
+function formatMonth(month: string, locale: string): string {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return month;
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle } = await params;
   return { title: decodeURIComponent(handle) };
@@ -81,9 +92,15 @@ export default async function ContributorPage({ params }: Props) {
               <span>{t('community.profile.member', { number: profile.member_number })}</span>
             ) : null}
             {profile.contributing_since ? (
-              <span>{t('community.profile.since', { date: profile.contributing_since })}</span>
+              <span>
+                {t('community.profile.since', {
+                  date: formatMonth(profile.contributing_since, fmt.locale),
+                })}
+              </span>
             ) : null}
-            {profile.website ? <Link href={profile.website}>{t('community.profile.website')}</Link> : null}
+            {profile.website ? (
+              <Link href={profile.website}>{t('community.profile.website')}</Link>
+            ) : null}
           </span>
         }
       />
@@ -93,7 +110,11 @@ export default async function ContributorPage({ params }: Props) {
       <div className={styles.columns}>
         <div className="np-stack">
           <Section title={t('community.profile.distinctions')}>
-            <AwardList awards={profile.achievements} definitions={definitions.envelope?.data} size="lg" />
+            <AwardList
+              awards={profile.achievements}
+              definitions={definitions.envelope?.data}
+              size="lg"
+            />
           </Section>
 
           <Section title={t('community.profile.score')}>
@@ -106,24 +127,43 @@ export default async function ContributorPage({ params }: Props) {
         </div>
 
         <div className="np-stack">
-          <Section title={t('account.totals.title')}>
+          <Section
+            title={t('community.profile.figures')}
+            description={t('community.profile.onlyCounts')}
+          >
             <DefinitionList
               variant="rows"
               items={[
                 ...(profile.rank_overall !== null
-                  ? [{ term: t('community.profile.rank'), value: fmt.integer(profile.rank_overall) }]
+                  ? [
+                      {
+                        term: t('community.profile.rank'),
+                        value: fmt.integer(profile.rank_overall),
+                      },
+                    ]
                   : []),
                 { term: t('community.profile.nodes'), value: fmt.integer(profile.nodes) },
-                { term: t('community.profile.perspectives'), value: fmt.integer(profile.perspectives) },
+                {
+                  term: t('community.profile.perspectives'),
+                  value: fmt.integer(profile.perspectives),
+                },
                 {
                   term: t('community.profile.uptime'),
                   value: <Value value={profile.uptime_30d} unit="ratio" />,
                 },
-                { term: t('community.profile.countries'), value: fmt.integer(profile.countries_count) },
-                { term: t('community.profile.networks'), value: fmt.integer(profile.networks_count) },
+                {
+                  term: t('community.profile.countries'),
+                  value: fmt.integer(profile.countries_count),
+                },
+                {
+                  term: t('community.profile.networks'),
+                  value: fmt.integer(profile.networks_count),
+                },
                 {
                   term: t('community.profile.ipv6'),
-                  value: profile.ipv6 ? t('community.profile.ipv6Yes') : t('community.profile.ipv6No'),
+                  value: profile.ipv6
+                    ? t('community.profile.ipv6Yes')
+                    : t('community.profile.ipv6No'),
                 },
               ]}
             />

@@ -2,6 +2,7 @@
 export const nav = {
   overview: 'Overview',
   incidents: 'Incidents',
+  countries: 'Countries',
   networks: 'Networks',
   dns: 'DNS',
   cloud: 'Cloud',
@@ -25,6 +26,13 @@ export const footer = {
   attributions: 'This site uses data from',
   noAttributions: 'The list of external data sources could not be loaded.',
   license: 'License: {license}',
+  dataLabel: 'More data',
+  services: 'Services',
+  ixps: 'IXPs',
+  matrix: 'Latency matrix',
+  imagery:
+    'Earth imagery: NASA Earth Observatory (Blue Marble: Next Generation, Reto Stöckli; Black Marble 2016, Joshua Stevens and Miguel Román). Borders: Natural Earth.',
+  imageryMore: 'Details',
 };
 
 export const meta = {
@@ -68,4 +76,23 @@ export const sources = {
   emptyTitle: 'No external sources listed',
   emptyText: 'The API reports no external data sources.',
   own: 'All measurements shown on this site come from nodes of this network unless a source is named next to the value.',
+  imagery: {
+    title: 'Map imagery',
+    note: 'Textures and borders of the globe. They are part of this site and do not change with the measurements.',
+    use: 'Used for',
+    credit: 'Credit',
+    uses: {
+      day: 'Day side of the globe',
+      relief: 'Relief and water mask',
+      night: 'Night lights',
+      borders: 'Country borders and shapes',
+      topojson: 'TopoJSON of the borders',
+    },
+    licenses: {
+      nasa: 'NASA media usage guidelines, no copyright in the United States',
+      public: 'Public domain',
+      isc: 'ISC',
+    },
+    endorsement: 'The use of NASA imagery does not mean that NASA endorses this site.',
+  },
 };

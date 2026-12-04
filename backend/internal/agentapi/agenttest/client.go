@@ -220,6 +220,15 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	return c.send(r, out)
 }
 
+// FetchControllerKeys asks for the controller's key list.
+func (c *Client) FetchControllerKeys(ctx context.Context) (*protocol.ControllerKeysResponse, error) {
+	var out protocol.ControllerKeysResponse
+	if err := c.call(ctx, http.MethodGet, protocol.PathControllerKey, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // Heartbeat sends a heartbeat. Zero fields of req are filled with defaults.
 func (c *Client) Heartbeat(ctx context.Context, req protocol.HeartbeatRequest) (*protocol.HeartbeatResponse, error) {
 	if req.Agent.Version == "" {

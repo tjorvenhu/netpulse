@@ -1,0 +1,205 @@
+/* Building blocks of the data pages: lists, figure rows, two-column detail layouts. */
+
+.panelAside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3) var(--np-space-4);
+}
+
+.panelNote {
+  margin-bottom: var(--np-space-3);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.quiet {
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+/* Detail page: main column and a side column of facts. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--np-space-10);
+  align-items: start;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--np-space-6);
+  align-items: start;
+}
+
+/* Key figures in one line, separated by hairlines. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border-block: 1px solid var(--np-line);
+}
+
+.figures > * {
+  padding: var(--np-space-3) var(--np-space-4) var(--np-space-3) 0;
+}
+
+.figures > * + * {
+  padding-left: var(--np-space-4);
+  border-left: 1px solid var(--np-line-faint);
+}
+
+.belowFigures {
+  margin-top: var(--np-space-2);
+}
+
+/* Short lists of incidents and events. */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  gap: var(--np-space-1);
+  padding: var(--np-space-3) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.row:first-child {
+  padding-top: 0;
+}
+
+.rowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-3);
+}
+
+.rowTitle {
+  font-weight: var(--np-weight-medium);
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1) var(--np-space-4);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+/* Plain tables inside panels and sections. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--np-text-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--np-space-2) var(--np-space-3) var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  text-align: left;
+  vertical-align: top;
+  font-weight: var(--np-weight-regular);
+}
+
+.table thead th {
+  border-bottom-color: var(--np-line);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+}
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose {
+  max-width: 76ch;
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+.headerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--np-space-3) var(--np-space-4);
+}
+
+@media (max-width: 1199.98px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .figures > * + * {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .figures > * {
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  /* Plain tables become two-line rows: the label of each cell comes from data-label. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--np-space-1) var(--np-space-4);
+    padding: var(--np-space-3) 0;
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  .table th,
+  .table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .table tr > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--np-text-2xs);
+    letter-spacing: var(--np-tracking-label);
+    text-transform: uppercase;
+    color: var(--np-text-3);
+  }
+
+  .table .num {
+    text-align: left;
+  }
+}

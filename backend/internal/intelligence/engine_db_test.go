@@ -119,6 +119,30 @@ func TestBaselinesSurviveARestart(t *testing.T) {
 	}
 }
 
+// An anomaly of the routing observatory has no family in its details. The
+// engine must leave it open and untouched: it has no signal for it.
+func TestForeignAnomaliesAreLeftAlone(t *testing.T) {
+	h := newHarness(t, 2*time.Hour, t0.Add(20*time.Minute), nil)
+	h.rebuild()
+	id := uuid.Must(uuid.NewV7())
+	details := `{"summary":"AS64500 announces 192.0.2.0/24","peers_seen":12,"rpki_status":"invalid"}`
+	if _, err := h.pool.Exec(h.ctx, `
+		INSERT INTO anomalies (id, detected_at, window_start, window_end, kind, metric, scope_type, scope_id, severity, fingerprint, details)
+		VALUES ($1, $2, $2, $2, 'bgp_origin_change', 'peers_seeing_new_origin', 'prefix', '192.0.2.0/24', 'moderate',
+		        'bgp_origin_change|192.0.2.0/24|64500', $3::jsonb)`, id, t0, details); err != nil {
+		t.Fatal(err)
+	}
+	h.run(t0.Add(time.Minute), t0.Add(12*time.Minute))
+	var status string
+	var got map[string]any
+	if err := h.pool.QueryRow(h.ctx, `SELECT status, details FROM anomalies WHERE id = $1`, id).Scan(&status, &got); err != nil {
+		t.Fatal(err)
+	}
+	if status != "open" || got["summary"] != "AS64500 announces 192.0.2.0/24" || got["rpki_status"] != "invalid" {
+		t.Fatalf("routing anomaly after the passes: status %q, details %v", status, got)
+	}
+}
+
 // The signals that do not come from the rollups, end to end: nodes of one
 // network going offline together, a burst of new AS paths to one target, a
 // notable routing event for the network of a target and an unresolved status

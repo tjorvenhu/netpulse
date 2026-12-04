@@ -40,7 +40,7 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | GET `/me/contributor/nodes` | `ContributorNode[]` | |
 | GET `/me/contributor/nodes/{id}` | `ContributorNode` plus `history: Series[]` | own nodes only (checked in SQL) |
 | PATCH `/me/contributor/nodes/{id}` | `ContributorNode` | `ContributorNodePatch` |
-| DELETE `/me/contributor/nodes/{id}` | 204 | retires the node and revokes its identity |
+| DELETE `/me/contributor/nodes/{id}` | 204 | retires the node, revokes its identity, ends its assignments, clears its personal fields and deletes its history (`privacy.md`, "Deleting a node") |
 | POST `/me/contributor/nodes/claim` | `ContributorNode` | body `{code}`. Rate limited. Same error for wrong, used and expired codes |
 | POST `/me/contributor/pledges` | pledge | body `{need_id}` |
 | DELETE `/me/contributor/pledges/{need_id}` | 204 | |
@@ -59,6 +59,8 @@ Schema: `backend/migrations/postgres/0008_community.sql`. Code: `backend/interna
 | GET `/community/needs` | `CoverageNeed[]` including closed, with pledges | `community.read` |
 | POST `/community/recompute` | run id | `community.write`. Recomputes scores, awards and needs now |
 | GET `/community/stats` | totals, growth per week, score distribution | `community.read` |
+| GET `/community/runs?limit=&cursor=` | `CommunityRun[]`, newest first | `community.read` |
+| GET `/community/runs/{id}` | `CommunityRun` for the run id of POST `/community/recompute`. 404 for an unknown id. A run is listed once it has ended | `community.read` |
 | GET `/community/reserved-handles?q=` | `ReservedHandle[]`, paginated | `community.read`. `q` searches handle and reason |
 | POST `/community/reserved-handles` | `ReservedHandle` (201) | `community.write`. Body `{handle, reason}`. Same format rule as a profile handle. `409 conflict` when reserved already or used by a profile. The reasons `role`, `brand`, `route`, `reserved` are kept for the platform. Audit logged |
 | DELETE `/community/reserved-handles/{handle}` | 204 | `community.write`. Entries of the platform (`system: true`) answer `409 conflict`. Audit logged |

@@ -91,6 +91,13 @@ async function walk(client: Client): Promise<void> {
   await pub.routing.events();
   await pub.routing.stats({ range: '24h' });
   await pub.latencyMatrix();
+  await pub.latencyMatrix({ range: '7d', ip_version: 6 });
+  const ixps = await pub.ixps.list();
+  await pub.ixps.get(ixps.data[0]?.slug ?? '');
+  await pub.measurements();
+  await pub.measurements({ group_by: ['country', 'type'], metric: ['nodes', 'latency_p95'], sort: '-nodes', limit: 20 });
+  await pub.measurements({ group_by: ['time', 'ip_version'], range: '6h', country: 'DE' });
+  await pub.routing.events({ range: '24h', kind: ['origin_change'] });
   await pub.me.session();
 
   await pub.community.overview();
@@ -104,6 +111,9 @@ async function walk(client: Client): Promise<void> {
   await pub.contributor.dashboard();
   const mine = await pub.contributor.nodes.list();
   await pub.contributor.nodes.get(mine.data[0]?.id ?? '');
+  await pub.contributor.export();
+  await pub.auth.sessions.list();
+  await pub.me.export();
 
   await adm.auth.session();
   await adm.overview();

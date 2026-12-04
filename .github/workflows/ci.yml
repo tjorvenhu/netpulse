@@ -73,6 +73,30 @@ jobs:
       - run: pnpm -r test
       - run: pnpm -r build
 
+  ui-smoke:
+    name: UI smoke tests (demo)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @netpulse/ui-smoke exec playwright install --with-deps chromium
+      # Builds web and admin with NEXT_PUBLIC_NETPULSE_DEMO=1 and starts them on free ports.
+      - run: pnpm test:ui
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-smoke-report
+          path: |
+            tests/ui/playwright-report
+            tests/ui/test-results
+          retention-days: 7
+
   images:
     name: Image (${{ matrix.image }})
     runs-on: ubuntu-24.04
@@ -84,6 +108,10 @@ jobs:
             dockerfile: backend/Dockerfile
           - image: agent
             dockerfile: agent/Dockerfile
+          - image: web
+            dockerfile: apps/web/Dockerfile
+          - image: admin
+            dockerfile: apps/admin/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

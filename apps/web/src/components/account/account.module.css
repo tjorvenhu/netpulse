@@ -1,0 +1,295 @@
+/* The signed-in area and the pages around signing in. */
+
+/* Forms that stand alone: sign-in, registration, password reset. */
+.narrow {
+  display: grid;
+  gap: var(--np-space-5);
+  width: 100%;
+  max-width: 400px;
+}
+
+.form {
+  display: grid;
+  gap: var(--np-space-4);
+}
+
+.formWide {
+  display: grid;
+  gap: var(--np-space-4);
+  max-width: 560px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.quiet {
+  color: var(--np-text-3);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+.text {
+  max-width: 72ch;
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+}
+
+/* The line above every page of the signed-in area: sections left, identity right. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--np-space-3) var(--np-space-6);
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3) var(--np-space-4);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--np-space-10);
+  align-items: start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3);
+}
+
+/* Actions at the foot of a dialog: right aligned, the main action last. */
+.actionsEnd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--np-space-3);
+}
+
+/* A block with an irreversible action: hairline on top, text, one button. */
+.danger {
+  display: grid;
+  gap: var(--np-space-3);
+  padding-top: var(--np-space-4);
+  border-top: 1px solid var(--np-line);
+}
+
+.danger h3 {
+  margin: 0;
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-medium);
+}
+
+.subhead {
+  margin: 0;
+  font-size: var(--np-text-md);
+  font-weight: var(--np-weight-medium);
+}
+
+.block {
+  display: grid;
+  gap: var(--np-space-3);
+}
+
+/* Lists with hairlines between entries. */
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-4);
+  min-height: 44px;
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-sm);
+}
+
+.list > li:last-child {
+  border-bottom: 0;
+}
+
+.listMain {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.listDetail {
+  color: var(--np-text-3);
+  font-size: var(--np-text-xs);
+}
+
+/* Progress toward the next grade of a distinction. */
+.meter {
+  position: relative;
+  height: 4px;
+  border-radius: var(--np-radius-full);
+  background: var(--np-surface-3);
+  overflow: hidden;
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--np-accent);
+}
+
+.progressValue {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The second factor: the key in groups of four, the recovery codes in two columns. */
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2) var(--np-space-3);
+  padding: var(--np-space-3) var(--np-space-4);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  background: var(--np-surface);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-md);
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: var(--np-space-2) var(--np-space-8);
+  margin: 0;
+  padding: var(--np-space-4);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  background: var(--np-surface);
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-md);
+  list-style: none;
+}
+
+.steps {
+  display: grid;
+  gap: var(--np-space-5);
+  margin: 0;
+  padding-left: var(--np-space-5);
+}
+
+.steps > li {
+  display: grid;
+  gap: var(--np-space-3);
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}
+
+/* What others see of a profile: one line per detail, with a mark that is not only a color. */
+.preview {
+  display: grid;
+  gap: var(--np-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--np-text-sm);
+}
+
+.preview li {
+  display: flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.previewOn {
+  color: var(--np-text);
+}
+
+.previewOff {
+  color: var(--np-text-3);
+  text-decoration: line-through;
+}
+
+.previewIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.switches {
+  display: grid;
+  gap: var(--np-space-4);
+}
+
+.flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-1) var(--np-space-2);
+}
+
+.nodeName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  justify-self: start;
+  width: fit-content;
+}
+
+.plain {
+  display: grid;
+  gap: var(--np-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--np-space-3) var(--np-space-8);
+}
+
+.mono {
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+@media (max-width: 1199.98px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .codes {
+    grid-template-columns: max-content;
+  }
+}

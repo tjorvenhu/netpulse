@@ -1,27 +1,4 @@
-/** Join, API, account, community, leaderboard, contributor profile, coverage. */
-export const join = {
-  title: 'Join the network',
-  description:
-    'Run a node on your own connection. It measures public targets within the limits you set and reports the results.',
-  whatTitle: 'What a node does',
-  what1: 'It runs small measurements (ping, DNS, HTTP, TLS, traceroute) against approved public targets.',
-  what2: 'You set local limits on the node. They apply before any plan of the platform.',
-  what3: 'It opens no inbound port and runs only fixed measurement types. It cannot execute commands.',
-  installTitle: 'Install',
-  installDocker: 'Docker',
-  installScript: 'Install script',
-  installHint: 'Link the node to your account with its one-time claim code.',
-  dockerHint: 'The image of the agent. The run command with its settings is in the documentation.',
-  version: 'Current agent version',
-  channels: 'Release channels',
-  registrationClosed: 'Registration is closed on this installation. Ask the operator for an invitation.',
-  accountsOff: 'This installation runs without contributor accounts. Nodes are enrolled by the operator.',
-  toAccount: 'Open your account',
-  toCoverage: 'Where nodes are needed',
-  toDocs: 'Read the documentation',
-  metaMissing: 'The installation details could not be loaded.',
-};
-
+/** API page, community, leaderboard, contributor profile, distinctions, coverage. */
 export const apiDocs = {
   title: 'API',
   description: 'Everything on this site comes from a public HTTP API. Responses are JSON.',
@@ -42,69 +19,11 @@ export const apiDocs = {
   docsLink: 'Full reference',
 };
 
-export const account = {
-  title: 'Account',
-  description: 'Your nodes, your contribution and your public profile.',
-  signIn: {
-    title: 'Sign in',
-    text: 'Sign in to see your nodes and your contribution.',
-    demoHint: 'Demo mode. Sign in with {email} and the password {password}.',
-    disabled: 'This installation runs without contributor accounts.',
-  },
-  signOut: 'Sign out',
-  signedInAs: 'Signed in as {name}',
-  noProfile: 'You have no public profile. Your nodes count either way.',
-  profilePublic: 'Public profile',
-  profilePrivate: 'Private profile',
-  viewProfile: 'View public profile',
-  totals: {
-    title: 'Your contribution',
-    nodes: 'Nodes online',
-    nodesOf: 'of {total}',
-    pending: 'Pending',
-    countries: 'Countries',
-    networks: 'Networks',
-    measurements30d: 'Measurements, 30 days',
-    success30d: 'Success rate, 30 days',
-    uptime30d: 'Uptime, 30 days',
-    traffic30d: 'Traffic, 30 days',
-    share30d: 'Share of all measurements',
-  },
-  score: {
-    title: 'Score',
-    rank: 'Rank {rank} of {of}',
-    unranked: 'Not ranked',
-    perspectives: '{count, plural, one {# independent vantage point} other {# independent vantage points}}',
-    counted: '{counted} of {total} nodes count',
-  },
-  nodes: {
-    title: 'Your nodes',
-    tableLabel: 'Your nodes',
-    name: 'Node',
-    status: 'Status',
-    location: 'Location',
-    network: 'Network',
-    version: 'Version',
-    uptime: 'Uptime 30 d',
-    measurements: 'Measurements 24 h',
-    lastSeen: 'Last heartbeat',
-    counted: 'Counts',
-    countedYes: 'yes',
-    countedNo: 'no',
-    emptyTitle: 'No nodes yet',
-    emptyText: 'Install a node and link it with its claim code.',
-    install: 'Install a node',
-  },
-  distinctions: 'Distinctions',
-  suggestions: {
-    title: 'Where a node of yours would help',
-    emptyText: 'No open need near your nodes.',
-  },
-};
-
 export const community = {
   title: 'Community',
   description: 'The people who run nodes, and where more nodes are needed.',
+  voluntary:
+    'Taking part is voluntary. A node works without an account, an account works without a public profile, and a profile is private until its owner publishes it.',
   totals: {
     title: 'The network',
     contributors: 'Contributors',
@@ -142,6 +61,7 @@ export const community = {
     emptyText: 'No distinction was awarded recently.',
   },
   toLeaderboard: 'Leaderboard',
+  toAchievements: 'Distinctions',
   toJoin: 'Run a node',
   leaderboard: {
     title: 'Leaderboard',
@@ -194,12 +114,36 @@ export const community = {
     notFoundTitle: 'No public profile',
     notFoundText: 'There is no public profile with this handle.',
     back: 'Community',
+    figures: 'Figures',
+    onlyCounts: 'The owner chose what is shown here. Places finer than a country are never public.',
+  },
+  achievements: {
+    title: 'Distinctions',
+    description: 'What contributors can earn, with the exact criteria.',
+    rulesTitle: 'Rules',
+    rule1: 'Distinctions are awarded by the regular recomputation. Nobody applies for them.',
+    rule2: 'A distinction is never taken away automatically. If a value falls later, the award stays.',
+    rule3: 'Graded distinctions have grades I, II and III. A higher grade includes the lower ones.',
+    rule4: 'Limited distinctions can only be earned until a cutoff. The cutoff is part of the criteria.',
+    rule5: 'Distinctions are public only on public profiles.',
+    category: 'Category',
+    criteria: 'Criteria',
+    grades: '{count, plural, one {Single grade} other {# grades}}',
+    limited: 'Limited',
+    heldBy: '{share} of contributors',
+    gradesTerm: 'Grades',
+    heldByTerm: 'Held by',
+    heldByUnknown: 'Too few contributors to state a share.',
+    emptyTitle: 'No distinctions',
+    emptyText: 'This installation lists no distinctions.',
   },
 };
 
 export const coverage = {
   title: 'Coverage',
   description: 'Where this network has nodes and where it needs more.',
+  privacy:
+    'Counts are per country. Needs are placed at the center of their country or region, never at a node. No address, city or node name appears here.',
   summary: {
     title: 'Summary',
     withNodes: 'Countries with nodes',
@@ -211,8 +155,13 @@ export const coverage = {
   },
   map: {
     title: 'Map',
-    loading: 'The map is loading.',
-    unavailable: 'The map is not part of this build. The table below holds the same data.',
+    label: 'World map of coverage needs by country',
+    failed: 'The map could not be drawn. The tables below hold the same data.',
+    legend: 'Need per country',
+    noData: 'not in the list',
+    needs: 'Open needs, at the center of their country or region',
+    hint: 'Move over a country or a mark for details. The tables below hold the same data.',
+    tooltipCountry: '{country}: {level}, {nodes} of {wanted} nodes online',
   },
   needs: {
     title: 'Open needs',
@@ -223,6 +172,7 @@ export const coverage = {
     nodes: 'Nodes',
     nodesValue: '{current} of {wanted}',
     pledges: 'Pledges',
+    action: 'Your pledge',
     scope: {
       country: 'Country',
       region: 'Region',
@@ -233,6 +183,8 @@ export const coverage = {
     scopeLabel: 'Scope',
     emptyTitle: 'No open needs',
     emptyText: 'Every tracked place and network has enough nodes.',
+    pledgeHint: 'A pledge says you plan to put a node there. Others see how many pledged, not who.',
+    signInToPledge: 'Sign in to pledge',
   },
   countries: {
     title: 'Countries',

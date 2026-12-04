@@ -119,8 +119,23 @@ scheduler bucket of the task (`diagnostic` for one-off jobs). The worker caches 
 and reloads them every 60 seconds, so a change (a node moved, a trust level changed) shows up in
 new rows up to 60 seconds later. Rows already written keep the dimensions they were written with.
 
-Traceroute hops get an ASN only when an ASN lookup is wired into the worker
-(`ingest.Deps.ASNLookup`). Without it hop ASNs are 0 and the AS path is empty.
+Traceroute hops get the origin AS of their address from the local GeoIP databases
+(`geoip.Service.LookupASN`, wired into `ingest.Deps.ASNLookup` by the server). Every process
+starts the GeoIP service, so the ingest role has it in any role split. The lookup is synchronous
+and cached per address (`geoip.ASNCache`: 65,536 addresses, 6 hours for a known ASN, 30 minutes
+for an address no database knows). It never asks the online routing source (RIPEstat): a remote
+call of up to 20 seconds per hop would stall the worker, and an answer that depends on the
+remaining daily request budget would give the same route different AS paths. While a database is
+still downloading the answer is not cached and the hop stays 0.
+
+Hops without a known AS (the home router, addresses in private or shared space, addresses no
+database knows) keep ASN 0 in `hops.asn`, but they are left out of `as_path`. The schema comment
+of `traceroutes.as_path` in `0001_init.sql` says "0 for an unmapped hop"; this was changed so
+that a hop that answers only sometimes cannot make two traceroutes of the same route look like a
+path change. Consecutive hops in the same AS collapse into one entry, also across an unknown hop
+between them. `as_path_hash` is empty when no hop has a known AS. The `path_change` detector
+reads only rows with a non-empty hash; the `path_changed` diagnosis of an incident compares the
+`as_path` of diagnostic traceroutes with the one before the incident.
 
 ## latency_ms and loss_pct
 

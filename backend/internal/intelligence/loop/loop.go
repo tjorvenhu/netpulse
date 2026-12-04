@@ -22,6 +22,7 @@ const (
 	LockDetector  int64 = 0x4e505f444554 // "NP_DET"
 	LockBaselines int64 = 0x4e505f42534c // "NP_BSL"
 	LockIncidents int64 = 0x4e505f494e43 // "NP_INC"
+	LockTrust     int64 = 0x4e505f545253 // "NP_TRS"
 )
 
 // Status is the state of one loop.

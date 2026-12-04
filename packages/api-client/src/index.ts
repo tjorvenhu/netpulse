@@ -9,6 +9,22 @@ export * from './types';
 export * from './types-additions';
 export type * from './types-community';
 export type * from './types-admin-ops';
+/**
+ * The shapes the server sends today, generated from its Go types (types-admin.ts,
+ * types-public.ts). Namespaces, because SavedView, SearchResult, LatencyMatrix and LoginRequest
+ * exist above as well. SavedView and SearchResult still differ from the server's shape,
+ * LatencyMatrix is re-exported from types-public.ts.
+ */
+export type * as AdminWire from './types-admin';
+export type * as PublicWire from './types-public';
+export type {
+  Export as AccountExport,
+  MFAEnabledResponse,
+  RegisterRequest,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from './types-public';
 export * from './client';
 export * from './client-admin-ops';
 export * from './errors';

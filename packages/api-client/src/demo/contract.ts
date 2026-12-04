@@ -7,6 +7,11 @@
 /** Session state of the demo. One cookie per app, because cookies do not separate ports. */
 export const DEMO_ADMIN_COOKIE = 'np_demo_admin';
 export const DEMO_WEB_COOKIE = 'np_demo_web';
+/**
+ * Set to "on" once the demo contributor enabled the second factor on the website. From then on
+ * a web sign-in asks for DEMO_MFA_CODE, as it does in the operations center.
+ */
+export const DEMO_WEB_MFA_COOKIE = 'np_demo_web_mfa';
 
 /** Values of the demo session cookies. */
 export type DemoSessionState = 'mfa' | 'ok';

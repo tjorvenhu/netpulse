@@ -11,6 +11,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi/agenttest"
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -374,12 +375,29 @@ func TestDeregister(t *testing.T) {
 	agent := e.agent(ipFrankfurt)
 	mustEnroll(t, agent, "")
 	mustHeartbeat(t, agent, protocol.HeartbeatRequest{})
+	e.exec(`UPDATE nodes SET latitude = 50.11, longitude = 8.68, city = 'Frankfurt am Main', region_name = 'Hesse',
+		prefix_v4 = '198.51.100.0/24', display_name = 'cellar', tags = '{home}' WHERE id = $1`, agent.NodeID)
+	target, plan := platform.NewID(), platform.NewID()
+	e.exec(`INSERT INTO targets (id, slug, name, category, host, status) VALUES ($1, 'resolver', 'Resolver', 'dns_resolver', '192.0.2.1', 'approved')`, target)
+	e.exec(`INSERT INTO measurement_plans (id, name, measurement_type) VALUES ($1, 'p', 'ping')`, plan)
+	e.exec(`INSERT INTO measurement_assignments (id, node_id, target_id, plan_id, measurement_type, interval_sec, timeout_ms, bucket)
+		VALUES ($1, $2, $3, $4, 'ping', 60, 5000, 'regional')`, platform.NewID(), agent.NodeID, target, plan)
 
 	if err := agent.Deregister(ctx); err != nil {
 		t.Fatalf("deregister: %v", err)
 	}
 	if s := e.scanString(`SELECT status FROM nodes WHERE id = $1`, agent.NodeID); s != "retired" {
 		t.Fatalf("status = %s, want retired", s)
+	}
+	if n := e.count(`SELECT count(*) FROM nodes WHERE id = $1 AND ipv4 IS NULL AND ipv6 IS NULL AND prefix_v4 IS NULL AND latitude IS NULL
+		AND longitude IS NULL AND city = '' AND region_name = '' AND display_name = '' AND tags = '{}' AND country IS NOT NULL`, agent.NodeID); n != 1 {
+		t.Fatal("personal fields not cleared on deregistration, or the country went with them")
+	}
+	if n := e.count(`SELECT count(*) FROM measurement_assignments WHERE node_id = $1 AND active`, agent.NodeID); n != 0 {
+		t.Fatalf("%d active assignments after deregistration", n)
+	}
+	if n := e.count(`SELECT count(*) FROM node_networks WHERE node_id = $1`, agent.NodeID); n == 0 {
+		t.Fatal("the address history expires with the retention, not at deregistration")
 	}
 	if n := e.count(`SELECT count(*) FROM node_claims WHERE node_id = $1`, agent.NodeID); n != 0 {
 		t.Fatalf("open claims after deregistration = %d", n)

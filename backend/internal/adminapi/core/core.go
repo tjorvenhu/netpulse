@@ -61,6 +61,7 @@ type Deps struct {
 	Coverage  CoverageScorer
 	Discovery DiscoverySyncer
 	Validator TargetValidator
+	Explainer Explainer
 	Health    HealthSource
 	Queues    QueueSource
 	// ChannelTester sends the test message of a notification channel
@@ -107,6 +108,55 @@ type CoverageScorer interface {
 // Implemented by the discovery connectors.
 type DiscoverySyncer interface {
 	SyncSource(ctx context.Context, sourceID string) (uuid.UUID, error)
+}
+
+// Explainer answers why a node measures a target, or why not (GET
+// /nodes/{id}/explain). It plans the current state without writing anything.
+// Implemented by the scheduler.
+type Explainer interface {
+	Explain(ctx context.Context, nodeID, targetID uuid.UUID) (NodeExplanation, error)
+}
+
+// NodeExplanation is the answer of GET /nodes/{id}/explain.
+type NodeExplanation struct {
+	NodeID   string `json:"node_id"`
+	TargetID string `json:"target_id"`
+	// Assigned is true when the node measures the target with at least one
+	// plan.
+	Assigned bool `json:"assigned"`
+	// Summary is one sentence for a list.
+	Summary     string                `json:"summary"`
+	Assignments []ExplainedAssignment `json:"assignments"`
+	// Verdicts has one entry per plan that was looked at, or a single entry
+	// without a plan when the answer does not depend on a plan (node
+	// offline, target disabled, emergency stop).
+	Verdicts []PlanVerdict `json:"verdicts"`
+}
+
+// ExplainedAssignment is a measurement the scheduler would plan for the pair
+// now, with its reasons.
+type ExplainedAssignment struct {
+	Plan            contract.IDName             `json:"plan"`
+	MeasurementType string                      `json:"measurement_type"`
+	IPVersion       int                         `json:"ip_version"`
+	Port            int                         `json:"port"`
+	IntervalSec     int                         `json:"interval_sec"`
+	Bucket          string                      `json:"bucket"`
+	Priority        int                         `json:"priority"`
+	Score           float64                     `json:"score"`
+	DistanceKm      *int64                      `json:"distance_km"`
+	Reasons         []contract.AssignmentReason `json:"reasons"`
+}
+
+// PlanVerdict is the outcome for one plan. Code is a stable key
+// (node_unknown, node_not_eligible, node_budget_exhausted, ...); Text says it
+// in English.
+type PlanVerdict struct {
+	// Plan is null when the verdict does not depend on a plan.
+	Plan     *contract.IDName `json:"plan"`
+	Assigned bool             `json:"assigned"`
+	Code     string           `json:"code"`
+	Text     string           `json:"text"`
 }
 
 // TargetValidation is the result of validating a target.

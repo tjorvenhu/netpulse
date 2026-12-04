@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const adminBase = "/api/admin/v1/community"
@@ -48,6 +50,7 @@ func TestAdminPermissions(t *testing.T) {
 		{"GET", "/needs", PermRead, nil, 200},
 		{"POST", "/recompute", PermWrite, nil, 200},
 		{"GET", "/stats", PermRead, nil, 200},
+		{"GET", "/runs", PermRead, nil, 200},
 	}
 	all := []string{PermRead, PermWrite, PermSettings}
 	before := one[string](w, `SELECT md5(string_agg(t, '|')) FROM (
@@ -599,6 +602,20 @@ func TestAdminSettingsNeedsStats(t *testing.T) {
 	if n := one[int](w, `SELECT count(*) FROM community_runs WHERE id = $1::uuid AND status = 'success' AND trigger = 'manual'`, str(t, run, "run_id")); n != 1 {
 		t.Errorf("the run is not on record")
 	}
+
+	// The run id of the answer leads to the run, and the list has it first.
+	gotRun := w.call("GET", adminBase+"/runs/"+str(t, run, "run_id"), nil, asUser(admin), withPerms(PermRead)).want(200).obj()
+	if str(t, gotRun, "status") != "success" || str(t, gotRun, "trigger") != "manual" || gotRun["stats"] == nil || str(t, gotRun, "finished_at") == "" {
+		t.Errorf("run: %v", gotRun)
+	}
+	runs := w.call("GET", adminBase+"/runs?limit=2", nil, asUser(admin), withPerms(PermRead)).want(200)
+	if list := runs.list(); len(list) != 2 || str(t, list[0].(map[string]any), "id") != str(t, run, "run_id") {
+		t.Errorf("runs: %v", list)
+	}
+	w.call("GET", adminBase+"/runs/"+uuid.NewString(), nil, asUser(admin), withPerms(PermRead)).problem(404, "not_found")
+	w.call("GET", adminBase+"/runs/x", nil, asUser(admin), withPerms(PermRead)).problem(404, "not_found")
+	w.call("GET", adminBase+"/runs?limit=0", nil, asUser(admin), withPerms(PermRead)).problem(400, "validation")
+	w.call("GET", adminBase+"/runs", nil, asUser(admin)).problem(403, "forbidden")
 }
 
 func TestHeldByShareNeedsTwentyContributors(t *testing.T) {

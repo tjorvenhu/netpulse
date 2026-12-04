@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -28,6 +29,7 @@ type KeyRing struct {
 
 	mu      sync.RWMutex
 	signer  signingKey
+	signers []signingKey // every valid key that could be opened, newest first
 	publics []protocol.ControllerKey
 }
 
@@ -82,6 +84,7 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 	defer rows.Close()
 	now := k.clock.Now()
 	var signer signingKey
+	var signers []signingKey
 	var publics []protocol.ControllerKey
 	var openErr error
 	for rows.Next() {
@@ -95,9 +98,6 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 			continue
 		}
 		publics = append(publics, protocol.ControllerKey{KeyID: id, PublicKey: protocol.EncodePublicKey(pub), NotAfter: notAfter})
-		if signer.priv != nil {
-			continue
-		}
 		seed, err := k.sealer.Open(enc)
 		if err != nil || len(seed) != ed25519.SeedSize {
 			openErr = fmt.Errorf("agentapi: controller key %s cannot be opened with NETPULSE_SECRET_KEY", id)
@@ -108,7 +108,10 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 			openErr = fmt.Errorf("agentapi: controller key %s does not match its public key", id)
 			continue
 		}
-		signer = signingKey{id: id, priv: priv}
+		signers = append(signers, signingKey{id: id, priv: priv})
+		if signer.priv == nil {
+			signer = signers[0]
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("agentapi: load controller keys: %w", err)
@@ -120,7 +123,7 @@ func (k *KeyRing) Reload(ctx context.Context) error {
 		return errors.New("agentapi: no usable controller key")
 	}
 	k.mu.Lock()
-	k.signer, k.publics = signer, publics
+	k.signer, k.signers, k.publics = signer, signers, publics
 	k.mu.Unlock()
 	return nil
 }
@@ -142,4 +145,100 @@ func (k *KeyRing) SignPlan(planJSON []byte) protocol.SignedPlan {
 		Signature: protocol.Sign(s.priv, protocol.PlanSigningMessage(planJSON)),
 		Plan:      planJSON,
 	}
+}
+
+// SignKeyList signs the announced keys for one node with every valid key, so
+// an agent that pinned any of them accepts the list during a rotation.
+func (k *KeyRing) SignKeyList(nodeID string, now time.Time) (*protocol.SignedKeyList, error) {
+	k.mu.RLock()
+	signers, publics := k.signers, k.publics
+	k.mu.RUnlock()
+	raw, err := json.Marshal(protocol.KeyList{NodeID: nodeID, IssuedAt: now.UTC(), ControllerKeys: publics})
+	if err != nil {
+		return nil, fmt.Errorf("agentapi: key list: %w", err)
+	}
+	msg := protocol.KeyListSigningMessage(raw)
+	out := &protocol.SignedKeyList{KeyList: raw}
+	for _, s := range signers {
+		out.Signatures = append(out.Signatures, protocol.KeySignature{KeyID: s.id, Signature: protocol.Sign(s.priv, msg)})
+	}
+	return out, nil
+}
+
+// KeyInfo describes one controller key for operators.
+type KeyInfo struct {
+	KeyID       string
+	Fingerprint string
+	Active      bool
+	CreatedAt   time.Time
+	NotAfter    *time.Time
+}
+
+// ListKeys returns all controller keys, newest first.
+func ListKeys(ctx context.Context, pool *pgxpool.Pool) ([]KeyInfo, error) {
+	rows, err := pool.Query(ctx, `SELECT key_id, public_key, active, created_at, not_after FROM controller_keys ORDER BY created_at DESC, key_id`)
+	if err != nil {
+		return nil, fmt.Errorf("agentapi: list controller keys: %w", err)
+	}
+	defer rows.Close()
+	var out []KeyInfo
+	for rows.Next() {
+		var k KeyInfo
+		var pub []byte
+		if err := rows.Scan(&k.KeyID, &pub, &k.Active, &k.CreatedAt, &k.NotAfter); err != nil {
+			return nil, fmt.Errorf("agentapi: list controller keys: %w", err)
+		}
+		k.Fingerprint = protocol.KeyFingerprint(pub)
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// CreateKey adds a new active key. Being the newest, it signs plans once the
+// servers reload their keys (within a minute). Agents learn it from the key
+// list, which the older keys still sign.
+func CreateKey(ctx context.Context, pool *pgxpool.Pool, sealer *platform.Sealer, clock platform.Clock) (KeyInfo, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return KeyInfo{}, err
+	}
+	k := KeyInfo{KeyID: "ck-" + protocol.KeyFingerprint(pub), Fingerprint: protocol.KeyFingerprint(pub), Active: true, CreatedAt: clock.Now()}
+	_, err = pool.Exec(ctx, `
+		INSERT INTO controller_keys (key_id, public_key, private_key_enc, active, created_at)
+		VALUES ($1, $2, $3, true, $4)`, k.KeyID, []byte(pub), sealer.Seal(priv.Seed()), k.CreatedAt)
+	if err != nil {
+		return KeyInfo{}, fmt.Errorf("agentapi: create controller key: %w", err)
+	}
+	return k, nil
+}
+
+// ErrLastKey is returned when a change would leave no key that can sign.
+var ErrLastKey = errors.New("agentapi: this is the only valid controller key")
+
+// RetireKey sets the end of validity of a key. With notAfter in the past or
+// deactivate set, the key stops signing and is no longer announced. Neither is
+// allowed for the last key that is active and valid at notAfter.
+func RetireKey(ctx context.Context, pool *pgxpool.Pool, keyID string, notAfter time.Time, deactivate bool) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(keyLockKey)); err != nil {
+			return err
+		}
+		var others int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM controller_keys
+			WHERE active AND key_id <> $1 AND (not_after IS NULL OR not_after > $2)`, keyID, notAfter).Scan(&others); err != nil {
+			return fmt.Errorf("agentapi: retire controller key: %w", err)
+		}
+		if others == 0 {
+			return ErrLastKey
+		}
+		tag, err := tx.Exec(ctx, `UPDATE controller_keys SET not_after = $2, active = active AND NOT $3 WHERE key_id = $1`, keyID, notAfter, deactivate)
+		if err != nil {
+			return fmt.Errorf("agentapi: retire controller key: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("agentapi: controller key %q not found", keyID)
+		}
+		return nil
+	})
 }
