@@ -276,10 +276,16 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 
 ### Across all phases
 
-- Lists: server-side sorting (`?sort=`) exists only on the admin lists `/nodes`,
-  `/nodes/export.csv`, `/node-groups/{id}/members`, `/targets`, `/targets/pending`,
-  `/community/contributors` and on the public `/measurements`. Every other list has a fixed
-  order (`api/contract.md` is more general than the code).
+- Lists: server-side sorting (`?sort=`) with keyset pagination on every paginated admin and
+  public list where an order other than time makes sense (`httpx.Keyset`, the whitelist of each
+  list is the `sort` enum in `openapi.yaml`, tested per list family by walking every order in
+  both directions with small pages). The admin and web tables sort on the server when a column
+  head is clicked; the demo transport honors the same whitelists. Time streams from ClickHouse,
+  chronologies and lists that are not paginated keep a fixed order (`api/contract.md`,
+  "Additions").
+- Saved Explore views for website accounts (`/api/v1/me/saved-views`, migration 0015,
+  `user_saved_views`): save, load, rename and delete on the Explore page, in the account export,
+  deleted with the account.
 - Event streams are driven by the bus (`sse.Broker.Attach` in `backend/cmd/netpulse-server/api.go`).
   Incidents, routing, admin nodes and admin measurements are read when a NATS message announces
   a change, with a slow reconciliation poll as fallback (1 min public, 15 s admin nodes). Public
@@ -317,7 +323,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 | Ingestion | `backend/internal/ingest` (validation, enrichment, quality, deduplication, batches of 5,000 rows or 1 s, dead letters) with tests, streams in `backend/internal/bus` Late or redelivered results are checked against ClickHouse and claimed in the bucket `NP_RESULTS_SEEN` before the insert (`ingest/dedup.go`, tested with two workers racing on copies) | a failing or full seen-set lets a racing copy through (counted as `unchecked`). A claim held by a message that went to the dead letter stream drops a later copy for 25 h. Cost measured once on a developer machine only (`architecture/scalability.md`, bottleneck 5) |
 | Storage | PostgreSQL migrations 0001 to 0013 without 0006, ClickHouse migrations 0001, 0002, 0005 and 0006, applied by `backend/internal/migrate`. Checksums of applied files are stored and checked at start, with the override `NETPULSE_MIGRATIONS_ACCEPT_CHANGED` (ADR 0012). Tested in `migrate/migrate_test.go`. Every integration test applies all migrations through `backend/internal/testdb` | ClickHouse has no lock between migrating processes (ADR 0012) |
 | Public API and website | `backend/internal/publicapi` with tests, among them `TestPrivacyScan` over every mounted GET route. The pages of `apps/web` for overview, services, countries, networks, DNS, exchanges, cloud, routing, incidents, coverage, Explore and status | `Last-Event-ID` resumes only within one process (see above) |
-| Operations center | `apps/admin` with pages for nodes, targets, plans, scheduler, pipeline, queues, storage with retention, settings, audit log and more, against `backend/internal/adminapi` with tests | Most lists cannot be sorted on the server |
+| Operations center | `apps/admin` with pages for nodes, targets, plans, scheduler, pipeline, queues, storage with retention, settings, audit log and more, against `backend/internal/adminapi` with tests | none found |
 | Accounts and access | `backend/internal/auth`: sessions, TOTP with 10 recovery codes, roles and permissions (`rbac.go`), switching the own TOTP off and renewing recovery codes (`POST /auth/mfa/disable`, `/auth/mfa/recovery-codes`), passkeys for sign-in and as second factor on both sites (`backend/internal/auth/passkeys.go`, migration 0018, tested with a software authenticator in `auth/passkeys_test.go`), the factor overview `GET /auth/mfa`, organizations (see above), CSRF, rate limits, API keys (`/api/v1/me/api-keys`, admin `/api-keys`). First administrator through `NETPULSE_BOOTSTRAP_EMAIL`. Tested in `auth/integration_test.go` and others | none found. Passkeys were tested with a software authenticator only, not with browsers and hardware keys |
 | Deployment | `backend/Dockerfile`, `agent/Dockerfile`, `apps/web/Dockerfile`, `apps/admin/Dockerfile`, `infrastructure/docker/compose.yml`, proxy examples in `operations/deployment.md`, `scripts/backup.sh` and `scripts/restore.sh`, run against throwaway stacks (`operations/backup-restore.md`). CI builds every image (`.github/workflows/ci.yml`) | no test on a real Coolify instance. The Compose file has no ClickHouse backup disk, it is added with an override file |
 | Documentation | the set indexed in `README.md`, checked against the code on 2026-12-04. `SECURITY.md` in the repository root | none found |
