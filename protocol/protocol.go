@@ -609,7 +609,7 @@ type Result struct {
 
 // PingResult holds ICMP echo statistics. RTT values are milliseconds.
 type PingResult struct {
-	Method     string    `json:"method"` // icmp_raw, icmp_datagram
+	Method     string    `json:"method"` // icmp_raw, icmp_datagram, icmp_iphlpapi (Windows IP helper API)
 	Sent       int       `json:"sent"`
 	Received   int       `json:"received"`
 	LossPct    float64   `json:"loss_pct"`

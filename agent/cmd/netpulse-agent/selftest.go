@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -177,6 +178,8 @@ func checkCapabilities(local limits.Local, caps protocol.Capabilities, unavailab
 			rep.add(name, checkInfo, "available, switched off by "+config.Prefix+"ALLOWED_TYPES")
 		case t == protocol.TypePing:
 			switch {
+			case runtime.GOOS == "windows":
+				rep.add(name, checkOK, "IP helper API of Windows (IcmpSendEcho2), no privileges needed")
 			case caps.ICMPRaw && caps.ICMPDatagram:
 				rep.add(name, checkOK, "unprivileged datagram sockets and raw sockets")
 			case caps.ICMPRaw:
