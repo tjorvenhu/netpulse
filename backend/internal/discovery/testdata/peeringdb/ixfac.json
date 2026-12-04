@@ -1,0 +1,71 @@
+{
+ "meta": {},
+ "data": [
+  {
+   "id": 26,
+   "name": "Telehouse - London (Docklands North)",
+   "city": "London",
+   "country": "GB",
+   "ix_id": 18,
+   "fac_id": 34,
+   "created": "2010-07-29T00:00:00Z",
+   "updated": "2016-03-14T21:44:51Z",
+   "status": "ok"
+  },
+  {
+   "id": 27,
+   "name": "Telehouse - London (Docklands East)",
+   "city": "London",
+   "country": "GB",
+   "ix_id": 18,
+   "fac_id": 39,
+   "created": "2010-07-29T00:00:00Z",
+   "updated": "2016-03-14T21:44:51Z",
+   "status": "ok"
+  },
+  {
+   "id": 48,
+   "name": "Digital Realty Frankfurt FRA1-27",
+   "city": "Frankfurt",
+   "country": "DE",
+   "ix_id": 31,
+   "fac_id": 58,
+   "created": "2010-07-29T00:00:00Z",
+   "updated": "2016-03-14T20:33:57Z",
+   "status": "ok"
+  },
+  {
+   "id": 49,
+   "name": "ITENOS Frankfurt (FRA1)",
+   "city": "Frankfurt",
+   "country": "DE",
+   "ix_id": 31,
+   "fac_id": 59,
+   "created": "2010-07-29T00:00:00Z",
+   "updated": "2016-03-14T20:33:56Z",
+   "status": "ok"
+  },
+  {
+   "id": 39,
+   "name": "NIKHEF Amsterdam",
+   "city": "Amsterdam",
+   "country": "NL",
+   "ix_id": 26,
+   "fac_id": 18,
+   "created": "2010-07-29T00:00:00Z",
+   "updated": "2016-03-14T21:08:55Z",
+   "status": "ok"
+  },
+  {
+   "id": 1455,
+   "name": "Digital Realty AMS17 - Amsterdam",
+   "city": "Amsterdam",
+   "country": "NL",
+   "ix_id": 26,
+   "fac_id": 61,
+   "created": "2017-07-14T14:45:56Z",
+   "updated": "2017-07-14T14:45:56Z",
+   "status": "ok"
+  }
+ ]
+}
