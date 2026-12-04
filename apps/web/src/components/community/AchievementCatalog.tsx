@@ -15,14 +15,14 @@ import { useT } from '@/i18n/client';
 
 import styles from './community.module.css';
 
+/** Order of the sections: the categories in the order of backend/internal/community/achievements.go. */
 const CATEGORIES: AchievementCategory[] = [
   'founding',
   'coverage',
   'network',
+  'longevity',
   'reliability',
   'quality',
-  'longevity',
-  'milestone',
 ];
 
 /** Every distinction of the installation with its exact criteria, grouped by category. */
@@ -41,13 +41,19 @@ export function AchievementCatalog({ definitions }: { definitions: AchievementDe
     );
   }
 
+  // A category a newer server sends still gets a section, after the known ones.
+  const sections: string[] = [
+    ...CATEGORIES,
+    ...new Set(definitions.map((definition) => definition.category).filter((category) => !CATEGORIES.includes(category))),
+  ];
+
   return (
     <>
-      {CATEGORIES.map((category) => {
+      {sections.map((category) => {
         const items = definitions.filter((definition) => definition.category === category);
         if (items.length === 0) return null;
         return (
-          <Section key={category} title={t(`state.achievementCategory.${category}`)}>
+          <Section key={category} title={t.dynamic(`state.achievementCategory.${category}`, undefined, category)}>
             <ul className={styles.catalog}>
               {items.map((definition) => (
                 <li key={definition.key} className={styles.catalogItem}>
