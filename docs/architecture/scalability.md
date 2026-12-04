@@ -5,7 +5,8 @@ stage, and where the current design will hurt first.
 
 **Every number in this document is a design target or plain arithmetic. None is a measured
 capacity.** No load test has been run. The section "Load tests" describes the method and ends
-with a results table that is empty on purpose.
+with a results table that is empty on purpose. The one exception is the cost of the durable
+deduplication in bottleneck 5: a micro measurement on a developer machine, with its conditions.
 
 ## The three stages
 
@@ -77,7 +78,7 @@ What already matters at this stage:
 | PostgreSQL replica | read load of the public API and the operations center, and a warm standby | streaming replica. Read-only queries of `publicapi` go to the replica |
 | API traffic bypasses Next.js | every SSE client would hold two connections in the Node process | the reverse proxy routes `/api/*` and `/agent/*` straight to the server. Same origin, so cookies keep working |
 | Caching | public pages are read far more often than they change | the reverse proxy or a CDN honors `Cache-Control` and `ETag`, which every public GET already sends |
-| Shared replay cache | signed requests of one node can reach different API processes | see bottleneck 4 |
+| Shared state | signed requests of one node and the requests of one client reach different API processes | `NETPULSE_SHARED_STATE=nats` on every process. Nonces and rate limits then live in NATS (bottlenecks 4 and 12) |
 
 ### Stage 3: 10,000 nodes and more
 
@@ -159,29 +160,84 @@ acknowledgements together, but the per-message overhead remains.
 Mitigation: keep the design through stage 2, measure it in the load test, and move to one message
 per upload batch with deduplication in the worker if the numbers require it.
 
-### 4. The replay cache is per process
+### 4. The replay cache is per process (solved by configuration)
 
-The agent API remembers the nonces of accepted requests for the replay window. The current
-implementation keeps them in process memory. With several `api` processes, a captured request
-could be replayed once against each process within 90 seconds.
+The agent API remembers the nonces of accepted requests for the replay window. By default
+(`NETPULSE_SHARED_STATE=memory`) it keeps them in process memory, and with several `api`
+processes a captured request could be replayed once against each process within the window.
 
-Mitigations: route a node to a fixed process by hashing `X-NP-Node` at the reverse proxy, or keep
-the nonces in a shared store (a NATS key-value bucket with a time to live). The damage of the gap
-is small: result uploads are idempotent by result ID, heartbeats are harmless to repeat. It is
-listed in `../security/threat-model.md` as a residual risk.
+With `NETPULSE_SHARED_STATE=nats` every process also claims each nonce in the JetStream
+key-value bucket `NP_NONCES` (`backend/internal/bus/kv.go`, `agentapi/nonces.go`). The claim is
+an atomic create: of two processes that see the same nonce, exactly one wins. Keys expire with
+the bucket TTL (`agentapi.NonceTTL`, twice the allowed clock skew plus 10 s). The local cache
+stays in front and answers repeats inside one process without a round trip. Tested with two
+controllers on one bucket (`agentapi/nonces_test.go`).
+
+Why NATS and not PostgreSQL: every signed request (about 555 per second at stage 3) would be a
+row insert and later a delete on the database that is already bottleneck 1. JetStream has what
+the job needs built in: a TTL per bucket enforced by the server, an atomic create, and a size
+bound. It is a dependency the platform already runs. The bucket uses file storage, so a NATS
+restart inside the window does not open a replay gap. Rate limit counters (bottleneck 12) use
+memory storage: losing them on a restart costs one fresh window.
+
+When NATS is unreachable, the claim times out after 500 ms and the process falls back to its
+local cache and logs a warning once a minute (fail open). The residual risk is then the same as
+with `memory`: result uploads are idempotent by result ID, heartbeats are harmless to repeat.
+It is listed in `../security/threat-model.md`.
 
 ### 5. Deduplication across long gaps
 
 JetStream rejects a second message with the same ID only within its duplicate window
 (`NETPULSE_INGEST_DEDUP_WINDOW`, default 10 minutes). An agent that resends a batch after an
-hour of outage passes the window. `MergeTree` does not remove duplicates. The worker keeps an
-in-memory set of the result IDs it stored in the last 10 to 20 minutes (`recentIDs` in
-`backend/internal/ingest/worker.go`). That set catches a redelivery after a lost
-acknowledgement, not a late resend. The worker does not look up older result IDs in ClickHouse.
+hour of outage passes the window, and `MergeTree` does not remove duplicates. The worker's
+memory of stored IDs (`recentIDs`, 10 to 20 minutes, per process) does not cover that either.
 
-Mitigations: look up result IDs, which the bloom filter index `idx_result` supports, but only
-for batches whose `sent_at` is far from the results' `started_at` (the mark of a resend). Accept
-that a duplicate that slips through changes a count by one and nothing else.
+What the worker does (`backend/internal/ingest/dedup.go`): a resend outside the window is
+always old, because its first copy was published at or after the result started. So only
+"suspects" are checked: results older than half the window, and every result of a redelivered
+message. Fresh results, the normal case, cost nothing extra. For the suspects of a batch:
+
+1. One ClickHouse lookup per 2,000 IDs, bounded to the partitions between the oldest and the
+   newest suspect and filtered by the bloom filter index `idx_result`. Rows found are dropped.
+2. A claim per remaining result in the JetStream bucket `NP_RESULTS_SEEN`, keyed by node and
+   result ID, holding the stream sequence of the message, 64 claims in flight. Two copies that
+   two workers process at the same moment, so that neither finds the other in ClickHouse,
+   cannot both win. The redelivery of the same message has the same sequence and keeps its
+   claim. Keys live 25 hours (`ingest.SeenTTL`: the default maximum result age of 24 h, the
+   accepted clock lead and one hour), file storage, bucket bound 1 GiB.
+
+Failures: a failed lookup sends the messages of the suspects back for a retry, which does not
+count toward dead-lettering. A failed claim lets the result through after the lookup (fail
+open, `netpulse_ingest_late_results_total{outcome="unchecked"}`). A full bucket refuses new keys
+and has the same effect. Tested in `ingest/dedup_internal_test.go` and with two workers racing
+on interleaved copies in `ingest/dedup_test.go`. Without the seen-set the same test stored 74 to
+80 rows for 40 results, with it exactly 40.
+
+Measured cost (`TestMeasureDedupCost`, run with `NETPULSE_TEST_MEASURE=1`; 2026-12-04, AMD Ryzen 7
+3700X, 32 GB, Windows 11 with Docker Desktop 29.9, ClickHouse 26.8.54 and NATS 2.15.3 in
+containers, other test suites running on the same servers at the time, so the numbers are
+noisy):
+
+| Step | Setting | Result |
+|---|---|---|
+| ClickHouse lookup of 2,000 IDs (half stored) | 5 million rows over 22 hours, merged | 98 ms median when the suspects span one hour, 148 ms when they span 20 hours |
+| Claim in `NP_RESULTS_SEEN`, one after the other | 5,000 new keys | 3.3 ms each (1.0 to 1.1 ms on the same machine when idle) |
+| Whole check of a batch of 2,000 suspects | lookup and 1,000 claims, 64 in flight | 73 ms (one hour), 98 ms (20 hours) |
+| Storage per key in the bucket | file storage | 152 bytes |
+
+Consequences: the check adds about 0.1 s to a batch that consists of late results, and nothing
+to the others. A worker that drains a backlog of resends handles about 20,000 late results per
+second in the check before the insert. The bucket holds about 7 million keys in 1 GiB, which
+are the late results of 25 hours; a reconnect storm at stage 3 (bottleneck 3, scenario S3) can
+fill it, and further claims then fail open. The lookup reads one partition per day spanned,
+so its cost grows with the age spread of a batch, not with the table size beyond the
+partition.
+
+What is not covered: the agent API refuses results older than the maximum result age
+(`ingest.max_result_age_sec`, default 24 hours), so a later resend never reaches the worker.
+An operator who raises that setting above 24 hours outruns the seen-set TTL: a racing copy
+older than 25 hours is then caught only by the lookup. A result whose claim was taken by a message that then went to the dead
+letter stream is dropped as a duplicate when a later copy arrives within 25 hours.
 
 ### 6. Eight materialized views per insert
 
@@ -246,25 +302,52 @@ unique delivery key of notifications limit the damage elsewhere.
 
 Each open browser tab holds one connection for `/api/v1/stream`. In Go that is cheap. Through
 the Next.js proxy it is two connections and a Node process in between. With a few thousand
-visitors the Node process becomes the limit long before the Go server does.
+visitors the Node process becomes the limit long before the Go server does. Mitigation: route
+`/api/*` at the reverse proxy directly to the server from stage 2 on.
 
-The broker in `backend/internal/sse` does not read the bus. Its events come from pollers that
-query PostgreSQL and ClickHouse while at least one client is connected: public stats, cell
-activity and incidents every 5 seconds, routing every 10 seconds (`publicapi/stream.go`), admin
-nodes every 3 seconds and measurements every 5 seconds (`adminapi/stream.go`). The broker has an
-`Attach` method for a NATS source, but nothing calls it. Each `api` process polls on its own, so
-the database load grows with the number of `api` processes, not with the number of clients.
+The broker in `backend/internal/sse` is attached to the bus in every `api` process
+(`cmd/netpulse-server/api.go`). Bus messages are triggers only: the payload is still built by
+the same queries as before, so the privacy rules of the public API stay in one place.
 
-Mitigation: route `/api/*` at the reverse proxy directly to the server from stage 2 on. Feed the
-broker from the `NP_EVENTS` stream instead of polling when several `api` processes run.
+| Stream | Trigger | Fallback while the bus is up | Without the bus |
+|---|---|---|---|
+| public incidents | `np.events.incident.>` | every 1 min | every 5 s |
+| public routing | `np.events.routing`, 2 s debounce (the routing sink publishes before it writes) | every 1 min | every 10 s |
+| public stats, cell activity | none: one process per 5 s interval wins a claim in `NP_TICKS`, computes, publishes on `np.live.<name>`, every process delivers | the process computes itself when the claim fails | every 5 s in each process |
+| admin nodes | `np.events.node.>` | every 15 s | every 3 s |
+| admin measurements | sampled results on `np.events.measurement` (their IDs, read back from ClickHouse) | none | every 5 s |
 
-### 12. In-process rate limiters
+Subscriptions on core NATS reach every process, so several `api` processes each deliver every
+event. The database load no longer grows with the number of `api` processes for the shared
+ticks, and for the other streams it grows with the rate of changes instead of with time.
 
-Rate limits for enrollment and for the public API are counted in process memory. With `k` API
-processes an attacker gets `k` times the budget.
+Memory per client is bounded (`sse.Options.ClientBytes`, default 1 MiB queued, 256 KiB per
+event). A client that falls behind is dropped with a `retry:` hint (default 15 s), so a slow
+reader cannot hold memory or make the others wait. Event IDs are per process. `Last-Event-ID`
+resumes only against the same process. The contract does not promise more.
 
-Mitigation: divide the configured limits by the number of API processes, or move the counters to
-a shared store. Acceptable at stage 1.
+Open: heartbeats publish no message, so the admin node list follows a heartbeat only through the
+15 s reconciliation.
+
+### 12. In-process rate limiters (solved by configuration, except the agent API)
+
+By default rate limits are counted in process memory. With `k` API processes an attacker gets
+`k` times the budget.
+
+With `NETPULSE_SHARED_STATE=nats` the limiter of accounts, the public, the admin and the
+community routes (`httpx.Limiter`) counts in the JetStream stream `NP_LIMITS`, using the
+server-side counters of NATS 2.12 and later: one subject per key and window, incremented
+atomically, read back in the same acknowledgement. Windows are fixed and aligned to multiples of
+their length, so every process counts into the same window. A request over the limit takes its
+increment back. Under heavy contention between processes a few requests near the limit can be
+refused that a single counter would have allowed, never more allowed than the limit. Tested
+with two processes (`httpx/ratelimit_test.go`, `bus/kv_test.go`). When NATS does not answer
+within 300 ms, the limiter falls back to its in-memory count (fail open, logged once a minute).
+
+Still per process: the limits of the agent API in `agentapi/limits.go` (enrollments per address
+and per hour, uploads per node). With `k` processes an address can enroll `k` times as often.
+Enrollment still needs a valid token or open public enrollment, and uploads per node protect the
+server, not a secret. Moving them is the same change as above, in the agent API.
 
 ## Load tests
 

@@ -58,7 +58,7 @@ automatic way is listed below.
 Good:
 
 - An upgrade is one action: start the new image.
-- The whole mechanism is about 200 lines and has no state beyond one table per database.
+- The whole mechanism is about 300 lines and has no state beyond one table per database.
 - Migrations are reviewed as the SQL that will run.
 
 Costs and risks:
@@ -70,10 +70,20 @@ Costs and risks:
   the image after a migration ran can break in ways the migrator does not detect. Changes must
   be made in two releases when they remove or rename something: first stop using it, then drop
   it.
-- "Never edit an applied file" is not enforced. The migrator stores the file name, not a
-  checksum. An edited file is silently ignored on existing installations and applied on new
-  ones, which produces two different schemas. Storing a checksum and refusing to start on a
-  mismatch is proposed.
+- "Never edit an applied file" is enforced at start. The migrator stores the SHA-256 of every
+  file it applies in `schema_migrations.checksum` (line endings normalized to LF first, so a
+  CRLF checkout gives the same sum). When an applied file differs from its stored checksum,
+  the process refuses to start, applies nothing, and the error names every changed file as
+  `<dir>/<file>`. Installations from before the checksum column get the column on their next
+  start and the checksums of their current files recorded, without a check: that first start
+  trusts the files it finds.
+- Emergency override: `NETPULSE_MIGRATIONS_ACCEPT_CHANGED=postgres/0005_x.sql,clickhouse/0002_y.sql`
+  (comma separated, with directory) accepts the named files once. Their new checksum is
+  stored, a warning with both sums is logged, and the change itself is not applied to the
+  database. Remove the variable after that start. The right fix is still to restore the file
+  and put the change into a new migration.
+- In ClickHouse `schema_migrations` is append-only: a recorded or accepted checksum is a new
+  row with a newer `applied_at`, and the newest row with a checksum counts.
 - ClickHouse has no lock. Two processes starting at once can both run a file. Idempotent
   statements make that safe, and the bookkeeping row may then exist twice, which is harmless.
 - The statement splitter is simple: a statement ends at a line that ends with a semicolon.
