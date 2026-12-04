@@ -3,10 +3,11 @@
 How the platform grows from a handful of nodes to a global network, what has to change at each
 stage, and where the current design will hurt first.
 
-**Every number in this document is a design target or plain arithmetic. None is a measured
-capacity.** No load test has been run. The section "Load tests" describes the method and ends
-with a results table that is empty on purpose. The one exception is the cost of the durable
-deduplication in bottleneck 5: a micro measurement on a developer machine, with its conditions.
+**Every number in this document is a design target or plain arithmetic, except where it says
+"measured".** Measured numbers come from one developer machine and are stated with their
+conditions: the load test series in the section "Load tests" and the cost of the durable
+deduplication in bottleneck 5. They describe how this build behaved on that machine. They are
+not a capacity promise for a production server.
 
 ## The three stages
 
@@ -130,6 +131,9 @@ indexes next to its unique ones (seven from 0001, `nodes_registered_idx` from 00
 `nodes_retired_idx` from 0011). One of them is on `last_heartbeat_at`.
 Every heartbeat changes that column, so every heartbeat is an update that touches indexes.
 At 222 heartbeats per second that is constant churn and table bloat on the most important table.
+Measured on a developer machine (section "Load tests", finding 3): up to 65 heartbeats per
+second the CPU stays low, but each heartbeat waits for its own WAL flush, and the slow tail
+follows the flush stalls of the disk.
 
 Mitigations, in order of effort:
 
@@ -274,6 +278,9 @@ Additive, and only worth it once the country pages are slow.
 A scheduler run considers nodes times targets. 10,000 nodes and 5,000 targets are 50 million
 pairs. A full run on every node change does not scale.
 
+Measured on a developer machine (section "Load tests", finding 4): the interval run took 99 ms
+with 100 nodes and 374 ms with 2,000, with the 321 targets of the built-in catalog.
+
 Mitigations: incremental runs (a node change only reconsiders that node, a target change only
 that target), a geographic prefilter before scoring, and partitioning by continent at stage 3.
 Details belong to `scheduler.md`.
@@ -353,17 +360,22 @@ server, not a secret. Moving them is the same change as above, in the agent API.
 
 ### Status
 
-Not run. No load generator exists in the repository: `scripts/` holds only `backup.sh` and
-`restore.sh`. The end-to-end test in `tests/e2e` checks the whole chain on a small stack and says
-nothing about capacity.
+Scenario S1 at four sizes (100 to 2,000 simulated agents) on one developer machine, with public
+readers and event streams on top (a small part of S8). A fifth size, 4,000 agents, was cut off
+by a restart of the host and is not reported. The other scenarios are not run. How to run:
+`tests/load/README.md`.
 
-### Tools (proposed)
+### Tools
 
 | Purpose | Tool | Why |
 |---|---|---|
-| Agent side | a Go program in `scripts/loadtest` that imports `protocol/` | requests must carry valid Ed25519 signatures over the exact body, with a fresh nonce each. A generic HTTP load tool cannot produce them. The program simulates `N` agents: enroll with a token, heartbeat, fetch and verify the plan, upload generated results for the tasks in the plan |
-| Public API | any HTTP load tool that supports long-lived connections | anonymous GET requests and SSE streams need no special client |
-| Observation | the platform's own Prometheus metrics and `system.parts`, `system.query_log` in ClickHouse | the same signals an operator has in production (`../operations/monitoring.md`) |
+| Agent side | `backend/cmd/netpulse-load`, a Go program on the test client of the agent API (`agentapi/agenttest`) | requests must carry valid Ed25519 signatures over the exact body, with a fresh nonce each. A generic HTTP load tool cannot produce them. The program simulates `N` agents: enroll with a token, heartbeat at the announced interval, fetch and verify the plan when its version changes, upload generated results for the tasks in the plan at the announced flush interval |
+| Public API | the same program (`-readers`, `-sse`) | anonymous GET requests of the pages a browser loads, and long-lived event streams |
+| Stack and observation | `tests/load` (`TestLoad`, `NETPULSE_TEST_LOAD=1`): a throwaway compose project with the server image, the stores and the generator in one Docker network. It reads ClickHouse (`measurements`, `system.parts`), PostgreSQL statistics, the server's Prometheus metrics, its scheduler log lines and `docker stats` | the same signals an operator has in production (`../operations/monitoring.md`) |
+
+Each simulated agent sends its own `X-Forwarded-For` address (the server trusts the generator's
+network as a proxy) and a fixed GeoIP table gives the 256 /24 networks of `198.18.0.0/16` 256
+ASNs in 22 countries. So the scheduler sees a spread network, not 1,000 nodes in one place.
 
 The simulated agents do not measure anything. They generate plausible results. A load test
 therefore says nothing about the agent's own resource use. That is measured separately on real
@@ -401,22 +413,63 @@ hardware, per profile.
 
 ### Results
 
-To be filled with measured values. Hardware, versions and the exact scenario parameters must be
-recorded with every row. A row without them is not a result.
+Local measurements on one developer machine, not a capacity promise. Machine A for every row:
+AMD Ryzen 7 3700X (8 cores, 16 threads), 32 GB, Windows 11 Pro, Docker Desktop 29.9.2 with a
+WSL 2 VM of 16 CPUs and 15.6 GiB. All containers on that VM and its one virtual disk.
+PostgreSQL 18.7, ClickHouse 26.8, NATS 2.15, server image built from this branch, server
+settings at their defaults (`NETPULSE_DB_MAX_CONNS` 20, heartbeat 30 s, result flush 20 s).
+Generator: enrollment at 20 per second, 3 min warm-up, 5 min measured window, 2 min drain, 20
+public readers (one request every 2 s each, six pages in turn), 100 open event streams. Latencies
+are measured by the generator, inside the Docker network. CPU is mean and maximum in percent of
+one core, from `docker stats` every 5 s. Raw data: `result.json` per run in
+`tests/load/artifacts/` (not committed).
 
 | Date | Scenario | Hardware and versions | Nodes simulated | Results per second sustained | API latency p95 | Ingest lag p95 | Loss | Limiting component | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| not measured | S1 stage 1 | | | | | | | | |
-| not measured | S1 stage 2 | | | | | | | | |
+| 2026-12-04 | S1, 100 agents | machine A | 100, 98 with tasks (3,990 tasks) | 14.3 accepted (plans ask for 14.2) | heartbeat 12.9 ms (p99 198), results 4.4 ms, overview 60 ms, globe 86 ms | 1.01 s (p50 0.52 s) | 0 of 6,574, 0 duplicates, 0 rejected | none reached | CPU mean/max: ClickHouse 22/48 %, server 3/8 %, PostgreSQL 3/9 %. Memory max: ClickHouse 580 MiB, PostgreSQL 183 MiB, server 89 MiB |
+| 2026-12-04 | S1, 500 agents | machine A | 500, 144 with tasks (4,036 tasks) | 14.5 (14.3) | heartbeat 177 ms (p99 664), results 4.7 ms, overview 63 ms, globe 100 ms | 1.02 s | 0 of 6,634 | none reached | 206 of the 222 heartbeats over 250 ms fell into one 50 s stretch (see findings). CPU: ClickHouse 26/61 %, server 8/16 %, PostgreSQL 5/12 %. Memory: 639, 204, 116 MiB |
+| 2026-12-04 | S1, 1,000 agents | machine A | 1,000, 152 with tasks (4,036 tasks) | 14.6 (14.3) | heartbeat 84 ms (p99 323), results 17.3 ms, overview 186 ms, globe 220 ms | 1.08 s | 0 of 6,664 | none reached | 32.7 heartbeats/s. CPU: ClickHouse 41/130 %, server 15/38 %, PostgreSQL 14/30 %. Memory: 637, 220, 121 MiB. Public p95 inflated by readers in step (see findings) |
+| 2026-12-04 | S1, 2,000 agents | machine A | 2,000, 170 with tasks (4,036 tasks) | 14.4 (14.3) | heartbeat 42 ms (p99 118), results 8.9 ms, overview 231 ms, globe 164 ms | 1.08 s | 0 of 6,647 | none reached | 65.5 heartbeats/s. CPU: ClickHouse 44/118 %, server 24/57 %, PostgreSQL 21/47 %, generator 24/56 %. Memory: 665, 246, 170 MiB. Scheduler interval run 374 ms |
+| not measured | S1 at stage 2 results rate (833/s) | | | | | | | | the catalog caps the plan rate, see findings. `NETPULSE_LOAD_RATE_FACTOR` drives it higher, not run yet |
 | not measured | S2 | | | | | | | | |
-| not measured | S3 | | | | | | | | |
-| not measured | S4 | | | | | | | | |
+| not measured | S3 | | | | | | | | the end-to-end scenario covers a 3 min outage with 5 agents, `../../tests/e2e/README.md` |
+| not measured | S4 | | | | | | | | the end-to-end scenario measures the time to the new plan with 5 agents |
 | not measured | S5 | | | | | | | | |
 | not measured | S6 | | | | | | | | |
 | not measured | S7 | | | | | | | | |
-| not measured | S8 | | | | | | | | |
+| not measured | S8 at 5,000 streams | | | | | | | | 100 streams only, see the rows above |
 | not measured | S9 | | | | | | | | |
 | not measured | S10 | | | | | | | | |
 
-Until this table has values, the sizing guidance in `../operations/deployment.md` is an estimate
-and says so.
+### Findings
+
+1. **The built-in catalog caps the load, not the node count.** 321 targets in 13 plans give about
+   4,036 assignments and 14.3 results per second, whether 100 or 2,000 nodes are online. Only 98
+   to 170 nodes received tasks, the others only sent heartbeats. These runs therefore put stage 1
+   results volume together with up to stage 2 node counts. They do not test ingest at the stage 2
+   rate. Ingest itself showed no strain: no backlog, lag p95 about 1 s at every size (the batch
+   interval of the worker), every accepted result stored exactly once.
+2. **No component saturated up to 2,000 agents.** What grows with the node count is the heartbeat
+   path: one PostgreSQL transaction per heartbeat (row lock on `nodes`, two updates, a commit).
+   PostgreSQL ran 11,577, 32,544, 59,047 and 111,803 commits over the four runs, with 3,664,
+   11,545, 21,042 and 40,048 updates of `nodes`. CPU stayed low.
+3. **Heartbeat tail latency comes from waiting for the WAL flush, not from CPU.** During the
+   last 6 minutes of the 1,000 agent run `pg_stat_activity` was sampled 217 times. Active
+   backends waited on `IO:WalSync` in 42 samples and on `LWLock:WALWrite` in 16. In 7 samples 5
+   to 14 of the 20 pool connections queued behind one WAL flush. A row lock wait showed once. In
+   the 500 agent run 206 of the 222 slow heartbeats fell into 50 s while a checkpoint was
+   running. The tail does not grow with the node count (p99 198, 664, 323, 118 ms), it follows
+   the stalls of the one virtual disk that PostgreSQL shares with ClickHouse. A server with its
+   own fast disk will look different. The mechanism is bottleneck 1: one commit per heartbeat
+   makes the heartbeat path as slow as the slowest flush. Coalescing heartbeat writes is the fix.
+4. **Scheduler runs grow with the node count** (bottleneck 9). The interval run took 99, 115,
+   188 and 374 ms. During enrollment a `node_change` run follows every 2 s or so, the longest
+   took 518, 518, 561 and 1,597 ms.
+5. **The overview and globe builds grow too.** The 20 readers fell into step (they waited for
+   the same cache refill), so at 1,000 and 2,000 agents their p50 and p95 show the build time of
+   the cached pages: about 77 ms for the overview at 2,000 nodes. The rows above were measured
+   before this was noticed. The generator now varies the pause of each reader by up to half
+   either way, so later runs show what a visitor sees.
+6. **Event streams:** 100 open streams, about 21 events per stream per minute, no stream dropped
+   at any size.
+
