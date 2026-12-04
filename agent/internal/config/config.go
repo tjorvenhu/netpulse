@@ -8,6 +8,8 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"net/url"
@@ -56,6 +58,7 @@ var Keys = []Key{
 	{Name: "CONTROLLER", Help: "controller base URL (https)"},
 	{Name: "ALLOW_INSECURE_CONTROLLER", Help: "accept an http controller URL, for local tests only (0/1)"},
 	{Name: "ENROLLMENT_TOKEN", Help: "binds the node to an organization or private infrastructure", Secret: true},
+	{Name: "ENROLLMENT_TOKEN_FILE", Help: "file holding the enrollment token instead; the agent deletes it after the first enrollment, a missing file means no token"},
 	{Name: "STATE_DIR", Help: "directory for the node key, state, plan cache and result queue"},
 	{Name: "PROFILE", Help: "minimal, balanced, high_performance, anchor or custom"},
 	{Name: "CHANNEL", Help: "release channel: stable, beta or canary"},
@@ -109,6 +112,10 @@ type Config struct {
 	InfoURL                 string
 	LogLevel                slog.Level
 	LogFormat               string
+
+	// EnrollmentTokenFile is the file the token was read from, empty if
+	// it came from NETPULSE_ENROLLMENT_TOKEN.
+	EnrollmentTokenFile string
 
 	// MaxClockOffset bounds the offset to the controller's clock. Zero
 	// selects the agent's default.
@@ -283,6 +290,16 @@ func Load(in Input) (*Config, error) {
 	c.EnrollmentToken = strings.TrimSpace(values["ENROLLMENT_TOKEN"])
 	if len(c.EnrollmentToken) > 512 {
 		return fail("ENROLLMENT_TOKEN", errors.New("longer than 512 characters"))
+	}
+	if path := strings.TrimSpace(values["ENROLLMENT_TOKEN_FILE"]); path != "" {
+		if c.EnrollmentToken != "" {
+			return fail("ENROLLMENT_TOKEN_FILE", errors.New("set either NETPULSE_ENROLLMENT_TOKEN or NETPULSE_ENROLLMENT_TOKEN_FILE"))
+		}
+		token, err := readTokenFile(path)
+		if err != nil {
+			return fail("ENROLLMENT_TOKEN_FILE", err)
+		}
+		c.EnrollmentToken, c.EnrollmentTokenFile = token, path
 	}
 	c.StateDir = strings.TrimSpace(values["STATE_DIR"])
 	if c.StateDir == "" {
@@ -505,4 +522,30 @@ func referenceZone(z string) bool {
 		}
 	}
 	return true
+}
+
+// readTokenFile returns the first line of the token file. A missing file is
+// no token: the agent deletes the file after the first enrollment, while the
+// configuration still names it.
+func readTokenFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(io.LimitReader(f, 4096))
+	token := ""
+	if sc.Scan() {
+		token = strings.TrimSpace(sc.Text())
+	}
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
+	if len(token) > 512 {
+		return "", errors.New("the token is longer than 512 characters")
+	}
+	return token, nil
 }

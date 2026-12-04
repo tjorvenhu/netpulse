@@ -65,7 +65,8 @@ file.
 |---|---|---|
 | `NETPULSE_CONTROLLER` | none, required | Base URL of the controller. Must be `https`. |
 | `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests only: token and plans travel in the clear. |
-| `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. |
+| `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. Not needed after the first enrollment: the agent logs a reminder to remove it. |
+| `NETPULSE_ENROLLMENT_TOKEN_FILE` | empty | File with the token on its first line, instead of `NETPULSE_ENROLLMENT_TOKEN` (not both). The agent deletes the file after the first enrollment, so put it where the agent may write, such as the state directory. A missing file means no token. The install script uses `/var/lib/netpulse/enrollment-token`, mode 0600. |
 | `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) | Node key, state, plan cache, result queue. |
 | `NETPULSE_PROFILE` | `balanced` | `minimal`, `balanced`, `high_performance`, `anchor` or `custom`. See below. |
 | `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. Reported only. |

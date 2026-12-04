@@ -270,6 +270,35 @@ func TestInsecureControllerNeedsOptIn(t *testing.T) {
 	}
 }
 
+// TestEnrollmentTokenFile: the token can come from a file, so it appears
+// neither in the configuration nor on a command line. The agent deletes the
+// file after enrolling, so a missing file is no error.
+func TestEnrollmentTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "enrollment-token")
+	if err := os.WriteFile(path, []byte("  tok_file.1  \nsecond line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+path+"\n")})
+	if err != nil || c.EnrollmentToken != "tok_file.1" || c.EnrollmentTokenFile != path {
+		t.Fatalf("token %q from %q: %v", c.EnrollmentToken, c.EnrollmentTokenFile, err)
+	}
+	c, err = Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+filepath.Join(dir, "used-up")+"\n")})
+	if err != nil || c.EnrollmentToken != "" {
+		t.Fatalf("missing file: token %q, %v", c.EnrollmentToken, err)
+	}
+	if _, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN=a\nNETPULSE_ENROLLMENT_TOKEN_FILE="+path+"\n")}); err == nil {
+		t.Fatal("token and token file accepted together")
+	}
+	long := filepath.Join(dir, "long")
+	if err := os.WriteFile(long, []byte(strings.Repeat("x", 600)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(Input{File: writeFile(t, "NETPULSE_ENROLLMENT_TOKEN_FILE="+long+"\n")}); err == nil || strings.Contains(err.Error(), "xxxx") {
+		t.Fatalf("long token file: %v", err)
+	}
+}
+
 func TestParseFileErrors(t *testing.T) {
 	for name, content := range map[string]string{
 		"unknown key":    "NETPULSE_CONTROLER=https://typo.example.org\n",

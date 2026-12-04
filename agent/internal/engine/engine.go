@@ -671,6 +671,7 @@ func (e *Engine) enroll(ctx context.Context) error {
 	e.save()
 	e.log.Info("enrolled", "node_id", resp.NodeID, "name", resp.Name, "status", string(resp.Status),
 		"claim_code", resp.ClaimCode, "claim_url", resp.ClaimURL, "key", e.id.Fingerprint())
+	e.forgetEnrollmentToken()
 	return nil
 }
 
