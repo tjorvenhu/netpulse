@@ -9,7 +9,8 @@
 #
 # What it does, and nothing else:
 #   - downloads the agent binary for this machine from the release location
-#     named by {{.ManifestURL}} and checks its SHA-256 before installing it
+#     named by {{.ManifestURL}}, checks its SHA-256 and, with OpenSSL 3, the
+#     Ed25519 signature of the release key before installing it
 #   - creates the system user "netpulse" (no login, no home outside the state directory)
 #   - writes /usr/local/bin/netpulse-agent, /etc/netpulse/agent.conf and the
 #     systemd unit /etc/systemd/system/netpulse-agent.service
@@ -17,11 +18,22 @@
 # It opens no port, adds no firewall rule, installs no other package and does
 # not change system settings.
 #
+# What the signature check proves: the release keys below come from the same
+# server as this script. They catch a binary that was swapped at the download
+# location, not a server that hands out a wrong script. For that, compare the
+# key with one you got elsewhere (the project's release page) and pass it with
+# --release-key: then only a binary signed with that key is installed.
+#
 # Options:
 #   --token TOKEN      enrollment token (only where the installation requires one)
 #   --profile NAME     minimal, balanced (default), high_performance, anchor, custom
 #   --channel NAME     release channel: stable (default), beta, canary
 #   --paused           start paused: heartbeat only, no measurements
+#   --release-key KEY  install only a binary signed with this release key
+#                      (base64 Ed25519 public key); needs OpenSSL 3
+#   --require-signature  refuse to install when the signature cannot be checked
+#   --no-auto-update   new configuration with NETPULSE_AUTO_UPDATE=0: the agent
+#                      announces new releases but does not install them
 #   --dry-run          print what would be done, change nothing
 #   --uninstall        stop and remove the agent; keeps the node key
 #   --purge            with --uninstall: also delete /var/lib/netpulse (the node key)
@@ -33,6 +45,8 @@ BRAND={{shq .Brand}}
 CONTROLLER={{shq .AgentURL}}
 MANIFEST_URL={{shq .ManifestURL}}
 PUBLIC_URL={{shq .PublicURL}}
+# Release keys of this installation (NETPULSE_RELEASE_KEY), base64.
+RELEASE_KEYS={{shq .ReleaseKeys}}
 
 BIN=/usr/local/bin/netpulse-agent
 CONF_DIR=/etc/netpulse
@@ -45,6 +59,9 @@ TOKEN=""
 PROFILE="balanced"
 CHANNEL="stable"
 PAUSED=0
+AUTO_UPDATE=1
+REQUIRE_SIGNATURE=0
+USER_KEY=""
 DRY_RUN=0
 UNINSTALL=0
 PURGE=0
@@ -70,6 +87,10 @@ while [ $# -gt 0 ]; do
 		--channel) [ $# -ge 2 ] || fail "--channel needs a value"; CHANNEL="$2"; shift 2 ;;
 		--channel=*) CHANNEL="${1#*=}"; shift ;;
 		--paused) PAUSED=1; shift ;;
+		--release-key) [ $# -ge 2 ] || fail "--release-key needs a value"; USER_KEY="$2"; shift 2 ;;
+		--release-key=*) USER_KEY="${1#*=}"; shift ;;
+		--require-signature) REQUIRE_SIGNATURE=1; shift ;;
+		--no-auto-update) AUTO_UPDATE=0; shift ;;
 		--dry-run) DRY_RUN=1; shift ;;
 		--uninstall) UNINSTALL=1; shift ;;
 		--purge) PURGE=1; shift ;;
@@ -89,6 +110,14 @@ esac
 case "$TOKEN" in
 	*[!A-Za-z0-9_.-]*) fail "the token contains characters a token never has" ;;
 esac
+case "$USER_KEY" in
+	*[!A-Za-z0-9+/=]*) fail "--release-key must be a base64 Ed25519 public key" ;;
+esac
+if [ -n "$USER_KEY" ]; then
+	# A key from elsewhere replaces the ones this server names.
+	RELEASE_KEYS="$USER_KEY"
+	REQUIRE_SIGNATURE=1
+fi
 if [ "$PURGE" -eq 1 ] && [ "$UNINSTALL" -eq 0 ]; then
 	fail "--purge only works together with --uninstall"
 fi
@@ -171,13 +200,72 @@ case "$URL" in *[!A-Za-z0-9:/._~%?=\&+-]*) fail "the download address contains u
 case "$SUM" in *[!0-9a-f]*|'') fail "the release manifest has no valid SHA-256" ;; esac
 [ "${#SUM}" -eq 64 ] || fail "the release manifest has no valid SHA-256"
 
+SIGNED_MANIFEST="$(field manifest)"
+SIGNATURE="$(field signature)"
+case "$SIGNED_MANIFEST$SIGNATURE" in *[!A-Za-z0-9+/=]*) fail "the release manifest has a malformed signature" ;; esac
+
+# The Ed25519 check needs OpenSSL 3 (pkeyutl -rawin). It is first run on the
+# test vector 2 of RFC 8032, so that "this OpenSSL cannot do it" and "the
+# signature is wrong" are told apart.
+der_prefix() { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; }
+key_pem() {
+	printf -- '-----BEGIN PUBLIC KEY-----\n'
+	{ der_prefix; printf '%s' "$1" | openssl base64 -d -A; } | openssl base64 -A
+	printf -- '\n-----END PUBLIC KEY-----\n'
+}
+ed25519_works() {
+	command -v openssl >/dev/null 2>&1 || return 1
+	key_pem 'PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=' >"$TMP/rfc8032.pem" 2>/dev/null || return 1
+	printf 'r' >"$TMP/rfc8032.msg"
+	printf '%s' 'kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA==' | openssl base64 -d -A >"$TMP/rfc8032.sig" 2>/dev/null || return 1
+	openssl pkeyutl -verify -pubin -inkey "$TMP/rfc8032.pem" -rawin -in "$TMP/rfc8032.msg" -sigfile "$TMP/rfc8032.sig" >/dev/null 2>&1
+}
+
+# verify_signature FILE: the signed manifest names this version, platform and
+# checksum, and its signature verifies with one of RELEASE_KEYS.
+verify_signature() {
+	printf '%s' "$SIGNED_MANIFEST" | openssl base64 -d -A >"$TMP/release-manifest.json" || return 1
+	printf '%s' "$SIGNATURE" | openssl base64 -d -A >"$TMP/release.sig" || return 1
+	printf 'NP1-RELEASE\n%s' "$(sha256 "$TMP/release-manifest.json")" >"$TMP/release.msg"
+	for f in "\"version\":\"$VERSION\"" '"os":"linux"' "\"arch\":\"$ARCH\"" "\"sha256\":\"$(sha256 "$1")\""; do
+		grep -qF "$f" "$TMP/release-manifest.json" || return 1
+	done
+	for k in $RELEASE_KEYS; do
+		key_pem "$k" >"$TMP/release-key.pem" 2>/dev/null || continue
+		if openssl pkeyutl -verify -pubin -inkey "$TMP/release-key.pem" -rawin -in "$TMP/release.msg" -sigfile "$TMP/release.sig" >/dev/null 2>&1; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+CHECK_SIGNATURE=0
+if [ -z "$RELEASE_KEYS" ]; then
+	[ "$REQUIRE_SIGNATURE" -eq 0 ] || fail "no release key is known: pass one with --release-key"
+	say "Warning: this installation names no release key. Only the SHA-256 is checked."
+elif [ -z "$SIGNATURE" ] || [ -z "$SIGNED_MANIFEST" ]; then
+	fail "the release carries no signature, but a release key is known. Nothing was installed"
+elif ed25519_works; then
+	CHECK_SIGNATURE=1
+elif [ "$REQUIRE_SIGNATURE" -eq 1 ]; then
+	fail "the signature cannot be checked: OpenSSL 3 is needed (openssl pkeyutl with Ed25519)"
+else
+	say "Warning: OpenSSL 3 is not installed, the release signature cannot be checked. Only the SHA-256 is checked."
+	say "         Install OpenSSL 3, or use --require-signature to refuse in this case."
+fi
+
 say "Release $VERSION: $URL"
 if [ "$DRY_RUN" -eq 1 ]; then
 	say "would download the binary, check SHA-256 $SUM and install it to $BIN"
+	[ "$CHECK_SIGNATURE" -eq 0 ] || say "would check the release signature with OpenSSL"
 else
 	fetch "$URL" "$TMP/netpulse-agent" || fail "download failed"
 	GOT="$(sha256 "$TMP/netpulse-agent")"
 	[ "$GOT" = "$SUM" ] || fail "checksum mismatch: expected $SUM, got $GOT. Nothing was installed"
+	if [ "$CHECK_SIGNATURE" -eq 1 ]; then
+		verify_signature "$TMP/netpulse-agent" || fail "the release signature does not verify with a release key. Nothing was installed"
+		say "Signature checked: the binary is signed with a release key."
+	fi
 	chmod 0755 "$TMP/netpulse-agent"
 	"$TMP/netpulse-agent" version >/dev/null 2>&1 || fail "the downloaded binary does not run on this machine"
 fi
@@ -199,6 +287,9 @@ else
 			printf 'NETPULSE_PROFILE=%s\n' "$PROFILE"
 			printf 'NETPULSE_CHANNEL=%s\n' "$CHANNEL"
 			[ "$PAUSED" -eq 1 ] && printf 'NETPULSE_PAUSED=1\n'
+			# Install signed releases the controller offers (see agent/README.md).
+			printf 'NETPULSE_AUTO_UPDATE=%s\n' "$AUTO_UPDATE"
+			[ -n "$USER_KEY" ] && printf 'NETPULSE_RELEASE_KEY=%s\n' "$USER_KEY"
 			# Needed only for the first enrollment. Remove the line afterwards.
 			[ -n "$TOKEN" ] && printf 'NETPULSE_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
 			true

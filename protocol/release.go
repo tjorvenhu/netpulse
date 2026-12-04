@@ -91,6 +91,16 @@ func VerifyReleaseArtifact(version string, art ReleaseArtifact, keys []ed25519.P
 	if !ok {
 		return ReleaseManifest{}, ErrReleaseSignature
 	}
+	return CheckReleaseManifest(version, art)
+}
+
+// CheckReleaseManifest checks, without the signature, that art.Manifest
+// describes exactly this artifact of this release. VerifyReleaseArtifact
+// calls it after the signature verified.
+func CheckReleaseManifest(version string, art ReleaseArtifact) (ReleaseManifest, error) {
+	if len(art.Manifest) == 0 {
+		return ReleaseManifest{}, ErrReleaseUnsigned
+	}
 	var m ReleaseManifest
 	dec := json.NewDecoder(bytes.NewReader(art.Manifest))
 	dec.DisallowUnknownFields()

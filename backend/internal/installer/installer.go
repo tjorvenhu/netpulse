@@ -6,7 +6,9 @@ package installer
 
 import (
 	"context"
+	"crypto/ed25519"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +41,11 @@ type Config struct {
 	PublicURL string // website, for the account and join pages
 	AgentURL  string // controller address the agent connects to
 	APIURL    string // where /install/manifest.json is served, usually the public URL
+	// ReleaseKeys are the release keys (NETPULSE_RELEASE_KEY). With keys,
+	// only artifacts whose signed manifest verifies are listed, and the
+	// script checks the signature itself with these keys when OpenSSL 3 is
+	// installed.
+	ReleaseKeys []ed25519.PublicKey
 }
 
 // Deps are the dependencies of the handler.
@@ -72,6 +79,10 @@ func New(cfg Config, d Deps) (*Handler, error) {
 		return nil, fmt.Errorf("installer: brand name %q is empty or contains control characters", cfg.Brand)
 	}
 	base := strings.TrimRight(cfg.APIURL, "/")
+	keys := make([]string, 0, len(cfg.ReleaseKeys))
+	for _, k := range cfg.ReleaseKeys {
+		keys = append(keys, protocol.EncodePublicKey(k))
+	}
 	var b strings.Builder
 	err := tmpl.Execute(&b, map[string]string{
 		"Brand":       cfg.Brand,
@@ -80,6 +91,7 @@ func New(cfg Config, d Deps) (*Handler, error) {
 		"ScriptURL":   base + "/install.sh",
 		"ManifestURL": base + "/install/manifest.json",
 		"Unit":        unit,
+		"ReleaseKeys": strings.Join(keys, " "),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("installer: render script: %w", err)
@@ -114,6 +126,8 @@ type Manifest struct {
 
 var (
 	versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`)
+	base64Pattern  = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
+	keyIDPattern   = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
 	sha256Pattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	namePattern    = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 )
@@ -162,6 +176,12 @@ func (h *Handler) serveManifest(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Cache-Control", "public, max-age=60")
 			fmt.Fprintf(w, "version=%s\nurl=%s\nsha256=%s\nsize=%d\n", m.Version, a.URL, a.SHA256, a.Size)
+			if len(a.Manifest) > 0 && a.Signature != "" {
+				fmt.Fprintf(w, "manifest=%s\nsignature=%s\n", base64.StdEncoding.EncodeToString(a.Manifest), a.Signature)
+				if a.KeyID != "" {
+					fmt.Fprintf(w, "key_id=%s\n", a.KeyID)
+				}
+			}
 			return
 		}
 	}
@@ -198,18 +218,28 @@ func (h *Handler) latest(ctx context.Context, channel string) (Manifest, error) 
 	}
 	m.Artifacts = []protocol.ReleaseArtifact{}
 	for _, a := range stored.Artifacts {
-		if validArtifact(a) {
-			m.Artifacts = append(m.Artifacts, a)
+		if !validArtifact(a) {
+			continue
 		}
+		if len(h.cfg.ReleaseKeys) > 0 {
+			if _, err := protocol.VerifyReleaseArtifact(m.Version, a, h.cfg.ReleaseKeys); err != nil {
+				h.d.Logger.Warn("installer: artifact not listed, its signature does not verify", "version", m.Version, "os", a.OS, "arch", a.Arch, "error", err)
+				continue
+			}
+		}
+		m.Artifacts = append(m.Artifacts, a)
 	}
 	return m, nil
 }
 
-// validArtifact admits only https downloads with a well-formed checksum. The
-// admin API checks the same on input; this is the second line, because the
-// script runs as root.
+// validArtifact admits only https downloads with a well-formed checksum and,
+// where present, a well-formed signature. The admin API checks the same on
+// input; this is the second line, because the script runs as root.
 func validArtifact(a protocol.ReleaseArtifact) bool {
 	if !namePattern.MatchString(a.OS) || !namePattern.MatchString(a.Arch) || !sha256Pattern.MatchString(a.SHA256) {
+		return false
+	}
+	if (a.Signature != "" && !base64Pattern.MatchString(a.Signature)) || (a.KeyID != "" && !keyIDPattern.MatchString(a.KeyID)) {
 		return false
 	}
 	u, err := url.Parse(a.URL)

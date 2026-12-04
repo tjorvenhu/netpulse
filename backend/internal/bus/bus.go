@@ -38,6 +38,7 @@ const (
 	SubjectAnomaly        = "np.events.anomaly"     //
 	SubjectRouting        = "np.events.routing"     //
 	SubjectMeasurement    = "np.events.measurement" // sampled live results
+	SubjectRolloutEvents  = "np.events.rollout"     // np.events.rollout.<kind>, see package releases
 	SubjectDLQ            = "np.dlq"                // np.dlq.results
 )
 

@@ -3,6 +3,7 @@
 package config
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/geoip"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/protocol"
 )
 
 // Role is a part of the server that can be switched on per process.
@@ -51,7 +53,11 @@ type Config struct {
 	NATSPrefix    string
 	DBMaxConns    int32
 
-	SecretKey      []byte
+	SecretKey []byte
+	// ReleaseKeys are the public Ed25519 release keys (NETPULSE_RELEASE_KEY,
+	// comma separated). Agent releases are offered and accepted only with
+	// artifacts signed by one of them.
+	ReleaseKeys    []ed25519.PublicKey
 	Roles          map[Role]bool
 	TrustedProxies platform.TrustedProxies
 
@@ -240,6 +246,12 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if c.NATSPrefix != "" && strings.ContainsAny(c.NATSPrefix, ".*> \t") {
 		l.fail("NETPULSE_NATS_PREFIX", "must not contain dots, wildcards or spaces")
+	}
+
+	if keys, err := protocol.ParseReleaseKeys(getenv("NETPULSE_RELEASE_KEY")); err != nil {
+		l.fail("NETPULSE_RELEASE_KEY", "%v (base64 Ed25519 public keys, comma separated; see docs/operations/deployment.md)", err)
+	} else {
+		c.ReleaseKeys = keys
 	}
 
 	roles, err := ParseRoles(getenv("NETPULSE_ROLES"))
