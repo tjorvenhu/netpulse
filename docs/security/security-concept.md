@@ -244,7 +244,7 @@ Restart=on-failure
 RestartSec=10
 
 DynamicUser=yes
-StateDirectory=netpulse-agent
+StateDirectory=netpulse
 StateDirectoryMode=0700
 UMask=0077
 
@@ -285,7 +285,7 @@ Why these and not others:
 
 | Directive | Reason |
 |---|---|
-| `DynamicUser=yes`, `StateDirectory=` | a user that exists only while the service runs, and one directory under `/var/lib` that only it can read. The key file is not reachable by other users |
+| `DynamicUser=yes`, `StateDirectory=netpulse` | a user that exists only while the service runs, and the directory `/var/lib/netpulse`, which is the agent's default state directory and which only that user can read. The key file is not reachable by other users |
 | `AmbientCapabilities=CAP_NET_RAW` with the same bounding set | the process is unprivileged and holds exactly one capability. It can never gain another |
 | `ProtectSystem=strict` | the whole file system is read only for the agent, except its state directory |
 | `RestrictAddressFamilies=` | `AF_INET` and `AF_INET6` carry everything, including raw ICMP. `AF_NETLINK` is needed because the Go runtime lists network interfaces over netlink. `AF_UNIX` is kept as the systemd manual advises. `AF_PACKET` is not needed and stays blocked |
@@ -313,7 +313,7 @@ docker run -d --name netpulse-agent \
   --cap-drop ALL --cap-add NET_RAW \
   --security-opt no-new-privileges \
   --memory 256m --cpus 0.5 --pids-limit 256 \
-  -v netpulse-agent:/var/lib/netpulse-agent \
+  -v netpulse-agent:/var/lib/netpulse \
   <agent image>
 ```
 
