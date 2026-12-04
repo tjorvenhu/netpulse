@@ -282,9 +282,13 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 - Event streams poll the database instead of reading the bus: `GET /api/v1/stream` every 5 s, and
   every 10 s for routing (`backend/internal/publicapi/stream.go`), the admin stream every 3 and
   5 s (`backend/internal/adminapi/stream.go`). `sse.Broker.Attach` is never called.
-- Organizations exist only in the schema (`organizations`, `organization_members` in
-  `0001_init.sql`). Enrollment copies a token's `organization_id` to the node
-  (`backend/internal/agentapi/enroll.go`), but no route creates or manages an organization.
+- Organizations: accounts create them, invite members by mail, hand them over and delete them
+  (`/api/v1/me/organizations`, `backend/internal/publicapi/account/organizations.go`, rules in
+  `backend/internal/organizations`, migration 0018). Members see the organization's nodes and
+  enrollment tokens in the website account; the operations center lists, suspends and deletes
+  them (`/api/admin/v1/organizations`). A name appears on the public list `/api/v1/organizations`
+  only when the organization opts in. Tested in `account/organizations_test.go` and
+  `manage/organizations_test.go`. Details: `api/organizations.md`.
 - Load tests: none. `scripts/` holds only `backup.sh` and `restore.sh`.
 - No deployment was tested on a real Coolify instance or with the agent on a host under systemd.
 - Releases need the GitHub environment `release` with the secret
@@ -307,7 +311,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 | Storage | PostgreSQL migrations 0001 to 0013 without 0006, ClickHouse migrations 0001, 0002, 0005 and 0006, applied by `backend/internal/migrate`. That package has no test file of its own. Every integration test applies all migrations through `backend/internal/testdb` | no checksum check of applied migration files (ADR 0012) |
 | Public API and website | `backend/internal/publicapi` with tests, among them `TestPrivacyScan` over every mounted GET route. The pages of `apps/web` for overview, services, countries, networks, DNS, exchanges, cloud, routing, incidents, coverage, Explore and status | the event stream polls (see above) |
 | Operations center | `apps/admin` with pages for nodes, targets, plans, scheduler, pipeline, queues, storage with retention, settings, audit log and more, against `backend/internal/adminapi` with tests | Most lists cannot be sorted on the server |
-| Accounts and access | `backend/internal/auth`: sessions, TOTP with 10 recovery codes, roles and permissions (`rbac.go`), switching the own TOTP off and renewing recovery codes (`POST /auth/mfa/disable`, `/auth/mfa/recovery-codes`, not for roles that require a second factor), CSRF, rate limits, API keys (`/api/v1/me/api-keys`, admin `/api-keys`). First administrator through `NETPULSE_BOOTSTRAP_EMAIL`. Tested in `auth/integration_test.go` and others | passkeys. Organizations (see above) |
+| Accounts and access | `backend/internal/auth`: sessions, TOTP with 10 recovery codes, roles and permissions (`rbac.go`), switching the own TOTP off and renewing recovery codes (`POST /auth/mfa/disable`, `/auth/mfa/recovery-codes`), passkeys for sign-in and as second factor on both sites (`backend/internal/auth/passkeys.go`, migration 0018, tested with a software authenticator in `auth/passkeys_test.go`), the factor overview `GET /auth/mfa`, organizations (see above), CSRF, rate limits, API keys (`/api/v1/me/api-keys`, admin `/api-keys`). First administrator through `NETPULSE_BOOTSTRAP_EMAIL`. Tested in `auth/integration_test.go` and others | none found. Passkeys were tested with a software authenticator only, not with browsers and hardware keys |
 | Deployment | `backend/Dockerfile`, `agent/Dockerfile`, `apps/web/Dockerfile`, `apps/admin/Dockerfile`, `infrastructure/docker/compose.yml`, proxy examples in `operations/deployment.md`, `scripts/backup.sh` and `scripts/restore.sh`, run against throwaway stacks (`operations/backup-restore.md`). CI builds every image (`.github/workflows/ci.yml`) | no test on a real Coolify instance. The Compose file has no ClickHouse backup disk, it is added with an override file |
 | Documentation | the set indexed in `README.md`, checked against the code on 2026-12-04 | `SECURITY.md` in the repository root is not created (`security/security-concept.md`) |
 

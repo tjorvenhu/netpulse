@@ -75,10 +75,53 @@ GET; credentials are only allowed for the configured origins.
   enable it; once enabled it is required at every login.
 - An administrator who lost the device is reset by someone allowed to manage the account
   (`POST /api/admin/v1/users/{id}/reset-mfa`).
-- There is no endpoint to switch off the own second factor and none to create new recovery codes.
-  A user who used up the codes, or wants to leave TOTP, needs an administrator to run
-  `reset-mfa` and then sets the factor up again.
-- Passkeys (WebAuthn) are not implemented. The table `webauthn_credentials` is unused.
+- `POST /auth/mfa/disable` (password and code) switches the own TOTP off. A role that requires a
+  second factor may do so only while it has a passkey left. `POST /auth/mfa/recovery-codes`
+  replaces the recovery codes after a TOTP code or a passkey check (`challenge_id` and
+  `credential` from `POST /auth/mfa/passkey/begin`).
+- `GET /auth/mfa` lists the factors of the own account: TOTP on or off, number of passkeys, how
+  many of them work on this site, recovery codes left, the passkey site, and whether the role
+  requires a factor. It answers before the second factor was presented, so the sign-in form can
+  offer the right ones.
+- `POST /api/admin/v1/users/{id}/reset-mfa` removes TOTP, recovery codes and passkeys.
+
+## Passkeys (WebAuthn)
+
+Implementation: `backend/internal/auth/passkeys.go` with `github.com/go-webauthn/webauthn`
+(BSD-3-Clause, pure Go). Tables `webauthn_credentials` and `webauthn_challenges` (migration 0018).
+
+- Relying party: the host of `NETPULSE_PUBLIC_URL` for the website. The operations center uses the
+  same id when the host of `NETPULSE_ADMIN_URL` is that host or a subdomain of it, its own host
+  otherwise. Then a passkey made on the website does not work in the operations center: each site
+  lists all passkeys of the account and marks those of the other site (`usable_here: false`). The
+  URL must be `https` with a domain name, or `http://localhost`. Without a usable URL the passkey
+  routes answer `503`.
+- Passkeys are discoverable credentials (resident key required), without attestation. Signing in
+  with a passkey (`POST /auth/passkeys/login/begin`, then `/finish`) needs user verification on the
+  authenticator and counts as both factors. As second factor after the password
+  (`POST /auth/mfa/passkey/begin`, then `/verify`) presence is enough.
+- Each ceremony stores its challenge in `webauthn_challenges`: valid five minutes, used once,
+  bound to purpose, site, account and session. It is marked used before the answer is checked, so
+  a wrong answer uses it up. Expired rows are deleted when new ones are written.
+- The signature counter must grow. A passkey whose counter did not grow is marked
+  (`clone_warning_at`, audit `auth.passkey_clone_warning`) and refused from then on. The owner sees
+  the mark and deletes the passkey.
+- Creating a passkey (`POST /auth/passkeys/register/begin` with the password, then `/finish` with a
+  name) and deleting one (`DELETE /auth/passkeys/{id}` with the password) need a session that has
+  presented its second factor, or an account without one. At most 20 passkeys per account, 10
+  creations per 10 minutes. The first second factor of an account also creates ten recovery codes,
+  shown once, and ends the other sessions.
+- Deleting the last factor of an account clears its recovery codes and ends the other sessions.
+  For `administrator` and `super_administrator` the last factor cannot be deleted (`409`).
+- A passkey satisfies the second factor that these roles require in the admin scope.
+- Rate limits: 30 begins per minute per client address; the finish of a sign-in counts against the
+  login limit. A passkey sign-in of a disabled or unverified account is refused. The lock after
+  wrong passwords does not apply to passkeys.
+- Audit: `auth.passkey_registered`, `auth.passkey_renamed`, `auth.passkey_deleted`,
+  `auth.passkey_clone_warning`, `auth.login` and `auth.mfa_verified` with `method: passkey`.
+- The account export lists the passkeys (name, site, synced, created, last used), the account
+  deletion removes them with the account.
+- In demo mode no ceremony runs: the routes answer `503` with a note, the apps show it.
 
 ## Registration, verification, password reset
 

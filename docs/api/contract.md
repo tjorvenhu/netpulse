@@ -75,6 +75,8 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 | GET/POST/PATCH/DELETE `/me/notifications/channels`, `/me/notifications/rules` | | |
 | POST `/me/notifications/channels/{id}/verify`, POST `/me/notifications/channels/{id}/confirm` | `VerifyChannelResult`, `Channel` | own channels only. 10 attempts per hour and account. `503` without the role `notify` in the process |
 | GET `/me/export`, DELETE `/me` | data export and account deletion | |
+| GET/POST `/me/organizations`, GET/PATCH/DELETE `/me/organizations/{id}` and the routes below it, GET `/me/organization-invitations`, POST `/me/organization-invitations/{id}/accept`, `/decline` | organizations of the account | `api/organizations.md` |
+| GET `/organizations`, `/organizations/{slug}` | `PublicOrganization` | only organizations that chose to show their name |
 | POST `/reports` | opt-out and abuse reports | rate limited |
 | GET `/install.sh`, `/install/manifest.json` | install script generated from configuration; newest available release of `?channel=` (stable, beta, canary) | `?format=text&os=&arch=` returns `version`, `url`, `sha256`, `size` as `key=value` lines for the script. 404 `no_release` without a release. Only https artifacts with a valid SHA-256 are listed |
 
@@ -96,6 +98,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
 | Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
 | Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters) |
+| Organizations | GET `/organizations` (`q, status, kind`), GET `/organizations/{id}`, PATCH `/organizations/{id}` (name, kind, public flag, suspend with reason, reinstate), DELETE `/organizations/{id}` (`{reason}`). Read `community.read`, change `community.write` |
 | Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
 
 ## Roles
@@ -190,6 +193,28 @@ the own second factor off; the code may be a recovery code, so that a lost devic
 replaced. Roles that require a second factor (administrator and above) get `409`. Both routes
 exist in both scopes. Renewing the codes ends no session, turning the factor off ends every other
 session of the account.
+
+Passkeys (both scopes, `api/authentication.md`). The request body of
+`POST /auth/mfa/recovery-codes` is `RecoveryCodesRequest {code, challenge_id?, credential?}`: with
+`challenge_id` and `credential` from a passkey check the code may be empty. `POST /auth/mfa/disable`
+is allowed for roles that require a factor while the account keeps a passkey.
+
+| Route | Body | Answer |
+|---|---|---|
+| GET `/auth/mfa` | | `MFAStatus {totp, passkeys, passkeys_here, recovery_codes, passkey_site, required}`. Works before the second factor |
+| POST `/auth/mfa/passkey/begin` | | `PasskeyOptions {challenge_id, public_key, expires_at}` |
+| POST `/auth/mfa/passkey/verify` | `PasskeyAssertion {challenge_id, credential}` | `SessionInfo`, new cookie |
+| POST `/auth/passkeys/login/begin` | | `PasskeyOptions`, no session needed, rate limited |
+| POST `/auth/passkeys/login/finish` | `PasskeyAssertion` | `SessionInfo` with `mfa_verified: true`, cookie |
+| GET `/auth/passkeys` | | `Passkey[] {id, name, site, usable_here, transports, synced, created_at, last_used_at, clone_warning_at}` |
+| POST `/auth/passkeys/register/begin` | `{password}` | `PasskeyOptions` |
+| POST `/auth/passkeys/register/finish` | `{challenge_id, name, credential}` | `201 PasskeyRegistered {passkey, recovery_codes, session}` |
+| PATCH `/auth/passkeys/{id}` | `{name}` | `Passkey` |
+| DELETE `/auth/passkeys/{id}` | `{password}` | `204`, new cookie when the last factor went |
+
+`public_key` is the JSON form of the WebAuthn options (binary fields base64url), `credential` the
+JSON form of the browser's answer (`PublicKeyCredential.toJSON()`). The account export
+(`ExportPasskey`) gained `site` and `synced`.
 
 ### Routes that moved to the community package
 

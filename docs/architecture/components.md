@@ -257,7 +257,7 @@ derived from that. The package never writes to `nodes` directly and never reads 
 |---|---|
 | Code | `backend/internal/publicapi`, `backend/internal/auth`, `backend/internal/httpx` |
 | Role | `api` |
-| Owns | `users`, `sessions`, `user_tokens`, `api_keys`. The tables `webauthn_credentials`, `organizations` and `organization_members` exist in the schema, but no code writes them: passkeys and organizations are not implemented. The account export reads organization memberships, and the admin node list joins `organizations` for a name |
+| Owns | `users`, `sessions`, `user_tokens`, `api_keys`, `webauthn_credentials` and `webauthn_challenges` (passkeys, `passkeys.go`). Organizations (`organizations`, `organization_members`, `organization_invitations`) are managed by `backend/internal/publicapi/account` and `backend/internal/adminapi/manage`, with the shared rules in `backend/internal/organizations` |
 | HTTP | `/api/v1/*`, OpenAPI at `/api/v1/openapi.json` |
 
 Anonymous read access to aggregated data, optional API keys with their own rate limit, session

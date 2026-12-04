@@ -144,6 +144,8 @@ of node addresses and must say so in its notice.
 |---|---|---|
 | Email address, display name, language | `users` | sign-in, verification, notifications the user set up |
 | Password as argon2id hash, second factor secrets (sealed), passkey public keys, hashes of recovery codes | `users`, `webauthn_credentials` | authentication |
+| Passkey metadata: name, site, transports, authenticator model (AAGUID), synced or not, last use; open challenges for five minutes | `webauthn_credentials`, `webauthn_challenges` | showing the passkeys, detecting copied passkeys |
+| Organizations: name, short name, members with role, invitations with the invited address and who invited (valid 14 days; the rows stay until the organization is deleted or the invited account deletes itself) | `organizations`, `organization_members`, `organization_invitations` | running a group of nodes together. Members see each other's address and display name. The name is public only when the organization chooses so |
 | Role and status | `users` | authorization |
 | Sessions: token hash, address, browser user agent, times | `sessions` | staying signed in, showing active sessions, detecting takeover |
 | Failed login counter, lock time, last login | `users` | protection against guessing |
@@ -365,6 +367,11 @@ one transaction:
 5. The user row is deleted. Deleted with it (`ON DELETE CASCADE`): sessions, passkeys, tokens,
    API keys, own notification channels and rules, saved views, the contributor profile, scores,
    daily statistics, awards, pledges, organization memberships.
+   Before that, organizations in which the account is the only member are deleted (their nodes
+   in service are retired) and open invitations to the address are removed. An account that
+   owns an organization with other members is not deleted (`409`): the owner hands it over or
+   deletes it first. Audit entries of organizations that name the address get "deleted user"
+   instead.
 6. Set to "nobody" (`ON DELETE SET NULL`): authorship of reviews and blocklist entries,
    `community_events.user_id`, the user of a quarantined handle.
 7. The email address is not kept. A new account with the same address is a new account.
