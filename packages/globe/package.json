@@ -1,0 +1,71 @@
+{
+  "name": "@netpulse/globe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interactive 3D globe and 2D map of the NetPulse Internet observatory.",
+  "type": "module",
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    ".": "./src/index.ts",
+    "./globe": "./src/Globe.tsx",
+    "./map2d": "./src/Map2D.tsx",
+    "./core": "./src/core/index.ts",
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "files": ["src", "assets", "scripts/copy-assets.mjs", "NOTICE.md"],
+  "bin": {
+    "netpulse-globe-assets": "./scripts/copy-assets.mjs"
+  },
+  "scripts": {
+    "dev": "vite --config harness/vite.config.ts",
+    "build": "tsc -p tsconfig.json --noEmit && vite build --config harness/vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "assets:fetch": "node scripts/fetch-sources.mjs",
+    "assets:build": "node scripts/build-textures.mjs && node scripts/build-geo.mjs",
+    "assets:copy": "node scripts/copy-assets.mjs",
+    "perf": "node scripts/measure-perf.mjs",
+    "shots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "d3-geo": "^3.1.2",
+    "earcut": "^3.2.4",
+    "lucide-react": "^1.87.0",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5.0.0",
+    "@fontsource/ibm-plex-sans": "^5.0.0",
+    "@playwright/test": "^1.65.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/d3-geo": "^3.1.1",
+    "@types/earcut": "^3.2.4",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@types/topojson-client": "^3.1.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "i18n-iso-countries": "^7.14.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "world-atlas": "^2.0.2"
+  }
+}

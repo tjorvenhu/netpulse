@@ -1,0 +1,8 @@
+node_modules/
+.cache/
+# The package is installed through the workspace root. A lockfile or workspace
+# file created here by a standalone install must not be committed.
+/pnpm-lock.yaml
+/pnpm-workspace.yaml
+test-results/
+playwright-report/
