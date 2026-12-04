@@ -97,6 +97,36 @@ jobs:
             tests/ui/test-results
           retention-days: 7
 
+  ui-e2e:
+    name: UI suites (${{ matrix.app }}, demo)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web, admin]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @netpulse/${{ matrix.app }} exec playwright install --with-deps chromium
+      # Accessibility (axe), keyboard, German texts, hostile input, motion and 375 px over every
+      # page. The global setup builds the app with NEXT_PUBLIC_NETPULSE_DEMO=1 and starts it on a
+      # free port. The browser may not reach the Internet.
+      - run: pnpm --filter @netpulse/${{ matrix.app }} test:e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: ui-e2e-${{ matrix.app }}
+          path: |
+            apps/${{ matrix.app }}/playwright-report
+            apps/${{ matrix.app }}/test-results
+          retention-days: 7
+
   images:
     name: Image (${{ matrix.image }})
     runs-on: ubuntu-24.04
