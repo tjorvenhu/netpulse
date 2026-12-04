@@ -12,7 +12,7 @@ export const ui: Shape<typeof en> = {
       'Jede Zahl auf dieser Seite ist synthetisch. Nichts davon wurde im Internet gemessen.',
   },
   coverage: {
-    nodes: '{count, plural, one {# Node} other {# Nodes}}',
+    nodes: '{count, plural, one {# Knoten} other {# Knoten}}',
     networks: '{count, plural, one {# Netz} other {# Netze}}',
     countries: '{count, plural, one {# Land} other {# Länder}}',
     label: 'Grundlage:',

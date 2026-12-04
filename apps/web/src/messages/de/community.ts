@@ -55,7 +55,7 @@ export const community: typeof enCommunity = {
       need_closed: 'Ein Bedarf wurde gedeckt.',
       achievement: 'Eine Auszeichnung wurde vergeben.',
     },
-    by: 'von {handle}',
+    by: 'Von {handle}.',
   },
   recent: {
     title: 'Neue Auszeichnungen',

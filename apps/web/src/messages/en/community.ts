@@ -54,7 +54,7 @@ export const community = {
       need_closed: 'A coverage need was closed.',
       achievement: 'A distinction was awarded.',
     },
-    by: 'by {handle}',
+    by: 'By {handle}.',
   },
   recent: {
     title: 'New distinctions',

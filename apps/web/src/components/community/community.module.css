@@ -41,7 +41,7 @@
 
 .needs li {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--np-space-4);
   min-height: 52px;
