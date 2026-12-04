@@ -6,20 +6,17 @@ and how to remove it.
 
 ## State of this guide
 
-The agent runtime is under construction. This guide was written from its code and from the
-protocol contract (`protocol/`). Three pieces did not exist when it was written: the final
-`netpulse-agent` command with its subcommands, the container image, and the install script.
+This guide is written from the agent's code (`agent/`, details in `agent/README.md`), the
+protocol contract (`protocol/`), the install script the controller serves
+(`backend/internal/installer/install.sh.tmpl`) and the shipped unit and Compose file
+(`agent/packaging/`).
 
-Consequences for the reader:
-
-- Everything about behaviour, configuration keys, limits and permissions is taken from the
-  code and is reliable.
-- Commands that depend on the missing pieces are marked **provisional**. Their final form can
-  differ. **The Join page of the website you contribute to generates the exact command for its
-  domain, its image and the options you choose.** Use that command when the two differ.
+- **The Join page of the website you contribute to generates the exact command for its
+  domain, its image and the options you choose.** Use that command when it differs from the
+  examples here.
 - `<site>` stands for the public website of the installation, `<agent-url>` for the address
   its agents connect to, `<agent image>` for its container image. The website publishes all
-  three (`GET /api/v1/meta`).
+  three (`GET /api/v1/meta`: `urls.public`, `urls.agent`, `agent.image`, and `agent.install_script_url` for the script).
 
 ## What the agent does
 
@@ -64,15 +61,16 @@ public map a community node appears as part of a grid cell.
 
 | Requirement | Detail |
 |---|---|
-| Operating system | Linux is the primary platform. The code also builds for Windows, with fewer measurement methods (traceroute only over ICMP). Packages for other systems are planned and not promised here |
+| Operating system | Linux is the primary platform. The release workflow publishes binaries for `linux/amd64`, `linux/arm64` and `linux/arm`, and the container image for `linux/amd64` and `linux/arm64`. The code also builds for Windows, with fewer measurement methods (traceroute only over ICMP), but no Windows build is published. Packages for other systems are not provided |
 | Network | outbound access over IPv4 or IPv6, ideally both. Outbound HTTPS to `<agent-url>`. No inbound port, no port forwarding, no public address of your own. A node behind NAT works |
 | Clock | synchronized by NTP or chrony. Requests are signed with a timestamp and the controller accepts a skew of 90 seconds |
 | Disk | one writable directory. The result buffer is limited to 16 to 512 MB depending on the profile |
 | Permission | run the agent only on a connection you are allowed to use for this. At work, at a university or in a data centre, ask the network owner first |
 | Metered connections | choose the `minimal` profile or set your own traffic budget. See [Local limits](#local-limits) |
 
-The memory and CPU needs of the agent have not been measured yet. The limits in the examples
-below (256 MB, half a CPU core) are ceilings set from outside, not measurements.
+Measured with 100 tasks every 30 seconds on Linux: about 15 MB resident memory and under 2 % of
+one CPU core on average (`agent/README.md`, section "Footprint"). The limits in the examples
+below (256 MB, half a CPU core) are ceilings set from outside with wide room above that.
 
 ## Resource profiles
 
@@ -114,14 +112,14 @@ enrollment at the controller. Pick one method.
 
 ### One-line script
 
-**Provisional.** The installation serves a script that is generated for its domain
-(`GET /install.sh`, with the data it uses at `GET /install/manifest.json`). The script did not
-exist when this guide was written. The Join page shows the final command.
+The installation serves a script that is generated for its domain (`GET /install.sh`, with
+the data it uses at `GET /install/manifest.json`). It needs Linux with systemd. The Join page
+shows the command with the address of the installation, usually `<agent-url>/install.sh`.
 
 Inspect first, then run. This is the recommended way:
 
 ```bash
-curl -fsSL https://<site>/install.sh -o netpulse-install.sh
+curl -fsSL https://<agent-url>/install.sh -o netpulse-install.sh
 less netpulse-install.sh
 sudo sh netpulse-install.sh
 ```
@@ -129,17 +127,21 @@ sudo sh netpulse-install.sh
 The short form, for people who have read the script before or trust the installation:
 
 ```bash
-curl -fsSL https://<site>/install.sh | sudo sh
+curl -fsSL https://<agent-url>/install.sh | sudo sh
 ```
+
+`sudo sh netpulse-install.sh --help` lists all options. Besides those for updates below:
+`--token-file FILE` (enrollment token from a file, or `-` for standard input), `--profile`,
+`--channel`, `--paused`, `--dry-run` (show what would be done, change nothing), `--uninstall`
+and `--purge`.
 
 What to look for when you read the script:
 
 - It downloads the agent only from the installation's own domain or from the release location
   named in the manifest. It checks the SHA-256 and, when OpenSSL 3 is installed, the Ed25519
   signature of the release key before it runs or installs anything.
-- It installs a systemd unit that runs the agent as an unprivileged user with at most the
-  capability `CAP_NET_RAW`. The unit in [Native with systemd](#native-with-systemd) is the
-  baseline.
+- It creates the system user `netpulse` and installs the unit `agent/packaging/netpulse-agent.service`,
+  which runs the agent as that user with at most the capability `CAP_NET_RAW`.
 - It does not open a port, does not add a firewall rule, does not install anything besides the
   agent, its configuration file and its unit.
 
@@ -170,8 +172,6 @@ A new configuration gets `NETPULSE_AUTO_UPDATE=1` unless you pass `--no-auto-upd
 
 ### Docker
 
-**Provisional** in the image name. The flags are final.
-
 ```bash
 docker run -d --name netpulse-agent \
   --restart unless-stopped \
@@ -196,8 +196,6 @@ docker run -d --name netpulse-agent \
   refuses loopback and private destinations.
 
 ### Docker Compose
-
-**Provisional** in the image name.
 
 ```yaml
 services:
@@ -224,89 +222,56 @@ volumes:
 Start it with `docker compose up -d`. Further settings go into `environment`, one key per
 line, with the names from [Configuration](#configuration).
 
+The repository ships a stricter variant, `agent/packaging/docker-compose.yml`: it runs as user
+`65532`, grants no capability by default and lets ping use unprivileged ICMP sockets. Its
+comments explain how to add `NET_RAW` and host networking.
+
 ### Native with systemd
 
-**Provisional** in the download location and in the arguments of the command. The unit is the
-baseline from `../security/security-concept.md`, where every directive is explained.
+This is what the install script does, step by step, for people who want to do it by hand. The
+release of the installation lists the binaries (`netpulse-agent-linux-amd64`, `-arm64`, `-arm`),
+`netpulse-agent.service` and `SHA256SUMS`. The steps follow the header of
+`agent/packaging/netpulse-agent.service`. The directives are explained in
+`../security/security-concept.md`.
 
-1. Put the binary for your architecture at `/usr/local/bin/netpulse-agent`, owned by root, mode
-   `0755`. Verify its checksum against the release manifest of the installation.
-2. Write the configuration file `/etc/netpulse/agent.conf`:
-
-   ```bash
-   NETPULSE_CONTROLLER=https://<agent-url>
-   NETPULSE_PROFILE=balanced
-   ```
-
-   The agent reads this file by default. It must be readable by the service user, so keep the
-   mode at `0644` and put no secret into it. The agent stops with an error if the file exists
-   and cannot be read.
-
-   An enrollment token is a secret. Put it into a second file that only root can read:
+1. Create the service user and put the binary for your architecture at
+   `/usr/local/bin/netpulse-agent`, owned by root, mode `0755`. Verify its checksum against
+   `SHA256SUMS` of the release first.
 
    ```bash
-   sudo install -m 600 /dev/null /etc/netpulse/agent.secret
-   echo 'NETPULSE_ENROLLMENT_TOKEN=<token>' | sudo tee /etc/netpulse/agent.secret >/dev/null
+   sudo useradd --system --user-group --home-dir /var/lib/netpulse --shell /usr/sbin/nologin netpulse
+   sudo install -m 0755 netpulse-agent-linux-amd64 /usr/local/bin/netpulse-agent
    ```
 
-   systemd reads that file as root and hands the value to the agent as an environment
-   variable (`EnvironmentFile=` in the unit below). The leading `-` makes the file optional.
-   After the node has enrolled the token is no longer needed and the file can be deleted.
-3. Write `/etc/systemd/system/netpulse-agent.service`:
-
-   ```ini
-   [Unit]
-   Description=NetPulse measurement agent
-   After=network-online.target
-   Wants=network-online.target
-
-   [Service]
-   ExecStart=/usr/local/bin/netpulse-agent
-   EnvironmentFile=-/etc/netpulse/agent.secret
-   Restart=on-failure
-   RestartSec=10
-
-   DynamicUser=yes
-   StateDirectory=netpulse
-   StateDirectoryMode=0700
-   UMask=0077
-
-   AmbientCapabilities=CAP_NET_RAW
-   CapabilityBoundingSet=CAP_NET_RAW
-   NoNewPrivileges=yes
-
-   ProtectSystem=strict
-   ProtectHome=yes
-   PrivateTmp=yes
-   PrivateDevices=yes
-   ProtectKernelTunables=yes
-   ProtectKernelModules=yes
-   ProtectKernelLogs=yes
-   ProtectControlGroups=yes
-   ProtectClock=yes
-   ProtectHostname=yes
-   ProtectProc=invisible
-   RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
-   RestrictNamespaces=yes
-   RestrictRealtime=yes
-   RestrictSUIDSGID=yes
-   LockPersonality=yes
-   MemoryDenyWriteExecute=yes
-   RemoveIPC=yes
-   SystemCallArchitectures=native
-   SystemCallFilter=@system-service
-
-   MemoryMax=256M
-   CPUQuota=50%
-   TasksMax=256
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-
-4. Start it:
+2. Write the configuration file `/etc/netpulse/agent.conf`, readable by root and the group
+   `netpulse` only:
 
    ```bash
+   sudo install -d -m 0750 -o root -g netpulse /etc/netpulse
+   printf '%s\n' 'NETPULSE_CONTROLLER=https://<agent-url>' 'NETPULSE_PROFILE=balanced' | sudo tee /etc/netpulse/agent.conf >/dev/null
+   sudo chown root:netpulse /etc/netpulse/agent.conf && sudo chmod 0640 /etc/netpulse/agent.conf
+   ```
+
+   The agent reads this file by default and stops with an error if the file exists and cannot
+   be read.
+
+   An enrollment token is a secret. Put it into a file in the state directory that only the
+   agent can read, and name that file in the configuration with
+   `NETPULSE_ENROLLMENT_TOKEN_FILE=/var/lib/netpulse/enrollment-token`. The agent deletes the
+   file after the first enrollment. This is what the install script does with `--token-file`.
+
+3. Install the unit `netpulse-agent.service` from the release (the same file as
+   `agent/packaging/netpulse-agent.service`) to `/etc/systemd/system/`, mode `0644`. It runs
+   `netpulse-agent run` as the user `netpulse` with `CAP_NET_RAW` as the only capability,
+   `StateDirectory=netpulse` (mode 0700), a read-only file system otherwise, and the limits
+   `MemoryMax=256M`, `CPUQuota=50%`, `TasksMax=256`. Keep `SuccessExitStatus=3` and
+   `RestartForceExitStatus=3` if you change it: exit status 3 is the restart after an update
+   was staged.
+
+4. Check, then start it:
+
+   ```bash
+   sudo -u netpulse /usr/local/bin/netpulse-agent selftest
    sudo systemctl daemon-reload
    sudo systemctl enable --now netpulse-agent
    journalctl -u netpulse-agent -f
@@ -316,9 +281,10 @@ baseline from `../security/security-concept.md`, where every directive is explai
 the agent. Do not add `PrivateUsers=yes`: raw ICMP sockets stop working in a private user
 namespace.
 
-This unit has been checked against the systemd documentation. It has not been run with the
-agent binary, which did not exist yet. If the agent fails to start under it, the usual way to
-find the directive is `systemd-analyze security netpulse-agent` and the journal.
+The unit has been checked with `systemd-analyze verify`, and the update handover was tested
+with a real `execve` in a Linux container. It has not been run on a host under systemd as part
+of the tests. If the agent fails to start under it, the usual way to find the directive is
+`systemd-analyze security netpulse-agent` and the journal.
 
 ### Raspberry Pi
 
@@ -531,11 +497,14 @@ Rules of the code:
 - Nodes enrolled with a token that belongs to an account or organization get no claim code.
   They are assigned at enrollment.
 
+`netpulse-agent status` shows the code again as long as it is stored in the state directory.
+
 If the code expired before you used it: the controller issues a fresh code every time an
-unclaimed node enrolls again with its key. The agent under construction enrolls only when it
-has no node ID yet, so the final command for requesting a new code is not fixed. Until it is,
-ask the operators of the installation to assign the node, and give them the node name from the
-log line.
+unclaimed node enrolls again with its key. The agent enrolls only when it has no node ID yet,
+so it has no command that asks for a new code, and the operations center has no action that
+assigns a node to an account. The way out is a new node: stop the agent, delete the state
+directory, start it again. It enrolls with a new key, a new name and a fresh code. The old
+node goes offline, and the operators can retire it.
 
 ## Pausing
 
@@ -631,8 +600,9 @@ What happens to the data the node produced is described in `../privacy.md` under
 In short: the registration data goes, measurements already merged into aggregates stay,
 because they no longer point to a person.
 
-The agent itself has no uninstall command in the build this guide was written from, and it does
-not call the protocol's deregistration route yet.
+The install script removes an installation it made: `sudo sh netpulse-install.sh --uninstall`
+keeps the node key in `/var/lib/netpulse`, `--uninstall --purge` deletes it as well. The agent
+itself has no uninstall command, and it does not call the protocol's deregistration route.
 
 ## Moving a node to another machine
 
@@ -664,7 +634,9 @@ Start with the log: `journalctl -u netpulse-agent -e` or `docker logs netpulse-a
 | Requests refused with `bad_signature` | a proxy between the agent and the controller changes the request, or the state directory is damaged | connect without a rewriting proxy. If it persists, tell the operators |
 | `the controller assigned a new node id to this key` | the controller lost its record of the node and created a new one for your key | nothing. The node has a new ID and a new claim code. Claim it again |
 | `the controller changed: the node enrolls again with the same key ...` | you changed `NETPULSE_CONTROLLER` | intended if you moved to another installation. Otherwise restore the old address |
-| `the controller announces other plan signing keys than the pinned ones: the pinned keys stay in force` | the controller rotated its keys, or somebody impersonates it | do not delete anything yet. Check the installation's announcements for a key rotation. See below |
+| `the controller announces other plan signing keys than the pinned ones: the pinned keys stay in force` | the controller answered an enrollment with other keys than the pinned ones | do not delete anything yet. The agent takes new keys only from a key list signed by a pinned key. See below |
+| `new controller plan signing keys pinned in addition to the existing ones` | the operators rotated the plan signing key, and the agent took the new key from the signed key list | nothing |
+| `the controller key list is not signed by a pinned key: no key pinned` | the key list could not be verified with any pinned key | see below |
 | `plan refused` | signature, node ID, validity or limits of a plan did not pass the agent's checks | once: nothing, the next plan is fetched. Constantly together with the line above: the controller key changed |
 | `plan expired without a refresh, measurements stopped` | the validity of the plan ended (a plan is valid for 6 hours at most) and no new plan could be fetched | check the connection to the controller. Measurements resume with the next plan |
 | `result upload failed, results stay buffered` | the controller is unreachable or overloaded | nothing. Results are kept up to the buffer limit and uploaded later |
@@ -679,17 +651,24 @@ Start with the log: `journalctl -u netpulse-agent -e` or `docker logs netpulse-a
 
 ### When the controller's keys changed
 
-The agent pins the controller's plan signing keys at its first enrollment and never replaces
-them by itself. That protects your node against somebody who takes over the connection. It also
-means that a legitimate key rotation by the operators needs an action from you in the current
-build:
+The agent pins the controller's plan signing keys at its first enrollment. A planned key
+rotation needs nothing from you: every 12 hours, and when a plan names an unknown key, the agent
+fetches the controller's key list (`GET /agent/v1/controller-keys`). It takes a new key only if
+that list is signed for this node by a key it already pins, and it lets the list end a key,
+never extend one (`agent/README.md`, section "Controller key").
 
-1. Confirm through another channel that the rotation is real: the installation's website, its
-   status page, its announcement channel.
-2. Set `NETPULSE_CONTROLLER_KEY` to the new public key published there, and restart the agent.
+An action from you is needed in two cases:
 
-Automatic and verified key rotation is described as a proposal in
-`../security/security-concept.md`. It is not implemented.
+- You set `NETPULSE_CONTROLLER_KEY`. Then the agent never takes keys from the network. Add the
+  new key, published by the operators, to that variable and restart the agent.
+- The operators lost their old key or replaced it after a compromise. Then no pinned key can
+  sign the new list. Confirm through another channel that the change is real (the
+  installation's website, its status page, its announcement channel), then set
+  `NETPULSE_CONTROLLER_KEY` to the new public key, or install the agent again with an empty
+  state directory.
+
+The procedures of the operators are in `../security/security-concept.md`, section "Rotation
+procedures".
 
 ### Getting help
 
