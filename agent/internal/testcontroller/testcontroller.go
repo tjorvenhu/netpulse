@@ -1,0 +1,616 @@
+// Package testcontroller is a controller for tests and benchmarks. It
+// implements the agent protocol the way a real controller must: enrollment
+// with proof of possession, signature, timestamp and nonce checks on every
+// signed request, signed plans, idempotent result intake. It keeps everything
+// in memory and offers knobs to misbehave on purpose.
+//
+// It is not a production controller and is never linked into the agent.
+package testcontroller
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/klauspost/compress/gzip"
+
+	"github.com/tjorvenhu/netpulse/protocol"
+)
+
+// FailMode makes the controller misbehave for every request.
+type FailMode int
+
+const (
+	FailNone        FailMode = iota
+	FailDrop                 // close the connection without an answer
+	FailUnavailable          // 503 with a protocol error body
+	FailRateLimited          // 429 rate_limited with retry_after_sec
+	FailGarbage              // 502 with an HTML body, like a broken proxy
+)
+
+// Node is what the controller knows about one enrolled node.
+type Node struct {
+	ID        string
+	Name      string
+	PublicKey string
+	Revoked   bool
+
+	Enrollments int
+	Enroll      protocol.EnrollRequest // the latest
+	Heartbeats  []protocol.HeartbeatRequest
+	Batches     int
+	Results     []protocol.Result // accepted, without duplicates
+	Duplicates  int
+	Rejected    int
+	Acked       []string // acknowledged command IDs, in order of arrival
+	PlanFetches int
+
+	pub         ed25519.PublicKey
+	seen        map[string]struct{}
+	nonces      map[string]struct{}
+	planVersion string
+	plan        protocol.SignedPlan
+	commands    []protocol.Command
+}
+
+// Controller is the fake controller.
+type Controller struct {
+	Server *httptest.Server
+	// URL is the base URL for NETPULSE_CONTROLLER.
+	URL string
+
+	KeyID string
+	priv  ed25519.PrivateKey
+	pub   ed25519.PublicKey
+
+	mu      sync.Mutex
+	nodes   map[string]*Node // by node id
+	byKey   map[string]*Node
+	nextNum int
+
+	enrollNonces map[string]struct{}
+
+	shift         time.Duration
+	fail          FailMode
+	retryAfterSec int
+	requireToken  string
+	heartbeatSec  int
+	flushSec      int
+	backoffMs     int
+	reject        func(protocol.Result) string
+	requests      map[string]int // per path, including refused ones
+	refused       map[string]int // per error code
+	enrollKeys    []protocol.ControllerKey
+}
+
+// New starts a controller on a random local port.
+func New() *Controller {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	c := &Controller{
+		KeyID: "test-key-1", priv: priv, pub: pub,
+		nodes: map[string]*Node{}, byKey: map[string]*Node{}, enrollNonces: map[string]struct{}{},
+		heartbeatSec: 30, flushSec: 10,
+		requests: map[string]int{}, refused: map[string]int{},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+protocol.PathEnroll, c.handleEnroll)
+	mux.HandleFunc("POST "+protocol.PathHeartbeat, c.signed(c.handleHeartbeat))
+	mux.HandleFunc("GET "+protocol.PathPlan, c.signed(c.handlePlan))
+	mux.HandleFunc("POST "+protocol.PathResults, c.signed(c.handleResults))
+	c.Server = httptest.NewServer(c.gate(mux))
+	c.URL = c.Server.URL
+	return c
+}
+
+// Close stops the server.
+func (c *Controller) Close() { c.Server.Close() }
+
+// PublicKey returns the plan signing key in wire form.
+func (c *Controller) PublicKey() string { return protocol.EncodePublicKey(c.pub) }
+
+// Now returns the controller's clock.
+func (c *Controller) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now()
+}
+
+func (c *Controller) now() time.Time { return time.Now().Add(c.shift).UTC().Truncate(time.Millisecond) }
+
+// ShiftClock moves the controller's clock relative to the host clock.
+func (c *Controller) ShiftClock(d time.Duration) {
+	c.mu.Lock()
+	c.shift = d
+	c.mu.Unlock()
+}
+
+// SetFail selects a failure mode for all requests.
+func (c *Controller) SetFail(m FailMode, retryAfterSec int) {
+	c.mu.Lock()
+	c.fail, c.retryAfterSec = m, retryAfterSec
+	c.mu.Unlock()
+}
+
+// SetIntervals sets the heartbeat interval and the result flush interval
+// announced to agents.
+func (c *Controller) SetIntervals(heartbeatSec, flushSec int) {
+	c.mu.Lock()
+	c.heartbeatSec, c.flushSec = heartbeatSec, flushSec
+	c.mu.Unlock()
+}
+
+// RequireToken makes enrollment fail unless the request carries the token.
+func (c *Controller) RequireToken(token string) {
+	c.mu.Lock()
+	c.requireToken = token
+	c.mu.Unlock()
+}
+
+// SetBackoff sets ResultAck.BackoffMs.
+func (c *Controller) SetBackoff(ms int) {
+	c.mu.Lock()
+	c.backoffMs = ms
+	c.mu.Unlock()
+}
+
+// SetReject installs a function that names the rejection reason of a result,
+// or "" to accept it.
+func (c *Controller) SetReject(f func(protocol.Result) string) {
+	c.mu.Lock()
+	c.reject = f
+	c.mu.Unlock()
+}
+
+// SetEnrollKeys replaces the controller keys announced at enrollment. By
+// default the controller announces its own signing key.
+func (c *Controller) SetEnrollKeys(keys []protocol.ControllerKey) {
+	c.mu.Lock()
+	c.enrollKeys = keys
+	c.mu.Unlock()
+}
+
+// Requests returns how many requests arrived for a protocol path.
+func (c *Controller) Requests(path string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.requests[path]
+}
+
+// Refused returns how many requests were answered with an error code.
+func (c *Controller) Refused(code string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refused[code]
+}
+
+// NodeIDs lists the enrolled nodes.
+func (c *Controller) NodeIDs() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.nodes))
+	for id := range c.nodes {
+		out = append(out, id)
+	}
+	return out
+}
+
+// Node returns a copy of a node's record, or nil.
+func (c *Controller) Node(id string) *Node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n, ok := c.nodes[id]
+	if !ok {
+		return nil
+	}
+	cp := *n
+	cp.Heartbeats = append([]protocol.HeartbeatRequest(nil), n.Heartbeats...)
+	cp.Results = append([]protocol.Result(nil), n.Results...)
+	cp.Acked = append([]string(nil), n.Acked...)
+	return &cp
+}
+
+// NodeByKey returns a copy of the node enrolled with a public key, or nil.
+func (c *Controller) NodeByKey(publicKeyB64 string) *Node {
+	c.mu.Lock()
+	n, ok := c.byKey[publicKeyB64]
+	c.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	return c.Node(n.ID)
+}
+
+// Revoke marks a node as revoked: every signed request is refused.
+func (c *Controller) Revoke(id string) {
+	c.mu.Lock()
+	if n, ok := c.nodes[id]; ok {
+		n.Revoked = true
+	}
+	c.mu.Unlock()
+}
+
+// Forget deletes a node, as a controller restored from an old backup would.
+func (c *Controller) Forget(id string) {
+	c.mu.Lock()
+	if n, ok := c.nodes[id]; ok {
+		delete(c.nodes, id)
+		delete(c.byKey, n.PublicKey)
+	}
+	c.mu.Unlock()
+}
+
+// Command queues a command for a node and returns its ID. It is delivered
+// with every heartbeat response until the agent acknowledges it.
+func (c *Controller) Command(id string, t protocol.CommandType, reason string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n, ok := c.nodes[id]
+	if !ok {
+		return ""
+	}
+	c.nextNum++
+	cmd := protocol.Command{ID: fmt.Sprintf("cmd-%d", c.nextNum), Type: t, Reason: reason}
+	n.commands = append(n.commands, cmd)
+	return cmd.ID
+}
+
+// Sign signs a plan with the controller key.
+func (c *Controller) Sign(p protocol.Plan) protocol.SignedPlan {
+	return SignWith(c.priv, c.KeyID, p)
+}
+
+// SignWith signs a plan with any key and key ID.
+func SignWith(priv ed25519.PrivateKey, keyID string, p protocol.Plan) protocol.SignedPlan {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		panic(err)
+	}
+	return protocol.SignedPlan{KeyID: keyID, Signature: protocol.Sign(priv, protocol.PlanSigningMessage(raw)), Plan: raw}
+}
+
+// SetPlan signs a plan and offers it to the node. Empty NodeID, IssuedAt and
+// ExpiresAt are filled in.
+func (c *Controller) SetPlan(id string, p protocol.Plan) protocol.Plan {
+	c.mu.Lock()
+	now := c.now()
+	c.mu.Unlock()
+	if p.NodeID == "" {
+		p.NodeID = id
+	}
+	if p.IssuedAt.IsZero() {
+		p.IssuedAt = now
+	}
+	if p.ExpiresAt.IsZero() {
+		p.ExpiresAt = p.IssuedAt.Add(time.Hour)
+	}
+	c.SetSignedPlan(id, p.Version, c.Sign(p))
+	return p
+}
+
+// SetSignedPlan offers arbitrary bytes as the node's plan under a version.
+// Tests use it to serve tampered or wrongly signed plans.
+func (c *Controller) SetSignedPlan(id, version string, sp protocol.SignedPlan) {
+	c.mu.Lock()
+	if n, ok := c.nodes[id]; ok {
+		n.planVersion, n.plan = version, sp
+	}
+	c.mu.Unlock()
+}
+
+func (c *Controller) writeError(w http.ResponseWriter, status int, code, msg string, retryAfter int) {
+	c.mu.Lock()
+	c.refused[code]++
+	now := c.now()
+	c.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+	}
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(protocol.ErrorResponse{Code: code, Message: msg, ServerTime: now, RetryAfter: retryAfter})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+// gate counts requests and applies the failure mode and the protocol version
+// check before any handler runs.
+func (c *Controller) gate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		c.requests[r.URL.Path]++
+		fail, retry := c.fail, c.retryAfterSec
+		c.mu.Unlock()
+		switch fail {
+		case FailDrop:
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					conn.Close()
+					return
+				}
+			}
+			panic(http.ErrAbortHandler)
+		case FailUnavailable:
+			c.writeError(w, http.StatusServiceUnavailable, "unavailable", "controller is down for the test", 0)
+			return
+		case FailRateLimited:
+			c.writeError(w, http.StatusTooManyRequests, "rate_limited", "slow down", retry)
+			return
+		case FailGarbage:
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusBadGateway)
+			io.WriteString(w, "<html><body>502 Bad Gateway</body></html>")
+			return
+		}
+		v, err := strconv.Atoi(r.Header.Get(protocol.HeaderProtocol))
+		if err != nil || v < protocol.MinSupportedVersion || v > protocol.Version {
+			c.writeError(w, http.StatusBadRequest, "unsupported_protocol", "protocol version not supported", 0)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// readBody returns the bytes on the wire and the decoded body.
+func (c *Controller) readBody(w http.ResponseWriter, r *http.Request) (wire, body []byte, ok bool) {
+	wire, err := io.ReadAll(io.LimitReader(r.Body, protocol.MaxRequestBytes+1))
+	if err != nil || len(wire) > protocol.MaxRequestBytes {
+		c.writeError(w, http.StatusRequestEntityTooLarge, "too_large", "request body too large", 0)
+		return nil, nil, false
+	}
+	body = wire
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		zr, err := gzip.NewReader(bytes.NewReader(wire))
+		if err != nil {
+			c.writeError(w, http.StatusBadRequest, "invalid", "body is not gzip", 0)
+			return nil, nil, false
+		}
+		body, err = io.ReadAll(io.LimitReader(zr, protocol.MaxRequestBytes+1))
+		if err != nil {
+			c.writeError(w, http.StatusBadRequest, "invalid", "body is not gzip", 0)
+			return nil, nil, false
+		}
+		if len(body) > protocol.MaxRequestBytes {
+			c.writeError(w, http.StatusRequestEntityTooLarge, "too_large", "decompressed body too large", 0)
+			return nil, nil, false
+		}
+	}
+	return wire, body, true
+}
+
+func skewed(now time.Time, tsMs int64) bool {
+	d := now.Sub(time.UnixMilli(tsMs))
+	return d > protocol.MaxClockSkew || d < -protocol.MaxClockSkew
+}
+
+func (c *Controller) handleEnroll(w http.ResponseWriter, r *http.Request) {
+	_, body, ok := c.readBody(w, r)
+	if !ok {
+		return
+	}
+	var req protocol.EnrollRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "malformed enrollment request", 0)
+		return
+	}
+	pub, err := protocol.DecodePublicKey(req.PublicKey)
+	if err != nil || req.Nonce == "" {
+		c.writeError(w, http.StatusBadRequest, "invalid", "malformed public key or nonce", 0)
+		return
+	}
+	c.mu.Lock()
+	now, token := c.now(), c.requireToken
+	c.mu.Unlock()
+	if req.ProtocolVersion < protocol.MinSupportedVersion || req.ProtocolVersion > protocol.Version {
+		c.writeError(w, http.StatusBadRequest, "unsupported_protocol", "protocol version not supported", 0)
+		return
+	}
+	if skewed(now, req.Timestamp) {
+		c.writeError(w, http.StatusUnauthorized, "clock_skew", "enrollment timestamp outside the accepted window", 0)
+		return
+	}
+	// The audience is the host the agent addressed. A proof made for
+	// another controller does not verify here.
+	msg := protocol.EnrollProofMessage(strings.ToLower(r.Host), req.PublicKey, req.Timestamp, req.Nonce)
+	if protocol.Verify(pub, msg, req.Proof) != nil {
+		c.writeError(w, http.StatusUnauthorized, "bad_signature", "proof of possession does not verify", 0)
+		return
+	}
+	if token != "" && req.EnrollmentToken != token {
+		c.writeError(w, http.StatusForbidden, "invalid", "enrollment token not accepted", 0)
+		return
+	}
+
+	resp, code := c.enroll(req, pub, r.Host)
+	switch code {
+	case "replay":
+		c.writeError(w, http.StatusUnauthorized, code, "nonce was used before", 0)
+	case "revoked":
+		c.writeError(w, http.StatusForbidden, code, "identity revoked", 0)
+	default:
+		writeJSON(w, resp)
+	}
+}
+
+func (c *Controller) enroll(req protocol.EnrollRequest, pub ed25519.PublicKey, host string) (protocol.EnrollResponse, string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, replay := c.enrollNonces[req.Nonce]; replay {
+		return protocol.EnrollResponse{}, "replay"
+	}
+	c.enrollNonces[req.Nonce] = struct{}{}
+	n, known := c.byKey[req.PublicKey]
+	if known && n.Revoked {
+		return protocol.EnrollResponse{}, "revoked"
+	}
+	if !known {
+		c.nextNum++
+		n = &Node{
+			ID:        fmt.Sprintf("0192f0c0-0000-7000-8000-%012d", c.nextNum),
+			Name:      fmt.Sprintf("ZZ-TST-DC-%03d", c.nextNum),
+			PublicKey: req.PublicKey, pub: pub,
+			seen: map[string]struct{}{}, nonces: map[string]struct{}{},
+		}
+		c.nodes[n.ID], c.byKey[req.PublicKey] = n, n
+	}
+	n.Enrollments++
+	n.Enroll = req
+	keys := c.enrollKeys
+	if keys == nil {
+		keys = []protocol.ControllerKey{{KeyID: c.KeyID, PublicKey: protocol.EncodePublicKey(c.pub)}}
+	}
+	return protocol.EnrollResponse{
+		NodeID: n.ID, Name: n.Name, PublicID: "pub-" + n.ID[len(n.ID)-6:], Status: protocol.NodePending,
+		ClaimCode: "TEST-" + n.ID[len(n.ID)-4:], ClaimURL: "http://" + host + "/claim",
+		ControllerKeys: keys, HeartbeatIntervalSec: c.heartbeatSec, ServerTime: c.now(),
+	}, ""
+}
+
+// signed verifies a signed request and hands the decoded body to next.
+func (c *Controller) signed(next func(w http.ResponseWriter, r *http.Request, n *Node, body []byte)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wire, body, ok := c.readBody(w, r)
+		if !ok {
+			return
+		}
+		nodeID := r.Header.Get(protocol.HeaderNode)
+		nonce := r.Header.Get(protocol.HeaderNonce)
+		ts, tsErr := strconv.ParseInt(r.Header.Get(protocol.HeaderTimestamp), 10, 64)
+
+		c.mu.Lock()
+		n, known := c.nodes[nodeID]
+		now := c.now()
+		var pub ed25519.PublicKey
+		revoked := false
+		if known {
+			pub, revoked = n.pub, n.Revoked
+		}
+		c.mu.Unlock()
+
+		switch {
+		case !known:
+			c.writeError(w, http.StatusNotFound, "unknown_node", "node is not enrolled", 0)
+			return
+		case tsErr != nil || nonce == "":
+			c.writeError(w, http.StatusBadRequest, "invalid", "missing signature headers", 0)
+			return
+		}
+		// The signature is checked before anything else is said about the
+		// node, so that nobody but the key holder learns its status.
+		msg := protocol.RequestSigningMessage(r.Method, r.URL.RequestURI(), nodeID, ts, nonce, wire)
+		if protocol.Verify(pub, msg, r.Header.Get(protocol.HeaderSignature)) != nil {
+			c.writeError(w, http.StatusUnauthorized, "bad_signature", "signature does not verify", 0)
+			return
+		}
+		if revoked {
+			c.writeError(w, http.StatusForbidden, "revoked", "identity revoked", 0)
+			return
+		}
+		if skewed(now, ts) {
+			c.writeError(w, http.StatusUnauthorized, "clock_skew", "timestamp outside the accepted window", 0)
+			return
+		}
+		c.mu.Lock()
+		_, replay := n.nonces[nonce]
+		n.nonces[nonce] = struct{}{}
+		c.mu.Unlock()
+		if replay {
+			c.writeError(w, http.StatusUnauthorized, "replay", "nonce was used before", 0)
+			return
+		}
+		next(w, r, n, body)
+	}
+}
+
+func (c *Controller) handleHeartbeat(w http.ResponseWriter, r *http.Request, n *Node, body []byte) {
+	var hb protocol.HeartbeatRequest
+	if err := json.Unmarshal(body, &hb); err != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "malformed heartbeat", 0)
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n.Heartbeats = append(n.Heartbeats, hb)
+	for _, id := range hb.AckedCommands {
+		n.Acked = append(n.Acked, id)
+		for i, cmd := range n.commands {
+			if cmd.ID == id {
+				n.commands = append(n.commands[:i], n.commands[i+1:]...)
+				break
+			}
+		}
+	}
+	writeJSON(w, protocol.HeartbeatResponse{
+		ServerTime: c.now(), NodeID: n.ID, Name: n.Name, Status: protocol.NodeOnline,
+		PlanVersion: n.planVersion, HeartbeatIntervalSec: c.heartbeatSec, ResultFlushSec: c.flushSec,
+		Commands: append([]protocol.Command(nil), n.commands...),
+	})
+}
+
+func (c *Controller) handlePlan(w http.ResponseWriter, r *http.Request, n *Node, _ []byte) {
+	c.mu.Lock()
+	n.PlanFetches++
+	sp, version := n.plan, n.planVersion
+	c.mu.Unlock()
+	if version == "" {
+		c.writeError(w, http.StatusNotFound, "invalid", "no plan for this node", 0)
+		return
+	}
+	writeJSON(w, sp)
+}
+
+func (c *Controller) handleResults(w http.ResponseWriter, r *http.Request, n *Node, body []byte) {
+	if r.Header.Get("Content-Encoding") != "gzip" {
+		c.writeError(w, http.StatusBadRequest, "invalid", "result batches must be gzip-compressed", 0)
+		return
+	}
+	var batch protocol.ResultBatch
+	if err := json.Unmarshal(body, &batch); err != nil {
+		c.writeError(w, http.StatusBadRequest, "invalid", "malformed batch", 0)
+		return
+	}
+	if batch.NodeID != n.ID || batch.BatchID == "" || len(batch.Results) > protocol.MaxResultsPerBatch {
+		c.writeError(w, http.StatusBadRequest, "invalid", "batch does not belong to this node or is too large", 0)
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n.Batches++
+	ack := protocol.ResultAck{BackoffMs: c.backoffMs, ServerTime: c.now()}
+	for _, res := range batch.Results {
+		if _, dup := n.seen[res.ID]; dup {
+			ack.Duplicates++
+			n.Duplicates++
+			continue
+		}
+		reason := ""
+		if res.ID == "" {
+			reason = "schema"
+		} else if c.reject != nil {
+			reason = c.reject(res)
+		}
+		if reason != "" {
+			ack.Rejected = append(ack.Rejected, protocol.RejectedResult{ID: res.ID, Reason: reason})
+			n.Rejected++
+			continue
+		}
+		n.seen[res.ID] = struct{}{}
+		n.Results = append(n.Results, res)
+		ack.Accepted++
+	}
+	writeJSON(w, ack)
+}
