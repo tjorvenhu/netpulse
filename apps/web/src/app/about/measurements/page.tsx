@@ -103,14 +103,12 @@ export default async function AboutMeasurementsPage() {
                 <p>{t('about.optOut2')}</p>
                 <p>{t('about.optOut3')}</p>
                 <p>{t('about.optOut4')}</p>
+                <p>{t('about.abuseText')}</p>
               </div>
               <div className="site-actions">
                 <Button href="/about/measurements/report?kind=opt_out" variant="primary">
                   {t('about.optOutAction')}
                 </Button>
-              </div>
-              <p className="site-prose">{t('about.abuseText')}</p>
-              <div className="site-actions">
                 <Button href="/about/measurements/report?kind=abuse" variant="secondary">
                   {t('about.abuseAction')}
                 </Button>

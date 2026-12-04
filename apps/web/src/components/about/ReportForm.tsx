@@ -2,17 +2,15 @@
 
 import { useState, type FormEvent } from 'react';
 
-import type { ReportCreate, ReportReceipt } from '@netpulse/api-client';
+import type { ReportCreate, ReportKind, ReportReceipt } from '@netpulse/api-client';
 import { useMutation } from '@netpulse/api-client/react';
 import { Banner, Button, Input, RadioGroup, Textarea } from '@netpulse/ui';
 
 import { fieldMessage } from '@/components/account/problems';
 import { useT } from '@/i18n/client';
 
+import { REPORT_KINDS } from './reportKinds';
 import styles from './report.module.css';
-
-export const REPORT_KINDS = ['opt_out', 'abuse', 'data_removal', 'other'] as const;
-export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** Limits of backend/internal/publicapi/account/reports.go. */
 const MAX_CONTACT = 200;

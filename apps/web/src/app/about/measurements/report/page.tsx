@@ -2,7 +2,8 @@ import { ArrowLeft } from 'lucide-react';
 
 import { Link, PageHeader } from '@netpulse/ui';
 
-import { ReportForm, REPORT_KINDS, type ReportKind } from '@/components/about/ReportForm';
+import { ReportForm } from '@/components/about/ReportForm';
+import { reportKind } from '@/components/about/reportKinds';
 import { getI18n } from '@/i18n/server';
 import { titled } from '@/lib/metadata';
 
@@ -18,12 +19,12 @@ export default async function ReportPage({
 }) {
   const { t } = await getI18n();
   const { kind } = await searchParams;
-  const initial = REPORT_KINDS.find((entry): entry is ReportKind => entry === kind) ?? 'opt_out';
+  const initial = reportKind(kind);
   return (
     <div className="np-page np-stack">
       <Link href="/about/measurements" variant="quiet" className={styles.back}>
         <ArrowLeft aria-hidden="true" size={14} />
-        {t('report.back')}
+        <span>{t('report.back')}</span>
       </Link>
       <PageHeader title={t('report.title')} description={t('report.description')} />
       <ReportForm initialKind={initial} />
