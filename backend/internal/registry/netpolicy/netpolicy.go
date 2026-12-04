@@ -268,7 +268,10 @@ func NormalizeEntry(kind, value string) (string, error) {
 		// Dots are trimmed again after "*.", so that the stored value is
 		// already in this form ("*..a.org" is "a.org", not ".a.org").
 		v := strings.Trim(strings.TrimPrefix(strings.Trim(strings.ToLower(value), "."), "*."), ".")
-		if v == "" || strings.ContainsAny(v, " /:@*") {
+		// Whitespace and control characters inside the value are refused:
+		// trimmed off by the next normalization, they would turn a stored
+		// value into a different one ("..org" into "org").
+		if v == "" || strings.ContainsAny(v, " /:@*") || strings.ContainsFunc(v, func(r rune) bool { return r <= 0x20 || r == 0x7f }) {
 			return "", fmt.Errorf("%q is not a hostname", value)
 		}
 		if _, err := netip.ParseAddr(v); err == nil {
