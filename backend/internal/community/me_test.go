@@ -481,6 +481,10 @@ func TestNodeControl(t *testing.T) {
 	w.exec(`INSERT INTO measurement_jobs (id, node_id, target_id, measurement_type, not_after) VALUES ($1::uuid, $2::uuid, $3::uuid, 'ping', now() + interval '1 hour')`,
 		newID(), id, target)
 	w.exec(`INSERT INTO node_contributions (node_id, owner_user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT (node_id) DO NOTHING`, id, alice)
+	w.exec(`INSERT INTO node_trust_state (node_id, evaluated_at, score) VALUES ($1::uuid, now(), 0.8) ON CONFLICT (node_id) DO NOTHING`, id)
+	w.exec(`INSERT INTO node_trust_scores (id, node_id, score, level) VALUES ($1::uuid, $2::uuid, 0.8, 'trusted')`, newID(), id)
+	w.exec(`INSERT INTO node_uptime_daily (node_id, day, slots_expected, slots_up, heartbeats, heartbeats_late, interruptions)
+		VALUES ($1::uuid, current_date, 288, 280, 280, 0, 1) ON CONFLICT DO NOTHING`, id)
 	w.call("DELETE", path, nil, asUser(alice)).want(204)
 	for what, sql := range map[string]string{
 		"personal fields": `SELECT count(*) FROM nodes WHERE id = $1::uuid AND (ipv4 IS NOT NULL OR ipv6 IS NOT NULL OR prefix_v4 IS NOT NULL
@@ -490,6 +494,9 @@ func TestNodeControl(t *testing.T) {
 		"location history":    `SELECT count(*) FROM node_locations WHERE node_id = $1::uuid`,
 		"contributions":       `SELECT count(*) FROM node_contributions WHERE node_id = $1::uuid`,
 		"claims":              `SELECT count(*) FROM node_claims WHERE node_id = $1::uuid`,
+		"trust state":         `SELECT count(*) FROM node_trust_state WHERE node_id = $1::uuid`,
+		"trust history":       `SELECT count(*) FROM node_trust_scores WHERE node_id = $1::uuid`,
+		"daily uptime":        `SELECT count(*) FROM node_uptime_daily WHERE node_id = $1::uuid`,
 		"active assignments":  `SELECT count(*) FROM measurement_assignments WHERE node_id = $1::uuid AND active`,
 		"open jobs":           `SELECT count(*) FROM measurement_jobs WHERE node_id = $1::uuid AND status IN ('queued', 'leased')`,
 		"events but the last": `SELECT count(*) FROM node_events WHERE node_id = $1::uuid AND NOT (kind = 'status_change' AND details->>'to' = 'retired')`,

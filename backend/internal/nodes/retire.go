@@ -74,11 +74,14 @@ func ClearPersonalRetiredBefore(ctx context.Context, q platform.Querier, cutoff,
 }
 
 // DeleteHistory deletes the history of a node its owner deleted (step 4):
-// address and location history, claim codes, contribution facts, and every
-// node event. The caller writes the final "retired" event afterwards.
-// node_trust_scores is left to the trust engine.
+// address and location history, claim codes, contribution facts, daily
+// uptime, trust state and trust history, and every node event. The trust
+// engine and the community recompute skip retired nodes, so nothing comes
+// back. The caller writes the final "retired" event afterwards. Measurements
+// in ClickHouse stay; they carry the node ID, no address.
 func DeleteHistory(ctx context.Context, q platform.Querier, id uuid.UUID) error {
-	for _, table := range []string{"node_networks", "node_locations", "node_claims", "node_contributions", "node_events"} {
+	for _, table := range []string{"node_networks", "node_locations", "node_claims", "node_contributions", "node_uptime_daily",
+		"node_trust_state", "node_trust_scores", "node_events"} {
 		// The table names are constants of this function.
 		if _, err := q.Exec(ctx, `DELETE FROM `+table+` WHERE node_id = $1`, id); err != nil {
 			return fmt.Errorf("nodes: delete %s: %w", table, err)

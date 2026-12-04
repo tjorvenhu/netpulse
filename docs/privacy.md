@@ -314,7 +314,7 @@ or by an operator for an unclaimed node whose operator proved control.
 3. The personal fields of the `nodes` row are cleared: both addresses, both prefixes,
    coordinates, city, region, display name, tags, last metrics, capabilities, local limits.
 4. The history rows are deleted: `node_networks`, `node_locations`, `node_trust_scores`,
-   `node_trust_state`, `node_claims`, `node_contributions`. `node_events` rows are deleted except the final
+   `node_trust_state`, `node_claims`, `node_contributions`, `node_uptime_daily`. `node_events` rows are deleted except the final
    "retired" entry.
 5. The row itself stays with its ID, former name, country, ASN and network type. Past incidents
    and assignments refer to it, and old measurements need country and network to be readable.
@@ -330,10 +330,6 @@ Implemented for `DELETE /api/v1/me/contributor/nodes/{id}`: steps 1 to 4 run in 
 once, it does not wait for the next scheduler run. The final event is a `status_change` to
 `retired` with `personal_data: deleted`. Deviations and open points:
 
-- `node_trust_scores` and `node_trust_state` are not deleted in step 4 (`nodes.DeleteHistory`
-  leaves them to the trust engine). The trust engine keeps hourly score rows for 90 days and
-  level changes for 400 days (`trust.history_days`, `trust.level_change_days`), then deletes
-  them. It has no deletion for a single node.
 - Step 6 (ClickHouse) has no route or command. An operator runs the statements in
   `architecture/data-retention.md` by hand.
 - Region code and name are cleared with the city. The location code in the node name (for
