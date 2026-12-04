@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { toApiError } from '@netpulse/api-client';
 import { Banner, Button, Dialog, useToast } from '@netpulse/ui';
@@ -8,6 +8,7 @@ import { Banner, Button, Dialog, useToast } from '@netpulse/ui';
 import { useT } from '@/i18n/client';
 
 import styles from './ops.module.css';
+import { useOnChange } from './useOnChange';
 
 export type FieldErrors = Record<string, string>;
 
@@ -61,9 +62,9 @@ export function FormDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isOpen) setError(null);
-  }, [isOpen]);
+  useOnChange(isOpen, (open) => {
+    if (open) setError(null);
+  });
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();

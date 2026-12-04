@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { toApiError } from '@netpulse/api-client';
 import { ConfirmDialog, Textarea, useToast, type ConfirmTone } from '@netpulse/ui';
 
 import { useT } from '@/i18n/client';
+
+import { useOnChange } from './useOnChange';
 
 export interface ReasonField {
   label: string;
@@ -55,12 +57,12 @@ export function ActionDialog({
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
+  useOnChange(isOpen, (open) => {
+    if (!open) return;
     setText('');
     setError(null);
     setFieldError(null);
-  }, [isOpen]);
+  });
 
   const confirm = async () => {
     setError(null);
