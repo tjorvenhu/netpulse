@@ -217,6 +217,43 @@ func TestAudienceAndUserAgent(t *testing.T) {
 	}
 }
 
+// The built-in node of the server stack connects to http://server:8081 and
+// signs its proofs for the public agent host.
+func TestControllerAudience(t *testing.T) {
+	cases := map[string]string{
+		"https://Agents.Example.org":       "agents.example.org",
+		"https://agents.example.org/":      "agents.example.org",
+		"https://agents.example.org:443":   "agents.example.org",
+		"https://agents.example.org:8443":  "agents.example.org:8443",
+		"http://agents.example.org:80":     "agents.example.org",
+		"agents.example.org":               "agents.example.org",
+		"agents.example.org:8443":          "agents.example.org:8443",
+		"https://[2001:db8::1]:8443":       "[2001:db8::1]:8443",
+		"https://agents.example.org:443//": "agents.example.org",
+	}
+	for in, want := range cases {
+		c, err := Load(Input{File: writeFile(t, ""), Environ: []string{
+			"NETPULSE_CONTROLLER=http://server:8081", "NETPULSE_ALLOW_INSECURE_CONTROLLER=1", "NETPULSE_CONTROLLER_AUDIENCE=" + in,
+		}})
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if got := c.Audience(); got != want {
+			t.Errorf("audience %s = %q, want %q", in, got, want)
+		}
+		if c.Controller.Host != "server:8081" {
+			t.Errorf("the audience changed the controller URL: %s", c.Controller)
+		}
+	}
+	for _, bad := range []string{"ftp://agents.example.org", "https://agents.example.org/agent", "https://u:p@agents.example.org",
+		"https://agents.example.org?x=1", "https://", "://"} {
+		if _, err := Load(Input{File: writeFile(t, ""), Environ: []string{"NETPULSE_CONTROLLER_AUDIENCE=" + bad}}); err == nil {
+			t.Errorf("audience %q was accepted", bad)
+		}
+	}
+}
+
 func TestInvalidValues(t *testing.T) {
 	cases := []string{
 		"NETPULSE_CONTROLLER=http://np.example.org", // http without the override

@@ -70,7 +70,8 @@ file.
 | Key | Default | Meaning |
 |---|---|---|
 | `NETPULSE_CONTROLLER` | none, required | Base URL of the controller. Must be `https`. |
-| `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests only: token and plans travel in the clear. |
+| `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests, and for the node built into the server stack, which reaches the server on a network of their own (`docs/operations/deployment.md`). Token and plans travel in the clear. |
+| `NETPULSE_CONTROLLER_AUDIENCE` | host of `NETPULSE_CONTROLLER` | The controller host the enrollment and key rotation proofs are signed for: a URL (`https://agents.example.org`) or a host with an optional port. Only for an agent that reaches the controller under another address than the controller's public agent URL, like the built-in node of the server stack (`http://server:8081`). The controller accepts proofs for its public agent host only. |
 | `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. Not needed after the first enrollment: the agent logs a reminder to remove it. |
 | `NETPULSE_ENROLLMENT_TOKEN_FILE` | empty | File with the token on its first line, instead of `NETPULSE_ENROLLMENT_TOKEN` (not both). The agent deletes the file after the first enrollment, so put it where the agent may write, such as the state directory. A missing file means no token. The install script uses `/var/lib/netpulse/enrollment-token`, mode 0600, `install.ps1` uses `%ProgramData%\NetPulse\state\enrollment-token`. |
 | `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\NetPulse\state`) | Node key, state, plan cache, result queue. |
