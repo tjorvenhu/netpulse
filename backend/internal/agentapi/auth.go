@@ -35,8 +35,10 @@ var (
 // authNode is the node a signed request was authenticated as, with the fields
 // of its row that handlers need before they open their own transaction.
 type authNode struct {
-	ID            uuid.UUID
-	IdentityID    uuid.UUID
+	ID         uuid.UUID
+	IdentityID uuid.UUID
+	// IdentityKey is the key that signed this request.
+	IdentityKey   ed25519.PublicKey
 	Name          string
 	Status        string
 	TrustLevel    string
@@ -46,6 +48,7 @@ type authNode struct {
 	// Of this request.
 	ClientIP    netip.Addr
 	TimestampMs int64
+	Nonce       string
 	Protocol    int
 }
 
@@ -106,20 +109,38 @@ func (a *API) signed(next signedHandler) http.HandlerFunc {
 			a.writeError(w, http.StatusUnauthorized, CodeUnknownNode, "node is not registered with this controller", 0)
 			return
 		}
-		if n.Status == string(protocol.NodeRevoked) || n.Status == string(protocol.NodeRetired) || len(keys) == 0 {
+		active := 0
+		for _, k := range keys {
+			if !k.replaced {
+				active++
+			}
+		}
+		if n.Status == string(protocol.NodeRevoked) || n.Status == string(protocol.NodeRetired) || active == 0 {
 			a.writeError(w, http.StatusForbidden, CodeRevoked, "the identity of this node was revoked", 0)
 			return
 		}
 		msg := protocol.RequestSigningMessage(r.Method, r.URL.RequestURI(), nodeID.String(), ts, nonce, raw)
-		verified := false
+		verified, replaced := false, false
 		for _, k := range keys {
-			if protocol.Verify(k.pub, msg, signature) == nil {
-				n.IdentityID = k.id
-				verified = true
-				break
+			if protocol.Verify(k.pub, msg, signature) != nil {
+				continue
 			}
+			if k.replaced {
+				replaced = true
+				continue
+			}
+			n.IdentityID, n.IdentityKey = k.id, k.pub
+			verified = true
+			break
 		}
 		if !verified {
+			if replaced {
+				// Not revoked: the node has a newer key. An agent that
+				// lost the answer to its rotation learns that it must
+				// switch to the key it rotated to.
+				a.writeError(w, http.StatusUnauthorized, CodeKeyReplaced, "this key was replaced by a key rotation, sign with the new key", 0)
+				return
+			}
 			a.writeError(w, http.StatusUnauthorized, CodeBadSignature, "signature does not verify", 0)
 			return
 		}
@@ -139,6 +160,7 @@ func (a *API) signed(next signedHandler) http.HandlerFunc {
 		}
 		n.ClientIP = platform.ClientIP(r, a.cfg.TrustedProxies)
 		n.TimestampMs = ts
+		n.Nonce = nonce
 		n.Protocol = version
 		next(w, r, n, body)
 	}
@@ -207,16 +229,30 @@ func decodeBody(raw []byte, encoding string, limit int64) ([]byte, error) {
 type identityKey struct {
 	id  uuid.UUID
 	pub ed25519.PublicKey
+	// replaced marks a key a rotation replaced. It is never accepted; a
+	// request signed with it is answered with CodeKeyReplaced.
+	replaced bool
 }
 
-// loadNode returns the node and its identities that are not revoked. A nil
-// node means the ID is unknown.
+// maxReplacedKeys bounds the replaced keys looked at per request: the most
+// recent ones are those an agent may still hold after a lost answer.
+const maxReplacedKeys = 2
+
+// loadNode returns the node, its identities that are not revoked and its most
+// recently replaced ones. A nil node means the ID is unknown.
 func (a *API) loadNode(ctx context.Context, id uuid.UUID) (*authNode, []identityKey, error) {
 	rows, err := a.d.Pool.Query(ctx, `
-		SELECT n.name, n.status, n.trust_level, n.ipv4, n.ipv6, n.clock_offset_ms, i.id, i.public_key
+		SELECT n.name, n.status, n.trust_level, n.ipv4, n.ipv6, n.clock_offset_ms, i.id, i.public_key, i.replaced
 		FROM nodes n
-		LEFT JOIN node_identities i ON i.node_id = n.id AND i.revoked_at IS NULL
-		WHERE n.id = $1`, id)
+		LEFT JOIN LATERAL (
+			SELECT id, public_key, false AS replaced FROM node_identities
+			WHERE node_id = n.id AND revoked_at IS NULL
+			UNION ALL
+			(SELECT id, public_key, true FROM node_identities
+			 WHERE node_id = n.id AND replaced_by IS NOT NULL
+			 ORDER BY revoked_at DESC LIMIT $2)
+		) i ON true
+		WHERE n.id = $1`, id, maxReplacedKeys)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -227,14 +263,15 @@ func (a *API) loadNode(ctx context.Context, id uuid.UUID) (*authNode, []identity
 		node := authNode{ID: id}
 		var identityID *uuid.UUID
 		var pub []byte
-		if err := rows.Scan(&node.Name, &node.Status, &node.TrustLevel, &node.IPv4, &node.IPv6, &node.ClockOffsetMs, &identityID, &pub); err != nil {
+		var replaced *bool
+		if err := rows.Scan(&node.Name, &node.Status, &node.TrustLevel, &node.IPv4, &node.IPv6, &node.ClockOffsetMs, &identityID, &pub, &replaced); err != nil {
 			return nil, nil, err
 		}
 		if n == nil {
 			n = &node
 		}
 		if identityID != nil && len(pub) == ed25519.PublicKeySize {
-			keys = append(keys, identityKey{id: *identityID, pub: ed25519.PublicKey(pub)})
+			keys = append(keys, identityKey{id: *identityID, pub: ed25519.PublicKey(pub), replaced: replaced != nil && *replaced})
 		}
 	}
 	return n, keys, rows.Err()

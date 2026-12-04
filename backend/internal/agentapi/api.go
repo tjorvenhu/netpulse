@@ -43,6 +43,10 @@ const (
 	// CodeNoRelease is returned by the release endpoint when no release is
 	// offered to the node. Agents treat any 404 there as "nothing to update".
 	CodeNoRelease = "no_release"
+	// CodeKeyReplaced: the request is signed with a key that a rotation
+	// replaced. CodeKeyReused: the new key of a rotation is or was in use.
+	CodeKeyReplaced = protocol.CodeKeyReplaced
+	CodeKeyReused   = protocol.CodeKeyReused
 )
 
 // Reasons of protocol.RejectedResult.
@@ -224,14 +228,16 @@ func newAPIMetrics() apiMetrics {
 }
 
 // Mount registers the agent routes. It has the signature of platform.Mount.
+// Every answer is signed with the controller keys (signResponses).
 func (a *API) Mount(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+protocol.PathEnroll, a.handleEnroll)
-	mux.HandleFunc("POST "+protocol.PathHeartbeat, a.signed(a.handleHeartbeat))
-	mux.HandleFunc("GET "+protocol.PathPlan, a.signed(a.handlePlan))
-	mux.HandleFunc("POST "+protocol.PathResults, a.signed(a.handleResults))
-	mux.HandleFunc("GET "+protocol.PathControllerKey, a.signed(a.handleControllerKeys))
-	mux.HandleFunc("POST "+protocol.PathDeregister, a.signed(a.handleDeregister))
-	mux.HandleFunc("GET "+protocol.PathRelease, a.signed(a.handleRelease))
+	mux.HandleFunc("POST "+protocol.PathEnroll, a.signResponses(a.handleEnroll))
+	mux.HandleFunc("POST "+protocol.PathHeartbeat, a.signResponses(a.signed(a.handleHeartbeat)))
+	mux.HandleFunc("GET "+protocol.PathPlan, a.signResponses(a.signed(a.handlePlan)))
+	mux.HandleFunc("POST "+protocol.PathResults, a.signResponses(a.signed(a.handleResults)))
+	mux.HandleFunc("GET "+protocol.PathControllerKey, a.signResponses(a.signed(a.handleControllerKeys)))
+	mux.HandleFunc("POST "+protocol.PathDeregister, a.signResponses(a.signed(a.handleDeregister)))
+	mux.HandleFunc("GET "+protocol.PathRelease, a.signResponses(a.signed(a.handleRelease)))
+	mux.HandleFunc("POST "+protocol.PathRotateKey, a.signResponses(a.signed(a.handleRotateKey)))
 }
 
 // Run does the background work of the API until ctx ends: flushing node
