@@ -130,6 +130,7 @@ type Dimension struct {
 	Type      string `json:"type,omitempty"`       // measurement type, empty for pooled scopes
 	IPVersion int    `json:"ip_version,omitempty"` // 4 or 6
 	TargetID  string `json:"target_id,omitempty"`  // set when an observer-side scope is limited to one target
+	Ref       string `json:"ref,omitempty"`        // routing kind or status page event id for event anomalies
 }
 
 // String renders the dimension in a canonical order for the fingerprint.
@@ -137,6 +138,9 @@ func (d Dimension) String() string {
 	var parts []string
 	if d.IPVersion != 0 {
 		parts = append(parts, fmt.Sprintf("ip_version=%d", d.IPVersion))
+	}
+	if d.Ref != "" {
+		parts = append(parts, "ref="+d.Ref)
 	}
 	if d.TargetID != "" {
 		parts = append(parts, "target_id="+d.TargetID)
