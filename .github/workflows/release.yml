@@ -26,6 +26,9 @@ permissions:
 jobs:
   binaries:
     runs-on: ubuntu-24.04
+    # The release signing key is a secret of this environment. Required
+    # reviewers on it decide who may let a build be signed.
+    environment: release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
