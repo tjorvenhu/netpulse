@@ -1,0 +1,618 @@
+# Deployment
+
+How to run a NetPulse installation on one server: with Docker Compose, or with Coolify and
+Dockerfiles, behind a reverse proxy of your choice.
+
+State of the pieces when this was written:
+
+| Piece | State |
+|---|---|
+| `backend/Dockerfile`, `infrastructure/docker/compose.yml` (server and stores), `.env.example` | exist in the controller core workstream |
+| Dockerfiles for `apps/web` and `apps/admin`, and their services in the Compose file | not there yet. Expected from integration. The settings they need are described below |
+| Agent image and install script | not there yet. See `../community/contributing-a-node.md` |
+
+Where this document and the files disagree, the files are right. `.env.example` is the
+authoritative list of variables.
+
+The reverse proxy examples were written from the documentation of each proxy. The HAProxy
+example passed `haproxy -c` (version 3.2) and the Caddy example passed `caddy validate`
+(image `caddy:2-alpine`). That checks syntax only. None of the examples was run against a
+NetPulse stack, and the Traefik labels were not loaded into a Traefik instance. Run the three
+checks in "Verify the proxy" after setting one up.
+
+## What runs
+
+| Service | Image | Port inside | State on disk | Public |
+|---|---|---|---|---|
+| `server` | built from `backend/Dockerfile` | 8080 | none | through the proxy only |
+| `web` | built from `apps/web` (Next.js, standalone output) | 3000 | none | through the proxy only |
+| `admin` | built from `apps/admin` | 3001 | none | through the proxy only, ideally restricted |
+| `postgres` | `postgres:18-alpine` | 5432 | volume `pgdata` at `/var/lib/postgresql` | never |
+| `clickhouse` | `clickhouse/clickhouse-server:26.8-alpine` | 9000 native, 8123 HTTP | volume `chdata` at `/var/lib/clickhouse` | never |
+| `nats` | `nats:2.15-alpine` with JetStream | 4222, monitoring 8222 | volume `natsdata` at `/data` | never |
+
+The server is one binary. Which parts run in a process is set with `NETPULSE_ROLES`. On one
+server leave it at `all`.
+
+## Requirements
+
+All numbers in this section are estimates. Nobody has measured a NetPulse installation under
+load yet (`../architecture/scalability.md`, planned load tests). Treat them as a starting point
+and watch the real usage.
+
+| Network size | CPU | Memory | Disk | Note |
+|---|---|---|---|---|
+| Trial, up to about 10 nodes | 2 cores | 4 GB | 40 GB SSD | everything on one host |
+| Up to about 100 nodes | 4 cores | 8 GB | 100 GB SSD | everything on one host |
+| Up to about 1,000 nodes | 8 cores or more | 32 GB or more | 500 GB SSD or more | split roles and stores over hosts, see `../architecture/scalability.md` |
+
+- ClickHouse uses most of the memory and disk. The storage formulas are in
+  `../architecture/data-retention.md`.
+- Disk for NATS: the result stream is limited to 2 GiB by default
+  (`NETPULSE_RESULTS_STREAM_MAX_MB`).
+- Software: Docker with the Compose plugin, or Coolify. A reverse proxy that terminates TLS.
+- The clock of the server must be synchronized. Agent requests more than 90 seconds off are
+  rejected.
+- Outbound access from the server: HTTPS to the data sources that are enabled, and a WebSocket
+  to RIS Live when the `routing` role runs.
+- DNS names and certificates for the public hosts.
+
+## Domains
+
+The server answers on one port for three audiences. The applications answer on their own
+ports.
+
+| Path | Goes to | Audience |
+|---|---|---|
+| `/agent/v1/*` | `server:8080` | agents |
+| `/api/v1/*` | `server:8080` | the website, API users |
+| `/api/admin/v1/*` | `server:8080` | the operations center |
+| `/healthz`, `/readyz`, `/metrics` | `server:8080` | monitoring. Do not route them publicly |
+| everything else on the public host | `web:3000` | visitors |
+| everything else on the admin host | `admin:3001` | staff |
+
+Both applications forward `/api/*` to the server themselves
+(`NETPULSE_API_INTERNAL_URL`). A proxy can therefore send a whole host to an application and
+it works. Routing `/api/*` straight to the server is better: event streams then do not pass
+through Node.js.
+
+### Four hosts
+
+| Host (example) | Variable | Proxy rule |
+|---|---|---|
+| `netpulse.example.org` | `NETPULSE_PUBLIC_URL` | `/api/v1/` to `server`, the rest to `web` |
+| `admin.netpulse.example.org` | `NETPULSE_ADMIN_URL` | `/api/` to `server`, the rest to `admin` |
+| `api.netpulse.example.org` | `NETPULSE_API_URL` | `/api/v1/` to `server`. Nothing else |
+| `agents.netpulse.example.org` | `NETPULSE_AGENT_URL` | `/agent/` to `server`. Nothing else |
+
+This is the recommended layout. Agents get their own host, so that it can move to another
+address later without touching the website, and so that the admin API is not reachable through
+it.
+
+### One host
+
+| Host | Variables | Proxy rule |
+|---|---|---|
+| `netpulse.example.org` | `NETPULSE_PUBLIC_URL`, `NETPULSE_AGENT_URL` and `NETPULSE_API_URL` all set to it | `/agent/` and `/api/v1/` to `server`, the rest to `web` |
+
+The operations center still needs an origin of its own: a second host name, or the same name on
+another port that only staff can reach. Serving it under a path of the public host would need a
+build of the admin application with a path prefix, which is not provided.
+
+Two rules that hold in every layout:
+
+1. **`NETPULSE_AGENT_URL` is permanent.** Its host name is part of what an agent signs when it
+   enrolls, and every installed agent has it in its configuration. Choose it once.
+2. **Never rewrite agent requests.** The agent signs method, path, query and the body as sent.
+   A proxy that strips a prefix, changes the path, or decompresses and recompresses the body
+   breaks every request. Forward `/agent/` unchanged.
+
+## Environment variables
+
+`.env.example` in the repository root documents every variable of the server with its default.
+The table lists them by purpose. Values are set in `.env` for Compose and in the service
+settings for Coolify. Never commit a filled `.env`.
+
+### Required
+
+| Variable | Meaning |
+|---|---|
+| `NETPULSE_PUBLIC_URL` | origin of the public website. Claim links point here |
+| `NETPULSE_AGENT_URL` | origin agents connect to. See the rules above |
+| `NETPULSE_SECRET_KEY` | 32 random bytes in base64: `openssl rand -base64 32`. Seals secrets in the database, among them the key that signs plans. Keep a copy outside the server. With another key the server does not start |
+| `POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD` | Compose only: passwords of the two databases. Letters and digits, because they become part of URLs: `openssl rand -hex 24` |
+| `NETPULSE_DATABASE_URL`, `NETPULSE_CLICKHOUSE_URL`, `NETPULSE_NATS_URL` | required when the server runs outside the Compose stack. Inside it they are built from the passwords |
+
+### Identity
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETPULSE_BRAND_NAME` | `NetPulse` | name in the interface, in mails and in the agent |
+| `NETPULSE_ADMIN_URL` | empty | origin of the operations center. Needed for the origin check of admin requests |
+| `NETPULSE_API_URL` | the public URL | public base of the API |
+| `NETPULSE_AGENT_IMAGE`, `NETPULSE_REPOSITORY_URL` | empty | shown in install instructions |
+
+### Server
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETPULSE_LISTEN` | `:8080` | listen address inside the container |
+| `NETPULSE_HTTP_BIND` | `127.0.0.1:8080` | Compose only: address on the host |
+| `NETPULSE_ROLES` | `all` | `api`, `scheduler`, `ingest`, `intelligence`, `routing`, `discovery`, `notify` |
+| `NETPULSE_TRUSTED_PROXIES` | empty | networks of the reverse proxies. See "Client address" |
+| `NETPULSE_PUBLIC_ENROLLMENT` | `false` | whether nodes may enroll without a token. The runtime setting `enrollment.public_enabled` overrides it |
+| `NETPULSE_DEMO_MODE` | `false` | allows labelled demo data. Never in production |
+| `NETPULSE_DB_MAX_CONNS` | `20` | PostgreSQL pool size per process |
+| `NETPULSE_NATS_PREFIX` | empty | when several installations share one NATS server |
+
+### Observability
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETPULSE_LOG_LEVEL` | `info` | logs are JSON lines on standard output |
+| `NETPULSE_METRICS_TOKEN` | empty | bearer token for `/metrics` from outside loopback and proxy networks |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP over HTTP endpoint for traces. Empty switches tracing off |
+
+### Tuning
+
+Enrollment limits (`NETPULSE_ENROLL_*`), node state (`NETPULSE_NODE_*`) and the result pipeline
+(`NETPULSE_INGEST_*`, `NETPULSE_RESULTS_STREAM_MAX_MB`) have working defaults. They are
+explained in `.env.example`. Do not change them before `monitoring.md` gives a reason.
+
+### Applications
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETPULSE_API_INTERNAL_URL` | `http://127.0.0.1:8080` | where the application server reaches the API. In a container setup: `http://server:8080`. Read at build time and at run time |
+| `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME` | | same values as for the server |
+| `NETPULSE_DEFAULT_LOCALE` | `en` | `en` or `de` |
+| `NEXT_PUBLIC_NETPULSE_DEMO` | unset | `1` builds an application that shows fixtures and labels them. Build time only. Never in production |
+
+## Docker Compose on one server
+
+1. Install Docker with the Compose plugin. Clone the repository.
+
+2. Create the configuration.
+
+   ```bash
+   cp .env.example .env
+   chmod 600 .env
+   ```
+
+   Fill in `NETPULSE_PUBLIC_URL`, `NETPULSE_AGENT_URL`, `NETPULSE_ADMIN_URL`, and generate the
+   three secrets:
+
+   ```bash
+   openssl rand -base64 32   # NETPULSE_SECRET_KEY
+   openssl rand -hex 24      # POSTGRES_PASSWORD
+   openssl rand -hex 24      # CLICKHOUSE_PASSWORD
+   ```
+
+   Store `NETPULSE_SECRET_KEY` in a password manager now. It is not part of any backup.
+
+3. Add the ClickHouse backup disk, so that `scripts/backup.sh` works. The steps are in
+   `backup-restore.md`. Doing it now avoids a restart later.
+
+4. Start the stack from the repository root.
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker/compose.yml up -d --build
+   ```
+
+   The project is called `netpulse`. Only the server is published, on `127.0.0.1:8080`. The
+   stores have no host ports.
+
+5. Wait until the server is ready.
+
+   ```bash
+   curl -s http://127.0.0.1:8080/readyz
+   ```
+
+   The answer is JSON with a status and one entry per check. Status code 503 means not ready.
+   On the first start the server applies all migrations to both databases before it listens.
+
+6. Put the reverse proxy in front (next section) and set `NETPULSE_TRUSTED_PROXIES` to its
+   network. Restart the server after changing `.env`:
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker/compose.yml up -d
+   ```
+
+7. Create the first administrator ("First start").
+
+8. Set up backups and test one restore (`backup-restore.md`). Connect monitoring
+   (`monitoring.md`). Go through the checklist in `../security/security-concept.md`.
+
+The development file `infrastructure/docker/compose.dev.yml` is something else: it starts only
+the stores, on fixed host ports with fixed development passwords. Never use it for a public
+installation.
+
+## Reverse proxy
+
+Requirements, whatever the proxy:
+
+| Requirement | Why |
+|---|---|
+| TLS for every public host, HTTP redirected to HTTPS | the session cookie is `Secure`, and agents refuse plain HTTP |
+| `/agent/` forwarded unchanged | request signatures |
+| Request bodies up to 4 MiB on `/agent/v1/results` | result batches |
+| No buffering of responses with `Content-Type: text/event-stream` | `GET /api/v1/stream` and `GET /api/admin/v1/stream` are server-sent events |
+| No idle timeout shorter than the heartbeat of the stream | the stream sends a `heartbeat` event regularly. A proxy that cuts connections after a few seconds of silence breaks it |
+| `text/event-stream` excluded from compression, or compression that flushes per event | a compressor that waits for a full buffer delays events |
+| Compression for everything else done by the proxy | the applications do not compress |
+| `X-Forwarded-For` set by the proxy, and the proxy's network named in `NETPULSE_TRUSTED_PROXIES` | rate limits and node addresses need the real client address |
+
+### Client address
+
+The server learns the public address of a node from the connection. Behind a proxy that is the
+proxy's address, unless the server believes `X-Forwarded-For`. It believes the header only when
+the direct peer is inside `NETPULSE_TRUSTED_PROXIES`.
+
+| Setting | Effect |
+|---|---|
+| empty, behind a proxy | every node and every visitor appears to come from the proxy. All nodes share one enrollment limit, and all nodes get the proxy's location |
+| the proxy's network, for example `172.18.0.0/16` | correct |
+| too wide, for example `0.0.0.0/0` | anyone can claim any address with a header. Rate limits and node locations can be faked |
+
+Find the network of a Docker based proxy with `docker network inspect <network>` and use the
+subnet shown there. If another proxy or a load balancer sits in front of yours, your proxy must
+in turn be told to trust that one, otherwise it overwrites the header with the load balancer's
+address.
+
+### Traefik
+
+Labels for the Compose services, for Traefik v3 with the Docker provider. `websecure` is the
+HTTPS entry point and `le` the certificate resolver of your Traefik. Replace both names with
+yours.
+
+```yaml
+services:
+  server:
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.np-server.loadbalancer.server.port=8080
+      # agents
+      - traefik.http.routers.np-agents.rule=Host(`agents.netpulse.example.org`) && PathPrefix(`/agent/`)
+      - traefik.http.routers.np-agents.entrypoints=websecure
+      - traefik.http.routers.np-agents.tls.certresolver=le
+      - traefik.http.routers.np-agents.service=np-server
+      # public API on its own host
+      - traefik.http.routers.np-api.rule=Host(`api.netpulse.example.org`) && PathPrefix(`/api/v1/`)
+      - traefik.http.routers.np-api.entrypoints=websecure
+      - traefik.http.routers.np-api.tls.certresolver=le
+      - traefik.http.routers.np-api.service=np-server
+      # API of the website, straight to the server
+      - traefik.http.routers.np-web-api.rule=Host(`netpulse.example.org`) && PathPrefix(`/api/v1/`)
+      - traefik.http.routers.np-web-api.entrypoints=websecure
+      - traefik.http.routers.np-web-api.tls.certresolver=le
+      - traefik.http.routers.np-web-api.service=np-server
+      # API of the operations center
+      - traefik.http.routers.np-admin-api.rule=Host(`admin.netpulse.example.org`) && PathPrefix(`/api/`)
+      - traefik.http.routers.np-admin-api.entrypoints=websecure
+      - traefik.http.routers.np-admin-api.tls.certresolver=le
+      - traefik.http.routers.np-admin-api.service=np-server
+
+  web:
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.np-web.loadbalancer.server.port=3000
+      - traefik.http.routers.np-web.rule=Host(`netpulse.example.org`)
+      - traefik.http.routers.np-web.entrypoints=websecure
+      - traefik.http.routers.np-web.tls.certresolver=le
+      - traefik.http.routers.np-web.service=np-web
+
+  admin:
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.np-admin.loadbalancer.server.port=3001
+      - traefik.http.routers.np-admin.rule=Host(`admin.netpulse.example.org`)
+      - traefik.http.routers.np-admin.entrypoints=websecure
+      - traefik.http.routers.np-admin.tls.certresolver=le
+      - traefik.http.routers.np-admin.service=np-admin
+```
+
+Notes:
+
+- A rule with a path is longer than a rule with a host only, and Traefik gives longer rules
+  priority by default. `/api/v1/` on the public host therefore goes to the server and the rest
+  to `web`.
+- The services must share a Docker network with Traefik. With the server reached through
+  Traefik, remove the `ports` entry of the server or leave it on loopback.
+- Server-sent events: Traefik forwards streaming responses as they arrive. The default write
+  timeout of an entry point is 0, which means none. If you set
+  `respondingTimeouts.writeTimeout` on the entry point, it also limits how long a stream can
+  live.
+- If you add the `compress` middleware, set `excludedContentTypes=text/event-stream` on it.
+- If Traefik itself is behind a load balancer, set `forwardedHeaders.trustedIPs` on the entry
+  point to the load balancer's addresses.
+
+### HAProxy
+
+```haproxy
+defaults
+    mode http
+    option forwardfor
+    timeout connect 5s
+    timeout client  120s
+    timeout server  120s
+
+frontend web
+    bind :80
+    bind :443 ssl crt /etc/haproxy/certs/
+    http-request redirect scheme https unless { ssl_fc }
+
+    acl host_public hdr(host) -i netpulse.example.org
+    acl host_admin  hdr(host) -i admin.netpulse.example.org
+    acl host_api    hdr(host) -i api.netpulse.example.org
+    acl host_agents hdr(host) -i agents.netpulse.example.org
+    acl path_agent  path_beg /agent/
+    acl path_api_v1 path_beg /api/v1/
+    acl path_api    path_beg /api/
+
+    use_backend np_server if host_agents path_agent
+    use_backend np_server if host_api path_api_v1
+    use_backend np_server if host_public path_api_v1
+    use_backend np_server if host_admin path_api
+    use_backend np_web    if host_public
+    use_backend np_admin  if host_admin
+    default_backend np_reject
+
+backend np_server
+    server s1 127.0.0.1:8080 check
+
+backend np_web
+    server w1 127.0.0.1:3000 check
+
+backend np_admin
+    server a1 127.0.0.1:3001 check
+
+backend np_reject
+    http-request deny deny_status 404
+```
+
+Notes:
+
+- A server-sent event stream is an ordinary HTTP response for HAProxy. `timeout server` is the
+  longest silence from the server it accepts, and `timeout client` the longest silence toward
+  the client. Both must be longer than the interval of the stream's heartbeat events.
+  `timeout tunnel` does not apply: it is for upgraded connections such as WebSocket.
+- `option forwardfor` adds `X-Forwarded-For`. Set `NETPULSE_TRUSTED_PROXIES` to the address
+  HAProxy connects from: `127.0.0.1` when it runs on the same host as in this example.
+- Whether a given HAProxy setup needs a setting against response buffering was not verified
+  here. Use the stream check below. If compression is enabled, exclude `text/event-stream` by
+  listing only the types you want in `compression type`.
+- The health check of the example is a TCP check. For an HTTP check use `option httpchk GET
+  /readyz` in the server backend.
+
+### Caddy
+
+```caddyfile
+{
+    servers {
+        # Only when Caddy itself is behind another proxy or load balancer:
+        # trusted_proxies static 203.0.113.10/32
+    }
+}
+
+netpulse.example.org {
+    encode zstd gzip
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}
+
+admin.netpulse.example.org {
+    encode zstd gzip
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3001
+    }
+}
+
+api.netpulse.example.org {
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        respond 404
+    }
+}
+
+agents.netpulse.example.org {
+    handle /agent/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        respond 404
+    }
+}
+```
+
+Notes:
+
+- Caddy obtains certificates by itself and redirects HTTP to HTTPS.
+- `reverse_proxy` sets `X-Forwarded-For`. Responses with `Content-Type: text/event-stream` are
+  flushed immediately without any setting, and the proxy has no read or write timeout toward
+  the backend by default. `flush_interval -1` forces immediate flushing if a setup needs it.
+- `handle` does not change the path. Do not use `handle_path` for `/agent/`: it strips the
+  prefix.
+- `encode` is left off for the agent and API hosts on purpose. On the hosts where it is on,
+  check the event stream with the command below.
+
+### Verify the proxy
+
+Run these three checks from outside after every proxy change.
+
+```bash
+# 1. Agents: the path arrives unchanged. Expect a JSON error with a code, not a proxy page.
+curl -si https://agents.netpulse.example.org/agent/v1/controller-keys | head -n 20
+
+# 2. Stream: events arrive one by one, not in a block after a long wait.
+curl -sN https://netpulse.example.org/api/v1/stream | head -n 10
+
+# 3. Client address: sign in to the operations center and open your own session list.
+#    It must show your address, not the proxy's.
+```
+
+## Coolify with Dockerfiles
+
+Coolify builds each service from its Dockerfile and puts its own Traefik in front. The
+statements about Coolify below come from its documentation. Names of fields can differ between
+Coolify versions. Check them in your interface.
+
+### Resources
+
+Create one project with these resources:
+
+| Resource | Type | Port | Domain | Persistent storage |
+|---|---|---|---|---|
+| PostgreSQL | database resource, version 18 | 5432 internal | none | provided by the database resource |
+| ClickHouse | database resource, version 26.8 | 9000 internal | none | provided by the database resource, plus the backup disk file (`backup-restore.md`) |
+| NATS | Docker image `nats:2.15-alpine`, command `-js -sd /data -m 8222` | 4222 internal | none | a volume at `/data` |
+| Server | Dockerfile. Base directory `/`, Dockerfile location `/backend/Dockerfile` | 8080 | agents host, API host | none |
+| Web | Dockerfile. Base directory `/`, Dockerfile of `apps/web` | 3000 | public host | none |
+| Admin | Dockerfile. Base directory `/`, Dockerfile of `apps/admin` | 3001 | admin host | none |
+
+All six must be on the same Docker network so that the server reaches the stores and the
+applications reach the server by container name. No store gets a domain or a public port.
+
+### Domains
+
+Add the domains on the domains page of each resource, one entry per host. An entry has an
+optional port. It selects the container port and does not publish anything on the server.
+Visitors still use 443.
+
+| Resource | Domain entries |
+|---|---|
+| Server | `https://agents.netpulse.example.org` with port 8080, `https://api.netpulse.example.org` with port 8080 |
+| Web | `https://netpulse.example.org` with port 3000 |
+| Admin | `https://admin.netpulse.example.org` with port 3001 |
+
+With this setup the whole agents host and API host go to the server, including `/api/admin/`
+and `/metrics`. `/metrics` answers 404 to outsiders unless they hold the token. To keep the
+admin API off these hosts, restrict the entries to a path (`/agent` and `/api/v1`), or add
+path rules through custom labels as in the Traefik example above. If you use the path of a
+domain entry, run check 1 of "Verify the proxy" afterwards: the path must reach the server
+unchanged, and a proxy that strips the prefix breaks agent signatures.
+
+The applications forward their own `/api/*` requests to the server through
+`NETPULSE_API_INTERNAL_URL`, so they need no extra rule.
+
+### Environment
+
+Set the variables of "Environment variables" on the server resource. Coolify marks each
+variable as available at build time, at run time or both.
+
+| Resource | Variables | When |
+|---|---|---|
+| Server | everything from `.env.example` except the Compose-only ones, plus `NETPULSE_DATABASE_URL`, `NETPULSE_CLICKHOUSE_URL`, `NETPULSE_NATS_URL` with the internal addresses Coolify shows for the stores | run time |
+| Web, Admin | `NETPULSE_API_INTERNAL_URL` | build time and run time |
+| Web, Admin | `NETPULSE_PUBLIC_URL`, `NETPULSE_ADMIN_URL`, `NETPULSE_API_URL`, `NETPULSE_BRAND_NAME`, `NETPULSE_DEFAULT_LOCALE` | run time |
+
+`NETPULSE_TRUSTED_PROXIES`: the subnet of the Docker network that Coolify's proxy shares with
+the server container. Find it on the host with `docker network ls` and
+`docker network inspect <network>`.
+
+### Health checks
+
+- Server: the image has no shell and no `curl`. It carries its own check in the Dockerfile
+  (`netpulse-server healthcheck`, which asks `/healthz`). A health check configured in the
+  Coolify interface replaces the one in the Dockerfile and runs `curl` or `wget` inside the
+  container, which this image does not have. Leave the interface check off for the server so
+  that the Dockerfile check is used.
+- Web: path `/healthz`, port 3000. Whether the interface check can be used depends on the
+  tools in the final image. Otherwise use a check in the Dockerfile as for the server.
+- Stores: the database resources bring their own checks. For NATS the monitoring port answers
+  at `/healthz` on 8222.
+
+### Deploys
+
+- The server applies migrations when it starts. A deploy of the server is therefore also a
+  schema upgrade. Take a backup first ("Upgrades").
+- Start order on the first deploy: stores, then the server, then the applications. The server
+  waits and retries while a store is not reachable yet.
+- Coolify can schedule backups of its database resources. Read `backup-restore.md` before
+  relying on that: the two databases must be backed up as a pair, and `NETPULSE_SECRET_KEY` is
+  in neither.
+
+## First start
+
+1. The server applies the migrations and creates its plan signing key. The key is sealed with
+   `NETPULSE_SECRET_KEY` and stored in PostgreSQL.
+
+2. The first administrator. When the users table is empty and a bootstrap address is
+   configured, the server creates a super administrator with that address and a random
+   one-time password. The password is written to the server log exactly once:
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker/compose.yml logs server | grep "first administrator"
+   ```
+
+   The name of the variable for the bootstrap address is fixed during integration and will be
+   in `.env.example`. In the auth package under construction it is the option
+   `BootstrapEmail`.
+
+3. Sign in at the admin URL with that address and password. The account must set a new
+   password and a second factor before the admin API opens. Store the recovery codes.
+
+4. Create a second super administrator for another person. One lost device must not lock the
+   installation.
+
+5. Remove the one-time password from wherever logs are kept, or accept that it is useless
+   after step 3.
+
+6. Review the seed targets under Targets, and approve what should be measured.
+
+7. Enroll the first node. With public enrollment off, create an enrollment token in the
+   operations center and use the command it shows. Check that the node appears, gets a name
+   and a location, and delivers results.
+
+8. Try the emergency stop once with that node (`../security/security-concept.md`).
+
+9. Only then consider `NETPULSE_PUBLIC_ENROLLMENT=true`.
+
+## Upgrades
+
+Migrations are forward only (ADR 0012). There is no downgrade. The way back from a failed
+upgrade is the backup.
+
+1. Read the release notes for manual steps.
+2. Take a backup: `scripts/backup.sh` (`backup-restore.md`).
+3. Fetch the new version and start it.
+
+   ```bash
+   git pull
+   docker compose --env-file .env -f infrastructure/docker/compose.yml up -d --build
+   ```
+
+4. The new server applies pending migrations before it listens. Watch the log for
+   `migrations applied` or an error that names the file.
+5. Check `/readyz`, then the operations center: nodes online, ingest lag, scheduler.
+6. If the server does not start: do not start the old image against the new schema. Fix the
+   cause, or restore the backup and start the old version.
+
+What agents do during an upgrade: nothing special. They keep measuring on their current plan
+for up to 6 hours, buffer results and deliver them when the controller is back. A short
+restart is invisible in the data.
+
+Upgrades of the stores (a new PostgreSQL or ClickHouse major version) are separate operations
+with their own procedures from those projects. Take a backup and test the restore on the new
+version first.
+
+## Health endpoints
+
+| Endpoint | Service | Meaning |
+|---|---|---|
+| `GET /healthz` | server | the process is up. Used by the container health check |
+| `GET /readyz` | server | JSON `{status, checks}`. 200 when PostgreSQL, ClickHouse and NATS are reachable and the migrations are applied. 503 otherwise |
+| `GET /metrics` | server | Prometheus format. Answers only to loopback, to the trusted proxy networks themselves, or with the bearer token. 404 for everyone else |
+| `GET /healthz` | web | the application server is up |
+| `GET /healthz` on port 8222 | nats | NATS monitoring. Internal only, it has no authentication |
+| `GET /ping` on port 8123 | clickhouse | ClickHouse HTTP interface |
+
+Details and alerts: `monitoring.md`.

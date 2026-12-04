@@ -52,15 +52,15 @@ set in the agent configuration before enrollment.
 
 | Topic | Design | Status |
 |---|---|---|
-| Password storage | argon2id. Parameters proposed: 64 MiB memory, 3 iterations, 4 lanes, 16 byte salt, 32 byte tag (the second recommended option of RFC 9106). Never below the OWASP minimum of 19 MiB, 2 iterations, 1 lane | contract names argon2id, parameters proposed |
+| Password storage | argon2id. Default of the auth package under construction: 19 MiB memory, 2 iterations, 1 lane, 16 byte salt, 32 byte tag, which is the OWASP minimum. Proposed for servers with memory to spare: 64 MiB, 3 iterations, 4 lanes (the second recommended option of RFC 9106). Password length 10 to 128 characters, no composition rules | contract names argon2id, parameters from code |
 | Second factor | TOTP (secret sealed in `users.totp_secret_enc`), passkeys (`webauthn_credentials`), recovery codes stored as hashes | contract |
 | Who must use one | `administrator` and `super_administrator`, enforced on every admin route. Offered to everyone | contract |
 | Sessions | random token in the cookie `np_session` (`HttpOnly`, `Secure`, `SameSite=Lax`). Only its SHA-256 is stored. Scopes `web` and `admin` are separate logins. `mfa_verified` is per session | contract |
-| Session lifetime | proposed: `web` 30 days, renewed on use. `admin` 12 hours absolute and 30 minutes idle | proposed |
-| Lockout | proposed: 10 failed logins lock the account for 15 minutes (`failed_logins`, `locked_until`). The answer for a wrong password and an unknown address is the same | columns in contract, numbers proposed |
+| Session lifetime | `web`: 14 days idle, 30 days absolute. `admin`: 1 hour idle, 12 hours absolute | defaults of the auth package under construction |
+| Lockout | 8 failed logins in a row lock the account for 15 minutes (`failed_logins`, `locked_until`). The answer for a wrong password and an unknown address is the same | columns in contract, numbers from code |
 | CSRF | every mutating request needs the header `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL | contract |
 | Email tokens | verification and reset tokens are random, single use, stored as hashes, with expiry. A password reset does not remove a second factor | columns in contract, rule proposed |
-| Bootstrap | the first super administrator is created at first start, see `../operations/deployment.md` | planned with the auth workstream |
+| Bootstrap | when the users table is empty and a bootstrap address is configured, the server creates the first super administrator with a random one-time password that is written to the log once. The account must set a new password and a second factor before the admin API opens. See `../operations/deployment.md` | auth package under construction |
 
 ### API keys
 
@@ -425,8 +425,9 @@ again where it is displayed.
 ## Rate limits
 
 Values marked "config" are defaults of the controller core at the time of writing and can be
-set with `NETPULSE_*` variables. Values marked "schema" are column defaults. The rest is
-proposed.
+set with `NETPULSE_*` variables. Values marked "code" are defaults in packages under
+construction, and the code is authoritative. Values marked "schema" are column defaults. The
+rest is proposed.
 
 | What | Limit | Key | Source |
 |---|---|---|---|
@@ -436,11 +437,11 @@ proposed.
 | New nodes by public enrollment | 500 per hour | whole platform | config |
 | Agent requests | token bucket sized to the heartbeat and upload intervals | node | code |
 | Results per upload | 2,000, and 4 MiB | request | contract |
-| Public API, anonymous | 60 requests per minute | source address | proposed |
+| Public API, anonymous | 120 requests per minute | source address | code |
 | Public API with key | 120 requests per minute | key | schema |
 | Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
 | Server-sent event streams | 5 at the same time | source address | proposed |
-| Login | 5 per minute per address, lockout after 10 failures per account | address, account | proposed |
+| Login | 10 per minute per address, lockout after 8 failures in a row per account | address, account | code |
 | Registration and password reset | 5 per hour | address | proposed |
 | Node claim | 10 attempts per hour | account | proposed |
 | Reports (`POST /reports`) | 5 per hour | address | proposed |
