@@ -184,22 +184,9 @@ func (a *API) rotateKey(w http.ResponseWriter, r *http.Request) error {
 	}
 	var created *auth.CreatedAPIKey
 	err = a.inTx(r.Context(), func(tx pgx.Tx) error {
-		old, err := svc.RevokeAPIKey(r.Context(), tx, id, nil)
-		if err != nil {
-			return err
-		}
-		in := auth.CreateAPIKeyInput{Name: old.Name, Scopes: old.Scopes, RateLimitPerMin: old.RateLimitPerMin}
-		if old.UserID != nil {
-			uid, err := uuid.Parse(*old.UserID)
-			if err != nil {
-				return err
-			}
-			in.UserID = &uid
-		}
-		if old.ExpiresAt != nil && old.ExpiresAt.After(a.d.Clock()) {
-			in.ExpiresAt = &old.ExpiresAt.Time
-		}
-		if created, err = svc.CreateAPIKey(r.Context(), tx, in); err != nil {
+		var old auth.APIKey
+		var err error
+		if created, old, err = svc.RotateAPIKeyIn(r.Context(), tx, id, nil); err != nil {
 			return err
 		}
 		d := keyDetails(created.APIKey)

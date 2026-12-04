@@ -220,20 +220,38 @@ func (s *Service) RevokeAPIKey(ctx context.Context, q Querier, id uuid.UUID, own
 func (s *Service) RotateAPIKey(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (*CreatedAPIKey, error) {
 	var created *CreatedAPIKey
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		old, err := s.RevokeAPIKey(ctx, tx, id, owner)
-		if err != nil {
-			return err
-		}
-		in := CreateAPIKeyInput{Name: old.Name, Scopes: old.Scopes, RateLimitPerMin: old.RateLimitPerMin}
-		if old.UserID != nil {
-			uid := uuid.MustParse(*old.UserID)
-			in.UserID = &uid
-		}
-		if old.ExpiresAt != nil && old.ExpiresAt.After(s.now()) {
-			in.ExpiresAt = &old.ExpiresAt.Time
-		}
-		created, err = s.CreateAPIKey(ctx, tx, in)
+		var err error
+		created, _, err = s.RotateAPIKeyIn(ctx, tx, id, owner)
 		return err
 	})
 	return created, err
+}
+
+// RotateAPIKeyIn is RotateAPIKey inside the caller's transaction, so the
+// audit row of the caller commits with it. It also returns the revoked key.
+//
+// A key that has expired is not rotated: its replacement would carry no
+// expiry and so outlive the limit the old key was given. The caller must roll
+// back on error, otherwise the old key stays revoked without a replacement.
+func (s *Service) RotateAPIKeyIn(ctx context.Context, q Querier, id uuid.UUID, owner *uuid.UUID) (*CreatedAPIKey, APIKey, error) {
+	old, err := s.RevokeAPIKey(ctx, q, id, owner)
+	if err != nil {
+		return nil, old, err
+	}
+	in := CreateAPIKeyInput{Name: old.Name, Scopes: old.Scopes, RateLimitPerMin: old.RateLimitPerMin}
+	if old.UserID != nil {
+		uid, err := uuid.Parse(*old.UserID)
+		if err != nil {
+			return nil, old, fmt.Errorf("auth: key owner: %w", err)
+		}
+		in.UserID = &uid
+	}
+	if old.ExpiresAt != nil {
+		if !old.ExpiresAt.After(s.now()) {
+			return nil, old, httpx.Conflict("The key has expired. Create a new key instead of rotating it.")
+		}
+		in.ExpiresAt = &old.ExpiresAt.Time
+	}
+	created, err := s.CreateAPIKey(ctx, q, in)
+	return created, old, err
 }

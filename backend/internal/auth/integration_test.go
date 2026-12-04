@@ -441,6 +441,14 @@ func TestAPIKeys(t *testing.T) {
 	if _, err := e.s.AuthenticateAPIKey(ctx, exp.Key); code(err) != "unauthenticated" {
 		t.Fatal("expired key works")
 	}
+	if _, err := e.s.RotateAPIKey(ctx, uuid.MustParse(exp.ID), &uid); code(err) != "conflict" {
+		t.Fatalf("rotating an expired key: %v", err)
+	}
+	var revokedAt *time.Time
+	e.pool.QueryRow(ctx, `SELECT revoked_at FROM api_keys WHERE id = $1`, exp.ID).Scan(&revokedAt)
+	if revokedAt != nil {
+		t.Fatal("a refused rotation must not revoke the key")
+	}
 	// Ownership on revoke, and the list.
 	if _, err := e.s.RevokeAPIKey(ctx, e.pool, uuid.MustParse(rotated.ID), &other); code(err) != "not_found" {
 		t.Fatal("a foreign key must not be revocable")

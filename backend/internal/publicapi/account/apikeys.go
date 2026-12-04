@@ -113,9 +113,6 @@ func (a *API) revokeKey(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
-// rotateKey does what auth.Service.RotateAPIKey does, with the same two
-// calls, but in a transaction of its own: RotateAPIKey opens one internally,
-// which the audit row could not join.
 func (a *API) rotateKey(w http.ResponseWriter, r *http.Request) error {
 	if err := a.keysReady(); err != nil {
 		return err
@@ -130,19 +127,9 @@ func (a *API) rotateKey(w http.ResponseWriter, r *http.Request) error {
 		if err := lockUser(r.Context(), tx, id.UserID); err != nil {
 			return err
 		}
-		old, err := a.d.Auth.RevokeAPIKey(r.Context(), tx, keyID, &id.UserID)
-		if err != nil {
-			return err
-		}
-		in := auth.CreateAPIKeyInput{UserID: &id.UserID, Name: old.Name, Scopes: old.Scopes, RateLimitPerMin: old.RateLimitPerMin}
-		if old.ExpiresAt != nil {
-			// An expired key cannot be revoked into a new one that never expires.
-			if !old.ExpiresAt.After(a.d.Clock()) {
-				return httpx.Conflict("The key has expired. Create a new one instead.")
-			}
-			in.ExpiresAt = &old.ExpiresAt.Time
-		}
-		if created, err = a.d.Auth.CreateAPIKey(r.Context(), tx, in); err != nil {
+		var old auth.APIKey
+		var err error
+		if created, old, err = a.d.Auth.RotateAPIKeyIn(r.Context(), tx, keyID, &id.UserID); err != nil {
 			return err
 		}
 		details := keyAudit(created.APIKey)
