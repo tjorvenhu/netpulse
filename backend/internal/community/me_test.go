@@ -469,7 +469,38 @@ func TestNodeControl(t *testing.T) {
 	// Retiring. An open claim code dies with the node.
 	vBefore := read().PlanVersion
 	w.claimCode(id, "OPEN-CODE-0005", time.Hour)
+	// History, work and personal fields that the deletion removes.
+	target, plan := newID(), newID()
+	w.exec(`UPDATE nodes SET latitude = 48.11, longitude = -1.68, geo_accuracy_km = 20, prefix_v4 = '203.0.113.0/24', ipv6 = '2001:db8::10',
+		tags = '{attic}', last_metrics = '{"cpu_percent":1}', capabilities = '{"ipv6":true}', local_limits = '{"max_concurrent":2}' WHERE id = $1::uuid`, id)
+	w.exec(`INSERT INTO node_networks (id, node_id, ip_version, ip, prefix, asn) VALUES ($1::uuid, $2::uuid, 4, '203.0.113.10', '203.0.113.0/24', 17882)`, newID(), id)
+	w.exec(`INSERT INTO targets (id, slug, name, category, host, status) VALUES ($1::uuid, 'example', 'Example', 'dns_resolver', 'example.com', 'approved')`, target)
+	w.exec(`INSERT INTO measurement_plans (id, name, measurement_type) VALUES ($1::uuid, 'p', 'ping')`, plan)
+	w.exec(`INSERT INTO measurement_assignments (id, node_id, target_id, plan_id, measurement_type, interval_sec, timeout_ms, bucket)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'ping', 60, 5000, 'regional')`, newID(), id, target, plan)
+	w.exec(`INSERT INTO measurement_jobs (id, node_id, target_id, measurement_type, not_after) VALUES ($1::uuid, $2::uuid, $3::uuid, 'ping', now() + interval '1 hour')`,
+		newID(), id, target)
+	w.exec(`INSERT INTO node_contributions (node_id, owner_user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT (node_id) DO NOTHING`, id, alice)
 	w.call("DELETE", path, nil, asUser(alice)).want(204)
+	for what, sql := range map[string]string{
+		"personal fields": `SELECT count(*) FROM nodes WHERE id = $1::uuid AND (ipv4 IS NOT NULL OR ipv6 IS NOT NULL OR prefix_v4 IS NOT NULL
+			OR latitude IS NOT NULL OR longitude IS NOT NULL OR geo_accuracy_km IS NOT NULL OR city <> '' OR region_name <> '' OR display_name <> ''
+			OR tags <> '{}' OR last_metrics <> '{}' OR capabilities <> '{}' OR local_limits <> '{}')`,
+		"address history":     `SELECT count(*) FROM node_networks WHERE node_id = $1::uuid`,
+		"location history":    `SELECT count(*) FROM node_locations WHERE node_id = $1::uuid`,
+		"contributions":       `SELECT count(*) FROM node_contributions WHERE node_id = $1::uuid`,
+		"claims":              `SELECT count(*) FROM node_claims WHERE node_id = $1::uuid`,
+		"active assignments":  `SELECT count(*) FROM measurement_assignments WHERE node_id = $1::uuid AND active`,
+		"open jobs":           `SELECT count(*) FROM measurement_jobs WHERE node_id = $1::uuid AND status IN ('queued', 'leased')`,
+		"events but the last": `SELECT count(*) FROM node_events WHERE node_id = $1::uuid AND NOT (kind = 'status_change' AND details->>'to' = 'retired')`,
+	} {
+		if c := one[int](w, sql, id); c != 0 {
+			t.Errorf("%s left after deleting the node: %d", what, c)
+		}
+	}
+	if c := one[int](w, `SELECT count(*) FROM nodes WHERE id = $1::uuid AND country = 'FR' AND asn = 17882 AND network_type = 'RES' AND name <> ''`, id); c != 1 {
+		t.Error("country, network and name must stay to read old measurements")
+	}
 	if c := one[int](w, `SELECT count(*) FROM node_claims WHERE node_id = $1::uuid AND claimed_at IS NULL`, id); c != 0 {
 		t.Errorf("%d open claim codes after retiring", c)
 	}

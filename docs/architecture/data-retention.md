@@ -269,7 +269,7 @@ where the platform stores a node address or something close to one, and what hap
 
 | Place | Content | Lives | Deleted when |
 |---|---|---|---|
-| `nodes.ipv4`, `nodes.ipv6` | last seen public source address | while the node is active | overwritten on every change. Cleared when the node is deleted by its owner, and 30 days after retirement or revocation (proposed) |
+| `nodes.ipv4`, `nodes.ipv6` | last seen public source address | while the node is active | overwritten on every change. Cleared when the node is deleted by its owner or deregisters itself, and by the cleanup job 30 days after retirement or revocation |
 | `nodes.prefix_v4`, `nodes.prefix_v6` | announced prefix of that address | same | same |
 | `nodes.latitude`, `nodes.longitude`, `nodes.city` | GeoIP estimate or operator correction | same | same. Country, ASN and network type stay: they are needed to read old measurements |
 | `node_networks.ip`, `.prefix` | address history | 90 days (proposed) | rows removed with the node (`ON DELETE CASCADE`) or by the cleanup job |

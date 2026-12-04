@@ -12,10 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/protocol"
 )
 
@@ -176,8 +178,10 @@ func Pause(ctx context.Context, q auth.Querier, paused bool, reason string, node
 }
 
 // SetStatus sets the lifecycle status of nodes with a reason and bumps the
-// plan version. For revoked it also revokes the node identities and queues
-// the revoked command, so the agent stops for good.
+// plan version. For revoked and retired it also revokes the node identities
+// and queues the revoked command, so the agent stops for good, and ends the
+// node's assignments and open jobs at once. The personal fields of such a
+// node are cleared by the cleanup job 30 days later.
 func SetStatus(ctx context.Context, q auth.Querier, status protocol.NodeStatus, reason string, nodeIDs ...uuid.UUID) error {
 	if len(nodeIDs) == 0 {
 		return nil
@@ -193,6 +197,9 @@ func SetStatus(ctx context.Context, q auth.Querier, status protocol.NodeStatus, 
 			return fmt.Errorf("nodectl: revoke identities: %w", err)
 		}
 		if _, err := QueueCommand(ctx, q, protocol.CmdRevoked, reason, nodeIDs...); err != nil {
+			return err
+		}
+		if _, err := nodes.StopWork(ctx, q, time.Now(), nodeIDs...); err != nil {
 			return err
 		}
 	}

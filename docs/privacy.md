@@ -319,8 +319,23 @@ or by an operator for an unclaimed node whose operator proved control.
 7. The aggregates per target stay. They contain no node ID.
 8. Backups made before the deletion still contain the data until they expire.
 
-Steps 1 and 2 are in the contract. Steps 3 to 6 are proposed. Steps 3 and 4 should run in the
-same transaction as step 2 when the owner asks for deletion.
+Implemented for `DELETE /api/v1/me/contributor/nodes/{id}`: steps 1 to 4 run in one transaction
+(`community.handleDeleteNode` with `nodes.StopWork`, `nodes.ClearPersonal` and
+`nodes.DeleteHistory`). Step 2 deactivates the active assignments and cancels open one-off jobs at
+once, it does not wait for the next scheduler run. The final event is a `status_change` to
+`retired` with `personal_data: deleted`. Deviations and open points:
+
+- `node_trust_scores` is not deleted in step 4. The table belongs to the trust engine, which is
+  being reworked separately; deleting its rows is left to it.
+- Step 6 (ClickHouse) has no route yet. The statements are in `architecture/data-retention.md`.
+- Region code and name are cleared with the city. The location code in the node name (for
+  example `FRA`) stays, because the name stays.
+
+When the agent deregisters itself (`POST /agent/v1/deregister`), steps 1 to 3 run at once in the
+same transaction. The history rows (`node_networks`, `node_locations`, `node_events`) are not
+deleted: there was no request for erasure, and the address history is kept for abuse handling.
+They expire with the cleanup job. A node that an operator retires or revokes in the operations
+center gets steps 1 and 2 at once and step 3 from the cleanup job 30 days later.
 
 Uninstalling the agent without telling the platform deletes nothing on the server. The node goes
 offline and stays in the database. Proposed: a node that has been offline for 90 days is retired
