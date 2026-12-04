@@ -63,8 +63,8 @@ type Options struct {
 	// PublicRegistration and Accounts are reported in SiteMeta.features.
 	PublicRegistration bool
 	Accounts           bool
-	// AnonRatePerMin bounds requests per client address without an API key.
-	// Default 120.
+	// AnonRatePerMin bounds requests per client address without an API key
+	// (NETPULSE_PUBLIC_RATE_PER_MIN). Default DefaultAnonRatePerMin.
 	AnonRatePerMin int
 	// MinGroup is the privacy threshold k (NETPULSE_PRIVACY_MIN_GROUP): no
 	// public breakdown describes a group of fewer than k community nodes or
@@ -121,7 +121,7 @@ func New(d Deps) *API {
 		d.Clock = time.Now
 	}
 	if d.Options.AnonRatePerMin <= 0 {
-		d.Options.AnonRatePerMin = 120
+		d.Options.AnonRatePerMin = DefaultAnonRatePerMin
 	}
 	d.Options.MinGroup = privacy.Normalize(d.Options.MinGroup)
 	if d.Broker == nil {

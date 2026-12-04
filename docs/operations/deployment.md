@@ -170,7 +170,8 @@ settings for Coolify. Never commit a filled `.env`.
 | `NETPULSE_THROUGHPUT_TOKEN_KEY` | derived from the secret key | 32 bytes, base64. Signs the tokens agents present to the throughput endpoint. A separate throughput host gets this key instead of the secret key. `../architecture/throughput.md` |
 | `NETPULSE_THROUGHPUT_MAX_STREAMS` | `16` | transfers at once in one throughput process |
 | `NETPULSE_THROUGHPUT_NODE_MB_DAY` | `1024` | MiB one node may move through one throughput process per UTC day |
-| `NETPULSE_TRUSTED_PROXIES` | empty | networks of the reverse proxies. See "Client address" |
+| `NETPULSE_TRUSTED_PROXIES` | empty | networks of the reverse proxies and of the Docker network of the stack. See "Client address" |
+| `NETPULSE_PUBLIC_RATE_PER_MIN` | `600` | requests per minute of one client address to the public API without an API key, 10 to 100000. The pages the website renders count for the visitor. A value out of range stops the start |
 | `NETPULSE_PUBLIC_ENROLLMENT` | `false` | whether nodes may enroll without a token. The runtime setting `enrollment.public_enabled` overrides it |
 | `NETPULSE_DEMO_MODE` | `false` | allows labelled demo data. Never in production |
 | `NETPULSE_DB_MAX_CONNS` | `20` | PostgreSQL pool size per process |

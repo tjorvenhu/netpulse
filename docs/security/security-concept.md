@@ -630,8 +630,8 @@ defaults.
 | New nodes by public enrollment | 500 per hour | whole platform | config (`NETPULSE_ENROLL_NEW_GLOBAL_HOUR`) |
 | Agent requests | token bucket sized to the heartbeat and upload intervals | node | code |
 | Results per upload | 2,000, and 4 MiB | request | contract |
-| Public API, anonymous | 120 requests per minute | source address | code |
-| Explore (`GET /measurements`), anonymous | 20 requests per minute on top of the general limit | source address | code |
+| Public API, anonymous | 600 requests per minute. Pages the website and the operations center render on the server count for the visitor: they pass on `X-Forwarded-For`, believed from `NETPULSE_TRUSTED_PROXIES` only | source address | config (`NETPULSE_PUBLIC_RATE_PER_MIN`) |
+| Explore (`GET /measurements`), anonymous | a sixth of the anonymous limit (100 per minute) on top of the general limit | source address | code |
 | Public API with key | 120 requests per minute | key | schema |
 | Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
 | Server-sent event streams | 6 at the same time | source address | code (`sse.Options.MaxPerIP`) |

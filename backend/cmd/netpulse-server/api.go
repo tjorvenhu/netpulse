@@ -38,7 +38,7 @@ import (
 // Options without a field in config are read here (NETPULSE_BOOTSTRAP_EMAIL,
 // NETPULSE_PUBLIC_REGISTRATION, NETPULSE_TAGLINE, NETPULSE_DOCS_URL,
 // NETPULSE_COOKIE_INSECURE, NETPULSE_PRIVACY_MIN_GROUP,
-// NETPULSE_ACCOUNT_DELETION_GRACE_DAYS).
+// NETPULSE_ACCOUNT_DELETION_GRACE_DAYS, NETPULSE_PUBLIC_RATE_PER_MIN).
 func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	getenv := a.cfg.Getenv
 	if getenv == nil {
@@ -59,6 +59,10 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		return nil, err
 	}
 	grace, err := datarights.ParseGrace(getenv(datarights.EnvGraceDays))
+	if err != nil {
+		return nil, err
+	}
+	anonRate, err := publicapi.ParseAnonRate(getenv(publicapi.EnvAnonRate))
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +122,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			BrandName: a.cfg.BrandName, Tagline: strings.TrimSpace(getenv("NETPULSE_TAGLINE")), AgentImage: a.cfg.AgentImage,
 			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode,
 			PublicRegistration: registration, Accounts: true, MinGroup: minGroup, AccountDeletionGrace: grace,
+			AnonRatePerMin: anonRate,
 		},
 	})
 

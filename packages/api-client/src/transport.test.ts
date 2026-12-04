@@ -382,6 +382,24 @@ describe('createServerApiClient', () => {
     expect(call().init.credentials).toBe('omit');
   });
 
+  it('passes on X-Forwarded-For of the request', async () => {
+    vi.stubEnv('NETPULSE_API_INTERNAL_URL', undefined);
+    const { fetch, call } = stubFetch();
+    vi.stubGlobal('fetch', fetch);
+
+    await createServerApiClient({ forwardedFor: '198.51.100.7, 10.0.0.5' }).public.overview();
+    expect(call().headers['X-Forwarded-For']).toBe('198.51.100.7, 10.0.0.5');
+  });
+
+  it('sends no X-Forwarded-For without one on the request', async () => {
+    vi.stubEnv('NETPULSE_API_INTERNAL_URL', undefined);
+    const { fetch, call } = stubFetch();
+    vi.stubGlobal('fetch', fetch);
+
+    await createServerApiClient({ cookie: 'np_session=abc' }).public.overview();
+    expect(call().headers).not.toHaveProperty('X-Forwarded-For');
+  });
+
   it('sends no Cookie and no Origin header without a session', async () => {
     vi.stubEnv('NETPULSE_API_INTERNAL_URL', undefined);
     const { fetch, call } = stubFetch();

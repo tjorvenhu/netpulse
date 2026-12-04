@@ -37,7 +37,10 @@ export function ErrorState({
 }: ErrorStateProps) {
   const t = useSharedT();
   const byCode = problem ? t.dynamic(`ui.error.${problem.code}`, undefined, '') : '';
-  const explanation = description ?? (problem?.detail || byCode || t('ui.error.generic'));
+  // The detail of a rate limit is one fixed English sentence: the dictionary says the same in the
+  // language of the reader.
+  const detail = problem?.code === 'rate_limited' ? '' : problem?.detail;
+  const explanation = description ?? (detail || byCode || t('ui.error.generic'));
 
   return (
     <div

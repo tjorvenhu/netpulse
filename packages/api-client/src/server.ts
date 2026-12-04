@@ -8,6 +8,13 @@ export interface ServerClientOptions {
   cookie?: string | undefined;
   /** Origin of the app, sent as Origin on mutations (the API checks it). */
   origin?: string | undefined;
+  /**
+   * X-Forwarded-For of the incoming request, passed on unchanged. Without it every page the app
+   * renders reaches the API from the app's own address: all visitors would share one rate limit
+   * and the audit log would name the container. The API believes it only from the networks in
+   * NETPULSE_TRUSTED_PROXIES, so the network of the app belongs there.
+   */
+  forwardedFor?: string | undefined;
 }
 
 /**
@@ -23,6 +30,7 @@ export function createServerApiClient(options: ServerClientOptions = {}): ApiCli
   const headers: Record<string, string> = {};
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.origin) headers.Origin = options.origin;
+  if (options.forwardedFor) headers['X-Forwarded-For'] = options.forwardedFor;
   return createApiClient(
     createHttpTransport({ baseUrl: config.apiInternalUrl, headers, credentials: 'omit' }),
   );

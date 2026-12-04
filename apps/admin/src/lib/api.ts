@@ -19,6 +19,7 @@ export const getApi = cache(async () => {
   const requestHeaders = await headers();
   return createServerApiClient({
     cookie: requestHeaders.get('cookie') ?? undefined,
+    forwardedFor: requestHeaders.get('x-forwarded-for') ?? undefined,
     origin: getConfig().adminUrl,
   });
 });
