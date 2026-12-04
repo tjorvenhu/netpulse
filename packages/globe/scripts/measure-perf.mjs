@@ -4,7 +4,10 @@
 //   node scripts/measure-perf.mjs                 real GPU through ANGLE (D3D11 on Windows)
 //   node scripts/measure-perf.mjs --swiftshader   software rendering
 //   node scripts/measure-perf.mjs --json          machine readable
-//   node scripts/measure-perf.mjs --size 2560x1440 --quality high
+//   node scripts/measure-perf.mjs --size 2560x1440 --quality high --seconds 6
+//
+// Defaults: 2560x1440 and quality "high" on the GPU, 1440x900 and quality
+// "low" in software (the tier the globe picks by itself for SwiftShader).
 //
 // Load: the development fixture with 5,000 cells, 500 facilities, 50
 // incidents and 300 links, every mark layer switched on. The globe is put
@@ -19,7 +22,7 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const software = args.includes("--swiftshader");
 const json = args.includes("--json");
-const [width, height] = option("--size", "2560x1440").split("x").map(Number);
+const [width, height] = option("--size", software ? "1440x900" : "2560x1440").split("x").map(Number);
 const quality = option("--quality", software ? "low" : "high");
 const seconds = Number(option("--seconds", software ? "4" : "6"));
 
@@ -32,13 +35,19 @@ const SCENARIOS = [
 ];
 
 const harness = await startHarness();
+// Software rendering stays far below the display rate, and without the limit
+// the page hardly answers the test driver any more.
+const unlimited = software ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"];
 const browser = await chromium.launch({
-  args: [...chromiumArgs(software ? "swiftshader" : "gpu"), "--disable-frame-rate-limit", "--disable-gpu-vsync", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],
+  args: [...chromiumArgs(software ? "swiftshader" : "gpu"), ...unlimited, "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],
 });
+const version = browser.version();
 const results = [];
 let rendererName = "";
 try {
   for (const [name, query, motion] of SCENARIOS) {
+    process.stderr.write(`measuring: ${name}
+`);
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     await page.goto(`${harness.url}/?ui=0&quality=${quality}&continuous=1&time=2026-06-21T12:00:00Z&${query}`);
@@ -98,7 +107,6 @@ try {
   await harness.close();
 }
 
-const version = browser.version();
 if (json) {
   console.log(JSON.stringify({ viewport: { width, height }, quality, chromium: version, renderer: rendererName, results }, null, 2));
 } else {
