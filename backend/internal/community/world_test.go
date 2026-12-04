@@ -6,7 +6,6 @@ package community
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 )
 
@@ -299,9 +299,8 @@ func (w *world) node(s nodeSpec) string {
 // claimCode creates a claim code for a node and returns the code.
 func (w *world) claimCode(nodeID, code string, expiresIn time.Duration) {
 	w.t.Helper()
-	h := sha256.Sum256([]byte(normalizeClaimCode(code)))
 	w.exec(`INSERT INTO node_claims (id, node_id, code_hash, expires_at, created_at) VALUES ($1::uuid, $2::uuid, $3, $4, $5)`,
-		newID(), nodeID, h[:], w.now().Add(expiresIn), w.now().Add(-time.Minute))
+		newID(), nodeID, nodes.HashClaimCode(code), w.now().Add(expiresIn), w.now().Add(-time.Minute))
 }
 
 // touch moves the last heartbeat of every node that has one to the present.

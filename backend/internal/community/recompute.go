@@ -14,8 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
 
 // recomputeLockKey is the PostgreSQL advisory lock that makes the
@@ -23,11 +24,7 @@ import (
 const recomputeLockKey int64 = 0x4e505f434f4d55
 
 func newID() string {
-	id, err := uuid.NewV7()
-	if err != nil {
-		panic(err) // only fails when the system has no randomness
-	}
-	return id.String()
+	return platform.NewID().String()
 }
 
 func dayOf(t time.Time) time.Time {

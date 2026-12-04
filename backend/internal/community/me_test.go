@@ -11,7 +11,31 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 )
+
+// A code as the controller issues it at enrollment (nodes.NewClaimCode),
+// typed the way people type it.
+func TestClaimCodeFromTheIssuer(t *testing.T) {
+	w := newWorld(t, func(d *Deps) { d.Options.ClaimsPerMinute = 1000 })
+	bob := w.user("bob", 100*day)
+	const route = "/api/v1/me/contributor/nodes/claim"
+	for name, typed := range map[string]func(string) string{
+		"as issued":     func(c string) string { return c },
+		"lower case":    strings.ToLower,
+		"no separators": func(c string) string { return strings.ReplaceAll(c, "-", "") },
+		"spaces, lower": func(c string) string { return " " + strings.ToLower(strings.ReplaceAll(c, "-", " ")) + " " },
+	} {
+		node := w.node(nodeSpec{Country: "DE", City: "Berlin", ASN: 3320})
+		code := nodes.NewClaimCode()
+		w.claimCode(node, code, time.Hour)
+		got := w.call("POST", route, map[string]string{"code": typed(code)}, asUser(bob)).want(201).obj()
+		if got["id"] != node {
+			t.Errorf("%s: claimed %v, want %s", name, got["id"], node)
+		}
+	}
+}
 
 func TestClaimFlow(t *testing.T) {
 	w := newWorld(t, func(d *Deps) { d.Options.ClaimsPerMinute = 1000 })

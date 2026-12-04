@@ -6,7 +6,6 @@ package community
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
 )
 
 type nodeStatsJSON struct {
@@ -513,19 +514,34 @@ func normalizeClaimCode(code string) string {
 	return b.String()
 }
 
-// claimHashes returns the SHA-256 of the canonical code and of the spellings
-// an issuer may have hashed instead (as typed, upper case with separators).
+// groupClaimCode writes a normalized code in groups of four, joined by "-".
+func groupClaimCode(norm string) string {
+	var b strings.Builder
+	for i, r := range norm {
+		if i > 0 && i%4 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// claimHashes returns the hashes of the spellings an issuer may have stored.
+// The controller issues codes as groups of four separated by "-" and stores
+// the hash of the trimmed upper-case code (nodes.HashClaimCode), so a code
+// typed without separators, with spaces or in lower case is put back into
+// that form. The other spellings are kept for codes issued otherwise.
 func claimHashes(code string) [][]byte {
 	trimmed := strings.TrimSpace(code)
+	norm := normalizeClaimCode(code)
 	seen := map[string]bool{}
 	var out [][]byte
-	for _, v := range []string{normalizeClaimCode(code), trimmed, strings.ToUpper(trimmed), strings.ToLower(normalizeClaimCode(code))} {
+	for _, v := range []string{groupClaimCode(norm), norm, trimmed, strings.ToUpper(trimmed), strings.ToLower(norm)} {
 		if v == "" || seen[v] {
 			continue
 		}
 		seen[v] = true
-		h := sha256.Sum256([]byte(v))
-		out = append(out, h[:])
+		out = append(out, platform.HashToken(v))
 	}
 	return out
 }
