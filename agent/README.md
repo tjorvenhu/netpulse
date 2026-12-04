@@ -1,0 +1,399 @@
+# NetPulse agent
+
+`netpulse-agent` is the measurement node of NetPulse. It enrolls with a controller, receives a
+signed plan, runs the measurements in it on its own clock and uploads the results. It opens
+outbound connections only and needs no inbound port.
+
+One static binary, no cgo, no external tools.
+
+What it never does:
+
+- It runs no shell and starts no other program.
+- It downloads no code and does not update itself. `NETPULSE_AUTO_UPDATE` and `NETPULSE_CHANNEL`
+  are reported to the controller and have no other effect in this build.
+- It accepts no free-form commands. The controller can send six commands: `pause`, `resume`,
+  `emergency_stop`, `refresh_plan`, `report_capabilities`, `revoked`. Anything else is logged and
+  ignored.
+- It measures no private, loopback, link-local, multicast, reserved or cloud metadata address,
+  whatever the plan says.
+
+## Quick start
+
+```bash
+# Binary
+NETPULSE_CONTROLLER=https://controller.example.org netpulse-agent selftest
+NETPULSE_CONTROLLER=https://controller.example.org netpulse-agent enroll   # prints the claim code
+NETPULSE_CONTROLLER=https://controller.example.org netpulse-agent          # runs the node
+
+# Docker Compose (from the repository root, builds the image)
+NETPULSE_CONTROLLER=https://controller.example.org \
+  docker compose -f agent/packaging/docker-compose.yml up -d
+
+# systemd: see the header of agent/packaging/netpulse-agent.service
+```
+
+`enroll` is optional. `run` enrolls by itself when the node is not enrolled yet.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `run` (default) | Operates the node until SIGINT or SIGTERM. |
+| `enroll` | Creates the node key if needed, registers the node, prints name, node ID and claim code. Does nothing when the node is enrolled already. Not possible while `run` is active on the same state directory. |
+| `status` | Prints the local state: key fingerprint, node, mode, cached plan, clock offset, traffic counters, results waiting on disk. Reads files only, works next to a running agent. `--json` for machines. Exit status 1 if a file is damaged. |
+| `selftest` | Checks configuration, state directory, key, address policy, modules, IPv4 and IPv6, and whether the controller answers. `--json` for machines. Exit status 1 if a check fails. It creates nothing, enrolls nothing and contacts only the controller (plus the resolver for its name). |
+| `version` | Prints version, commit, protocol version, Go version and platform. `--json` for machines. |
+| `help` | Prints commands and settings. |
+
+Exit status: 0 success, 1 failure at run time, 2 wrong usage or invalid configuration.
+
+`status` shows what the state file says. It cannot tell whether an agent process is alive.
+
+## Configuration
+
+Settings come from three places. A flag wins over the environment, the environment wins over the
+file.
+
+- File: `/etc/netpulse/agent.conf` if it exists, or the file named with `--config`. One
+  `KEY=value` per line, `#` starts a comment, quotes around the value are optional. Unknown keys
+  are an error.
+- Environment: `NETPULSE_*`.
+- Flags: the key without the prefix, lower case, dashes instead of underscores. Switches take a
+  value: `--paused=1`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `NETPULSE_CONTROLLER` | none, required | Base URL of the controller. Must be `https`. |
+| `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests only: token and plans travel in the clear. |
+| `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. |
+| `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) | Node key, state, plan cache, result queue. |
+| `NETPULSE_PROFILE` | `balanced` | `minimal`, `balanced`, `high_performance`, `anchor` or `custom`. See below. |
+| `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. Reported only. |
+| `NETPULSE_AUTO_UPDATE` | `0` | Reported only. This build does not update itself. |
+| `NETPULSE_CONTROLLER_KEY` | empty | Pinned Ed25519 public key(s) of the controller, base64, comma separated. See "Controller key". |
+| `NETPULSE_MAX_CONCURRENT` | profile | Most measurements running at once. |
+| `NETPULSE_MAX_RPS` | profile | Most measurement starts per second. |
+| `NETPULSE_MAX_TRAFFIC_MB_HOUR` | profile | Traffic budget per hour (UTC clock hour). |
+| `NETPULSE_MAX_TRAFFIC_MB_DAY` | profile | Traffic budget per day (UTC). |
+| `NETPULSE_MAX_TRAFFIC_MB_MONTH` | profile | Traffic budget per calendar month (UTC). |
+| `NETPULSE_MAX_QUEUE` | profile | Most results buffered while the controller is unreachable. |
+| `NETPULSE_ALLOWED_TYPES` | all | Measurement types this node runs, comma separated. |
+| `NETPULSE_ALLOWED_CATEGORIES` | all | Target categories this node measures. |
+| `NETPULSE_DENIED_CATEGORIES` | none | Target categories this node never measures. |
+| `NETPULSE_ALLOW_NODE_TO_NODE` | `0` | `1` lets the node take part in node-to-node measurements. Without it, tasks in the bucket `node_to_node` are refused with `local_limit`. |
+| `NETPULSE_ALLOW_THROUGHPUT` | `0` | `1` allows bandwidth measurements against anchors. Without it they are refused with `local_limit`. This build has no throughput module. |
+| `NETPULSE_PUBLIC_VISIBILITY` | `aggregate` | `aggregate` or `hidden`. Reported to the controller. |
+| `NETPULSE_ALLOW_PRIVATE_CIDRS` | none | CIDRs exempt from the address policy. See "Address policy". |
+| `NETPULSE_PAUSED` | `0` | `1` starts paused: heartbeat only, no measurements. The controller cannot lift it. |
+| `NETPULSE_INFO_URL` | controller URL + `/about/measurements` | URL named in the User-Agent of HTTP measurements. |
+| `NETPULSE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `NETPULSE_LOG_FORMAT` | `json` | `json` or `text`. Logs go to stderr, timestamps are UTC. |
+
+Other `NETPULSE_*` variables in the environment are ignored, because the server uses the same
+prefix. In the file they are an error.
+
+Keep the enrollment token out of the command line, where other users of the host can read it.
+
+## Profiles and limits
+
+A profile is a set of default limits.
+
+| Profile | Concurrent | Starts per second | Traffic per hour | per day | per month | Queued results | Queue size |
+|---|---|---|---|---|---|---|---|
+| `minimal` | 4 | 2 | 50 MB | 500 MB | 10 GB | 5 000 | 16 MB |
+| `balanced` | 16 | 10 | 200 MB | 2 GB | 40 GB | 20 000 | 64 MB |
+| `high_performance` | 64 | 50 | 1 GB | 10 GB | 200 GB | 100 000 | 256 MB |
+| `anchor` | 128 | 100 | 4 GB | 40 GB | 1 TB | 200 000 | 512 MB |
+| `custom` | 16 | 10 | 200 MB | 2 GB | 40 GB | 20 000 | 64 MB |
+
+Rules:
+
+- With a named profile, a `NETPULSE_MAX_*` value can only lower the default. A higher value is
+  ignored.
+- `custom` starts from the values of `balanced` and takes every `NETPULSE_MAX_*` value as given,
+  up or down. Hard ceilings apply to every profile: 256 concurrent, 500 starts per second,
+  1 000 000 queued results.
+- The plan carries limits too. The limit in force is the smallest of profile, operator and plan.
+  The controller can lower a limit and never raise it.
+- The node reports its limits to the controller at enrollment and with the heartbeat.
+
+What happens at a limit:
+
+- Start rate or concurrency reached: runs wait in a queue ordered by task priority. A run whose
+  next occurrence comes due while it still waits is skipped and counted.
+- Traffic budget used up: runs are skipped and counted (`measurements_skip`), no result is
+  produced for a skipped run, and the heartbeat reports the state `limited` until the hour, day
+  or month ends. Before a run the module's upper estimate is reserved, afterwards the bytes
+  actually counted are booked. Counters survive a restart.
+- The operator does not allow a type or category: the task is reported once per hour with the
+  error class `local_limit` and does not run.
+
+Traffic is counted by the modules: the bytes of each connection or packet, plus an estimate for
+handshakes and headers. The traffic with the controller is not part of the budget.
+
+## Identity and state directory
+
+| File | Content |
+|---|---|
+| `identity.pem` | The node's Ed25519 private key, PKCS#8, mode 0600. Created on the first start, written atomically, never replaced. |
+| `state.json` | Node ID, name, pinned controller keys, clock offset, traffic counters, mode, pending acknowledgements. |
+| `plan.json` | The signed plan as received. Verified again on every start. |
+| `queue/` | Results waiting for upload, gzip segments. |
+| `agent.lock` | Lock that keeps a second agent off the directory. |
+
+The key is the node. A restart keeps it, and the node keeps its ID and name. If the file is
+damaged the agent refuses to start instead of creating a new key, because a new key is a new node.
+The private key never leaves the host. Every request is signed with it.
+
+The directory is created with mode 0700. In a container it has to be a volume.
+
+### Controller key
+
+Plans are signed by the controller. The agent verifies the signature before it decodes a plan.
+
+- Without `NETPULSE_CONTROLLER_KEY` the agent pins the keys the controller names at the first
+  enrollment (trust on first use). Keys named later are ignored.
+- With `NETPULSE_CONTROLLER_KEY` only the configured keys count, from the first contact on.
+- There is no key rotation in this build. If the controller changes its signing key, set
+  `NETPULSE_CONTROLLER_KEY` to the new key. If a configured key is removed again, the old pin
+  stays until the state directory is deleted.
+
+### Changing the controller, revocation
+
+- A different `NETPULSE_CONTROLLER` URL makes the node enroll again with the same key. Pinned
+  controller keys and the cached plan of the old controller are dropped.
+- If the controller no longer knows the node (`unknown_node`), the agent enrolls again with the
+  same key.
+- If the controller revokes the node, the agent stops for good: no measurements, no heartbeat, no
+  new enrollment, also after a restart. The process stays up and idle so that a service manager
+  does not restart it in a loop. To take part again, remove the state directory. That creates a
+  new identity.
+
+## Plans
+
+- The agent fetches a plan when the heartbeat names a new version, when the plan in effect is
+  close to expiry, and on `refresh_plan`.
+- A plan is refused as a whole if the signature is wrong, the signing key is not pinned, it was
+  issued for another node, it is expired, it is valid for more than 6 hours, it has more than
+  500 tasks, or it is older than a plan already accepted. The plan in effect keeps running and the
+  heartbeat carries the reason in `last_error`.
+- Every task and job is validated by its module. An invalid one is dropped alone and reported
+  once per hour as a result with `invalid_params` or `unsupported`. The rest of the plan runs.
+- After `expires_at` the agent stops measuring until it has a new plan. The cached plan lets a
+  restarted node continue while the controller is down, until the plan expires.
+- `emergency_stop` cancels running measurements and deletes the plan. It survives a restart and
+  ends with `resume`.
+
+Stricter than the protocol requires: a task whose `config_version` this build does not know is
+reported as `unsupported`. Jobs are capped at 500 per plan, 100 repeats, 5 retries. A blocklist
+has at most 20 000 entries.
+
+## Address policy
+
+Every destination passes `internal/netguard` at the moment of the connection: after DNS
+resolution, for every address tried, and again for every HTTP redirect. A name that resolves to a
+blocked address is blocked. The policy refuses:
+
+- loopback, private (RFC 1918), carrier-grade NAT, link-local, unique local, multicast,
+  broadcast, reserved, documentation and benchmarking ranges, for IPv4 and IPv6,
+- IPv6 forms that embed a blocked IPv4 address (mapped, NAT64, 6to4, Teredo),
+- cloud metadata addresses such as `169.254.169.254`,
+- names such as `localhost` and special-use suffixes,
+- every port outside the list of the protocol for the measurement type, unless the target is a
+  NetPulse anchor,
+- everything on the blocklist of the current plan (addresses, networks, names, name suffixes).
+
+A refused destination produces a result with the error class `blocked_by_policy`, at most one per
+task and hour.
+
+`NETPULSE_ALLOW_PRIVATE_CIDRS` exempts networks from the address ranges above. It exists for
+private measurement networks and for tests. It is announced with a warning at every start,
+reported to the controller as `policy_overrides`, and shown by `selftest`. It never opens the
+cloud metadata addresses, and the plan's blocklist still wins. Prefixes shorter than /8 (IPv4) or
+/7 (IPv6) are refused.
+
+## What the node reports about its host
+
+Capabilities: which modules can run, whether IPv4 and IPv6 work, whether ICMP is available over
+raw or unprivileged sockets, TCP and UDP, the number of CPU cores, total memory, free space in the
+state directory, the kind of time synchronisation found, and the reason for everything that is
+missing. Build facts: version, commit, operating system, distribution family and version,
+architecture, and whether it runs natively or in a container.
+
+IPv4 and IPv6 are checked against the local routing table and against the controller. No third
+party is contacted for it.
+
+Process metrics with every heartbeat: CPU share and resident memory of the agent process,
+goroutines, queue length, counters, traffic counters, clock offset, restart count, last error.
+They describe the agent process and not the host. They are read without cgo: from `/proc/self` on
+Linux, from the process API on Windows.
+
+Not collected: hostname, user names, process lists, interface names, MAC addresses, Wi-Fi names.
+
+## Time
+
+- `scheduled_at`: when the run was due on the task's grid.
+- `started_at`: when the measurement started.
+- Both are corrected by the clock offset against the controller. The offset comes from
+  `server_time` in the controller's answers, with the round trip halved.
+- A request refused with `clock_skew` makes the agent adopt the controller's time and retry once.
+- Durations inside a result come from the monotonic clock and do not depend on the offset.
+- Every task runs on a fixed grid: interval boundaries since the Unix epoch plus an offset derived
+  from node key and task ID. The offset spreads nodes and tasks evenly and stays the same across
+  restarts. A small random jitter is added to each run.
+
+## Result buffer
+
+Results go into a bounded queue: memory first, then gzip segments in `queue/`. Uploads are
+batched and compressed. A batch leaves the queue when the controller acknowledges it, including
+results the controller rejected. A failed upload is sent again with the same result IDs (UUIDv7),
+so the controller can drop duplicates. `backoff_ms` from the controller is honoured. When the
+queue is full the oldest results are dropped and counted (`queue_dropped`).
+
+The queue is written to disk when an upload fails and when the agent stops. Results that are only
+in memory are lost if the process is killed in between.
+
+## Modules in this README
+
+| Type | What it measures | Limits |
+|---|---|---|
+| `ping` | ICMP echo, IPv4 and IPv6: loss, min, avg, median, max, jitter | At most 20 requests, at least 100 ms apart, payload up to 1400 bytes. Unprivileged datagram sockets first, raw sockets as fallback. |
+| `tcp` | One TCP handshake, timed, then closed | No payload. Ports 53, 80, 443, 853, 8080, 8443. |
+| `tls` | TLS handshake: version, cipher, ALPN, certificate chain, validity | The handshake completes, then the chain is verified, so a bad certificate still gives a full result. Ports 443, 853, 8443. |
+| `http` | DNS, connect, TLS, first byte and total time, status | GET and HEAD only, no body sent, no cookies, no credentials. At most 5 redirects, each checked by the address policy. The response body is read up to a cap (1 MB at most) and discarded. Ports 80, 443, 8080, 8443. |
+
+`netpulse-agent selftest` lists the modules a build contains and whether each one can run on the
+host.
+
+## Packaging
+
+### Docker
+
+```bash
+docker build -f agent/Dockerfile \
+  --build-arg VERSION=1.0.0 --build-arg COMMIT="$(git rev-parse --short HEAD)" \
+  -t netpulse-agent:1.0.0 .
+```
+
+The build context is the repository root, because the agent module uses `../protocol`. The image
+is `scratch` plus the binary and root certificates: no shell, no package manager. It runs as user
+65532. For several architectures use `docker buildx build --platform linux/amd64,linux/arm64`; the
+build stage cross-compiles.
+
+`agent/packaging/docker-compose.yml` runs it without privileges: no capabilities, read-only root
+file system, `no-new-privileges`. Ping works there through unprivileged ICMP sockets.
+
+Raw ICMP sockets need `CAP_NET_RAW`. The binary carries it as a permitted-only file capability.
+It therefore starts with or without the capability, and makes it effective itself when the
+container has it (`cap_add: [NET_RAW]`). The compose file explains the switch.
+
+### systemd
+
+`agent/packaging/netpulse-agent.service` runs the agent as its own user with `CAP_NET_RAW` as the
+only capability, `NoNewPrivileges`, a read-only file system except the state directory, and limits
+for memory, CPU, tasks and open files. The limits fit `minimal` and `balanced`. Raise `MemoryMax`
+and `CPUQuota` for `high_performance` and `anchor`.
+
+## Footprint
+
+Measured on 2026-12-04 with `TestFootprint` in `cmd/netpulse-agent/bench_test.go`.
+
+Method: the test builds the real binary and starts it as its own process. The test process holds a
+fake controller and three targets on loopback: a TCP listener, an HTTP server with a 16 KiB answer
+and a TLS server. The plan has 100 tasks with an interval of 30 s: 40 `tcp`, 30 `http`, 20 `tls`
+and 10 `ping` with 5 echo requests each. Profile `balanced`, heartbeat every 30 s, upload every
+10 s, log level `warn`. CPU time and peak memory are the figures the operating system recorded for
+the agent process, so controller and targets are not in them. The agent's own heartbeat metrics
+are listed next to them.
+
+| | Linux (container, amd64) | Windows 11 (amd64) |
+|---|---|---|
+| Duration with the plan in effect | 5 min 1 s | 3 min 0 s |
+| Results uploaded | 977, all successful (392 tcp, 291 http, 196 tls, 98 ping) | 569, all successful (228 tcp, 171 http, 114 tls, 56 ping) |
+| Measurements per second | 3.25 | 3.16 |
+| CPU time of the process | 5.14 s (2.16 s user, 2.98 s system) | 1.42 s (0.75 s user, 0.67 s system) |
+| CPU on average | 1.71 % of one core | 0.79 % of one core |
+| CPU per heartbeat interval, self-reported | median 1.23 %, highest 6.18 % | median 0.70 %, highest 1.49 % |
+| Peak resident memory, from the kernel | 15.3 MB | not measured |
+| Memory, self-reported with the heartbeat | median 15.2 MB, highest 15.6 MB (resident set) | median 52.9 MB, highest 53.3 MB (working set) |
+| Goroutines at a heartbeat | at most 9 | at most 11 |
+| Traffic counted for the measurements | 5.7 MB | 3.2 MB |
+| Binary, stripped | 8.0 MB | 8.2 MB |
+
+The container image built from `agent/Dockerfile` is 12.3 MB according to `docker image inspect`.
+
+The Windows working set also counts the pages of system libraries mapped into the process. It is
+not the same quantity as the resident set on Linux. On Windows the test ends the process without
+a signal, on Linux with SIGTERM.
+
+Go 1.27.4, a desktop machine with 16 logical CPUs. The Linux run used the `golang:1.27` container
+of Docker Desktop.
+
+What these numbers do not show:
+
+- Targets on loopback answer within microseconds. Real targets keep runs open for tens or hundreds
+  of milliseconds, so more of them overlap and more goroutines and sockets exist at once. The work
+  per measurement stays the same.
+- On a small machine with one slow core the same work is a larger share of that core.
+- Only the four core modules and the profile `balanced` were measured. Plans for
+  `high_performance` and `anchor` were not.
+
+Run it again:
+
+```bash
+NETPULSE_BENCH=1 NETPULSE_BENCH_DURATION=5m go test -run TestFootprint -v -timeout 15m ./cmd/netpulse-agent/
+```
+
+## Development
+
+```bash
+cd agent
+gofmt -l .                                          # must print nothing
+go vet ./... && GOOS=linux go vet ./...
+go test ./...                                       # no Internet needed
+
+# Linux paths (ICMP sockets, /proc, flock, capabilities) and the race detector, from the repository root:
+MSYS_NO_PATHCONV=1 docker run --rm -e CGO_ENABLED=1 \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" \
+  -v "$(pwd -W):/src" -w /src/agent golang:1.27 go test -race ./...
+```
+
+Tests never leave the machine. Tests that need real Internet targets hang on
+`NETPULSE_TEST_INTERNET=1`.
+
+`internal/testcontroller` is a controller for tests: it verifies enrollment proofs and request
+signatures the way the protocol demands and can be told to fail, to shift its clock, to revoke a
+node or to lose acknowledgements. `internal/engine` is tested against it end to end.
+
+| Package | Role |
+|---|---|
+| `cmd/netpulse-agent` | Command line |
+| `internal/config` | Settings from file, environment and flags |
+| `internal/state` | State directory, node key, lock |
+| `internal/client` | Controller client: enrollment, signed requests, clock, backoff |
+| `internal/plan` | Plan verification and validation |
+| `internal/executor` | Scheduling, limits, budgets, jobs |
+| `internal/engine` | Runtime: heartbeat, plan handling, commands, uploads |
+| `internal/queue` | Result buffer |
+| `internal/limits` | Profiles, effective limits, traffic budgets |
+| `internal/sysinfo` | Capability discovery, process metrics |
+| `internal/netguard` | Address policy, guarded resolver and dialer |
+| `internal/measure` | Module interface and helpers |
+| `internal/modules/*` | Measurement modules |
+| `internal/privs` | Makes a permitted `CAP_NET_RAW` effective |
+
+## Known limitations
+
+- No self-update, no key rotation for controller keys, no deregistration call. The protocol paths
+  `/agent/v1/controller-keys`, `/agent/v1/release` and `/agent/v1/deregister` are not used.
+- A revoked identity cannot be reactivated. Removing the state directory creates a new node.
+- Results that are only in memory are lost when the process is killed without a signal.
+- A resend after a lost acknowledgement delivers results twice. The controller has to drop
+  duplicates by result ID.
+- The error class `packet_loss` is never produced. Partial loss is part of a successful ping
+  result.
+- Windows: the system clock is coarse, timings below a millisecond are less precise than on
+  Linux. macOS: memory is the figure of the Go runtime and not the resident set.
+- Linux CPU accounting assumes 100 clock ticks per second, the value on all common kernels.
+- The systemd unit has been checked with `systemd-analyze verify`. It has not been run under
+  systemd as part of the tests.

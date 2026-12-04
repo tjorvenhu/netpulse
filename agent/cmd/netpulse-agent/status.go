@@ -151,8 +151,15 @@ func (a *app) status(cfg *config.Config, inv *invocation) int {
 		fmt.Fprintf(a.stderr, "netpulse-agent: %v\n", err)
 		return exitFailure
 	}
+	code := exitOK
+	if len(rep.Problems) > 0 {
+		code = exitFailure
+	}
 	if inv.json {
-		return a.printJSON(rep)
+		if c := a.printJSON(rep); c != exitOK {
+			return c
+		}
+		return code
 	}
 	tw := tabwriter.NewWriter(a.stdout, 0, 4, 2, ' ', 0)
 	row := func(k, v string) { fmt.Fprintf(tw, "%s\t%s\n", k, v) }
@@ -221,8 +228,5 @@ func (a *app) status(cfg *config.Config, inv *invocation) int {
 		row("Problem", p)
 	}
 	tw.Flush()
-	if len(rep.Problems) > 0 {
-		return exitFailure
-	}
-	return exitOK
+	return code
 }
