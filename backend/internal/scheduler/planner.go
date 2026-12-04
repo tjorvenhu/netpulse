@@ -1027,7 +1027,7 @@ func (p *planner) gatherAround(pr *pairInfo, pi *planInfo, ti *targetInfo, pass 
 // reduce shrinks the candidates to a pool the greedy selection can afford:
 // the best node per ASN (a second one only when ASNs are scarce), then the
 // best of those, per continent for targets that want a global spread.
-func (p *planner) reduce(pr *pairInfo, need int) []cand {
+func (p *planner) reduce(pr *pairInfo, need int, mayFill bool) []cand {
 	cands := p.cands
 	p.pool = p.pool[:0]
 	poolCap := max(96, 12*need)
@@ -1035,13 +1035,22 @@ func (p *planner) reduce(pr *pairInfo, need int) []cand {
 		p.pool = append(p.pool, cands...)
 		return p.pool
 	}
+	// Today's observers of the pair always stay in the pool. So do the nodes
+	// that already observe the target through another plan when the target
+	// may reach max_nodes during this pair: from then on only they can be
+	// picked.
+	pinned := func(c *cand) bool { return c.existing || (mayFill && c.observing) }
 	p.redEpoch++
 	ep := p.redEpoch
 	distinct := 0
 	for i := range cands {
 		c := &cands[i]
+		if pinned(c) {
+			p.pool = append(p.pool, *c)
+			continue
+		}
 		asn := p.nodes[c.node].asn
-		if asn == 0 || c.existing {
+		if asn == 0 {
 			continue
 		}
 		if p.redStamp[asn] != ep {
@@ -1059,18 +1068,23 @@ func (p *planner) reduce(pr *pairInfo, need int) []cand {
 	withSecond := distinct < 2*need
 	keep := func(i int) bool {
 		c := &cands[i]
+		if pinned(c) {
+			return false // already in the pool
+		}
 		asn := p.nodes[c.node].asn
-		if asn == 0 || c.existing {
-			return true // unknown networks cannot be grouped; today's observers always stay in the pool
+		if asn == 0 {
+			return true // unknown networks cannot be grouped
 		}
 		return p.asnBest[asn] == int32(i) || (withSecond && p.asnSecond[asn] == int32(i))
 	}
 	if !pr.spread {
+		p.groups[0] = p.groups[0][:0]
 		for i := range cands {
 			if keep(i) {
-				p.pool = keepTop(p.pool, poolCap, cands[i])
+				p.groups[0] = keepTop(p.groups[0], poolCap, cands[i])
 			}
 		}
+		p.pool = append(p.pool, p.groups[0]...)
 		return p.pool
 	}
 	quota := max(16, 2*need)
@@ -1254,7 +1268,7 @@ func (p *planner) planPair(prIdx int32, pass int) {
 		p.stats.RateLimited += budgetCut
 	}
 
-	pool := p.reduce(pr, need)
+	pool := p.reduce(pr, need, len(ti.nodes)+need > ti.t.MaxNodes)
 	if traced {
 		p.trace.pool(pr.plan, pass, p.cands, pool, k, budgetCut)
 	}
