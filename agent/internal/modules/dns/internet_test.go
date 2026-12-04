@@ -30,8 +30,9 @@ func TestInternet(t *testing.T) {
 					Transport: transport, QName: "example.com", QType: "A", TLSServerName: r.name, DNSSEC: true, NSID: true,
 				}, 10*time.Second)
 				d := res.DNS
+				ad := d.DNSSECOK != nil && *d.DNSSECOK
 				t.Logf("success=%v class=%q detail=%q server=%s rcode=%s answers=%v min_ttl=%d size=%d ad=%v nsid=%q resolve=%.1f ms sent=%dB received=%dB",
-					res.Success, res.ErrorClass, res.ErrorDetail, d.Server, d.RCode, d.Answers, d.MinTTL, d.ResponseSz, d.DNSSECOK, d.NSID,
+					res.Success, res.ErrorClass, res.ErrorDetail, d.Server, d.RCode, d.Answers, d.MinTTL, d.ResponseSz, ad, d.NSID,
 					d.ResolveMs, res.BytesSent, res.BytesReceived)
 				if !res.Success || d.RCode != "NOERROR" || d.AnswerCount == 0 || len(d.Answers) == 0 {
 					t.Errorf("no answer: %s %s", res.ErrorClass, res.ErrorDetail)
@@ -40,7 +41,7 @@ func TestInternet(t *testing.T) {
 					t.Errorf("resolved %q, ip version %d", res.ResolvedIP, res.IPVersion)
 				}
 				// example.com is signed and all three resolvers validate.
-				if d.DNSSECOK == nil || !*d.DNSSECOK {
+				if !ad {
 					t.Errorf("AD not set for a signed zone on a validating resolver")
 				}
 			})
@@ -48,7 +49,8 @@ func TestInternet(t *testing.T) {
 	}
 
 	t.Run("nxdomain", func(t *testing.T) {
-		p := protocol.DNSParams{QName: "netpulse-does-not-exist.example.com"}
+		// RFC 2606 reserves .invalid: it never exists.
+		p := protocol.DNSParams{QName: "netpulse-test.invalid"}
 		res := run(t, m, env, protocol.Target{Host: "1.1.1.1"}, p, 10*time.Second)
 		if res.Success || res.ErrorClass != protocol.ErrDNSNXDomain || res.DNS.RCode != "NXDOMAIN" {
 			t.Errorf("class %q rcode %q", res.ErrorClass, res.DNS.RCode)
@@ -64,7 +66,7 @@ func TestInternet(t *testing.T) {
 		for _, q := range []struct{ name, typ string }{
 			{"example.com", "AAAA"}, {"example.com", "NS"}, {"example.com", "SOA"}, {"example.com", "TXT"},
 			{"example.com", "DNSKEY"}, {"example.com", "DS"}, {"cloudflare.com", "HTTPS"}, {"google.com", "MX"},
-			{"google.com", "CAA"}, {"www.cloudflare.com", "CNAME"}, {"1.1.1.1.in-addr.arpa", "PTR"},
+			{"google.com", "CAA"}, {"www.wikipedia.org", "CNAME"}, {"1.1.1.1.in-addr.arpa", "PTR"},
 		} {
 			res := run(t, m, env, protocol.Target{Host: "1.1.1.1"}, protocol.DNSParams{QName: q.name, QType: q.typ}, 10*time.Second)
 			t.Logf("%s %s: success=%v class=%q rcode=%s count=%d answers=%v", q.name, q.typ, res.Success, res.ErrorClass, res.DNS.RCode, res.DNS.AnswerCount, res.DNS.Answers)
@@ -74,8 +76,8 @@ func TestInternet(t *testing.T) {
 		}
 	})
 
-	// DNS over QUIC. The three resolvers above do not document DoQ, so their
-	// outcome is logged only. AdGuard DNS documents it.
+	// DNS over QUIC. Not every resolver above offers it, so their outcome is
+	// logged only. AdGuard DNS documents it.
 	t.Run("doq", func(t *testing.T) {
 		for _, r := range append(resolvers, struct{ addr, name string }{"94.140.14.14", "dns.adguard-dns.com"}) {
 			res := run(t, m, env, protocol.Target{Host: r.addr}, protocol.DNSParams{
