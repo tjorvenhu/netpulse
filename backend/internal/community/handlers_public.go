@@ -173,7 +173,13 @@ func (s *Service) feed(ctx context.Context, st Settings, limit int) ([]eventJSON
 			// handle appears only if its owner shows countries.
 			delete(params, "need_id")
 			e.Params = filterContext(params, contextFilter{showCountries: true}, false)
-			if public && showCountries && !anon {
+			// A closed network need tells in which network the node sits,
+			// so it also needs the switch for networks.
+			named := public && showCountries && !anon
+			if params["scope_type"] == "asn" {
+				named = named && showNetworks
+			}
+			if named {
 				e.Handle = handle
 			}
 		default:
@@ -814,7 +820,14 @@ func (s *Service) coverageMap(ctx context.Context, mine map[string]bool) (*cover
 		return nil, err
 	}
 	if len(open) > mapNeedsCap {
-		open = open[:mapNeedsCap]
+		shown := append([]NeedRow(nil), open[:mapNeedsCap]...)
+		// Needs the caller pledged for are on the map whatever their priority.
+		for _, n := range open[mapNeedsCap:] {
+			if mine[n.ID] {
+				shown = append(shown, n)
+			}
+		}
+		open = shown
 	}
 	m.Needs = needViews(open, counts, mine)
 	return m, nil
