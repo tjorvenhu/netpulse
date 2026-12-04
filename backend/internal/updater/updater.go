@@ -187,6 +187,7 @@ type hostJob struct {
 	Message     string   `json:"message"`
 	RolledBack  bool     `json:"rolled_back"`
 	Backup      string   `json:"backup"`
+	RequestedAt string   `json:"requested_at"`
 	StartedAt   string   `json:"started_at"`
 	UpdatedAt   string   `json:"updated_at"`
 	FinishedAt  string   `json:"finished_at"`
@@ -431,6 +432,9 @@ func (s *Service) job(hj hostJob, now time.Time) (contract.ServerUpdateJob, bool
 	if backupName.MatchString(hj.Backup) {
 		b := hj.Backup
 		j.Backup = &b
+	}
+	if t, ok := parseTime(hj.RequestedAt); ok {
+		j.RequestedAt = &t
 	}
 	if t, ok := parseTime(hj.StartedAt); ok {
 		j.StartedAt = &t

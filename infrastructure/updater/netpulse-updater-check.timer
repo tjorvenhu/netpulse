@@ -1,0 +1,13 @@
+# NetPulse host updater: release check every 6 hours. The operations center
+# takes the updater for gone after 13 hours without a check.
+[Unit]
+Description=NetPulse release check every 6 hours
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

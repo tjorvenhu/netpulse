@@ -1,0 +1,11 @@
+# NetPulse host updater: starts netpulse-updater.service when the server
+# writes an update request. Installed by infrastructure/install-server.sh.
+[Unit]
+Description=NetPulse update request from the operations center
+
+[Path]
+PathExists=@UPDATER_HOST_DIR@/request/request.json
+Unit=netpulse-updater.service
+
+[Install]
+WantedBy=multi-user.target
