@@ -90,6 +90,9 @@ type Config struct {
 	// ResultHeadroom multiplies the result rate a node's assignments justify.
 	// Default 3.
 	ResultHeadroom float64
+	// ThroughputTokenKey signs the tokens of the throughput endpoints. Empty:
+	// plans carry no throughput grant and agents run no throughput tests.
+	ThroughputTokenKey []byte
 }
 
 // Deps are the dependencies of the agent API.

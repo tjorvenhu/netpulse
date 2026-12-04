@@ -492,8 +492,8 @@ func (w *Worker) buildRow(ctx context.Context, env *bus.ResultEnvelope, res *pro
 	return r, nil
 }
 
-// insert writes the rows of the given messages. The traceroute details go
-// first and the measurements last: the rollups are fed by the measurements
+// insert writes the rows of the given messages. The traceroute and
+// throughput details go first and the measurements last: the rollups are fed by the measurements
 // table, so a retry after a failure in between can at worst repeat a detail
 // row, never count a measurement twice.
 func (w *Worker) insert(ctx context.Context, items []*item) error {
@@ -527,6 +527,9 @@ func (w *Worker) insert(ctx context.Context, items []*item) error {
 			return fmt.Errorf("send traceroutes: %w", err)
 		}
 	}
+	if err := w.insertThroughputs(c, items); err != nil {
+		return err
+	}
 	batch, err := w.d.ClickHouse.PrepareBatch(c, "INSERT INTO measurements ("+measurementColumns+")")
 	if err != nil {
 		return fmt.Errorf("prepare measurements: %w", err)
@@ -541,6 +544,35 @@ func (w *Worker) insert(ctx context.Context, items []*item) error {
 	}
 	if err := batch.Send(); err != nil {
 		return fmt.Errorf("send measurements: %w", err)
+	}
+	return nil
+}
+
+// insertThroughputs writes the throughput details of the given messages.
+func (w *Worker) insertThroughputs(ctx context.Context, items []*item) error {
+	var rows []*row
+	for _, it := range items {
+		for _, r := range it.rows {
+			if r.throughput != nil {
+				rows = append(rows, r)
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	b, err := w.d.ClickHouse.PrepareBatch(ctx, "INSERT INTO throughputs ("+throughputColumns+")")
+	if err != nil {
+		return fmt.Errorf("prepare throughputs: %w", err)
+	}
+	for _, r := range rows {
+		if err := b.Append(r.throughputValues()...); err != nil {
+			_ = b.Abort()
+			return fmt.Errorf("append throughput %s: %w", r.resultID, err)
+		}
+	}
+	if err := b.Send(); err != nil {
+		return fmt.Errorf("send throughputs: %w", err)
 	}
 	return nil
 }

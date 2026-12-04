@@ -80,6 +80,7 @@ type envOpts struct {
 	debounce         time.Duration
 	backpressure     int
 	releaseKeys      []ed25519.PublicKey // with keys, releases are offered (no cache)
+	throughputKey    []byte              // signs throughput tokens
 }
 
 type env struct {
@@ -210,6 +211,7 @@ func newEnv(t *testing.T, o envOpts) *env {
 		Config: agentapi.Config{
 			Audience: testAudience, PublicURL: testPublicURL, TrustedProxies: trusted,
 			PublicEnrollment: o.publicEnrollment, Limits: limits, RenameDebounce: o.debounce, BackpressurePending: o.backpressure,
+			ThroughputTokenKey: o.throughputKey,
 		},
 	})
 	if err != nil {

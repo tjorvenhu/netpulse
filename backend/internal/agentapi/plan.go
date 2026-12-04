@@ -71,13 +71,13 @@ func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*
 	var plan *protocol.Plan
 	err := pgx.BeginFunc(ctx, a.d.Pool, func(tx pgx.Tx) error {
 		var (
-			status, trust, version, prof string
-			paused                       bool
-			localRaw                     []byte
+			status, trust, version, prof, network string
+			paused                                bool
+			localRaw                              []byte
 		)
 		if err := tx.QueryRow(ctx, `
-			SELECT status, trust_level, paused, plan_version, profile, local_limits
-			FROM nodes WHERE id = $1 FOR UPDATE`, nodeID).Scan(&status, &trust, &paused, &version, &prof, &localRaw); err != nil {
+			SELECT status, trust_level, paused, plan_version, profile, local_limits, network_type
+			FROM nodes WHERE id = $1 FOR UPDATE`, nodeID).Scan(&status, &trust, &paused, &version, &prof, &localRaw, &network); err != nil {
 			return fmt.Errorf("load node: %w", err)
 		}
 		if version == "" {
@@ -107,6 +107,7 @@ func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*
 		plan = &protocol.Plan{
 			Version: version, NodeID: nodeID.String(), IssuedAt: now, ExpiresAt: now.Add(a.planValidity()),
 			Tasks: []protocol.Task{}, Limits: limits, Blocklist: block.wire,
+			NetworkType: protocol.NetworkType(network),
 		}
 		stopped := emergency || paused ||
 			status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) || trust == "revoked"
@@ -129,8 +130,47 @@ func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*
 		}
 		return nil
 	})
+	if err == nil && !plan.Paused {
+		plan.Throughput = a.throughputGrant(plan)
+	}
 	return plan, err
 }
+
+// throughputGrant lists the throughput endpoints the plan's throughput tasks
+// and jobs measure, with a token for them that lives as long as the plan
+// (docs/architecture/throughput.md). Only approved targets of category
+// throughput that are anchors count: the agent refuses a throughput test
+// against any host not in this list. nil when the plan has none or no token
+// key is configured.
+func (a *API) throughputGrant(plan *protocol.Plan) *protocol.ThroughputGrant {
+	if len(a.d.Config.ThroughputTokenKey) == 0 {
+		return nil
+	}
+	var hosts []string
+	add := func(typ protocol.MeasurementType, t protocol.Target) {
+		if typ == protocol.TypeThroughput && t.Category == ThroughputCategory && t.Anchor && t.Host != "" && !slices.Contains(hosts, t.Host) {
+			hosts = append(hosts, t.Host)
+		}
+	}
+	for _, t := range plan.Tasks {
+		add(t.Type, t.Target)
+	}
+	for _, j := range plan.Jobs {
+		add(j.Type, j.Target)
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	slices.Sort(hosts)
+	return &protocol.ThroughputGrant{
+		Hosts:     hosts,
+		Token:     protocol.MintThroughputToken(a.d.Config.ThroughputTokenKey, plan.NodeID, plan.ExpiresAt),
+		ExpiresAt: plan.ExpiresAt,
+	}
+}
+
+// ThroughputCategory is the target category of throughput endpoints.
+const ThroughputCategory = "throughput"
 
 type planTarget struct {
 	id        uuid.UUID

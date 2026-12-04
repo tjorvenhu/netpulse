@@ -30,6 +30,10 @@ const tracerouteColumns = "result_id, node_id, target_id, task_id, job_id, start
 	"hop_count, path_hash, as_path, as_path_hash, `hops.ttl`, `hops.addr`, `hops.asn`, `hops.rtt_ms`, `hops.replies`, `hops.country`, " +
 	"node_country, node_asn, target_category"
 
+const throughputColumns = "result_id, node_id, target_id, task_id, job_id, started_at, received_at, ip_version, success, error_class, " +
+	"direction, http_version, streams, bytes, transfer_ms, mbps, ttfb_ms, connect_ms, tls_ms, tcp_retransmits, limited_by, failed_phase, " +
+	"node_country, node_continent, node_asn, node_network_type, node_trust, quality"
+
 // row is one line of the measurements table.
 type row struct {
 	resultID, nodeID, targetID, taskID, jobID uuid.UUID
@@ -74,6 +78,7 @@ type row struct {
 	h3Status                                             uint16
 	bytesSent, bytesReceived                             uint32
 	trace                                                *traceRow
+	throughput                                           *protocol.ThroughputResult
 }
 
 // traceRow is one line of the traceroutes table.
@@ -109,6 +114,29 @@ func (r *row) traceValues() []any {
 		r.resultID, r.nodeID, r.targetID, r.taskID, r.jobID, r.startedAt, r.receivedAt, r.ipVersion, t.method, t.reached,
 		t.hopCount, t.pathHash, t.asPath, t.asPathHash, t.ttl, t.addr, t.asn, t.rtt, t.replies, t.country,
 		r.node.country, r.node.asn, r.target.category,
+	}
+}
+
+// throughputValues is the line of the throughputs table. Rates and times of
+// a test that moved nothing are NULL, not 0.
+func (r *row) throughputValues() []any {
+	t := r.throughput
+	var mbps *float64
+	transfer := positive(t.TransferMs)
+	if r.success == 1 && t.Bytes > 0 && transfer != nil && t.Mbps > 0 {
+		v := t.Mbps
+		mbps = &v
+	}
+	var retrans *uint32
+	if t.TCPRetransmits != nil {
+		v := clampUint[uint32](*t.TCPRetransmits)
+		retrans = &v
+	}
+	return []any{
+		r.resultID, r.nodeID, r.targetID, r.taskID, r.jobID, r.startedAt, r.receivedAt, r.ipVersion, r.success, r.errorClass,
+		t.Direction, t.HTTPVersion, clampUint[uint8](int64(t.Streams)), uint64(max(t.Bytes, 0)), transfer, mbps,
+		positive(t.TTFBMs), positive(t.ConnectMs), positive(t.TLSMs), retrans, t.LimitedBy, t.FailedPhase,
+		r.node.country, r.node.continent, r.node.asn, r.node.networkType, r.node.trust, r.quality,
 	}
 }
 
@@ -173,7 +201,8 @@ func clampDateTime(t time.Time) time.Time {
 //	tls         latency = handshake time
 //	quic        latency = handshake time
 //	ntp         latency = round-trip delay
-//	traceroute, throughput: no latency
+//	traceroute, throughput: no latency (throughput details go to the
+//	            throughputs table)
 //
 // Except for ping, latency is only set for successful measurements: the time
 // until a failure says nothing about the target's speed. loss_pct exists for
@@ -249,6 +278,10 @@ func (r *row) fill(res *protocol.Result, asnLookup func(netip.Addr) uint32) {
 	}
 	if t := res.Traceroute; t != nil {
 		r.trace = buildTrace(t, asnLookup)
+	}
+	if t := res.Throughput; t != nil {
+		r.throughput = t
+		r.httpVersion, r.failedPhase = t.HTTPVersion, t.FailedPhase
 	}
 	if r.dnsAnswers == nil {
 		r.dnsAnswers = []string{}

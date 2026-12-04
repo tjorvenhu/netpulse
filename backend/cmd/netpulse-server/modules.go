@@ -216,6 +216,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 				},
 				RenameDebounce:      a.cfg.Nodes.RenameDebounce,
 				BackpressurePending: a.cfg.Ingest.BackpressurePending,
+				ThroughputTokenKey:  a.cfg.Throughput.TokenKey,
 			},
 		})
 		if err != nil {

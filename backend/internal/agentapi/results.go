@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -309,6 +310,7 @@ func validateResult(r *protocol.Result) string {
 		{protocol.TypePing, r.Ping != nil}, {protocol.TypeDNS, r.DNS != nil}, {protocol.TypeHTTP, r.HTTP != nil},
 		{protocol.TypeTCP, r.TCP != nil}, {protocol.TypeTLS, r.TLS != nil}, {protocol.TypeTraceroute, r.Traceroute != nil},
 		{protocol.TypeNTP, r.NTP != nil}, {protocol.TypeQUIC, r.QUIC != nil},
+		{protocol.TypeThroughput, r.Throughput != nil},
 	} {
 		if d.present {
 			set++
@@ -318,7 +320,7 @@ func validateResult(r *protocol.Result) string {
 	if set > 1 || (set == 1 && !matching) {
 		return RejectSchema
 	}
-	if r.Success && set == 0 && r.Type != protocol.TypeThroughput {
+	if r.Success && set == 0 {
 		return RejectSchema
 	}
 	switch {
@@ -377,8 +379,50 @@ func validateResult(r *protocol.Result) string {
 		if bad(r.QUIC.HandshakeMs, r.QUIC.H3TTFBMs, r.QUIC.H3TotalMs) || r.QUIC.HandshakeMs < 0 {
 			return RejectSchema
 		}
+	case r.Throughput != nil:
+		if !validThroughput(r.Throughput) {
+			return RejectSchema
+		}
 	}
 	return ""
+}
+
+// throughputMaxMbps is the fastest rate a result may claim, 100 Gbit/s.
+const throughputMaxMbps = 100_000
+
+// validThroughput checks a throughput detail against the protocol bounds and
+// itself: the rate must follow from bytes and transfer time, as the agent
+// computes it, so a result cannot claim a speed its own numbers deny.
+func validThroughput(t *protocol.ThroughputResult) bool {
+	if t.Direction != "download" && t.Direction != "upload" {
+		return false
+	}
+	if !slices.Contains([]string{"", "1.1", "2"}, t.HTTPVersion) ||
+		!slices.Contains([]string{"", "bytes", "time", "complete"}, t.LimitedBy) ||
+		!slices.Contains([]string{"", "dns", "connect", "tls", "hello", "transfer"}, t.FailedPhase) {
+		return false
+	}
+	if t.Streams < 0 || t.Streams > protocol.ThroughputMaxStreams || t.Bytes < 0 || t.Bytes > protocol.ThroughputMaxBytes {
+		return false
+	}
+	if bad(t.TransferMs, t.Mbps, t.TTFBMs, t.ConnectMs, t.TLSMs) || t.TransferMs < 0 || t.Mbps < 0 || t.TTFBMs < 0 || t.ConnectMs < 0 || t.TLSMs < 0 {
+		return false
+	}
+	if t.TransferMs > float64(protocol.ThroughputMaxSec+15)*1000 || t.Mbps > throughputMaxMbps {
+		return false
+	}
+	if t.TCPRetransmits != nil && *t.TCPRetransmits < 0 {
+		return false
+	}
+	if t.TransferMs > 0 {
+		want := float64(t.Bytes) * 8 / t.TransferMs / 1000
+		if math.Abs(t.Mbps-want) > 0.01+want/100 {
+			return false
+		}
+	} else if t.Mbps != 0 {
+		return false
+	}
+	return true
 }
 
 func bad(values ...float64) bool {
