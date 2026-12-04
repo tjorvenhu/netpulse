@@ -31,7 +31,8 @@ const IMAGERY = [
   {
     id: 'black-marble',
     name: 'Earth at Night (Black Marble) 2016',
-    credit: 'NASA Earth Observatory, Joshua Stevens; Suomi NPP VIIRS data, Miguel Román, NASA Goddard Space Flight Center',
+    credit:
+      'NASA Earth Observatory, Joshua Stevens; Suomi NPP VIIRS data, Miguel Román, NASA Goddard Space Flight Center',
     use: 'night',
     license: 'nasa',
     url: 'https://earthobservatory.nasa.gov/features/NightLights',
@@ -73,30 +74,32 @@ export default async function DataSourcesPage() {
       ) : result.envelope.data.attributions.length === 0 ? (
         <EmptyState title={t('sources.emptyTitle')} description={t('sources.emptyText')} />
       ) : (
-        <table className="site-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('sources.name')}</th>
-              <th scope="col">{t('sources.license')}</th>
-              <th scope="col">{t('sources.link')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.envelope.data.attributions.map((source) => (
-              <tr key={source.id}>
-                <td>{source.name}</td>
-                <td className="np-mono">{source.license}</td>
-                <td>
-                  <Link href={source.url}>{source.url}</Link>
-                </td>
+        <div className="site-table-scroll">
+          <table className="site-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('sources.name')}</th>
+                <th scope="col">{t('sources.license')}</th>
+                <th scope="col">{t('sources.link')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {result.envelope.data.attributions.map((source) => (
+                <tr key={source.id}>
+                  <td>{source.name}</td>
+                  <td className="np-mono">{source.license}</td>
+                  <td>
+                    <Link href={source.url}>{source.url}</Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <Section title={t('sources.imagery.title')} description={t('sources.imagery.note')}>
-        <div id="imagery">
+        <div id="imagery" className="site-table-scroll">
           <table className="site-table">
             <thead>
               <tr>

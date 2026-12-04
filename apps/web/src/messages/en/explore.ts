@@ -68,7 +68,7 @@ export const explore = {
     metrics: 'Values',
     sort: 'Order',
     sortByTime: 'By time',
-    withheld: 'Values withheld: too few nodes',
+    withheld: 'Groups with too few nodes show their counts but no measured values.',
     truncatedTitle: 'Result shortened',
     truncatedText: 'Only the first {limit} groups are shown. Narrow the scope to see the rest.',
     chartTitle: 'Over time',

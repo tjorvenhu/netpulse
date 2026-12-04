@@ -68,7 +68,7 @@ export const explore = {
     metrics: 'Werte',
     sort: 'Reihenfolge',
     sortByTime: 'Nach Zeit',
-    withheld: 'Werte zurückgehalten: zu wenige Knoten',
+    withheld: 'Gruppen mit zu wenigen Knoten zeigen ihre Anzahlen, aber keine Messwerte.',
     truncatedTitle: 'Ergebnis gekürzt',
     truncatedText: 'Nur die ersten {limit} Gruppen werden gezeigt. Grenzen Sie die Auswahl ein, um den Rest zu sehen.',
     chartTitle: 'Über die Zeit',
