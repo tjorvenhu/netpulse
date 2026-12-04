@@ -42,7 +42,9 @@ type fakeInstances struct {
 	list []contract.ServerInstance
 }
 
-func (f *fakeInstances) Instances(context.Context) ([]contract.ServerInstance, error) { return f.list, nil }
+func (f *fakeInstances) Instances(context.Context) ([]contract.ServerInstance, error) {
+	return f.list, nil
+}
 
 func (f *fakeInstances) Retire(ctx context.Context, name string, audit func(context.Context, pgx.Tx, map[string]any) error) (contract.ServerInstance, error) {
 	for i, in := range f.list {
