@@ -339,7 +339,7 @@ writing.
 | Stream | Subjects | Kind | Retention | Publisher | Consumer |
 |---|---|---|---|---|---|
 | `NP_RESULTS` | `np.results.<node_id>` | work queue, one message per result, message ID is the result ID | 72 h, size limit, new messages are refused when full | agent API | durable consumer `ingest` |
-| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results) | fan-out | 24 h | controller, intelligence, routing, ingest | SSE in the `api` role (live subscription), `notify` and others (durable consumers) |
+| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results) | fan-out | 24 h | controller, intelligence, routing, ingest | `notify` and others (durable consumers). The SSE streams of the `api` role do not subscribe yet: they poll PostgreSQL and ClickHouse every few seconds while a client is connected (`backend/internal/sse`, `AddPoller`), which also works when the roles run in separate processes. `sse.Broker.Attach` takes a bus source when one is added |
 | `NP_DLQ` | `np.dlq.results` | dead letters of the ingest worker | 14 days | ingest | operators |
 
 `NP_RESULTS` refuses new messages when it is full. The agent API then answers `unavailable` or
