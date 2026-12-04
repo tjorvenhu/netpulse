@@ -14,6 +14,25 @@
   gap: var(--np-space-3) var(--np-space-5);
 }
 
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--np-space-3) var(--np-space-5);
+}
+
+.viewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.dialogForm {
+  display: grid;
+  gap: var(--np-space-3);
+}
+
 .field {
   display: grid;
   gap: var(--np-space-1);

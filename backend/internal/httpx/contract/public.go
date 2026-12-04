@@ -576,3 +576,29 @@ type SessionUser struct {
 	Locale      string `json:"locale"`
 	MFAEnabled  bool   `json:"mfa_enabled"`
 }
+
+// UserSavedView is a saved view of a website account
+// (/api/v1/me/saved-views). It belongs to its account only and is never
+// shared. Query holds the query parameters of the tool named by Scope.
+type UserSavedView struct {
+	ID        string `json:"id"`
+	Scope     string `json:"scope"`
+	Name      string `json:"name"`
+	Query     Object `json:"query"`
+	CreatedAt Time   `json:"created_at"`
+	UpdatedAt Time   `json:"updated_at"`
+}
+
+// UserSavedViewCreate is the body of POST /me/saved-views.
+type UserSavedViewCreate struct {
+	Scope string          `json:"scope"`
+	Name  string          `json:"name"`
+	Query json.RawMessage `json:"query"`
+}
+
+// UserSavedViewPatch is the body of PATCH /me/saved-views/{id}. Absent
+// fields keep their value.
+type UserSavedViewPatch struct {
+	Name  *string         `json:"name,omitempty"`
+	Query json.RawMessage `json:"query,omitempty"`
+}

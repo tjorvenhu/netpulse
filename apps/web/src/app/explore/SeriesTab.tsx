@@ -1,8 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-
-import { buildQuery, type Range, type TimeseriesMetric, type TimeseriesResponse } from '@netpulse/api-client';
+import { buildQuery, type TimeseriesResponse } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
 import { localizeTitles } from '@netpulse/i18n';
 import { CoverageLine, EmptyState, ErrorState, Freshness, Panel, SegmentedControl, Select } from '@netpulse/ui';
@@ -11,17 +9,22 @@ import { TimeSeriesChart } from '@netpulse/ui/charts';
 import { useT } from '@/i18n/client';
 
 import styles from './explore.module.css';
-import { scopeParams, type Scope } from './ScopeBar';
+import { SERIES_METRICS, SERIES_RANGES, scopeParams, type Scope, type SeriesSettings } from './exploreState';
 
-const METRICS: TimeseriesMetric[] = ['availability', 'latency', 'loss', 'measurements', 'nodes', 'dns_latency'];
-const RANGES = ['1h', '6h', '24h', '7d', '30d', '90d'] as const satisfies readonly Range[];
 const EMPTY_SERIES: TimeseriesResponse['series'] = [];
 
 /** One metric of GET /timeseries over the scope, with incidents of the scope as shaded ranges. */
-export function SeriesTab({ scope }: { scope: Scope }) {
+export function SeriesTab({
+  scope,
+  settings,
+  onSettingsChange,
+}: {
+  scope: Scope;
+  settings: SeriesSettings;
+  onSettingsChange: (settings: SeriesSettings) => void;
+}) {
   const t = useT();
-  const [metric, setMetric] = useState<TimeseriesMetric>('availability');
-  const [range, setRange] = useState<Range>('24h');
+  const { metric, range } = settings;
   const params = { ...scopeParams(scope), range };
   const { data, meta, error, isLoading, isValidating, reload } = useQuery(
     `public/timeseries/${metric}${buildQuery(params)}`,
@@ -34,9 +37,9 @@ export function SeriesTab({ scope }: { scope: Scope }) {
       <div className={styles.controls}>
         <Select
           label={t('explore.series.metric')}
-          items={METRICS.map((id) => ({ id, label: t(`explore.metrics.${id}`) }))}
+          items={SERIES_METRICS.map((id) => ({ id, label: t(`explore.metrics.${id}`) }))}
           selectedKey={metric}
-          onSelectionChange={setMetric}
+          onSelectionChange={(next) => onSettingsChange({ ...settings, metric: next })}
           size="sm"
         />
         <div className={styles.field}>
@@ -47,8 +50,8 @@ export function SeriesTab({ scope }: { scope: Scope }) {
             aria-label={t('data.range')}
             size="sm"
             value={range}
-            onChange={setRange}
-            options={RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
+            onChange={(next) => onSettingsChange({ ...settings, range: next })}
+            options={SERIES_RANGES.map((id) => ({ id, label: t(`common.range.${id}`) }))}
           />
         </div>
       </div>

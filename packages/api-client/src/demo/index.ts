@@ -7,6 +7,7 @@ import type { ApiRequest, HttpMethod, Transport } from '../transport';
 import type { Envelope, Meta } from '../types';
 import { DEMO_WEB_COOKIE, type DemoOptions } from './contract';
 import { ME_ACCOUNT_ROUTES } from './account-me';
+import { USER_SAVED_VIEW_ROUTES } from './user-saved-views';
 import { ACCOUNT_ROUTES } from './admin-accounts';
 import { COMMUNITY_ADMIN_ROUTES } from './admin-community';
 import { INTEL_ROUTES } from './admin-intel';
@@ -102,6 +103,7 @@ route('GET', `${PUBLIC}/me`, session.webSession);
 route('GET', `${PUBLIC}/me/export`, session.webExport);
 route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
 for (const [method, pattern, handler] of ME_ACCOUNT_ROUTES) route(method, pattern, handler);
+for (const [method, pattern, handler] of USER_SAVED_VIEW_ROUTES) route(method, pattern, handler);
 
 // Passkeys and the second factor on both sites, organizations on both sites.
 for (const [method, pattern, handler] of [...PASSKEY_ROUTES, ...ORGANIZATION_ROUTES]) route(method, pattern, handler);
