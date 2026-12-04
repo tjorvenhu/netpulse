@@ -1,0 +1,452 @@
+package agentapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
+	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/protocol"
+)
+
+// DefaultPlanValidity is how long a plan stays valid without a refresh.
+const DefaultPlanValidity = 2 * time.Hour
+
+// maxPlanJobs bounds the one-off jobs delivered in one plan.
+const maxPlanJobs = 200
+
+var knownTypes = func() map[string]bool {
+	m := map[string]bool{}
+	for _, t := range protocol.AllTypes {
+		m[string(t)] = true
+	}
+	return m
+}()
+
+// profileLimits are the limits the controller grants per agent profile when
+// no policy says otherwise. The operator's local limits always win when they
+// are lower.
+var profileLimits = map[string]protocol.PlanLimits{
+	"minimal":          {MaxConcurrent: 2, MaxRequestsPerSec: 1, MaxTrafficMBHour: 50, MaxTrafficMBDay: 500},
+	"balanced":         {MaxConcurrent: 8, MaxRequestsPerSec: 5, MaxTrafficMBHour: 200, MaxTrafficMBDay: 2000},
+	"high_performance": {MaxConcurrent: 32, MaxRequestsPerSec: 20, MaxTrafficMBHour: 1000, MaxTrafficMBDay: 10000},
+	"anchor":           {MaxConcurrent: 64, MaxRequestsPerSec: 50, MaxTrafficMBHour: 4000, MaxTrafficMBDay: 40000},
+}
+
+func (a *API) handlePlan(w http.ResponseWriter, r *http.Request, n *authNode, _ []byte) {
+	now := a.clock.Now()
+	plan, err := a.buildPlan(r.Context(), n.ID, now)
+	if err != nil {
+		a.internalError(w, r, "plan build failed", err)
+		return
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		a.internalError(w, r, "plan encoding failed", err)
+		return
+	}
+	a.m.plans.Inc()
+	a.writeJSON(w, http.StatusOK, a.keys.SignPlan(raw))
+}
+
+func (a *API) planValidity() time.Duration {
+	v := a.d.Settings.Seconds(platform.SettingPlanValiditySec, DefaultPlanValidity)
+	return max(5*time.Minute, min(v, protocol.MaxPlanValidity))
+}
+
+// buildPlan assembles the plan of a node from the database. The plan version
+// is read first and the content after it, so a plan never carries a newer
+// version than its content: at worst the agent fetches once more.
+func (a *API) buildPlan(ctx context.Context, nodeID uuid.UUID, now time.Time) (*protocol.Plan, error) {
+	var plan *protocol.Plan
+	err := pgx.BeginFunc(ctx, a.d.Pool, func(tx pgx.Tx) error {
+		var (
+			status, trust, version, prof string
+			paused                       bool
+			localRaw                     []byte
+		)
+		if err := tx.QueryRow(ctx, `
+			SELECT status, trust_level, paused, plan_version, profile, local_limits
+			FROM nodes WHERE id = $1 FOR UPDATE`, nodeID).Scan(&status, &trust, &paused, &version, &prof, &localRaw); err != nil {
+			return fmt.Errorf("load node: %w", err)
+		}
+		if version == "" {
+			version = nodes.NewPlanVersion()
+		}
+		if _, err := tx.Exec(ctx, "UPDATE nodes SET plan_version = $2, plan_generated_at = $3 WHERE id = $1", nodeID, version, now); err != nil {
+			return fmt.Errorf("store plan version: %w", err)
+		}
+		// Read inside the transaction, not from the settings cache: a plan
+		// built from a stale "not stopped" would be kept by the agent.
+		emergency, err := platform.FreshBool(ctx, tx, platform.SettingEmergencyStop, false)
+		if err != nil {
+			return err
+		}
+		limits, err := effectiveLimits(ctx, tx, nodeID, prof, localRaw)
+		if err != nil {
+			return err
+		}
+		block, err := loadBlocklist(ctx, tx, now)
+		if err != nil {
+			return err
+		}
+		plan = &protocol.Plan{
+			Version: version, NodeID: nodeID.String(), IssuedAt: now, ExpiresAt: now.Add(a.planValidity()),
+			Tasks: []protocol.Task{}, Limits: limits, Blocklist: block.wire,
+		}
+		stopped := emergency || paused ||
+			status == string(protocol.NodeQuarantined) || status == string(protocol.NodeRevoked) || status == string(protocol.NodeRetired) ||
+			trust == "quarantined" || trust == "revoked"
+		if stopped {
+			plan.Paused = true
+			return nil
+		}
+		if plan.Tasks, err = loadTasks(ctx, tx, nodeID, block); err != nil {
+			return err
+		}
+		if plan.Jobs, err = leaseJobs(ctx, tx, nodeID, block, now); err != nil {
+			return err
+		}
+		return nil
+	})
+	return plan, err
+}
+
+type planTarget struct {
+	id        uuid.UUID
+	host      string
+	category  string
+	anchor    bool
+	ports     []int32
+	ipVersion int16
+	asn       *int64
+}
+
+// target builds the wire target. The port is, in this order: a top-level
+// "port" in the assignment or job params, the first port of the target that
+// the measurement type may use, or none (the module default applies).
+func (t planTarget) target(mtype string, ipVersion int16, params []byte) protocol.Target {
+	out := protocol.Target{ID: t.id.String(), Host: t.host, Category: t.category, Anchor: t.anchor, IPVersion: int(ipVersion)}
+	if out.IPVersion == 0 {
+		out.IPVersion = int(t.ipVersion)
+	}
+	var p struct {
+		Port int `json:"port"`
+	}
+	if len(params) > 0 && json.Unmarshal(params, &p) == nil && p.Port > 0 && p.Port < 65536 {
+		out.Port = p.Port
+		return out
+	}
+	allowed := protocol.AllowedPorts[protocol.MeasurementType(mtype)]
+	for _, port := range t.ports {
+		if t.anchor || slices.Contains(allowed, int(port)) {
+			out.Port = int(port)
+			break
+		}
+	}
+	return out
+}
+
+func rawParams(b []byte) json.RawMessage {
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("{}")) || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	return json.RawMessage(trimmed)
+}
+
+func loadTasks(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklist) ([]protocol.Task, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT a.id, a.measurement_type, a.ip_version, a.params, a.interval_sec, a.timeout_ms, a.priority, a.bucket,
+		       COALESCE(p.config_version, 0),
+		       t.id, t.host, t.category, t.is_anchor, t.ports, t.ip_version, t.asn
+		FROM measurement_assignments a
+		JOIN targets t ON t.id = a.target_id
+		LEFT JOIN measurement_plans p ON p.id = a.plan_id
+		WHERE a.node_id = $1 AND a.active AND t.status = 'approved' AND t.enabled
+		ORDER BY a.priority DESC, a.id
+		LIMIT $2`, nodeID, protocol.MaxPlanTasks)
+	if err != nil {
+		return nil, fmt.Errorf("load assignments: %w", err)
+	}
+	defer rows.Close()
+	tasks := []protocol.Task{}
+	for rows.Next() {
+		var (
+			id                          uuid.UUID
+			mtype, bucket               string
+			ipVersion                   int16
+			params                      []byte
+			interval, timeout, priority int
+			configVersion               int
+			t                           planTarget
+		)
+		if err := rows.Scan(&id, &mtype, &ipVersion, &params, &interval, &timeout, &priority, &bucket, &configVersion,
+			&t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
+			return nil, fmt.Errorf("load assignments: %w", err)
+		}
+		if !knownTypes[mtype] || block.blocks(t.host, t.asn) {
+			continue
+		}
+		if configVersion <= 0 {
+			configVersion = protocol.CurrentConfigVersion[protocol.MeasurementType(mtype)]
+		}
+		minInterval := protocol.MinTaskIntervalSec
+		if mtype == string(protocol.TypeTraceroute) {
+			minInterval = protocol.MinTracerouteInterval
+		}
+		interval = max(interval, minInterval)
+		tasks = append(tasks, protocol.Task{
+			ID: id.String(), Type: protocol.MeasurementType(mtype), ConfigVersion: configVersion,
+			Target: t.target(mtype, ipVersion, params), Params: rawParams(params),
+			IntervalSec: interval, JitterSec: min(interval/5, 30),
+			TimeoutMs: clampInt(timeout, 100, protocol.MaxTaskTimeoutMs), Priority: clampInt(priority, 0, 100), Bucket: bucket,
+		})
+	}
+	return tasks, rows.Err()
+}
+
+// leaseJobs returns the node's open one-off jobs and marks the queued ones as
+// leased. Jobs leased earlier are delivered again until they complete or
+// expire, so a plan response lost on the way does not lose the job.
+func leaseJobs(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, block *blocklist, now time.Time) ([]protocol.Job, error) {
+	if _, err := tx.Exec(ctx, `
+		UPDATE measurement_jobs SET status = 'expired'
+		WHERE node_id = $1 AND status IN ('queued', 'leased') AND not_after <= $2`, nodeID, now); err != nil {
+		return nil, fmt.Errorf("expire jobs: %w", err)
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, j.campaign_id, j.measurement_type, j.config_version, j.params, j.ip_version, j.priority,
+		       j.timeout_ms, j.repeat, j.max_retries, j.not_before, j.not_after, j.status,
+		       t.id, t.host, t.category, t.is_anchor, t.ports, t.ip_version, t.asn
+		FROM measurement_jobs j JOIN targets t ON t.id = j.target_id
+		WHERE j.node_id = $1 AND j.status IN ('queued', 'leased') AND j.not_after > $2
+		  AND t.status = 'approved' AND t.enabled
+		ORDER BY j.priority DESC, j.not_before, j.id
+		LIMIT $3`, nodeID, now, maxPlanJobs)
+	if err != nil {
+		return nil, fmt.Errorf("load jobs: %w", err)
+	}
+	defer rows.Close()
+	var jobs []protocol.Job
+	var lease []uuid.UUID
+	for rows.Next() {
+		var (
+			id                  uuid.UUID
+			campaign            *uuid.UUID
+			mtype, status       string
+			configVersion       int
+			params              []byte
+			ipVersion           int16
+			priority, timeout   int
+			repeat, retries     int
+			notBefore, notAfter time.Time
+			t                   planTarget
+		)
+		if err := rows.Scan(&id, &campaign, &mtype, &configVersion, &params, &ipVersion, &priority, &timeout, &repeat, &retries,
+			&notBefore, &notAfter, &status, &t.id, &t.host, &t.category, &t.anchor, &t.ports, &t.ipVersion, &t.asn); err != nil {
+			return nil, fmt.Errorf("load jobs: %w", err)
+		}
+		if !knownTypes[mtype] || block.blocks(t.host, t.asn) {
+			continue
+		}
+		job := protocol.Job{
+			ID: id.String(), Type: protocol.MeasurementType(mtype), ConfigVersion: configVersion,
+			Target: t.target(mtype, ipVersion, params), Params: rawParams(params),
+			NotBefore: notBefore, NotAfter: notAfter,
+			TimeoutMs: clampInt(timeout, 100, protocol.MaxTaskTimeoutMs), Priority: clampInt(priority, 0, 100),
+			Repeat: repeat, MaxRetries: retries,
+		}
+		if campaign != nil {
+			job.CampaignID = campaign.String()
+		}
+		jobs = append(jobs, job)
+		if status == "queued" {
+			lease = append(lease, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("load jobs: %w", err)
+	}
+	if len(lease) > 0 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE measurement_jobs SET status = 'leased', leased_at = $2
+			WHERE id = ANY($1) AND status = 'queued'`, lease, now); err != nil {
+			return nil, fmt.Errorf("lease jobs: %w", err)
+		}
+	}
+	return jobs, nil
+}
+
+// effectiveLimits starts from the profile defaults, applies the node policies
+// that match the node (higher priority wins per setting) and finally the
+// operator's local limits, which can only lower a value.
+//
+// Policies are read from node_policies.settings under the key "limits" with
+// the field names of protocol.PlanLimits.
+func effectiveLimits(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, prof string, localRaw []byte) (protocol.PlanLimits, error) {
+	limits, ok := profileLimits[prof]
+	if !ok {
+		limits = profileLimits["balanced"]
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT p.settings FROM node_policies p
+		WHERE p.enabled AND (p.group_id IS NULL OR EXISTS (
+		        SELECT 1 FROM node_group_members m WHERE m.group_id = p.group_id AND m.node_id = $1))
+		ORDER BY p.priority ASC, p.created_at ASC`, nodeID)
+	if err != nil {
+		return limits, fmt.Errorf("load policies: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return limits, fmt.Errorf("load policies: %w", err)
+		}
+		var s struct {
+			Limits *struct {
+				MaxConcurrent     *int     `json:"max_concurrent"`
+				MaxRequestsPerSec *float64 `json:"max_requests_per_sec"`
+				MaxTrafficMBHour  *int     `json:"max_traffic_mb_hour"`
+				MaxTrafficMBDay   *int     `json:"max_traffic_mb_day"`
+			} `json:"limits"`
+		}
+		if json.Unmarshal(raw, &s) != nil || s.Limits == nil {
+			continue
+		}
+		if v := s.Limits.MaxConcurrent; v != nil && *v > 0 {
+			limits.MaxConcurrent = *v
+		}
+		if v := s.Limits.MaxRequestsPerSec; v != nil && *v > 0 {
+			limits.MaxRequestsPerSec = *v
+		}
+		if v := s.Limits.MaxTrafficMBHour; v != nil && *v > 0 {
+			limits.MaxTrafficMBHour = *v
+		}
+		if v := s.Limits.MaxTrafficMBDay; v != nil && *v > 0 {
+			limits.MaxTrafficMBDay = *v
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return limits, fmt.Errorf("load policies: %w", err)
+	}
+	var local protocol.LocalLimits
+	if json.Unmarshal(localRaw, &local) == nil {
+		if local.MaxConcurrent > 0 {
+			limits.MaxConcurrent = min(limits.MaxConcurrent, local.MaxConcurrent)
+		}
+		if local.MaxRequestsPerSec > 0 {
+			limits.MaxRequestsPerSec = min(limits.MaxRequestsPerSec, local.MaxRequestsPerSec)
+		}
+		if local.MaxTrafficMBHour > 0 {
+			limits.MaxTrafficMBHour = min(limits.MaxTrafficMBHour, local.MaxTrafficMBHour)
+		}
+		if local.MaxTrafficMBDay > 0 {
+			limits.MaxTrafficMBDay = min(limits.MaxTrafficMBDay, local.MaxTrafficMBDay)
+		}
+	}
+	return limits, nil
+}
+
+// blocklist is target_blocklist in a form that can be checked per target. The
+// controller drops blocked targets from the plan and also sends the list, so
+// the agent enforces it against redirects and resolved addresses.
+type blocklist struct {
+	cidrs    []netip.Prefix
+	hosts    map[string]bool
+	suffixes []string
+	asns     map[int64]bool
+	wire     []string // CIDRs and exact hostnames, as protocol.Plan.Blocklist
+}
+
+func loadBlocklist(ctx context.Context, tx pgx.Tx, now time.Time) (*blocklist, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT kind, value FROM target_blocklist
+		WHERE expires_at IS NULL OR expires_at > $1 ORDER BY kind, value`, now)
+	if err != nil {
+		return nil, fmt.Errorf("load blocklist: %w", err)
+	}
+	defer rows.Close()
+	b := &blocklist{hosts: map[string]bool{}, asns: map[int64]bool{}}
+	for rows.Next() {
+		var kind, value string
+		if err := rows.Scan(&kind, &value); err != nil {
+			return nil, fmt.Errorf("load blocklist: %w", err)
+		}
+		b.add(kind, value)
+	}
+	return b, rows.Err()
+}
+
+func (b *blocklist) add(kind, value string) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch kind {
+	case "cidr":
+		p, err := netip.ParsePrefix(value)
+		if err != nil {
+			a, err := netip.ParseAddr(value)
+			if err != nil {
+				return
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
+		b.cidrs = append(b.cidrs, p)
+		b.wire = append(b.wire, p.String())
+	case "hostname":
+		value = strings.TrimSuffix(value, ".")
+		if value != "" {
+			b.hosts[value] = true
+			b.wire = append(b.wire, value)
+		}
+	case "domain_suffix":
+		value = strings.Trim(value, ".")
+		if value != "" {
+			b.suffixes = append(b.suffixes, value)
+			// The wire format knows exact names only: the apex is sent, the
+			// names below it are kept out of the plan by the controller.
+			b.wire = append(b.wire, value)
+		}
+	case "asn":
+		var n int64
+		if _, err := fmt.Sscanf(strings.TrimPrefix(value, "as"), "%d", &n); err == nil && n > 0 {
+			b.asns[n] = true
+		}
+	}
+}
+
+func (b *blocklist) blocks(host string, asn *int64) bool {
+	if asn != nil && b.asns[*asn] {
+		return true
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if addr, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		addr = addr.Unmap()
+		for _, p := range b.cidrs {
+			if p.Contains(addr) {
+				return true
+			}
+		}
+		return false
+	}
+	if b.hosts[host] {
+		return true
+	}
+	for _, s := range b.suffixes {
+		if host == s || strings.HasSuffix(host, "."+s) {
+			return true
+		}
+	}
+	return false
+}
