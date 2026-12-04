@@ -20,6 +20,21 @@ type Message struct {
 	Text    string
 }
 
+// Mail queues a plain text mail for another package (organization
+// invitations). Like the account mails it is sent in the background, and a
+// failure is logged, not returned.
+func (s *Service) Mail(ctx context.Context, m Message) { s.send(ctx, m) }
+
+// PageURL returns the absolute URL of a page of the website (ScopeWeb) or the
+// operations center (ScopeAdmin).
+func (s *Service) PageURL(scope, path string) string {
+	base := s.opt.PublicURL
+	if scope == ScopeAdmin && s.opt.AdminURL != "" {
+		base = s.opt.AdminURL
+	}
+	return strings.TrimRight(base, "/") + path
+}
+
 // Mailer sends mail. Implementations must be safe for concurrent use.
 type Mailer interface {
 	Send(ctx context.Context, m Message) error

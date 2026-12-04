@@ -33,6 +33,14 @@ type env struct {
 	ixpSlug string
 }
 
+// Organizations of the fixture: the name of the private one must never appear
+// in a public answer.
+const (
+	publicOrgSlug  = "example-club"
+	privateOrgSlug = "quiet-circle-7k"
+	privateOrgName = "Quiet Circle Seven"
+)
+
 func newTestEnv(t *testing.T) *env {
 	t.Helper()
 	pool, ch := testdb.Postgres(t), testdb.ClickHouse(t)
@@ -64,6 +72,16 @@ func (e *env) seedExtras(t *testing.T) {
 		VALUES ($1, 'example-ix-rs1', 'Example-IX route server', 'ixp', $2, 'rs1.ix.example', 'DE', '{ping}', '{}', 'approved', 'operator_documented', true)`,
 		uuid.Must(uuid.NewV7()), ixp); err != nil {
 		t.Fatalf("seed ixp target: %v", err)
+	}
+	// Organizations: one shows its name, one does not. Both have a node.
+	pub, priv := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	if _, err := e.pool.Exec(ctx, `INSERT INTO organizations (id, slug, name, is_public) VALUES ($1, $3, 'Example Club', true), ($2, $4, $5, false)`,
+		pub, priv, publicOrgSlug, privateOrgSlug, privateOrgName); err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE nodes SET organization_id = CASE WHEN id = $3 THEN $1::uuid ELSE $2::uuid END WHERE id IN ($3, $4)`,
+		pub, priv, e.world.Nodes[0].ID, e.world.Nodes[1].ID); err != nil {
+		t.Fatalf("seed organization nodes: %v", err)
 	}
 
 	// Fleet snapshots as the coverage engine writes them: per country and

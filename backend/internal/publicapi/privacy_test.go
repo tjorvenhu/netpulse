@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/chq/testworld"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 )
 
@@ -39,6 +40,8 @@ func (e *env) scanValues(route httpx.Route, param string) (values []string, ok b
 			}
 		}
 		return append(values, "13335", "AS19281", "64500"), true
+	case param == "slug" && strings.HasPrefix(p, "/organizations/"):
+		return []string{publicOrgSlug, privateOrgSlug, "missing"}, true
 	case param == "slug" && strings.HasPrefix(p, "/ixps/"):
 		return []string{e.ixpSlug, "example-dc-ashburn", "missing"}, true
 	case param == "slug":
@@ -123,7 +126,9 @@ func (e *env) scanTargets(t *testing.T, route httpx.Route) []string {
 // leaks lists the private fixture values found in body.
 func (e *env) leaks(body string) []string {
 	var out []string
-	for _, s := range e.world.Secrets() {
+	secrets := append(e.world.Secrets(), testworld.Secret{Kind: "private organization", Value: privateOrgName},
+		testworld.Secret{Kind: "private organization", Value: privateOrgSlug})
+	for _, s := range secrets {
 		if at := strings.Index(body, s.Value); at >= 0 {
 			out = append(out, fmt.Sprintf("%s %q: ...%s...", s.Kind, s.Value, body[max(0, at-80):min(len(body), at+len(s.Value)+80)]))
 		}
