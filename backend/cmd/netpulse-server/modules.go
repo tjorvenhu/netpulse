@@ -61,11 +61,13 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	var mods []module
 
 	// Every process reports its checks to component_health, so the
-	// operations center of any process shows all roles.
+	// operations center of any process shows all roles. A check that keeps
+	// failing goes to the notification engine as platform.problem
+	// (busevents.go).
 	host, _ := os.Hostname()
 	a.board = healthboard.New(healthboard.Deps{
 		Pool: a.pool, Registry: a.health, Logger: a.logger.With("module", "healthboard"), Now: a.clock.Now,
-		Instance: fmt.Sprintf("%s:%d", host, os.Getpid()),
+		Instance: fmt.Sprintf("%s:%d", host, os.Getpid()), Events: a.bus,
 	}, healthboard.Config{})
 	mods = append(mods, module{name: "healthboard", run: a.board.Run})
 

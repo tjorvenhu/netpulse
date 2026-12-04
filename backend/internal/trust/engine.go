@@ -48,6 +48,20 @@ const (
 
 const auditLabel = "trust engine"
 
+// SubjectMassStop carries MassStopEvent when the mass demotion stop held
+// automatic quarantines back, at most once per hour per process like the
+// audit row. The notification engine sends it to platform channels as
+// platform.problem (cmd/netpulse-server/busevents.go).
+const SubjectMassStop = "np.events.platform.trust_mass_stop"
+
+// MassStopEvent is the payload on SubjectMassStop.
+type MassStopEvent struct {
+	At       time.Time `json:"at"`
+	HeldBack int       `json:"held_back"`          // automatic quarantines of this run that were dropped
+	Recent   int       `json:"recent_quarantines"` // automatic quarantines in the hour before
+	Limit    int       `json:"limit"`
+}
+
 // Deps are the dependencies of the engine.
 type Deps struct {
 	Pool       *pgxpool.Pool
@@ -493,9 +507,19 @@ func (e *Engine) massStop(ctx context.Context, evals []*evaluation, trusted int,
 	if alerted {
 		return nil
 	}
-	return auth.WriteAudit(ctx, e.pool, auth.AuditEntry{ActorType: auth.ActorSystem, ActorLabel: auditLabel, Action: AuditMassStop,
+	if err := auth.WriteAudit(ctx, e.pool, auth.AuditEntry{ActorType: auth.ActorSystem, ActorLabel: auditLabel, Action: AuditMassStop,
 		EntityType: "platform", Details: map[string]any{"held_back": ids, "recent_quarantines": recent, "limit": limit,
-			"message": "More nodes would be quarantined automatically than the limit allows. None were. An operator should check the reference targets and the platform."}})
+			"message": "More nodes would be quarantined automatically than the limit allows. None were. An operator should check the reference targets and the platform."}}); err != nil {
+		return err
+	}
+	if e.events != nil {
+		ev := MassStopEvent{At: now, HeldBack: len(auto), Recent: recent, Limit: limit}
+		if err := e.events.Publish(ctx, SubjectMassStop, ev); err != nil {
+			// The audit row and the health component still tell the operator.
+			e.log.Warn("mass demotion stop not published", "error", err)
+		}
+	}
+	return nil
 }
 
 // apply writes the outcome of one node in one transaction and publishes the

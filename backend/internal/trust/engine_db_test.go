@@ -346,6 +346,15 @@ func TestEngineSafeguards(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM audit_logs WHERE action = $1`, trust.AuditMassStop); n != 1 {
 		t.Errorf("%d mass stop alerts", n)
 	}
+	if n := w.events.count(trust.SubjectMassStop); n != 1 {
+		t.Errorf("%d mass stop events on the bus, want 1", n)
+	}
+	// Within the hour the stop holds again without a second alert.
+	w.now = w.now.Add(15 * time.Minute)
+	w.run()
+	if n := w.events.count(trust.SubjectMassStop); n != 1 {
+		t.Errorf("%d mass stop events after a second run within the hour, want 1", n)
+	}
 	if st := w.eng.Status(); st.Details["mass_quarantine_stop"] != true {
 		t.Errorf("loop status: %v", st.Details)
 	}

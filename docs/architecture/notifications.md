@@ -40,7 +40,7 @@ The three steps only share the database, so any of them can fail or be repeated 
 | `routing.anomaly` | `anomalies` row of kind `bgp_origin_change`, `bgp_mass_withdrawal`, `bgp_leak_suspected`, `rpki_invalid` | platform channels only |
 | `agent.release` | `agent_releases` row with status `available` | platform channels: all. Users: channel `stable` |
 | `report.created` | new `abuse_reports` row (opt-out, abuse, data removal, other report from `POST /api/v1/reports`) | platform channels only |
-| `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline` and from an opened anomaly of kind `measurement_infrastructure` | platform channels only |
+| `platform.problem` | `Engine.Publish` or the event source. It has no table. The bus adapter (`cmd/netpulse-server/busevents.go`) builds it from `np.events.node.mass_offline`, an opened anomaly of kind `measurement_infrastructure`, the mass demotion stop of the trust engine and a failing server component (see "Platform problems") | platform channels only |
 
 There is no event for a measurement. A failed measurement can only reach a channel as part of an incident, and the
 correlator opens incidents from several independent observations. A node that recovers from `degraded` produces no
@@ -79,6 +79,36 @@ above. An adapter for the message bus maps them to its own subject names (`np.ev
 For every event type that has a table, a received event is only a signal to poll now. The data always comes from the
 database, so a lost, repeated or forged bus message cannot cause a wrong or double notification. Only `platform.problem`
 is taken from the event itself. Producers inside the process can call `Engine.Publish` instead.
+
+### Platform problems
+
+The platform diagnoses itself in four places. Each sends a bus message; the bus adapter turns it into a complete
+`platform.problem` event with a fixed ID, so that every process that receives the message builds the same event and a
+channel gets it once.
+
+| Source | Bus subject | ID | Severity |
+| --- | --- | --- | --- |
+| Many nodes offline at once (`nodes/monitor.go`) | `np.events.node.mass_offline` | `platform.problem:mass_offline:<unix time of the event>` | `major` |
+| Anomaly `platform_health` opened (`intelligence`) | `np.events.anomaly` | `platform.problem:anomaly:<anomaly id>` | the severity of the anomaly |
+| Mass demotion stop of the trust engine (`trust`, `docs/trust.md`) | `np.events.platform.trust_mass_stop` | `platform.problem:trust_mass_stop:<hour of the stop>` | `moderate` |
+| Server component failing (`observability/healthboard`) | `np.events.platform.component` | `platform.problem:component:<component>:<hour the failure began>` | `major` |
+
+- **Mass demotion stop.** The trust engine sends the message together with its audit row
+  `platform.trust_mass_quarantine_stop`, at most once per hour per process. The message names how many quarantines were held
+  back, how many happened in the hour before and the limit.
+- **Failing component.** Every process checks its own components (`observability/health`) every 30 seconds when it writes
+  `component_health`. A component that is `failing` in two reports in a row is announced once, with the detail of the
+  check and the process. One failed check is not enough. `degraded` and `unknown` are not announced. The start of the
+  failure is part of the ID, so two processes that report the same component (for example a loop whose state both read
+  from PostgreSQL) produce one event when their reports start within the same hour. A process that restarts during a
+  failure announces it again only when the hour has changed. The title names the component, so the cooldown of a rule
+  applies per component.
+- **Recovery.** When a component that was announced reports `ok` or `degraded` again, the health board sends
+  `action = recovered` on the same subject. The engine has no event type for the end of a platform problem, so the bus
+  adapter does not turn it into a message. Adding one is a change of this package (an event type such as
+  `platform.recovered` and its templates); the producer side is in place.
+- **Not covered.** A process that stops reporting altogether is shown as `unknown` in the operations center but not
+  announced: nobody is left in that process to notice, and the other processes do not judge a report that went stale.
 
 ## Rules
 

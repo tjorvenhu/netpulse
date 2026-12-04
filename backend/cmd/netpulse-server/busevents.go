@@ -5,18 +5,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence"
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
 	"github.com/tjorvenhu/netpulse/backend/internal/nodes"
 	"github.com/tjorvenhu/netpulse/backend/internal/notify"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/healthboard"
+	"github.com/tjorvenhu/netpulse/backend/internal/trust"
 )
 
 // busEvents turns bus traffic into events for the notification engine.
 // Incident, node and routing messages are only wake-up signals: the engine
 // reads those facts from the database. platform.problem has no table, so a
-// mass offline of nodes and the platform_health anomaly of the detectors
+// mass offline of nodes, the platform_health anomaly of the detectors, the
+// mass demotion stop of the trust engine and a failing server component
 // become complete events here.
 type busEvents struct{ bus *bus.Bus }
 
@@ -52,6 +56,8 @@ func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Ev
 		bus.SubjectNodeEvents + ".>":     problem(signal(notify.EventNodeOffline)),
 		bus.SubjectRouting:               signal(notify.EventRoutingAnomaly),
 		intelligence.SubjectAnomaly:      problem(nil),
+		trust.SubjectMassStop:            problem(nil),
+		healthboard.SubjectComponent:     problem(nil),
 	} {
 		if _, err := b.bus.Subscribe(ctx, subject, h); err != nil {
 			return nil, err
@@ -62,9 +68,54 @@ func (b busEvents) Subscribe(ctx context.Context, _ ...string) (<-chan notify.Ev
 
 // platformProblem reads a platform problem from a bus message. The ID makes
 // every process that receives the same message produce the same event, so
-// a channel gets it once.
+// a channel gets it once. The trust engine and the health board report a
+// problem with the time it started; the ID holds the hour of that time, so
+// processes that report the same failure produce the same event.
+//
+// The notification engine has no event for the end of a platform problem,
+// so the recovery of a component is not sent.
 func platformProblem(m bus.Message) (notify.Event, bool) {
 	switch {
+	case m.Subject == trust.SubjectMassStop:
+		var v trust.MassStopEvent
+		if err := json.Unmarshal(m.Data, &v); err != nil || v.At.IsZero() {
+			return notify.Event{}, false
+		}
+		return notify.Event{
+			ID:   fmt.Sprintf("platform.problem:trust_mass_stop:%d", v.At.UTC().Truncate(time.Hour).Unix()),
+			Type: notify.EventPlatformProblem,
+			At:   v.At,
+			Problem: &notify.Problem{
+				Title: "The trust engine held back automatic quarantines",
+				Detail: fmt.Sprintf("%d nodes would have been quarantined, %d were within the hour before, the limit is %d. None were quarantined. Check the reference targets and the platform.",
+					v.HeldBack, v.Recent, v.Limit),
+				Severity: "moderate",
+				Category: anomaly.KindMeasurementInfrastructure,
+			},
+		}, true
+	case m.Subject == healthboard.SubjectComponent:
+		var v healthboard.ComponentEvent
+		if err := json.Unmarshal(m.Data, &v); err != nil || v.Action != healthboard.ComponentFailing || v.Component == "" || v.Since.IsZero() {
+			return notify.Event{}, false
+		}
+		detail := "Its health check fails."
+		if d := strings.TrimSpace(v.Detail); d != "" {
+			detail = strings.TrimSuffix(d, ".") + "."
+		}
+		if v.Instance != "" {
+			detail += " Process " + v.Instance + "."
+		}
+		return notify.Event{
+			ID:   fmt.Sprintf("platform.problem:component:%s:%d", v.Component, v.Since.UTC().Truncate(time.Hour).Unix()),
+			Type: notify.EventPlatformProblem,
+			At:   v.At,
+			Problem: &notify.Problem{
+				Title:    "Server component " + v.Component + " is failing",
+				Detail:   detail,
+				Severity: "major",
+				Category: anomaly.KindMeasurementInfrastructure,
+			},
+		}, true
 	case m.Subject == bus.NodeSubject(bus.NodeEventMassOffline):
 		var v nodes.MassOfflineEvent
 		if err := json.Unmarshal(m.Data, &v); err != nil || v.At.IsZero() {
