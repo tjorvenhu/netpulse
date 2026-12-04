@@ -43,7 +43,8 @@ type MonitorConfig struct {
 	Interval time.Duration // how often nodes are evaluated, default 10 s
 
 	// A node is offline when no heartbeat arrived for OfflineIntervals
-	// heartbeat intervals plus OfflineGrace. Defaults: 3 and 15 s.
+	// heartbeat intervals (default 3) plus OfflineGrace. The grace is used as
+	// given, the server passes NETPULSE_NODE_OFFLINE_GRACE (default 15 s).
 	OfflineIntervals int
 	OfflineGrace     time.Duration
 
@@ -127,6 +128,10 @@ type MonitorDeps struct {
 type Monitor struct {
 	d   MonitorDeps
 	cfg MonitorConfig
+	// started is when this process began watching. Until one offline period
+	// has passed since then, silence proves nothing: the controller itself may
+	// have been down and could not have received the heartbeats.
+	started time.Time
 
 	mu          sync.Mutex
 	failing     map[uuid.UUID]bool
@@ -158,7 +163,7 @@ func NewMonitor(d MonitorDeps) *Monitor {
 	if d.Clock == nil {
 		d.Clock = platform.SystemClock()
 	}
-	m := &Monitor{d: d, cfg: d.Config}
+	m := &Monitor{d: d, cfg: d.Config, started: d.Clock.Now()}
 	m.transitions = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "netpulse_node_transitions_total", Help: "Node status transitions made by the state machine, by new status.",
 	}, []string{"to"})
@@ -263,6 +268,9 @@ func (m *Monitor) Tick(ctx context.Context) (err error) {
 }
 
 func (m *Monitor) markOffline(ctx context.Context, tx pgx.Tx, out *Outbox, now time.Time) error {
+	if now.Sub(m.started) < m.OfflineAfter() {
+		return nil
+	}
 	cutoff := now.Add(-m.OfflineAfter())
 	rows, err := tx.Query(ctx, `
 		WITH c AS (
@@ -471,17 +479,21 @@ func (m *Monitor) failingNodes(ctx context.Context, now time.Time) (failing map[
 		), tgt AS (
 			SELECT target_id, sum(t) AS tt, sum(o) AS oo FROM per GROUP BY target_id
 		)
-		SELECT per.node_id, sum(per.t), sum(per.o), sum(tgt.tt - per.t), sum(tgt.oo - per.o)
+		SELECT per.node_id, sum(per.t), sum(per.o), sum(tgt.tt), sum(tgt.oo)
 		FROM per INNER JOIN tgt ON per.target_id = tgt.target_id
 		GROUP BY per.node_id`, now.Add(-m.cfg.FailingWindow))
 	result := map[uuid.UUID]bool{}
 	if err == nil {
 		for rows.Next() {
 			var id uuid.UUID
-			var total, ok, othersTotal, othersOK uint64
-			if err = rows.Scan(&id, &total, &ok, &othersTotal, &othersOK); err != nil {
+			var total, ok, allTotal, allOK uint64
+			if err = rows.Scan(&id, &total, &ok, &allTotal, &allOK); err != nil {
 				break
 			}
+			if ok > total || total > allTotal || ok > allOK {
+				continue
+			}
+			othersTotal, othersOK := allTotal-total, allOK-ok
 			if total < uint64(m.cfg.FailingMinSamples) || othersTotal < uint64(m.cfg.FailingMinSamples) {
 				continue
 			}

@@ -256,6 +256,9 @@ func TestAgentFlow(t *testing.T) {
 		return e.count(`SELECT count(*) FROM nodes WHERE id = $1 AND last_result_at IS NOT NULL AND first_result_at IS NOT NULL`, agent.NodeID) == 1
 	})
 	eventually(t, 5*time.Second, "sampled measurement events", func() bool { return e.measurementEvents() >= 1 })
+	eventually(t, 10*time.Second, "heartbeat metrics in node_metrics", func() bool {
+		return e.chCount(`SELECT count() FROM node_metrics WHERE node_id = ? AND cpu_percent = 1.5 AND measurements_ok = 3 AND status = 'pending'`, agent.NodeID) == 1
+	})
 
 	// Resend of the same results (the acknowledgement got lost): nothing is
 	// stored twice. A marker result sent afterwards proves the worker is past
