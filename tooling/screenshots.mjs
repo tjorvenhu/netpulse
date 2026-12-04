@@ -79,7 +79,11 @@ try {
       const fullPage = name === 'admin-dev-ui';
       const buffer = await page.screenshot({ fullPage, type: 'png' });
       if (final) {
-        await sharp(buffer).webp({ quality: 72, effort: 6 }).toFile(file);
+        // WebP stops at 16383 px. The long reference page is cut there.
+        const { width: shotWidth = width, height: shotHeight = height } = await sharp(buffer).metadata();
+        const image = sharp(buffer);
+        if (shotHeight > 16383) image.extract({ left: 0, top: 0, width: shotWidth, height: 16383 });
+        await image.webp({ quality: 72, effort: 6 }).toFile(file);
       } else {
         await sharp(buffer).toFile(file);
       }
