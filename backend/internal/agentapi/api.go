@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -122,6 +123,10 @@ type API struct {
 	backlog       atomic.Uint64
 	backlogFailed atomic.Bool
 
+	// loadNodeFn looks up the node of a signed request. It is a field so the
+	// request authentication can be tested without a database.
+	loadNodeFn func(ctx context.Context, id uuid.UUID) (*authNode, []identityKey, error)
+
 	m apiMetrics
 }
 
@@ -182,7 +187,19 @@ func New(ctx context.Context, d Deps) (*API, error) {
 		assignments:  newAssignmentCache(d.Pool, 30*time.Second),
 		metricsOut:   newMetricsWriter(d.ClickHouse, d.Logger),
 	}
-	a.m = apiMetrics{
+	a.m = newAPIMetrics()
+	a.loadNodeFn = a.loadNode
+	if d.Metrics != nil {
+		d.Metrics.MustRegister(a.m.rejected, a.m.results, a.m.resultsRej, a.m.enrollments, a.m.heartbeats, a.m.plans, a.m.backlog)
+	}
+	if d.Health != nil {
+		d.Health.Register("agent_api", a.healthCheck)
+	}
+	return a, nil
+}
+
+func newAPIMetrics() apiMetrics {
+	return apiMetrics{
 		rejected: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "netpulse_agent_requests_rejected_total", Help: "Agent API requests answered with an error, by code.",
 		}, []string{"code"}),
@@ -199,13 +216,6 @@ func New(ctx context.Context, d Deps) (*API, error) {
 		plans:      prometheus.NewCounter(prometheus.CounterOpts{Name: "netpulse_plans_served_total", Help: "Plans built and signed."}),
 		backlog:    prometheus.NewGauge(prometheus.GaugeOpts{Name: "netpulse_results_backlog", Help: "Results waiting in the stream for the ingest worker."}),
 	}
-	if d.Metrics != nil {
-		d.Metrics.MustRegister(a.m.rejected, a.m.results, a.m.resultsRej, a.m.enrollments, a.m.heartbeats, a.m.plans, a.m.backlog)
-	}
-	if d.Health != nil {
-		d.Health.Register("agent_api", a.healthCheck)
-	}
-	return a, nil
 }
 
 // Mount registers the agent routes. It has the signature of platform.Mount.

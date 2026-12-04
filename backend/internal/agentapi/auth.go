@@ -97,7 +97,7 @@ func (a *API) signed(next signedHandler) http.HandlerFunc {
 			return
 		}
 
-		n, keys, err := a.loadNode(r.Context(), nodeID)
+		n, keys, err := a.loadNodeFn(r.Context(), nodeID)
 		if err != nil {
 			a.internalError(w, r, "node lookup failed", err)
 			return
