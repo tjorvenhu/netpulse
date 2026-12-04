@@ -1,0 +1,33 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--np-text-xs);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--np-text-2);
+}
+
+.mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.root[data-state="delayed"] .mark {
+  color: var(--np-warn);
+}
+
+.root[data-state="stale"] .mark,
+.root[data-state="no_data"] .mark {
+  color: var(--np-unknown);
+}
+
+.word {
+  color: var(--np-text-2);
+}
+
+.age {
+  font-family: var(--np-font-mono);
+  color: var(--np-text-3);
+}

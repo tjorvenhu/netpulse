@@ -75,4 +75,18 @@ export const ui = {
   code: {
     label: 'Code',
   },
+  distinction: {
+    grade: 'Grade {grade}',
+    limited: 'Limited distinction. It can no longer be earned.',
+    awarded: 'Awarded {date}',
+    locked: 'Not earned yet',
+    empty: 'No distinctions yet',
+  },
+  score: {
+    total: 'Contribution score',
+    of: 'of {max}',
+    points: '{points} of {max} points',
+    notEligible: 'Not ranked yet',
+    summary: 'Score components',
+  },
 };

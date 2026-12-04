@@ -1,0 +1,126 @@
+.stat {
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+  line-height: var(--np-leading-snug);
+}
+
+.body {
+  margin-top: 2px;
+}
+
+.value {
+  font-family: var(--np-font-display);
+  font-size: var(--np-text-2xl);
+  font-weight: var(--np-weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--np-tracking-tight);
+  line-height: var(--np-leading-tight);
+  color: var(--np-text);
+  white-space: nowrap;
+}
+
+.unit {
+  margin-left: 0.3em;
+  font-size: 0.5em;
+  font-weight: var(--np-weight-regular);
+  letter-spacing: 0;
+  color: var(--np-text-3);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--np-text-2xl) * var(--np-leading-tight));
+  font-size: var(--np-text-sm);
+}
+
+.change {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: var(--np-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--np-text-2);
+  white-space: nowrap;
+}
+
+.arrow {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  color: var(--np-text-3);
+}
+
+.arrow[data-direction="down"] {
+  transform: rotate(180deg);
+}
+
+.period {
+  color: var(--np-text-3);
+}
+
+.note {
+  margin-top: 2px;
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+/* Sizes. */
+
+.sm .value {
+  font-size: var(--np-text-lg);
+  letter-spacing: 0;
+}
+
+.sm .unit {
+  font-size: 0.75em;
+}
+
+.sm .none {
+  min-height: calc(var(--np-text-lg) * var(--np-leading-tight));
+}
+
+.lg .value {
+  font-size: var(--np-text-3xl);
+}
+
+.lg .unit {
+  font-size: 0.4em;
+}
+
+.lg .none {
+  min-height: calc(var(--np-text-3xl) * var(--np-leading-tight));
+}
+
+/* Inline: label left, figure right, on one baseline. */
+
+.inline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--np-space-4);
+}
+
+.inline .body {
+  margin-top: 0;
+  text-align: right;
+}
+
+.inline .none {
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.inline .value {
+  font-size: var(--np-text-lg);
+  letter-spacing: 0;
+}
+
+.inline .unit {
+  font-size: 0.75em;
+}

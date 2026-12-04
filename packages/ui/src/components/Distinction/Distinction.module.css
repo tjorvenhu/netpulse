@@ -1,0 +1,151 @@
+/* One color family throughout: outline, mark and text are steps of the text color. */
+
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-3);
+  min-width: 0;
+  color: var(--np-text);
+}
+
+.insignia {
+  flex: none;
+  overflow: visible;
+}
+
+.outline {
+  stroke: var(--np-text-3);
+}
+
+.glyph {
+  color: var(--np-text);
+}
+
+.gradeMarks {
+  color: var(--np-text-2);
+}
+
+.text {
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: 0.08em;
+  line-height: var(--np-leading-snug);
+  text-transform: uppercase;
+  color: var(--np-text);
+}
+
+.numeral {
+  flex: none;
+  font-weight: var(--np-weight-regular);
+  letter-spacing: 0.12em;
+  color: var(--np-text-2);
+}
+
+.date {
+  margin-top: 1px;
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-2xs);
+  color: var(--np-text-3);
+}
+
+.description {
+  margin-top: var(--np-space-1);
+  max-width: 52ch;
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+/* Sizes. */
+
+.sm {
+  gap: var(--np-space-2);
+}
+
+.sm .insignia {
+  width: 22px;
+  height: 22px;
+}
+
+.sm .name {
+  white-space: nowrap;
+}
+
+.md .insignia {
+  width: 40px;
+  height: 40px;
+}
+
+.lg {
+  align-items: flex-start;
+  gap: var(--np-space-4);
+}
+
+.lg .insignia {
+  width: 64px;
+  height: 64px;
+}
+
+.lg .name {
+  font-size: var(--np-text-xs);
+}
+
+.lg .text {
+  padding-top: var(--np-space-1);
+}
+
+/* Not earned yet. */
+
+.locked .glyph,
+.locked .gradeMarks {
+  color: var(--np-text-disabled);
+}
+
+.locked .outline {
+  stroke: var(--np-line-strong);
+}
+
+.locked .name {
+  color: var(--np-text-3);
+}
+
+/* Lists. */
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-sm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+}
+
+.list-md {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--np-space-4) var(--np-space-6);
+}
+
+.list-lg > li {
+  padding: var(--np-space-4) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.list-lg > li:first-child {
+  border-top: 1px solid var(--np-line-faint);
+}
+
+.empty {
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}

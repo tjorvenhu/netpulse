@@ -1,0 +1,44 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.5em;
+  font-size: var(--np-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-3);
+}
+
+.dot {
+  color: var(--np-text-disabled);
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-left: 0.75em;
+  color: var(--np-text-2);
+}
+
+/* Level mark: a small bar. Full when enough, half when limited, hatched when insufficient. */
+.levelMark {
+  display: inline-block;
+  width: 14px;
+  height: 6px;
+  border: 1px solid var(--np-text-3);
+  border-radius: 1px;
+}
+
+.levelMark[data-level="enough"] {
+  background: var(--np-text-3);
+}
+
+.levelMark[data-level="limited"] {
+  background: linear-gradient(to right, var(--np-text-3) 50%, transparent 50%);
+}
+
+.levelMark[data-level="insufficient"] {
+  border-color: var(--np-line-strong);
+  background: var(--np-hatch);
+}

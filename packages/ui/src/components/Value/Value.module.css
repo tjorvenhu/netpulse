@@ -1,0 +1,28 @@
+.value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.unit {
+  margin-left: 0.25em;
+  font-size: 0.85em;
+  color: var(--np-text-3);
+}
+
+.noData {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.hatch {
+  display: inline-block;
+  flex: none;
+  width: 1.6em;
+  height: 0.7em;
+  border: 1px solid var(--np-line-strong);
+  border-radius: 1px;
+  background: var(--np-hatch);
+}

@@ -1,0 +1,57 @@
+.mark {
+  flex: none;
+  color: var(--np-accent);
+}
+
+.quiet {
+  color: var(--np-text-3);
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+  color: var(--np-text);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: var(--np-radius-xs);
+}
+
+.logo:hover {
+  color: var(--np-text);
+  text-decoration: none;
+}
+
+.name {
+  font-family: var(--np-font-display);
+  font-weight: var(--np-weight-semibold);
+  letter-spacing: var(--np-tracking-tight);
+  line-height: 1;
+}
+
+.suffix {
+  margin-left: 0.5em;
+  font-weight: var(--np-weight-regular);
+  letter-spacing: 0;
+  color: var(--np-text-3);
+}
+
+.sm {
+  gap: 6px;
+}
+
+.sm .name {
+  font-size: var(--np-text-md);
+}
+
+.md .name {
+  font-size: var(--np-text-lg);
+}
+
+.lg {
+  gap: var(--np-space-3);
+}
+
+.lg .name {
+  font-size: var(--np-text-2xl);
+}

@@ -1,0 +1,37 @@
+.label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5em;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.code {
+  flex: none;
+  font-family: var(--np-font-mono);
+  font-size: 0.93em;
+  font-feature-settings: "zero" 1;
+  color: var(--np-text-2);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link {
+  text-decoration: none;
+}
+
+.link:hover {
+  color: inherit;
+}
+
+.link:hover .name,
+.link:hover .code {
+  text-decoration: underline;
+  text-decoration-color: var(--np-text-3);
+  text-underline-offset: 0.2em;
+}

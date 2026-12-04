@@ -77,4 +77,18 @@ export const ui: Shape<typeof en> = {
   code: {
     label: 'Code',
   },
+  distinction: {
+    grade: 'Stufe {grade}',
+    limited: 'Limitierte Auszeichnung. Sie kann nicht mehr erworben werden.',
+    awarded: 'Verliehen am {date}',
+    locked: 'Noch nicht erreicht',
+    empty: 'Noch keine Auszeichnungen',
+  },
+  score: {
+    total: 'Beitragswert',
+    of: 'von {max}',
+    points: '{points} von {max} Punkten',
+    notEligible: 'Noch nicht gewertet',
+    summary: 'Bestandteile des Werts',
+  },
 };
