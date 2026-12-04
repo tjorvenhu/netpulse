@@ -56,7 +56,7 @@ Conventions in all documents:
 | Document | Content | From |
 |---|---|---|
 | [api/contract.md](api/contract.md) | HTTP API contract: public routes, admin routes, conventions, roles | foundation |
-| [api/contract-community.md](api/contract-community.md) | Community and contributor routes, an extension of `contract.md` | community features |
+| [api/contract-community.md](api/contract-community.md) | Community and contributor routes, an extension of `api/contract.md` | community features |
 | [api/privacy-aggregation.md](api/privacy-aggregation.md) | What the public API aggregates, how grid cells work, and what is never published | APIs and auth |
 | [api/authentication.md](api/authentication.md) | Authentication, roles, and the first administrator | APIs and auth |
 | [api/data-quality.md](api/data-quality.md) | How the APIs decide what they may claim: states, thresholds, freshness | APIs and auth |

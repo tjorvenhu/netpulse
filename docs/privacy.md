@@ -438,7 +438,7 @@ Each switch is harmless alone. Together they can describe one household: a list 
 list of networks, the month of joining and the time of a distinction such as "first node in
 country X" can match the moment a cell appeared on the public map. Somebody who opts in fully
 can be found by a determined observer. The interface should warn before a switch exposes a
-group of one (proposed). `threat-model.md` lists this as threat C-5.
+group of one (proposed). `security/threat-model.md` lists this as threat C-5.
 
 The member number is sequential. It shows the order in which contributors joined.
 
