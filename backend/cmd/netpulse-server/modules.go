@@ -65,12 +65,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 	// Every process reports its checks to component_health, so the
 	// operations center of any process shows all roles. A check that keeps
 	// failing goes to the notification engine as platform.problem
-	// (busevents.go).
+	// (busevents.go), and so does a process that stops reporting.
 	host, _ := os.Hostname()
 	a.board = healthboard.New(healthboard.Deps{
 		Pool: a.pool, Registry: a.health, Logger: a.logger.With("module", "healthboard"), Now: a.clock.Now,
 		Instance: fmt.Sprintf("%s:%d", host, os.Getpid()), Events: a.bus,
-	}, healthboard.Config{})
+	}, healthboard.Config{SilentAfter: a.cfg.InstanceSilentAfter})
 	mods = append(mods, module{name: "healthboard", run: a.board.Run})
 
 	geo, err := geoip.New(a.cfg.GeoIP, geoip.Deps{Pool: a.pool, Logger: a.logger, Now: a.clock.Now})
@@ -245,9 +245,11 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			Pool: a.pool, ClickHouse: a.ch, Bus: a.bus, Settings: a.settings, Clock: a.clock,
 			Logger: a.logger.With("module", "nodes"), Health: a.health, Metrics: a.metrics,
 			Config: nodes.MonitorConfig{
-				OfflineGrace:       a.cfg.Nodes.OfflineGrace,
-				MassOfflineShare:   a.cfg.Nodes.MassOfflineShare,
-				MassOfflineMinimum: a.cfg.Nodes.MassOfflineMinimum,
+				OfflineGrace:              a.cfg.Nodes.OfflineGrace,
+				MassOfflineShare:          a.cfg.Nodes.MassOfflineShare,
+				MassOfflineMinimum:        a.cfg.Nodes.MassOfflineMinimum,
+				MassOfflineRecoveredShare: a.cfg.Nodes.MassOfflineRecoveredShare,
+				MassOfflineMaxDuration:    a.cfg.Nodes.MassOfflineMaxDuration,
 			},
 		})
 		mods = append(mods, module{name: "nodes", run: monitor.Run})

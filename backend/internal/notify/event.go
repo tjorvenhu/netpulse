@@ -127,9 +127,16 @@ type Node struct {
 
 // Problem is a platform problem, its end, or a routing anomaly. It is only
 // ever shown to platform channels.
+//
+// Title and Detail are English. A Code the message catalog knows
+// (templates.go, "problem.<code>") makes messages use its template in the
+// language of the channel, filled from Params; Title and Detail stay the
+// text of the webhook and the fallback.
 type Problem struct {
 	Title     string
 	Detail    string
+	Code      string
+	Params    map[string]string
 	Severity  string // informational, minor, moderate, major, critical
 	Category  string
 	Countries []string
@@ -287,13 +294,15 @@ type NodeView struct {
 
 // ProblemView is a platform problem or routing anomaly.
 type ProblemView struct {
-	Title     string   `json:"title"`
-	Detail    string   `json:"detail,omitempty"`
-	Severity  string   `json:"severity,omitempty"`
-	Category  string   `json:"category,omitempty"`
-	Countries []string `json:"countries,omitempty"`
-	ASNs      []int64  `json:"asns,omitempty"`
-	Providers []string `json:"providers,omitempty"`
+	Title     string            `json:"title"`
+	Detail    string            `json:"detail,omitempty"`
+	Code      string            `json:"code,omitempty"`
+	Params    map[string]string `json:"params,omitempty"`
+	Severity  string            `json:"severity,omitempty"`
+	Category  string            `json:"category,omitempty"`
+	Countries []string          `json:"countries,omitempty"`
+	ASNs      []int64           `json:"asns,omitempty"`
+	Providers []string          `json:"providers,omitempty"`
 }
 
 // ReportView is a new abuse report as platform channels see it. It has no
@@ -339,7 +348,7 @@ func (e *Engine) view(ev Event, audience string) EventView {
 		v.Node = nv
 	}
 	if p := ev.Problem; p != nil && audience == AudiencePlatform {
-		v.Problem = &ProblemView{Title: p.Title, Detail: p.Detail, Severity: p.Severity, Category: p.Category,
+		v.Problem = &ProblemView{Title: p.Title, Detail: p.Detail, Code: p.Code, Params: p.Params, Severity: p.Severity, Category: p.Category,
 			Countries: p.Countries, ASNs: p.ASNs, Providers: p.Providers}
 	}
 	if r := ev.Report; r != nil && audience == AudiencePlatform {

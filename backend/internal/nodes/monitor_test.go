@@ -320,6 +320,84 @@ func TestMassOffline(t *testing.T) {
 	if n := len(e.busEvents(bus.NodeEventMassOffline)); n != 1 {
 		t.Fatalf("mass offline events = %d, want 1", n)
 	}
+	if ev.ProblemID == uuid.Nil || e.count(`SELECT count(*) FROM platform_problems WHERE kind = 'mass_offline' AND resolved_at IS NULL AND id = $1`, ev.ProblemID) != 1 {
+		t.Fatalf("no open problem for the mass offline %s", ev.ProblemID)
+	}
+
+	// The lost nodes come back one by one, as their agents reach the
+	// controller again. Three of five are not enough.
+	back := func(ids ...uuid.UUID) {
+		e.exec(`UPDATE nodes SET status = 'online', status_changed_at = $2, last_heartbeat_at = $2 WHERE id = ANY($1)`, ids, e.clock.Now())
+	}
+	e.clock.Advance(10 * time.Second)
+	back(all[2:5]...)
+	e.beat(all[7:]...)
+	e.tick(m)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(e.busEvents(bus.NodeEventMassOfflineResolved)); n != 0 {
+		t.Fatalf("resolved with three of five nodes back")
+	}
+	// The fourth is 80 percent: the mass offline is over.
+	e.clock.Advance(10 * time.Second)
+	back(all[5])
+	e.beat(append(all[2:6], all[7:]...)...)
+	e.tick(m)
+	var end MassOfflineResolvedEvent
+	if err := e.waitBusEvents(bus.NodeEventMassOfflineResolved, 1)[0].Decode(&end); err != nil || !end.Recovered || end.Lost != 5 ||
+		end.Remaining != 1 || end.ProblemID != ev.ProblemID || !end.Since.Equal(ev.At) {
+		t.Fatalf("resolved event %+v (%v), alarm %+v", end, err, ev)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_logs WHERE action = $1`, AuditMassOfflineResolved); n != 1 {
+		t.Fatalf("audit entries of the end = %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM platform_problems WHERE id = $1 AND resolution = 'recovered'`, ev.ProblemID); n != 1 {
+		t.Fatal("problem not resolved as recovered")
+	}
+	// Ended once.
+	e.clock.Advance(10 * time.Second)
+	e.beat(append(all[2:6], all[7:]...)...)
+	e.tick(m)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(e.busEvents(bus.NodeEventMassOfflineResolved)); n != 1 {
+		t.Fatalf("resolved events = %d, want 1", n)
+	}
+}
+
+// A mass offline whose nodes do not come back is closed after its time limit
+// and says so. A second wave while it is open raises no second alarm and
+// counts towards the lost nodes.
+func TestMassOfflineExpires(t *testing.T) {
+	e := newMonitorEnv(t)
+	m := e.monitor(MonitorConfig{MassOfflineMaxDuration: 30 * time.Minute})
+	var all []uuid.UUID
+	for range 20 {
+		all = append(all, e.node("online"))
+	}
+	e.clock.Advance(106 * time.Second)
+	e.beat(all[10:]...)
+	e.tick(m)
+	var ev MassOfflineEvent
+	if err := e.waitBusEvents(bus.NodeEventMassOffline, 1)[0].Decode(&ev); err != nil || ev.Lost != 10 {
+		t.Fatalf("alarm %+v %v", ev, err)
+	}
+	// A second wave ten minutes later.
+	e.clock.Advance(10 * time.Minute)
+	e.beat(all[16:]...)
+	e.tick(m)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(e.busEvents(bus.NodeEventMassOffline)); n != 1 {
+		t.Fatalf("alarms = %d, want 1", n)
+	}
+	e.clock.Advance(21 * time.Minute)
+	e.beat(all[16:]...)
+	e.tick(m)
+	var end MassOfflineResolvedEvent
+	if err := e.waitBusEvents(bus.NodeEventMassOfflineResolved, 1)[0].Decode(&end); err != nil || end.Recovered || end.Lost != 16 || end.Remaining != 16 {
+		t.Fatalf("resolved event %+v (%v)", end, err)
+	}
+	if n := e.count(`SELECT count(*) FROM platform_problems WHERE id = $1 AND resolution = 'expired'`, ev.ProblemID); n != 1 {
+		t.Fatal("problem not closed as expired")
+	}
 }
 
 func (e *monitorEnv) rollup(node, target uuid.UUID, total, ok uint64) {
