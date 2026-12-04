@@ -63,11 +63,21 @@ type Deps struct {
 	Validator TargetValidator
 	Health    HealthSource
 	Queues    QueueSource
+	// ChannelTester sends the test message of a notification channel
+	// (POST /notifications/channels/{id}/test). nil: that route answers 503.
+	ChannelTester ChannelTester
 
 	// OnPlanChange is called after a committed change to plans, targets,
 	// the blocklist, jobs or campaigns, so the scheduler plans again now
 	// instead of at its next interval. Optional.
 	OnPlanChange func(reason string)
+}
+
+// ChannelTester sends a test message to a notification channel at once and
+// marks a channel that is verified by test as verified. Implemented by the
+// notify engine.
+type ChannelTester interface {
+	SendTest(ctx context.Context, id uuid.UUID) error
 }
 
 // Simulator computes what a measurement plan would cause before it is

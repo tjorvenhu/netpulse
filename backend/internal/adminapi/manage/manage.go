@@ -43,6 +43,7 @@ func (a *API) Mount(rt *httpx.Router) {
 	a.mountKeys(rt)
 	a.mountAudit(rt)
 	a.mountNotifications(rt)
+	a.mountChannelTest(rt)
 	a.mountSettings(rt)
 	a.mountViews(rt)
 	a.mountCommunity(rt)

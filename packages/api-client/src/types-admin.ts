@@ -416,6 +416,12 @@ export interface ChannelPatch {
   name: string | null;
 }
 
+export interface ChannelTestResult {
+  channel: ManageChannel;
+  error: string;
+  sent: boolean;
+}
+
 export interface ClickHouseStorage {
   bytes_on_disk: number;
   compression_ratio: number | null;

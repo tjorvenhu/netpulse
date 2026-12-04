@@ -28,6 +28,7 @@ export type {
   AuditLog,
   ChannelCreate,
   ChannelPatch,
+  ChannelTestResult,
   ClickHouseStorage,
   ClickHouseTable,
   Concentration,

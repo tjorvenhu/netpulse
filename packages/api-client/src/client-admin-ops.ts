@@ -23,6 +23,7 @@ import type {
   AuditLog,
   ChannelCreate,
   ChannelPatch,
+  ChannelTestResult,
   CommunityRecomputeStarted,
   CommunityStats,
   Correlation,
@@ -339,7 +340,7 @@ export function createAdminOpsApi({ get, post, patch, del }: AdminCallHelpers) {
           patch<ManageChannel>(`${ADMIN}/notifications/channels/${seg(id)}`, body, o),
         remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/notifications/channels/${seg(id)}`, o),
         test: (id: string, o?: RequestOptions) =>
-          post<Delivery>(`${ADMIN}/notifications/channels/${seg(id)}/test`, undefined, o),
+          post<ChannelTestResult>(`${ADMIN}/notifications/channels/${seg(id)}/test`, undefined, o),
       },
       rules: {
         list: (params?: { channel?: Text }, o?: RequestOptions) =>
