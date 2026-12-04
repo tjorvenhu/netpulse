@@ -503,6 +503,24 @@ func (e *Engine) Enroll(ctx context.Context) (*state.State, error) {
 	return e.Snapshot(), nil
 }
 
+// RenewClaimCode enrolls again with the key of the node. While the node
+// belongs to no account the controller answers with a fresh claim code; for
+// a claimed node the answer has none, and the stored code is cleared. A node
+// that is not enrolled yet enrolls as with Enroll.
+func (e *Engine) RenewClaimCode(ctx context.Context) (*state.State, error) {
+	if err := e.cfg.RequireController(); err != nil {
+		return nil, err
+	}
+	if e.Snapshot().Revoked {
+		return nil, errors.New("this identity was revoked by the controller")
+	}
+	e.discover(ctx)
+	if err := e.enroll(ctx); err != nil {
+		return nil, err
+	}
+	return e.Snapshot(), nil
+}
+
 // Run operates the agent until ctx ends.
 func (e *Engine) Run(ctx context.Context) error {
 	if err := e.cfg.RequireController(); err != nil {

@@ -2,6 +2,7 @@
 //
 //	netpulse-agent [run]      operate the node (default)
 //	netpulse-agent enroll     register the node and print the claim code
+//	netpulse-agent claim-code ask for a fresh claim code
 //	netpulse-agent status     print the local state
 //	netpulse-agent selftest   check configuration, permissions and reachability
 //	netpulse-agent version    print the build
@@ -84,7 +85,7 @@ func (a *app) main(ctx context.Context, args []string) int {
 		cmd, args = "version", args[1:]
 	}
 	switch cmd {
-	case "run", "enroll", "status", "selftest", "version":
+	case "run", "enroll", "claim-code", "status", "selftest", "version":
 	case "help":
 		a.usage(a.stdout)
 		return exitOK
@@ -112,7 +113,9 @@ func (a *app) main(ctx context.Context, args []string) int {
 	}
 	switch cmd {
 	case "enroll":
-		return a.enroll(ctx, cfg, inv)
+		return a.enroll(ctx, cfg, inv, false)
+	case "claim-code":
+		return a.enroll(ctx, cfg, inv, true)
 	case "status":
 		return a.status(cfg, inv)
 	case "selftest":
@@ -155,6 +158,7 @@ Usage: netpulse-agent [command] [flags]
 Commands:
   run        operate the node: heartbeat, plan, measurements, uploads (default)
   enroll     register the node with the controller and print the claim code
+  claim-code ask the controller for a fresh claim code (stop the agent first)
   status     print the local state: identity, node, plan, counters (--json)
   selftest   check configuration, permissions and reachability (--json)
   version    print the build (--json)
@@ -301,13 +305,21 @@ type enrollReport struct {
 	Controller     string              `json:"controller"`
 }
 
-func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation) int {
+// enroll registers the node, or with renew asks the controller for a fresh
+// claim code.
+func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation, renew bool) int {
 	eng, code := a.openEngine(cfg, a.logger(cfg), engine.UpdateOptions{})
 	if eng == nil {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	st, err := eng.Enroll(ctx)
+	var st *state.State
+	var err error
+	if renew {
+		st, err = eng.RenewClaimCode(ctx)
+	} else {
+		st, err = eng.Enroll(ctx)
+	}
 	cancel()
 	if cerr := eng.Close(); cerr != nil && err == nil {
 		err = cerr
@@ -334,6 +346,9 @@ func (a *app) enroll(ctx context.Context, cfg *config.Config, inv *invocation) i
 	}
 	if rep.ClaimURL != "" {
 		fmt.Fprintf(tw, "Claim URL\t%s\n", rep.ClaimURL)
+	}
+	if renew && rep.ClaimCode == "" {
+		fmt.Fprintf(tw, "Claim code\tnone: the node already belongs to an account\n")
 	}
 	tw.Flush()
 	return exitOK

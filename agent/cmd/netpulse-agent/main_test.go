@@ -316,6 +316,16 @@ func TestEnrollStatusRun(t *testing.T) {
 		t.Errorf("second enroll: code %d, enrollments %d, output:\n%s", out.code, ctl.Node(id).Enrollments, out.stdout)
 	}
 
+	// claim-code enrolls again with the same key and prints the fresh code.
+	out = call(t.Context(), nil, "claim-code", "--json")
+	var renewed enrollReport
+	if err := json.Unmarshal([]byte(out.stdout), &renewed); err != nil || out.code != exitOK {
+		t.Fatalf("claim-code: code %d, stdout %q, stderr %q", out.code, out.stdout, out.stderr)
+	}
+	if renewed.NodeID != id || renewed.ClaimCode == "" || ctl.Node(id).Enrollments != 2 || len(ctl.NodeIDs()) != 1 {
+		t.Errorf("claim-code: %+v, enrollments %d, nodes %v", renewed, ctl.Node(id).Enrollments, ctl.NodeIDs())
+	}
+
 	// The default command is run.
 	ctl.SetPlan(id, protocol.Plan{Version: "v1", Tasks: []protocol.Task{{
 		ID: "a", Type: protocol.TypeTCP, ConfigVersion: 1, IntervalSec: 1, TimeoutMs: 2000,
@@ -356,7 +366,8 @@ func TestEnrollStatusRun(t *testing.T) {
 			t.Errorf("log line is not JSON: %q", line)
 		}
 	}
-	if n := ctl.Node(id); n.Enrollments != 1 || len(n.Heartbeats) == 0 || n.Heartbeats[len(n.Heartbeats)-1].Metrics.RestartCount != 0 {
+	// Two enrollments: enroll and claim-code. run itself does not enroll again.
+	if n := ctl.Node(id); n.Enrollments != 2 || len(n.Heartbeats) == 0 || n.Heartbeats[len(n.Heartbeats)-1].Metrics.RestartCount != 0 {
 		t.Errorf("after enroll and the first run: %d enrollments, %d heartbeats", n.Enrollments, len(n.Heartbeats))
 	}
 

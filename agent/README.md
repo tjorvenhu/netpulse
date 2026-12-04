@@ -41,6 +41,7 @@ NETPULSE_CONTROLLER=https://controller.example.org \
 |---|---|
 | `run` (default) | Operates the node until SIGINT or SIGTERM. |
 | `enroll` | Creates the node key if needed, registers the node, prints name, node ID and claim code. Does nothing when the node is enrolled already. Not possible while `run` is active on the same state directory. |
+| `claim-code` | Enrolls again with the node key and prints a fresh claim code (valid 24 hours). A node that belongs to an account gets none. Stop the agent first: like `enroll` it needs the state directory for itself. `--json` for machines. |
 | `status` | Prints the local state: key fingerprint, node, mode, cached plan, clock offset, traffic counters, results waiting on disk. Reads files only, works next to a running agent. `--json` for machines. Exit status 1 if a file is damaged. |
 | `selftest` | Checks configuration, state directory, key, address policy, modules, IPv4 and IPv6, and whether the controller answers. `--json` for machines. Exit status 1 if a check fails. It creates nothing, enrolls nothing and contacts only the controller (plus the resolver for its name). |
 | `version` | Prints version, commit, protocol version, Go version and platform. `--json` for machines. |

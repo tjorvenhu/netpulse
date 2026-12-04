@@ -499,12 +499,17 @@ Rules of the code:
 
 `netpulse-agent status` shows the code again as long as it is stored in the state directory.
 
-If the code expired before you used it: the controller issues a fresh code every time an
-unclaimed node enrolls again with its key. The agent enrolls only when it has no node ID yet,
-so it has no command that asks for a new code, and the operations center has no action that
-assigns a node to an account. The way out is a new node: stop the agent, delete the state
-directory, start it again. It enrolls with a new key, a new name and a fresh code. The old
-node goes offline, and the operators can retire it.
+If the code expired before you used it, ask for a fresh one. The agent enrolls again with
+its key, and the controller answers with a new code while the node belongs to no account:
+
+```bash
+sudo systemctl stop netpulse-agent
+sudo -u netpulse netpulse-agent claim-code
+sudo systemctl start netpulse-agent
+```
+
+The node keeps its name and ID. Nodes enrolled with a token of an account get no code; they
+belong to that account already.
 
 ## Pausing
 

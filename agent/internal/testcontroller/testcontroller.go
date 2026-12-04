@@ -494,7 +494,11 @@ func (c *Controller) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		c.writeError(w, http.StatusUnauthorized, "bad_signature", "proof of possession does not verify", 0)
 		return
 	}
-	if token != "" && req.EnrollmentToken != token {
+	// Like the controller, a known key enrolls again without a token.
+	c.mu.Lock()
+	_, known := c.byKey[req.PublicKey]
+	c.mu.Unlock()
+	if token != "" && !known && req.EnrollmentToken != token {
 		c.writeError(w, http.StatusForbidden, "invalid", "enrollment token not accepted", 0)
 		return
 	}
