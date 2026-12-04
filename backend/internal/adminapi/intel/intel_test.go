@@ -152,7 +152,7 @@ func (c *client) do(method, path string, body any) (int, map[string]any, string)
 	}
 	req := httptest.NewRequest(method, core.Prefix+path, bytes.NewReader(b))
 	if c.token != "" {
-		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: c.token})
+		req.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: c.token})
 	}
 	if method != http.MethodGet {
 		req.Header.Set(httpx.HeaderCSRF, "1")

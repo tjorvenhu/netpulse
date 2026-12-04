@@ -32,7 +32,7 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
   and an `ETag`.
 - Rate limits: per IP for anonymous callers, per key for API keys. Headers `RateLimit-Limit`,
   `RateLimit-Remaining`, `RateLimit-Reset`.
-- Sessions: cookie `np_session` (HttpOnly, Secure, SameSite=Lax). Every mutating request must carry
+- Sessions: cookie `np_session`, in the admin API `np_admin_session` (path `/`, HttpOnly, Secure, SameSite=Lax). Every mutating request must carry
   `X-NP-CSRF: 1` and an `Origin` that matches a configured site URL.
 - API keys: `Authorization: Bearer np_<prefix>_<secret>`.
 - Public responses never contain node IP addresses, hostnames, exact coordinates of community

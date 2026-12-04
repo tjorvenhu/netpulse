@@ -36,6 +36,10 @@ export const login = {
   passkeyFailedTitle: 'Anmeldung mit Passkey fehlgeschlagen',
   passkeyUnsupported: 'Dieser Browser oder dieses Gerät unterstützt Passkeys für diese Seite nicht.',
   passkeyFailed: 'Der Browser hat einen Fehler gemeldet. Versuchen Sie es erneut.',
+  passkeyRejected:
+    'Dieser Passkey wurde nicht angenommen. Versuchen Sie einen anderen Passkey, oder melden Sie sich mit E-Mail und Passwort an.',
+  passkeyFactorRejected:
+    'Dieser Passkey wurde nicht angenommen. Versuchen Sie einen anderen Passkey, oder geben Sie einen Code ein.',
   passkeyUnavailableTitle: 'Passkeys nicht verfügbar',
   passkeyUnavailable: 'Der Server kann Passkeys gerade nicht prüfen.',
   passkeyDemo:

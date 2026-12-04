@@ -36,10 +36,18 @@ export interface LoginViewProps {
 
 const noSubscription = () => () => {};
 
+/**
+ * The server refused the passkey itself: unknown, removed, of another site, or the challenge
+ * expired. Its detail is English, the dictionary says it in the language of the page. A 403
+ * keeps the detail: it names a reason of its own (no access, passkey blocked).
+ */
+const rejectedStatus = new Set([400, 401, 422]);
+
 /** What the last passkey attempt left to say. A cancelled ceremony leaves nothing. */
 type PasskeyOutcome =
   | { kind: 'unavailable'; text: string }
   | { kind: 'browser'; text: string }
+  | { kind: 'rejected'; text: string }
   | { kind: 'problem'; problem: Problem };
 
 /** Sign-in of the operations center, wired to /api/admin/v1/auth. */
@@ -102,6 +110,7 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
       client: ApiClient,
       body: { challenge_id: string; credential: unknown },
     ) => Promise<Envelope<SessionInfo>>,
+    rejectedText: 'login.passkeyRejected' | 'login.passkeyFactorRejected',
   ) => {
     setOutcome(null);
     login.reset();
@@ -122,7 +131,9 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
         return;
       }
       const failed = toApiError(error).problem;
-      if (failed.status === 503) {
+      if (rejectedStatus.has(failed.status)) {
+        setOutcome({ kind: 'rejected', text: t(rejectedText) });
+      } else if (failed.status === 503) {
         setOutcome({
           kind: 'unavailable',
           text: demo ? t('login.passkeyDemo') : failed.detail || t('login.passkeyUnavailable'),
@@ -139,12 +150,14 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
     void withPasskey(
       (client) => client.admin.auth.passkeyLoginBegin(),
       (client, body) => client.admin.auth.passkeyLoginFinish(body),
+      'login.passkeyRejected',
     );
 
   const onPasskeyFactor = () =>
     void withPasskey(
       (client) => client.admin.auth.mfaPasskeyBegin(),
       (client, body) => client.admin.auth.mfaPasskeyVerify(body),
+      'login.passkeyFactorRejected',
     );
 
   const passkeyHere = status !== undefined && status.passkeys_here > 0;
@@ -182,6 +195,11 @@ export function LoginView({ brandName, initialStep, demo, notice }: LoginViewPro
         ) : null}
         {outcome?.kind === 'browser' ? (
           <Banner tone="warn" title={t('login.passkeyFailedTitle')}>
+            {outcome.text}
+          </Banner>
+        ) : null}
+        {outcome?.kind === 'rejected' ? (
+          <Banner tone="crit" title={t('login.passkeyFailedTitle')}>
             {outcome.text}
           </Banner>
         ) : null}

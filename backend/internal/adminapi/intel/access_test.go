@@ -187,7 +187,7 @@ func TestAccessByRole(t *testing.T) {
 
 	// A mutating request without the CSRF header is refused before the handler.
 	req := httptest.NewRequest("POST", core.Prefix+"/incidents", strings.NewReader(`{}`))
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: e.operator.token})
+	req.AddCookie(&http.Cookie{Name: auth.AdminCookieName, Value: e.operator.token})
 	rec := httptest.NewRecorder()
 	e.mux.ServeHTTP(rec, req)
 	if rec.Code != 403 {

@@ -334,7 +334,7 @@ func Generate(info Info, routes []httpx.Route) map[string]any {
 			"schemas": g.schemas,
 			"securitySchemes": map[string]any{
 				"session": map[string]any{"type": "apiKey", "in": "cookie", "name": "np_session",
-					"description": "Session cookie. Mutating requests also need the header X-NP-CSRF: 1 and an Origin that matches a configured site URL."},
+					"description": "Session cookie, path /: np_session on /api/v1, np_admin_session on /api/admin/v1. Mutating requests also need the header X-NP-CSRF: 1 and an Origin that matches a configured site URL."},
 				"apiKey": map[string]any{"type": "http", "scheme": "bearer", "description": "API key of the form np_<prefix>_<secret>."},
 			},
 		},
