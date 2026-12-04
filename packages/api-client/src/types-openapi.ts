@@ -91,6 +91,7 @@ export interface AdminIncident {
   started_at: string;
   status: string;
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
   visibility: string;
 }
@@ -127,8 +128,10 @@ export interface AdminIncidentDetail {
   started_at: string;
   status: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   timeline: AdminIncidentEvent[];
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
   visibility: string;
 }
@@ -329,6 +332,7 @@ export interface AdminRoutingEvent {
   rpki: string;
   severity: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   suspected: boolean;
 }
 
@@ -418,6 +422,7 @@ export interface Annotation {
   public_id: string;
   severity: string;
   title: string;
+  title_text?: LocalizedText | null;
   to: string | null;
 }
 
@@ -1180,6 +1185,7 @@ export interface GlobeIncident {
   severity: string;
   status: string;
   title: string;
+  title_text?: LocalizedText | null;
 }
 
 export interface GlobeLink {
@@ -1239,7 +1245,9 @@ export interface IncidentAnalysis {
   confirmed_cause: string | null;
   explanation: string[];
   hypotheses: string[];
+  hypotheses_text?: (LocalizedText | null)[];
   observations: string[];
+  observations_text?: (LocalizedText | null)[];
 }
 
 export interface IncidentCreate {
@@ -1283,8 +1291,10 @@ export interface IncidentDetail {
   started_at: string;
   status: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   timeline: IncidentEvent[];
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
 }
 
@@ -1364,6 +1374,7 @@ export interface IncidentSummary {
   started_at: string;
   status: string;
   title: string;
+  title_text?: LocalizedText | null;
   updated_at: string;
 }
 
@@ -1409,6 +1420,11 @@ export interface LatencyMatrix {
   range: string;
   regions: MatrixRegion[];
   resolution: string;
+}
+
+export interface LocalizedText {
+  key: string;
+  params: Record<string, unknown>;
 }
 
 export interface LogEntry {
@@ -2307,6 +2323,7 @@ export interface RoutingEventSummary {
   rpki: string;
   severity: string;
   summary: string;
+  summary_text?: LocalizedText | null;
   suspected: boolean;
 }
 
