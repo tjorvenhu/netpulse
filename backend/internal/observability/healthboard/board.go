@@ -3,6 +3,9 @@
 // Each process writes the results of its checks to component_health; the
 // operations center merges the reports of all processes, so it shows the
 // routing role of one container next to the ingest role of another.
+//
+// A check of this process that fails in consecutive reports is published on
+// the bus (SubjectComponent), so that operators get a notification.
 package healthboard
 
 import (
@@ -16,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
 )
 
@@ -24,6 +28,10 @@ type Config struct {
 	Interval   time.Duration // between two reports of a process, default 30 s
 	StaleAfter time.Duration // a report older than this is stale, default 3 intervals
 	Forget     time.Duration // stale reports are deleted after this, default 24 h
+	// ProblemAfter is the number of consecutive failing reports after which
+	// a component is published as failing, default 2: one failed check is
+	// not yet a problem.
+	ProblemAfter int
 }
 
 // Deps are the dependencies of the board.
@@ -34,12 +42,15 @@ type Deps struct {
 	Now      func() time.Time
 	// Instance names this process, unique among the running processes.
 	Instance string
+	// Events receives ComponentEvent on SubjectComponent. Optional.
+	Events bus.Publisher
 }
 
 // Board publishes the checks of this process and reads those of the others.
 type Board struct {
 	d   Deps
 	cfg Config
+	w   watch
 }
 
 // New builds a board. Run starts the reports.
@@ -58,6 +69,9 @@ func New(d Deps, cfg Config) *Board {
 	}
 	if cfg.Forget <= 0 {
 		cfg.Forget = 24 * time.Hour
+	}
+	if cfg.ProblemAfter <= 0 {
+		cfg.ProblemAfter = 2
 	}
 	return &Board{d: d, cfg: cfg}
 }
@@ -85,9 +99,13 @@ func (b *Board) Run(ctx context.Context) error {
 }
 
 // Publish writes the current checks of this process, removes its rows of
-// checks it no longer has and deletes reports older than Forget.
+// checks it no longer has and deletes reports older than Forget. A failing
+// component is announced on the bus also when the database cannot be
+// written.
 func (b *Board) Publish(ctx context.Context) error {
-	return b.write(ctx, b.d.Registry.Snapshot(ctx))
+	snap := b.d.Registry.Snapshot(ctx)
+	b.watchProblems(ctx, snap)
+	return b.write(ctx, snap)
 }
 
 func (b *Board) write(ctx context.Context, snap []health.Status) error {

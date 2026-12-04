@@ -61,6 +61,11 @@ process reports the same state. A run job is unknown before its first run, faili
 run failed and none succeeded since, and degraded when nothing succeeded for three intervals. An
 active emergency stop or a switched-off scheduler shows the scheduler as degraded.
 
+A component that is `failing` in two reports in a row of one process is sent to the platform
+notification channels as `platform.problem`, once per failure (`np.events.platform.component`,
+`../architecture/notifications.md`, "Platform problems"). So is the mass demotion stop of the
+trust engine. Degraded and unknown states are not sent.
+
 ## Metrics
 
 ### Access

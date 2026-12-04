@@ -166,7 +166,7 @@ func (c *Config) set() *settings.Set {
 	s.Int("coverage_min_expected", &c.CoverageMinExpected, 20, "expected measurements per window a series needs before a collapse is reported")
 	s.Int("volume_ref_hours", &c.VolumeRefHours, 6, "hours of history that define the expected volume")
 	s.Int("baseline_days", &c.BaselineDays, 28, "days of agg_1h history for seasonal baselines")
-	s.Int("baseline_cross_days", &c.BaselineCrossDays, 7, "days of history for the target by country and target by ASN series")
+	s.Int("baseline_cross_days", &c.BaselineCrossDays, 28, "days of history for the target by country and target by ASN series (below 14 they get no hour-of-week level)")
 	s.Int("baseline_trailing_hours", &c.BaselineTrailingHours, 24, "hours of agg_5m history for the trailing baseline")
 	s.Seconds("baseline_rebuild_sec", &c.BaselineRebuild, 6*time.Hour, "interval of the baseline rebuild")
 	s.Int("baseline_min_bucket_samples", &c.BaselineMinBucketSamples, 3, "measurements a history bucket needs to count as a baseline sample")

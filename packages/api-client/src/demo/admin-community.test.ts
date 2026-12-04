@@ -174,5 +174,16 @@ describe('admin community: reports and trust', () => {
       expect(entry.nodes).toBeGreaterThanOrEqual(trust.thresholds.concentration_min_nodes);
       expect(entry.share).toBeGreaterThanOrEqual(trust.thresholds.concentration_min_share);
     }
+    expect(trust.sybil_groups.length).toBeGreaterThan(0);
+    for (const group of trust.sybil_groups) {
+      const ids = new Set(group.members.map((member) => member.id));
+      expect(group.id).toBe(group.members[0]?.id);
+      expect(['soft', 'hard']).toContain(group.flag);
+      expect(group.indicators).toEqual(group.evidence.map((item) => item.indicator));
+      for (const item of group.evidence) {
+        expect(item.members.every((id) => ids.has(id))).toBe(true);
+        for (const pair of item.pairs) expect(ids.has(pair.a) && ids.has(pair.b)).toBe(true);
+      }
+    }
   });
 });

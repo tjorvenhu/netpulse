@@ -226,7 +226,7 @@ Built by the baseline loop and whenever a pass finds no baseline at all. Sources
 |---|---|---|---|
 | `agg_5m` | `baseline_trailing_hours` (24) up to now minus the watermark | `target`, `target_ipv`, `country`, `asn`, pooled `provider`, `category`, `global` | trailing level. Expected volume from the last `volume_ref_hours` (6) |
 | `agg_1h` | `baseline_days` (28) | `target`, `target_ipv`, `country`, `asn`, pooled `provider`, `category`, `global` | hour-of-week, hour-of-day |
-| `agg_1h` | `baseline_cross_days` (7) | `target_country`, `target_asn` | hour-of-day |
+| `agg_1h` | `baseline_cross_days` (28) | `target_country`, `target_asn` | hour-of-week, hour-of-day |
 
 A history bucket counts as a sample when it has at least `baseline_min_bucket_samples` (3)
 measurements. Per bucket the builder learns the success rate, p50, p95 and the loss beyond
@@ -237,12 +237,20 @@ Each metric gets a `stats.Seasonal` model. Location is the median of a bucket, s
 
 | Level | Samples | Condition |
 |---|---|---|
-| `hour_of_week` | `baseline_min_hour_of_week` (2) per bucket | the hourly samples span at least 14 days (fixed in `stats`). Not built for `target_country` and `target_asn` |
+| `hour_of_week` | `baseline_min_hour_of_week` (2) per bucket | the hourly samples span at least 14 days (fixed in `stats`). For `target_country` and `target_asn` only when `baseline_cross_days` is at least 14 |
 | `hour_of_day` | `baseline_min_hour_of_day` (5) per bucket | samples of that UTC hour from all weekdays |
 | `trailing` | `baseline_min_trailing` (6) | the 5-minute samples. With fewer, all hourly samples together |
 
 A lookup takes the hour that contains the middle of the evaluation window and falls through
 hour-of-week, hour-of-day, trailing, none. A bucket with too few samples is left empty.
+
+The cross series (`target_country`, `target_asn`) follow the same rules as the others: a target
+seen from one country or network can have its own weekly rhythm (a regional peak, a local
+maintenance window), and detection compares it with that hour of the week. Cost: the 168 buckets
+of a metric are allocated only when at least one bucket has enough samples. A model with all
+four metrics at hour-of-week takes about 8 KB in memory and in `intelligence_baselines`, and the
+cross history query reads `baseline_cross_days` of `agg_1h`. An installation with very many
+cross series can set `baseline_cross_days` below 14; they then stay at hour-of-day.
 
 Exclusions: history of confirmed incidents (`confirmed_at` set, not `false_positive`, not
 `measurement_infrastructure`) is not learned, widened by 10 minutes on both sides. Incidents with
@@ -564,7 +572,7 @@ every baseline rebuild. Keys ending in `_sec` are seconds.
 | `coverage_min_expected` | 20 | expected measurements per window a series needs before a collapse is reported |
 | `volume_ref_hours` | 6 | hours of history that define the expected volume |
 | `baseline_days` | 28 | days of agg_1h history for seasonal baselines |
-| `baseline_cross_days` | 7 | days of history for the target by country and target by ASN series |
+| `baseline_cross_days` | 28 | days of history for the target by country and target by ASN series. Below 14 they get no hour-of-week level |
 | `baseline_trailing_hours` | 24 | hours of agg_5m history for the trailing baseline |
 | `baseline_rebuild_sec` | 21600 | interval of the baseline rebuild (6 h) |
 | `baseline_min_bucket_samples` | 3 | measurements a history bucket needs to count as a baseline sample |

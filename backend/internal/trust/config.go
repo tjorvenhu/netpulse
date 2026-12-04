@@ -65,6 +65,15 @@ type Config struct {
 	SybilSoft            float64
 	SybilHard            float64
 
+	// Correlated behaviour (I5).
+	CorrelatedDays          int
+	OfflineGap              time.Duration
+	OfflineJaccard          float64
+	OfflineMinPeriods       int
+	CorrelatedPlatformShare float64
+	StartSyncTolerance      time.Duration
+	StartSyncMinOccasions   int
+
 	// History.
 	HistoryDays     int
 	LevelChangeDays int
@@ -120,6 +129,13 @@ func (c *Config) set() *settings.Set {
 	s.Int("sybil_memory_days", &c.SybilMemoryDays, 7, "days an enrollment indicator keeps firing")
 	s.Float("sybil_soft", &c.SybilSoft, 1.5, "group score from which a group is soft-flagged")
 	s.Float("sybil_hard", &c.SybilHard, 3, "group score from which a group is hard-flagged")
+	s.Int("correlated_days", &c.CorrelatedDays, 7, "days of offline periods and agent starts that I5 compares")
+	s.Seconds("offline_gap_sec", &c.OfflineGap, 300*time.Second, "heartbeat gap from which a node counts as offline for I5")
+	s.Float("offline_jaccard", &c.OfflineJaccard, 0.8, "Jaccard similarity of the offline minutes of two nodes that fires I5")
+	s.Int("offline_min_periods", &c.OfflineMinPeriods, 3, "separate periods two nodes must have been offline together for I5")
+	s.Float("correlated_platform_share", &c.CorrelatedPlatformShare, 0.5, "share of nodes offline in one minute above which the minute is a platform gap and left out of I5")
+	s.Seconds("start_sync_sec", &c.StartSyncTolerance, 5*time.Second, "distance of two agent starts that counts as one occasion for I5")
+	s.Int("start_sync_min_occasions", &c.StartSyncMinOccasions, 3, "occasions of synchronized agent starts that fire I5")
 
 	s.Int("history_days", &c.HistoryDays, 90, "days hourly rows of node_trust_scores are kept")
 	s.Int("level_change_days", &c.LevelChangeDays, 400, "days level changes in node_trust_scores are kept")

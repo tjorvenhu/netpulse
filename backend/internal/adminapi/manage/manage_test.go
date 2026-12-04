@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
+	"github.com/tjorvenhu/netpulse/backend/internal/trust"
 )
 
 const (
@@ -882,6 +884,7 @@ func TestCommunityAndLogs(t *testing.T) {
 	}
 
 	// Trust: three community nodes of one owner in one /24, of 3215.
+	var farm []uuid.UUID
 	for i := 0; i < 6; i++ {
 		cols := map[string]any{"status": "online", "ownership": "community", "asn": 64500 + i, "as_name": "Various", "trust_level": "trusted", "trust_score": 85}
 		if i < 5 {
@@ -891,7 +894,29 @@ func TestCommunityAndLogs(t *testing.T) {
 		} else {
 			cols["ipv4"] = "203.0.113.9"
 		}
-		e.node(fmt.Sprintf("US-NYC-RES-%03d", i+1), cols)
+		id := e.node(fmt.Sprintf("US-NYC-RES-%03d", i+1), cols)
+		if i < 5 {
+			farm = append(farm, id)
+		}
+	}
+	// The trust engine flagged the five as one group: every member's state
+	// holds the whole group.
+	sort.Slice(farm, func(i, j int) bool { return farm[i].String() < farm[j].String() })
+	group := trust.SybilResult{Flag: trust.SybilHard, Score: 3, Indicators: []string{"I1", "I4", "I5"}, Members: farm,
+		Evidence: []trust.SybilEvidence{
+			{Indicator: "I1", Members: farm, Prefix: "198.51.100.0/24"},
+			{Indicator: "I4", Members: farm, Fingerprint: "ab12"},
+			{Indicator: "I5", Members: farm[:2], Pairs: []trust.CorrelatedPair{{A: farm[0], B: farm[1], OfflineJaccard: 0.9, OfflinePeriods: 4}}},
+		}}
+	sybilJSON, err := json.Marshal(map[string]any{"sybil": group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range farm {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO node_trust_state (node_id, evaluated_at, score, sybil, inputs) VALUES ($1, now(), 35, 'hard', $2)`,
+			id, sybilJSON); err != nil {
+			t.Fatal(err)
+		}
 	}
 	e.node("US-NYC-DC-001", map[string]any{"status": "online", "ownership": "platform", "ipv4": "198.51.100.200", "trust_level": "trusted", "trust_score": 100})
 	tr := data(analyst.must(200, "GET", "/trust", nil))
@@ -924,6 +949,22 @@ func TestCommunityAndLogs(t *testing.T) {
 	}
 	if tr["newest_score_at"] != nil || tr["thresholds"].(map[string]any)["concentration_min_nodes"].(float64) != 5 {
 		t.Fatalf("trust: %v", tr)
+	}
+	groups := tr["sybil_groups"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("sybil groups (one group, listed once): %v", groups)
+	}
+	sg := groups[0].(map[string]any)
+	members := sg["members"].([]any)
+	evidence := sg["evidence"].([]any)
+	if sg["id"] != farm[0].String() || sg["flag"] != "hard" || len(members) != 5 || len(evidence) != 3 ||
+		members[0].(map[string]any)["trust_level"] != "reduced" || members[0].(map[string]any)["name"] == "" {
+		t.Fatalf("sybil group: %v", sg)
+	}
+	i1, i5 := evidence[0].(map[string]any), evidence[2].(map[string]any)
+	pair := i5["pairs"].([]any)[0].(map[string]any)
+	if i1["prefix"] != "198.51.100.0/24" || i1["asn"] != nil || pair["offline_jaccard"].(float64) != 0.9 || pair["start_occasions"].(float64) != 0 {
+		t.Fatalf("evidence: %v", evidence)
 	}
 
 	// Logs: audit rows and node events merged by time.

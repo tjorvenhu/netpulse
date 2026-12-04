@@ -304,6 +304,13 @@ is logged. Weights that do not add up to 100 are scaled so that they do.
 | `trust.sybil_memory_days` | 7 | days an enrollment indicator keeps firing |
 | `trust.sybil_soft` | 1.5 | group score of the soft flag |
 | `trust.sybil_hard` | 3 | group score of the hard flag |
+| `trust.correlated_days` | 7 | days of offline periods and agent starts that I5 compares |
+| `trust.offline_gap_sec` | 300 | heartbeat gap from which a node counts as offline for I5 |
+| `trust.offline_jaccard` | 0.8 | Jaccard similarity of the offline minutes of two nodes that fires I5 |
+| `trust.offline_min_periods` | 3 | separate periods two nodes must have been offline together for I5 |
+| `trust.correlated_platform_share` | 0.5 | share of nodes offline in one minute above which the minute is a platform gap and left out of I5 |
+| `trust.start_sync_sec` | 5 | distance of two agent starts that counts as one occasion for I5 |
+| `trust.start_sync_min_occasions` | 3 | occasions of synchronized agent starts that fire I5 |
 | `trust.history_days` | 90 | days hourly rows of `node_trust_scores` are kept |
 | `trust.level_change_days` | 400 | days level changes in `node_trust_scores` are kept |
 
@@ -434,12 +441,13 @@ knows nothing about contributor accounts or rankings.
 |---|---|
 | Current level and score | `nodes.trust_level`, `nodes.trust_score` |
 | History | `node_trust_scores`: one row per node and hour, and one row for every level change. `components` holds the values of the known components by key, each 0 to 1. A level change has `previous_level` and `rule` set (migration `0010_trust.sql`); hourly rows leave both empty |
-| State between runs | `node_trust_state`: consecutive runs below a threshold, `standard_since`, time of the last hourly row, Sybil flag, and in `inputs` the raw figures of the last run (agreement, usable windows, clock medians, impossible results, the weakest component, the Sybil group) |
+| State between runs | `node_trust_state`: consecutive runs below a threshold, `standard_since`, time of the last hourly row, Sybil flag, and in `inputs` the raw figures of the last run (agreement, usable windows, clock medians, impossible results, the weakest component, the Sybil group with its evidence per indicator) |
+| Agent starts (I5) | `node_agent_starts` (migration `0022_trust_agent_starts.sql`): one row per observed start of a node's agent, with the agent version and whether the version changed. Kept for `trust.correlated_days`, the newest row of a node always |
 | Level changes | `node_events` with kind `status_change` (details `from`, `to`, `rule`, `reason`, `score`, `components`) or `security` (Sybil flag set or cleared), published on `np.events.node.status`. An automatic quarantine also sets `nodes.status = 'quarantined'`, so its event carries the status in `from` and `to` and the levels in `trust_from` and `trust_to`; the notification engine reports it as `node.quarantined` |
 | Engine decisions | `audit_logs` with `actor_type = 'system'`, action `node.trust_level` per level change, `platform.trust_mass_quarantine_stop` when the mass demotion stop holds back quarantines |
 | Operator decisions | `audit_logs` (`node.approve`, `node.quarantine`, `node.release_quarantine`, `node.revoke`) |
 | Per result | `measurements.node_trust`, `measurements.quality` |
-| Operations center | `AdminNodeDetail.trust`, `GET /api/admin/v1/trust` (score distribution, suspicious clusters), node actions `approve`, `quarantine`, `release_quarantine`, `revoke` |
+| Operations center | `AdminNodeDetail.trust`, `GET /api/admin/v1/trust` (score distribution, suspicious clusters, `sybil_groups`: the soft and hard flagged groups of the last run with members and evidence), node actions `approve`, `quarantine`, `release_quarantine`, `revoke`, and `POST /nodes/bulk` with `quarantine` for the members of a group |
 | Owner | `ContributorNode.trust_level`, `trust_score`, and the reason when the node is not counted |
 
 Example of `node_trust_scores.components`:
@@ -564,8 +572,29 @@ differences.
   `trust.unassigned_share`): the agent API counts rejections only in Prometheus, not per node.
   Both signals are left out. The setting is registered so that a stored value is not reported
   as unknown.
-- **I5 (correlated behaviour)** is not evaluated. Agent start times are not recorded, and the
-  pairwise comparison of offline minutes is not built. I1 to I4 are evaluated.
+- **I5 (correlated behaviour)** is evaluated from two sources, both over `trust.correlated_days`:
+  - *Offline minutes.* A node is offline where `node_metrics.heartbeat_gap_ms` is longer than
+    `trust.offline_gap_sec`, and since its last heartbeat when that is longer ago. A node without
+    any heartbeat in the period is offline throughout. Minutes in which more than
+    `trust.correlated_platform_share` of the nodes registered at that time were offline are a
+    platform gap (the controller, its database or the network in front of it) and are left out
+    for everybody; otherwise an outage of the platform would tie all nodes together. A gap that
+    cuts an offline period in two leaves two periods. A minute counts when the gap covers it
+    completely.
+  - *Agent starts.* The agent reports no start time, but every heartbeat carries `uptime_sec`.
+    At every run the engine takes the last heartbeat of each node, computes received time minus
+    uptime and stores the start in `node_agent_starts` when it differs from the newest stored
+    start of the node by more than 10 seconds. A start whose agent version differs from that of
+    the start before it is marked `after_update` and does not count: a release restarts agents
+    of many operators within seconds. The engine runs every 15 minutes, so two restarts of one
+    node within one interval are one start. An occasion is a start of one node within
+    `trust.start_sync_sec` of a start of the other, counted in both directions, and the smaller
+    count must reach `trust.start_sync_min_occasions`.
+
+  Pairs that fire are joined into groups like the other indicators, and I4 applies to such a
+  group as to any other. The comparison of offline minutes only looks at nodes with at least
+  `trust.offline_min_periods` offline periods and at pairs whose offline time differs by less
+  than the Jaccard threshold allows.
 - **The capability fingerprint** has no `os_version`: the agent reports it, but `nodes` does not
   store it. A node that reported no capabilities and no agent version has no fingerprint, so
   that such nodes do not all look alike.
@@ -604,12 +633,11 @@ differences.
   trusted node among them becomes `reduced` with the quarantine rule as reason, so that it no
   longer confirms incidents; a pending or reduced node keeps its level and is not promoted. The
   platform alert is an audit row `platform.trust_mass_quarantine_stop` (at most one per hour per
-  process), an error in the log and the health component `trust` in state degraded. It sends no
-  notification: `platform.problem` messages come only from a mass offline of nodes and from the
-  `platform_health` anomaly (`backend/cmd/netpulse-server/busevents.go`).
+  process), an error in the log, the health component `trust` in state degraded, and a message on
+  `np.events.platform.trust_mass_stop` that the notification engine sends to platform channels as
+  `platform.problem` (`architecture/notifications.md`).
 
 ### Open
 
-- `GET /api/admin/v1/trust` does not yet show the engine's Sybil groups, and the contributor
-  dashboard does not yet show the sentence for the weakest component. Both can read
+- The contributor dashboard does not yet show the sentence for the weakest component. It can read
   `node_trust_state.inputs`.

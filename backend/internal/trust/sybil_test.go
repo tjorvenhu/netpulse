@@ -89,7 +89,7 @@ func TestEvaluateSybil(t *testing.T) {
 			})...), 41, SybilNone, "[]"},
 	}
 	for _, tc := range tests {
-		res := EvaluateSybil(build(tc.nodes), now, cfg)
+		res := EvaluateSybil(build(tc.nodes), nil, now, cfg)
 		got := res[sybilID(tc.node)]
 		if got.Flag != tc.flag || fmt.Sprint(got.Indicators) != tc.indicators {
 			t.Errorf("%s: flag %q indicators %v, want %q %s", tc.name, got.Flag, got.Indicators, tc.flag, tc.indicators)
@@ -103,7 +103,7 @@ func TestEvaluateSybil(t *testing.T) {
 			s.level = LevelPending
 		}
 	}))
-	r := EvaluateSybil(nodes, now, cfg)[sybilID(1)]
+	r := EvaluateSybil(nodes, nil, now, cfg)[sybilID(1)]
 	if len(r.Members) != 4 || r.TrustedMembers != 3 || r.Score != 1.5 {
 		t.Errorf("group: %+v", r)
 	}

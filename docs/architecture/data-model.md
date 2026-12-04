@@ -23,6 +23,7 @@ the document of their topic:
 | `postgres/0011_cleanup.sql` | indexes for the cleanup job | `data-retention.md` |
 | `postgres/0012_component_health.sql` | `component_health` | `../operations/monitoring.md` |
 | `postgres/0013_agent_updates.sql` | `agent_rollout_nodes` | `../security/security-concept.md` |
+| `postgres/0022_trust_agent_starts.sql` | `node_agent_starts` (trust indicator I5) | `../trust.md` |
 | `clickhouse/0002_core.sql` | `agg_node_target_1m` | this document, section ClickHouse |
 | `clickhouse/0005_intelligence.sql` | `agg_perspective_1m` | this document, `intelligence.md` |
 | `clickhouse/0006_routing.sql` | AS_SET flag, `routing_stats_in` | `routing.md` |

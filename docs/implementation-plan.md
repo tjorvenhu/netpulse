@@ -78,6 +78,7 @@ need separate numbers. The ranges in use:
 | 0011 | `0011_cleanup.sql` | | retention cleanup |
 | 0012 | `0012_component_health.sql` | | health of server components |
 | 0013 | `0013_agent_updates.sql` | | agent releases and rollouts |
+| 0022 | `0022_trust_agent_starts.sql` | | trust indicator I5 |
 
 PostgreSQL 0006 and ClickHouse 0003, 0004 and 0007 onwards are not used. A later migration must
 not depend on an earlier number of another workstream unless that dependency is real and stated.
@@ -315,7 +316,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 
 | Item | In the code and tested | Missing |
 |---|---|---|
-| Baselines and anomaly detection | `backend/internal/intelligence` and `backend/internal/stats` with tests. A synthetic benchmark in `intelligence/benchmark` | baselines of type `hour_of_week` are not built for `target_country` and `target_asn` (`architecture/intelligence.md`) |
+| Baselines and anomaly detection | `backend/internal/intelligence` and `backend/internal/stats` with tests. A synthetic benchmark in `intelligence/benchmark`. All series, also `target_country` and `target_asn`, get `hour_of_week` baselines with the same minimum samples (`baseline_cross_days` 28, `TestCrossSeriesHourOfWeekInDetection`) | none known |
 | Incident correlation | `backend/internal/incidents` with recorded scenarios (`incidents/scenario`, `scenarios_test.go` and others). `tests/e2e` turns a simulated outage into a confirmed incident and resolves it | none found |
 | Incident pages and feed | `apps/web` pages `incidents` and `incidents/[id]` with replay, feed `GET /api/v1/incidents.rss` | none found |
 | Routing observatory | `backend/internal/routing` (RIS Live, RPKI, the event kinds of the contract) with tests and recorded samples in `testdata`. One process observes, further processes with role `routing` stand by on a PostgreSQL advisory lock (`leader.go`, `TestRunWaitsForLeaderLock`) | no RouteViews connector |
@@ -323,7 +324,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 | External status pages | `discovery/statuspage.go` for Statuspage.io providers, stored next to observations | other status page formats are not read |
 | Notifications | `backend/internal/notify` with channels email, webhook, Discord, Slack and Matrix, rules, templates and delivery log, with tests. Event `report.created` for new abuse and opt-out reports, platform channels only. Admin page `notifications` | none known. Users manage and confirm their own channels and rules on the website (account, notifications) |
 | Data quality scoring | quality score per result in `backend/internal/ingest`, rules in `architecture/data-quality.md` | none found |
-| Platform self-diagnosis | rule `platform_health` in `backend/internal/intelligence` (`TestAssessPlatform`), mass offline in `backend/internal/nodes/monitor.go`, component health in `backend/internal/observability/health`. A mass offline of nodes and the opening of the `platform_health` anomaly reach the notification engine as `platform.problem` (`backend/cmd/netpulse-server/busevents.go`, with tests) | the mass quarantine stop of the trust engine and failed server components send no notification |
+| Platform self-diagnosis | rule `platform_health` in `backend/internal/intelligence` (`TestAssessPlatform`), mass offline in `backend/internal/nodes/monitor.go`, component health in `backend/internal/observability/health`. A mass offline of nodes, the opening of the `platform_health` anomaly, the mass quarantine stop of the trust engine and a server component that fails in two reports in a row (`observability/healthboard`, `problems.go`) reach the notification engine as `platform.problem` (`backend/cmd/netpulse-server/busevents.go`, with tests, `architecture/notifications.md`) | the recovery of a component is published on the bus but not sent: the notification engine has no event for the end of a platform problem. A process that stops reporting altogether is not announced |
 
 ### Phase 3: Community
 
@@ -331,7 +332,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 |---|---|---|
 | Public enrollment | install script `backend/internal/installer/install.sh.tmpl`, served as `GET /install.sh`, tested in a Debian container with a stub for `systemctl` (`TestInstallInContainer`, needs `NETPULSE_TEST_DOCKER=1`). Enrollment limits and the `pending` state in `agentapi` | the install script has not run on a host with systemd |
 | Claiming | `POST /api/v1/me/contributor/nodes/claim` in `backend/internal/community`, rate limited, page `claim` in `apps/web` | none found. A fresh code comes from `netpulse-agent claim-code` (re-enrollment with the node key) |
-| Trust system | `backend/internal/trust` (score, levels, Sybil indicators I1 to I4, physical latency floor), migration 0010, admin page `trust`, with tests | indicator I5 is not evaluated. Sybil groups are not shown in the admin API (`trust.md`) |
+| Trust system | `backend/internal/trust` (score, levels, Sybil indicators I1 to I5, physical latency floor), migrations 0010 and 0022 (`node_agent_starts` for I5), admin page `trust` with the flagged Sybil groups, their members, evidence and the bulk quarantine (`GET /api/admin/v1/trust`, `sybil_groups`), with tests | agent starts are sampled once per engine run from the last heartbeat, so two restarts within 15 minutes are one start (`trust.md`, deviations) |
 | Contributor dashboard | `apps/web` pages under `account` with own nodes, statistics, visibility and location correction, routes in `backend/internal/community` | none found |
 | Privacy aggregation | grid cells with merge steps in `backend/internal/publicapi` (`cells_test.go`), hidden nodes, `TestPrivacyScan` | no minimum group size across every public breakdown (`security/threat-model.md`, B8-1) |
 | Opt-out and abuse handling | `POST /api/v1/reports`, admin pages `reports` and `blocklist`, the plan blocklist enforced by the agent guard. A new report notifies platform channels (`report.created`, kind and subject, no contact data) | Deleting stored measurements of an opted-out network is a manual step |

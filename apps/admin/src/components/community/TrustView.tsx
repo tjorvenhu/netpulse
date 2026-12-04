@@ -10,13 +10,14 @@ import { BarList, Histogram } from '@netpulse/ui/charts';
 import { useT } from '@/i18n/client';
 
 import styles from './community.module.css';
+import { SybilGroups } from './SybilGroups';
 
 export interface TrustViewProps {
   trust: Trust;
   demo?: boolean | undefined;
 }
 
-/** Trust levels, the score distribution and the Sybil indicators of GET /trust. Nothing else. */
+/** Trust levels, the score distribution, the Sybil groups and indicators of GET /trust. Nothing else. */
 export function TrustView({ trust, demo }: TrustViewProps) {
   const t = useT();
   const shared = useSharedT();
@@ -94,6 +95,7 @@ export function TrustView({ trust, demo }: TrustViewProps) {
 
       <Section title={t('community.trust.signals')} description={t('community.trust.signalsDescription')}>
         <div className="np-stack">
+          <SybilGroups groups={trust.sybil_groups} demo={demo} />
           <Section
             level={3}
             title={t('community.trust.sharedPrefixes')}

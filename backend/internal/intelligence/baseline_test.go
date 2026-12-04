@@ -33,6 +33,7 @@ func TestBaselineLevels(t *testing.T) {
 	cfg := DefaultConfig()
 	key := targetKey("dns")
 	cross := SeriesKey{Kind: KindTargetCountry, TargetID: key.TargetID, Type: "dns", Country: "DE"}
+	crossASN := SeriesKey{Kind: KindTargetASN, TargetID: key.TargetID, Type: "dns", ASN: 3320}
 	// Wednesday noon is always a little worse than the rest of the week.
 	noonDip := func(at time.Time) float64 {
 		if at.Weekday() == time.Wednesday && at.Hour() == 12 {
@@ -58,8 +59,12 @@ func TestBaselineLevels(t *testing.T) {
 		{"six days: the hour of the day", key, 6, always(1), wed, stats.LevelHourOfDay, 6, 1},
 		// Four samples per hour of the day are too few: everything pooled.
 		{"four days: trailing", key, 4, always(1), wed, stats.LevelTrailing, 96, 1},
-		// The cross series of target and country never get 168 buckets.
-		{"cross series: the hour of the day", cross, 21, noonDip, wed, stats.LevelHourOfDay, 21, 1},
+		// The cross series of target and country or ASN follow the same rules.
+		{"cross series by country: the hour of the week", cross, 21, noonDip, wed, stats.LevelHourOfWeek, 3, 0.9},
+		{"cross series by ASN: the hour of the week", crossASN, 21, noonDip, wed, stats.LevelHourOfWeek, 3, 0.9},
+		{"cross series by ASN: another hour of the week", crossASN, 21, noonDip, wed.Add(time.Hour), stats.LevelHourOfWeek, 3, 1},
+		{"cross series, ten days: the hour of the day", cross, 10, noonDip, wed, stats.LevelHourOfDay, 10, 1},
+		{"cross series, four days: trailing", crossASN, 4, always(1), wed, stats.LevelTrailing, 96, 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,6 +116,46 @@ func TestBaselineLevels(t *testing.T) {
 			t.Errorf("baseline = %+v, want a success rate only", v)
 		}
 	})
+}
+
+// A target seen from one country or network can have its own weekly rhythm
+// (a local maintenance window, a regional peak). Detection judges the cross
+// series against the hour of the week, not against all days at that hour.
+func TestCrossSeriesHourOfWeekInDetection(t *testing.T) {
+	cfg := DefaultConfig()
+	target := targetKey("dns").TargetID
+	weeklyDip := func(at time.Time) float64 {
+		if at.Weekday() == time.Wednesday && at.Hour() == 12 {
+			return 0.6
+		}
+		return 1
+	}
+	for _, key := range []SeriesKey{
+		{Kind: KindTargetCountry, TargetID: target, Type: "dns", Country: "DE"},
+		{Kind: KindTargetASN, TargetID: target, Type: "dns", ASN: 3320},
+	} {
+		t.Run(string(key.Kind), func(t *testing.T) {
+			b := NewBaselineBuilder(cfg, wed.Add(2*time.Hour), nil)
+			hourly(b, key, wed.AddDate(0, 0, -21), wed, weeklyDip)
+			set := b.Build()
+			w := win(200, 120)
+
+			// Wednesday noon: 60 % is the usual level of this hour.
+			ev := EvaluateSeries(key, w, set.View(key, wed.Add(30*time.Minute), wed.Add(2*time.Hour), cfg), cfg)
+			if ev.Availability.State != StateOK {
+				t.Fatalf("noon: state %v, reason %q, want ok against the hour of the week", ev.Availability.State, ev.Availability.Reason)
+			}
+			if ev.Availability.Base == nil || ev.Availability.Base.Level != "hour_of_week" || !near(ev.Availability.Base.Location, 0.6, 1e-6) {
+				t.Fatalf("noon baseline: %+v", ev.Availability.Base)
+			}
+
+			// One hour later the same rate is a drop.
+			ev = EvaluateSeries(key, w, set.View(key, wed.Add(90*time.Minute), wed.Add(2*time.Hour), cfg), cfg)
+			if ev.Availability.State != StateFiring || ev.Availability.Base == nil || ev.Availability.Base.Level != "hour_of_week" {
+				t.Fatalf("13:00: state %v, baseline %+v, want firing against the hour of the week", ev.Availability.State, ev.Availability.Base)
+			}
+		})
+	}
 }
 
 func TestBaselineTrailingAndVolume(t *testing.T) {
