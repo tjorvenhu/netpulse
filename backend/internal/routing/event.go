@@ -49,8 +49,12 @@ func (c Community) String() string {
 // Path and Communities are shared between the events of one UPDATE and must
 // not be modified.
 type Event struct {
-	At        time.Time
-	Collector string // short name, e.g. "rrc00"
+	At time.Time
+	// Source is the value of routing_events.source. Empty means RIS Live.
+	// Events of SourceRouteViews come from archive files: they arrive in
+	// batches long after they happened (see Event.archived).
+	Source    string
+	Collector string // short name, e.g. "rrc00" or "route-views2"
 	PeerASN   uint32
 	PeerIP    netip.Addr
 	Type      EventType
@@ -73,6 +77,19 @@ type Event struct {
 	Watch   netip.Prefix // the covering watchlist prefix, valid if Watched
 	Global  bool         // collector belongs to the global tier
 	RPKI    RPKIStatus
+}
+
+// archived reports whether the event was read from an archive file. Its
+// arrival time says nothing about when it happened, so detectors that count
+// events per unit of arrival time (withdrawal rates, churn) leave it out.
+func (e *Event) archived() bool { return e.Source == SourceRouteViews }
+
+// source returns the value of routing_events.source.
+func (e *Event) source() string {
+	if e.Source == "" {
+		return SourceRISLive
+	}
+	return e.Source
 }
 
 // IPVersion returns 4 or 6.

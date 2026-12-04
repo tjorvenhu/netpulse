@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -196,7 +197,7 @@ func TestStatusPagesSync(t *testing.T) {
 	mustExec(t, pool, `INSERT INTO providers (id, slug, name, status_api_kind, status_api_url, status_page_url) VALUES
 		('018f0000-0000-7000-8000-0000000000c1','cloudflare','Cloudflare','statuspage_io','', $1),
 		('018f0000-0000-7000-8000-0000000000c2','github','GitHub','statuspage_io', $2, 'https://ignored.example'),
-		('018f0000-0000-7000-8000-0000000000c3','other','Other','instatus', $1, ''),
+		('018f0000-0000-7000-8000-0000000000c3','other','Other','custom', $1, ''),
 		('018f0000-0000-7000-8000-0000000000c4','none','None','', $1, '')`,
 		srv.URL+"/cf/", srv.URL+"/gh/api/v2/summary.json")
 	c := StatusPages{}
@@ -335,17 +336,24 @@ func TestDefaultConnectorDefaults(t *testing.T) {
 	if n := queryOne[int](t, pool, `SELECT count(*) FROM external_sources WHERE license = '' OR license_url = '' OR url = '' OR name = ''`); n != 0 {
 		t.Errorf("%d sources without license metadata", n)
 	}
-	for _, id := range []string{"ioda", "cloudflare_radar"} {
-		mustExec(t, pool, `UPDATE external_sources SET enabled = true WHERE id = $1`, id)
-		if _, err := r.SyncNow(context.Background(), id); err != ErrNotImplemented {
-			t.Errorf("%s: %v", id, err)
-		}
-	}
+	// Rows written while IODA and Radar were stubs are taken over.
+	mustExec(t, pool, `UPDATE external_sources SET last_error = 'not implemented' WHERE id IN ('ioda','cloudflare_radar')`)
 	if err := r.EnsureSources(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if n := queryOne[int](t, pool, `SELECT count(*) FROM external_sources WHERE id IN ('ioda','cloudflare_radar') AND (enabled OR health <> 'disabled' OR last_error <> 'not implemented')`); n != 0 {
-		t.Error("a stub is enabled")
+	if n := queryOne[int](t, pool, `SELECT count(*) FROM external_sources WHERE id IN ('ioda','cloudflare_radar') AND (last_error <> '' OR enabled)`); n != 0 {
+		t.Error("stub leftovers after the connectors were implemented")
+	}
+	// Radar without its token: not configured, never run.
+	mustExec(t, pool, `UPDATE external_sources SET enabled = true WHERE id = 'cloudflare_radar'`)
+	if _, err := r.SyncNow(context.Background(), "cloudflare_radar"); !errors.Is(err, ErrMissingSecret) {
+		t.Errorf("radar without token: %v", err)
+	}
+	if got := queryOne[string](t, pool, `SELECT health||'|'||last_error FROM external_sources WHERE id = 'cloudflare_radar'`); got != "unknown|not configured: NETPULSE_CLOUDFLARE_RADAR_TOKEN is not set" {
+		t.Errorf("radar row: %s", got)
+	}
+	if n := queryOne[int](t, pool, `SELECT count(*) FROM source_sync_runs`); n != 0 {
+		t.Errorf("%d runs without configuration", n)
 	}
 	for _, c := range DefaultConnectors() {
 		info := c.Describe()

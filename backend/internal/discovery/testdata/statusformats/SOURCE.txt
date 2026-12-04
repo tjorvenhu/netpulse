@@ -1,0 +1,28 @@
+Status page fixtures
+
+Real responses, fetched 2026-12-04 with an identifying User-Agent, reduced to
+a few entries; texts of incident updates removed, otherwise unchanged:
+
+  incidentio-summary-empty.json  https://status.openai.com/api/v1/summary
+  instatus-summary.json          https://status.gcore.com/summary.json
+  betterstack-index.json         https://status.betterstack.com/index.json
+  statusio-empty.json            https://api.status.io/1.0/status/5b36dc6502d06804c08349f7
+  gcp-incidents.json             https://status.cloud.google.com/incidents.json
+  gcp-feed.atom                  https://status.cloud.google.com/en/feed.atom
+  aws-all.rss                    https://status.aws.amazon.com/rss/all.rss
+  azure-empty.rss                https://rssfeed.azure.status.microsoft/en-us/status/feed/
+
+Built from documentation, because no page had an ongoing incident when they
+were fetched. Names, ids and times are fixture values:
+
+  incidentio-summary-ongoing.json  incident.io widget API documentation
+                                   (https://docs.incident.io/status-pages/api.md)
+  instatus-summary-active.json     shape of instatus-summary.json with an active
+                                   incident as described by Instatus
+  statusio-incident.json           status.io public status API example
+                                   (https://kb.status.io/developers/public-status-api/)
+  azure-active.rss                 shape of azure-empty.rss with one item
+  generic.rss                      plain RSS 2.0
+
+Tests change some of the real files in code (an incident still open, a
+resolution update appended); the test says where.

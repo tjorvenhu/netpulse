@@ -18,9 +18,15 @@ func judgeRouting(st Status) health.Status {
 		"messages_per_sec": st.MessagesPerSec, "events_per_sec": st.EventsPerSec, "watched_prefixes": float64(st.WatchedPrefixes),
 		"reconnects": float64(st.Disconnects), "writer_errors": float64(st.Writer.Errors),
 	}}
+	switch rv := st.RouteViews; rv.State {
+	case "failing", "degraded":
+		out.State, out.Detail = health.StateDegraded, "RouteViews archive: "+rv.LastError
+	}
 	switch risState(st.Connection) {
 	case risDisabled:
-		out.Detail = "RIS Live is switched off"
+		if out.Detail == "" {
+			out.Detail = "RIS Live is switched off"
+		}
 		return out
 	case risIdle:
 		out.Detail = "no prefix to subscribe to"

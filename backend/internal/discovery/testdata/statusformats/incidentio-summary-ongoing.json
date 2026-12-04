@@ -1,0 +1,20 @@
+{
+ "page_title": "OpenAI",
+ "page_url": "https://status.openai.com/",
+ "ongoing_incidents": [
+  {
+   "id": "01H0QJ89CRW5BKTY9N89MSDT5S",
+   "name": "Login failing for some users",
+   "status": "identified",
+   "url": "https://status.openai.com/incidents/01H0QJ89CRW5BKTY9N89MSDT5S",
+   "last_update_at": "2026-12-03T11:40:00Z",
+   "last_update_message": "",
+   "current_worst_impact": "partial_outage",
+   "affected_components": [
+    {"id": "01JMXBRMFE6N2NNT7DG6XZQ6PW", "name": "Login", "group_name": "Authentication", "current_status": "partial_outage"}
+   ]
+  }
+ ],
+ "in_progress_maintenances": [],
+ "scheduled_maintenances": []
+}

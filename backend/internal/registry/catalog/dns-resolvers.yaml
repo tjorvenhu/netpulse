@@ -50,7 +50,7 @@ providers:
     website: https://www.google.com
     status_page_url: https://status.cloud.google.com/
     status_api_url: https://status.cloud.google.com/incidents.json
-    status_api_kind: custom
+    status_api_kind: google_cloud
     country: US
 
   # uptime.quad9.net is a hosted status page without a Statuspage API.

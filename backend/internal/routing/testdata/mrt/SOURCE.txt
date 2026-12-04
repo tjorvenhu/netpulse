@@ -1,0 +1,21 @@
+MRT test data from RouteViews
+
+The files in this directory are excerpts of RouteViews archive files, fetched
+from https://archive.routeviews.org/ on 2026-12-04 with an identifying
+User-Agent. Each excerpt holds the first records of the named file, cut at a
+record boundary, byte for byte; nothing inside a record was changed. The .bz2
+file is the route-views2 excerpt compressed again with bzip2 -9.
+
+  updates.route-views2.20261204.1000.head.mrt   first 80 records of
+      route-views2/bgpdata/2026.12/UPDATES/updates.20261204.1000.bz2
+  updates.route-views6.20261204.0900.head.mrt   first 80 records of
+      route-views6/bgpdata/2026.12/UPDATES/updates.20261204.0900.bz2
+  rib.route-views.peru.20261204.1000.head.mrt   first 40 records of
+      route-views.peru/bgpdata/2026.12/RIBS/rib.20261204.1000.bz2
+  rib.route-views6.20261204.1000.head.mrt       first 12 records of
+      route-views6/bgpdata/2026.12/RIBS/rib.20261204.1000.bz2
+
+This product utilizes data provided by RouteViews (www.routeviews.org). Use of
+this data is subject to the CC BY 4.0 license
+(https://creativecommons.org/licenses/by/4.0/). RouteViews dataset DOI:
+10.7264/1y7v-2d90. Terms: https://www.routeviews.org/routeviews/licenses/

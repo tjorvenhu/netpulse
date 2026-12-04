@@ -1,0 +1,173 @@
+{
+ "data": {
+  "id": "133002",
+  "type": "status_page",
+  "attributes": {
+   "company_name": "Better Stack",
+   "company_url": "",
+   "contact_url": "mailto:hello@betterstack.com",
+   "logo_url": "https://d1lppblt9t2x15.cloudfront.net/logos/16311874adbc554cbc3c2536505c86b1.png",
+   "timezone": "UTC",
+   "subdomain": "betterstack",
+   "custom_domain": "status.betterstack.com",
+   "announcement": null,
+   "logo_remote_url": null,
+   "created_at": "2021-11-25T01:11:42.091Z",
+   "updated_at": "2026-12-01T10:03:27.371Z",
+   "aggregate_state": "operational"
+  },
+  "relationships": {}
+ },
+ "included": [
+  {
+   "id": "6017214",
+   "type": "status_update",
+   "attributes": {
+    "message": "",
+    "published_at": "2026-11-02T13:56:00.000Z",
+    "published_at_timezone": "Pacific Time (US & Canada)",
+    "notify_subscribers": false,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4018902",
+      "status": "resolved"
+     },
+     {
+      "status_page_resource_id": "4188755",
+      "status": "resolved"
+     },
+     {
+      "status_page_resource_id": "4188758",
+      "status": "resolved"
+     }
+    ]
+   }
+  },
+  {
+   "id": "6017206",
+   "type": "status_update",
+   "attributes": {
+    "message": "",
+    "published_at": "2026-11-02T13:48:00.000Z",
+    "published_at_timezone": "Pacific Time (US & Canada)",
+    "notify_subscribers": false,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4018902",
+      "status": "degraded"
+     },
+     {
+      "status_page_resource_id": "4188755",
+      "status": "degraded"
+     },
+     {
+      "status_page_resource_id": "4188758",
+      "status": "degraded"
+     }
+    ]
+   }
+  },
+  {
+   "id": "1111244",
+   "type": "status_report",
+   "attributes": {
+    "title": "Dashboard intermittently unavailable for some users",
+    "report_type": "manual",
+    "starts_at": "2026-11-02T13:48:00.000Z",
+    "ends_at": null,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4018902",
+      "status": "resolved"
+     },
+     {
+      "status_page_resource_id": "4188755",
+      "status": "resolved"
+     },
+     {
+      "status_page_resource_id": "4188758",
+      "status": "resolved"
+     }
+    ],
+    "aggregate_state": "resolved"
+   },
+   "relationships": {
+    "status_updates": {
+     "data": [
+      {
+       "id": "6017214",
+       "type": "status_update"
+      },
+      {
+       "id": "6017206",
+       "type": "status_update"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "5954576",
+   "type": "status_update",
+   "attributes": {
+    "message": "",
+    "published_at": "2026-10-21T19:09:26.680Z",
+    "published_at_timezone": "Prague",
+    "notify_subscribers": false,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4188756",
+      "status": "resolved"
+     }
+    ]
+   }
+  },
+  {
+   "id": "5954572",
+   "type": "status_update",
+   "attributes": {
+    "message": "",
+    "published_at": "2026-10-21T18:30:00.000Z",
+    "published_at_timezone": "Pacific Time (US & Canada)",
+    "notify_subscribers": false,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4188756",
+      "status": "degraded"
+     }
+    ]
+   }
+  },
+  {
+   "id": "1097882",
+   "type": "status_report",
+   "attributes": {
+    "title": "Incorrectly sent out downtime notifications to single-region monitors due to intermittent Internet backbone issue",
+    "report_type": "manual",
+    "starts_at": "2026-10-21T18:30:00.000Z",
+    "ends_at": null,
+    "affected_resources": [
+     {
+      "status_page_resource_id": "4188756",
+      "status": "resolved"
+     }
+    ],
+    "aggregate_state": "resolved"
+   },
+   "relationships": {
+    "status_updates": {
+     "data": [
+      {
+       "id": "5954576",
+       "type": "status_update"
+      },
+      {
+       "id": "5954572",
+       "type": "status_update"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

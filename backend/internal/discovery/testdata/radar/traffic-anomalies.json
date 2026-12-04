@@ -1,0 +1,35 @@
+{
+  "result": {
+    "trafficAnomalies": [
+      {
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "status": "VERIFIED",
+        "type": "LOCATION",
+        "startDate": "2026-12-03T10:15:00Z",
+        "endDate": null,
+        "outageId": "fixture-nationwide",
+        "locationDetails": {"code": "BW", "name": "Botswana"},
+        "visibleInDataSources": ["HTTP", "BGP"]
+      },
+      {
+        "uuid": "00000000-0000-4000-8000-000000000002",
+        "status": "TP",
+        "type": "AS",
+        "startDate": "2026-12-02T20:00:00Z",
+        "endDate": "2026-12-02T21:00:00Z",
+        "outageId": "",
+        "asnDetails": {"asn": "64497", "name": "EXAMPLE-TRANSIT", "location": {"code": "de", "name": "Germany"}},
+        "visibleInDataSources": ["HTTP"]
+      },
+      {
+        "uuid": "00000000-0000-4000-8000-000000000003",
+        "status": "UNVERIFIED",
+        "type": "LOCATION",
+        "startDate": "2026-12-03T11:00:00Z",
+        "locationDetails": {"code": "FR", "name": "France"},
+        "visibleInDataSources": ["HTTP"]
+      }
+    ]
+  },
+  "success": true
+}

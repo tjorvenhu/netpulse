@@ -240,9 +240,10 @@ func (w *chWriter) buffered() (watched, global int) {
 }
 
 func (w *chWriter) noteError(err error) {
-	w.writeErrors.Add(1)
+	// The message first: a reader that sees the count must also see the message.
 	w.lastError.Store(err.Error())
 	w.lastErrorAt.Store(w.clock.Now().UnixNano())
+	w.writeErrors.Add(1)
 }
 
 // run writes until ctx ends, then tries once more to write what is buffered.
@@ -371,7 +372,7 @@ func (w *chWriter) insertEvents(ctx context.Context, rows []Event, watched int) 
 			asSet = 1
 		}
 		if err := batch.Append(
-			e.At, SourceRISLive, e.Collector, e.PeerASN, e.PeerIP.String(), e.Type.String(),
+			e.At, e.source(), e.Collector, e.PeerASN, e.PeerIP.String(), e.Type.String(),
 			e.Prefix.String(), uint8(e.Prefix.Bits()), e.IPVersion(), e.OriginASN,
 			path, uint8(min(e.PathLen, 255)), communities, e.NextHop, rpki, isWatched, asSet,
 		); err != nil {

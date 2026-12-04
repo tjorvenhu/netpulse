@@ -318,6 +318,8 @@ func (d discoverySyncer) SyncSource(ctx context.Context, sourceID string) (uuid.
 		return uuid.Nil, httpx.Unavailable("This source has no connector yet.")
 	case errors.Is(err, discovery.ErrSourceDisabled):
 		return uuid.Nil, httpx.Conflict("The source is disabled.")
+	case errors.Is(err, discovery.ErrMissingSecret):
+		return uuid.Nil, httpx.Unavailable("The source is not configured: a required secret is not set on the server.")
 	case errors.Is(err, discovery.ErrAlreadyRunning):
 		return uuid.Nil, httpx.Conflict("A sync of this source is already running.")
 	case err != nil:

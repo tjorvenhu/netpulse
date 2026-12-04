@@ -1,0 +1,20 @@
+{
+ "result": {
+  "status_overall": {"updated": "2026-12-03T11:43:22.431Z", "status": "Degraded Performance", "status_code": 300},
+  "status": [],
+  "incidents": [
+   {
+    "name": "Authentication Issues",
+    "_id": "61ae3daa9c768905d9f0f6fd",
+    "datetime_open": "2026-12-03T11:43:22.431Z",
+    "messages": [
+     {"details": "", "state": 200, "status": 400, "datetime": "2026-12-03T11:50:00.000Z"},
+     {"details": "", "state": 100, "status": 300, "datetime": "2026-12-03T11:43:22.457Z"}
+    ],
+    "containers_affected": [{"name": "Virginia", "_id": "5b36e11140e76c04b7220a31"}],
+    "components_affected": [{"name": "Mobile App", "_id": "5b36e05f02d06804c0834a09"}]
+   }
+  ],
+  "maintenance": {"active": [], "upcoming": []}
+ }
+}

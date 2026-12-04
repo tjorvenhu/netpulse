@@ -151,9 +151,52 @@ func (r *Runner) EnsureSources(ctx context.Context) error {
 				WHERE id = $1 AND (enabled OR health <> 'disabled' OR last_error <> 'not implemented')`, id); err != nil {
 				return fmt.Errorf("discovery: disable stub %s: %w", id, err)
 			}
+			continue
+		}
+		// A connector that replaced a stub, or whose secret is set now.
+		if _, err := r.d.Pool.Exec(ctx, `UPDATE external_sources SET last_error = '', updated_at = now()
+			WHERE id = $1 AND (last_error = 'not implemented' OR (last_error LIKE $2 AND $3))`,
+			id, notConfiguredPrefix+"%", len(r.missingSecrets(info)) == 0); err != nil {
+			return fmt.Errorf("discovery: clear source %s: %w", id, err)
 		}
 	}
 	return r.reconcileHealth(ctx)
+}
+
+const notConfiguredPrefix = "not configured: "
+
+// missingSecrets names the required environment variables that are not set.
+func (r *Runner) missingSecrets(info SourceInfo) []string {
+	if !info.RequiresSecret {
+		return nil
+	}
+	var out []string
+	for _, name := range info.SecretEnv {
+		if strings.TrimSpace(r.o.Getenv(name)) == "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func notConfiguredError(missing []string) string {
+	verb := " is not set"
+	if len(missing) > 1 {
+		verb = " are not set"
+	}
+	return notConfiguredPrefix + strings.Join(missing, ", ") + verb
+}
+
+// markNotConfigured records that an enabled source cannot run because a
+// required secret is missing. It is not a failure of the source: health stays
+// unknown, and no run is recorded.
+func (r *Runner) markNotConfigured(ctx context.Context, id string, missing []string) error {
+	msg := notConfiguredError(missing)
+	if _, err := r.d.Pool.Exec(ctx, `UPDATE external_sources SET health = 'unknown', last_error = $2, updated_at = now()
+		WHERE id = $1 AND enabled AND (health <> 'unknown' OR last_error <> $2)`, id, msg); err != nil {
+		return fmt.Errorf("discovery: mark %s not configured: %w", id, err)
+	}
+	return nil
 }
 
 // reconcileHealth keeps health in step with the enabled switch.
@@ -252,7 +295,17 @@ func (r *Runner) startDue(ctx context.Context) ([]string, error) {
 	var started []string
 	for _, s := range sources {
 		c := r.connectors[s.id]
-		if !s.enabled || !c.Describe().Implemented || now.Before(r.nextDue(s)) {
+		info := c.Describe()
+		if !s.enabled || !info.Implemented {
+			continue
+		}
+		if missing := r.missingSecrets(info); len(missing) > 0 {
+			if err := r.markNotConfigured(ctx, s.id, missing); err != nil {
+				return started, err
+			}
+			continue
+		}
+		if now.Before(r.nextDue(s)) {
 			continue
 		}
 		if !r.claim(s.id) {
@@ -329,6 +382,12 @@ func (r *Runner) SyncNow(ctx context.Context, sourceID string) (RunResult, error
 	}
 	if !enabled {
 		return RunResult{}, ErrSourceDisabled
+	}
+	if missing := r.missingSecrets(c.Describe()); len(missing) > 0 {
+		if err := r.markNotConfigured(ctx, sourceID, missing); err != nil {
+			return RunResult{}, err
+		}
+		return RunResult{}, fmt.Errorf("%w: %s", ErrMissingSecret, strings.Join(missing, ", "))
 	}
 	if !r.claim(sourceID) {
 		return RunResult{}, ErrAlreadyRunning
@@ -522,8 +581,11 @@ type SourceStatus struct {
 	NextDueAt      *time.Time `json:"next_due_at"`
 	LastError      string     `json:"last_error"`
 	// MissingSecrets names environment variables that are not set. Values are never reported.
-	MissingSecrets []string   `json:"missing_secrets"`
-	LastRun        *RunResult `json:"last_run"`
+	MissingSecrets []string `json:"missing_secrets"`
+	// NotConfigured is true when the source cannot run because a required
+	// secret is missing. It is not counted as a failure.
+	NotConfigured bool       `json:"not_configured"`
+	LastRun       *RunResult `json:"last_run"`
 }
 
 // Status reports every registered source with its last run.
@@ -572,7 +634,8 @@ func (r *Runner) Status(ctx context.Context) ([]SourceStatus, error) {
 				st.MissingSecrets = append(st.MissingSecrets, name)
 			}
 		}
-		if s.enabled && info.Implemented {
+		st.NotConfigured = info.Implemented && len(r.missingSecrets(info)) > 0
+		if s.enabled && info.Implemented && !st.NotConfigured {
 			due := r.nextDue(s)
 			if due.IsZero() {
 				due = r.d.Clock.Now()

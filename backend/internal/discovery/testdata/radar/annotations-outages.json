@@ -1,0 +1,59 @@
+{
+  "result": {
+    "annotations": [
+      {
+        "id": "fixture-nationwide",
+        "asns": [],
+        "asnsDetails": [],
+        "dataSource": "ALL",
+        "description": "Fixture: nationwide power outage",
+        "eventType": "OUTAGE",
+        "linkedUrl": "https://radar.cloudflare.com/outage-center",
+        "locations": ["BW"],
+        "locationsDetails": [{"code": "BW", "name": "Botswana"}],
+        "outage": {"outageCause": "POWER_OUTAGE", "outageType": "NATIONWIDE"},
+        "scope": "",
+        "startDate": "2026-12-03T10:00:00Z"
+      },
+      {
+        "id": "fixture-regional",
+        "asns": [64496],
+        "asnsDetails": [{"asn": "64496", "name": "EXAMPLE-NET", "location": {"code": "UA", "name": "Ukraine"}}],
+        "dataSource": "ALL",
+        "description": "Fixture: regional outage after a cable cut",
+        "endDate": "2026-12-02T18:30:00Z",
+        "eventType": "OUTAGE",
+        "linkedUrl": "",
+        "locations": ["UA"],
+        "locationsDetails": [{"code": "UA", "name": "Ukraine"}],
+        "outage": {"outageCause": "CABLE_CUT", "outageType": "REGIONAL"},
+        "scope": "Kherson",
+        "startDate": "2026-12-02T12:00:00Z"
+      },
+      {
+        "id": "fixture-platform",
+        "asns": [],
+        "asnsDetails": [],
+        "dataSource": "ALL",
+        "description": "Fixture: platform outage without location",
+        "endDate": null,
+        "eventType": "OUTAGE",
+        "linkedUrl": "javascript:alert(1)",
+        "locations": [],
+        "locationsDetails": [],
+        "outage": {"outageCause": "SOFTWARE", "outageType": "PLATFORM"},
+        "scope": "Example platform",
+        "startDate": "2026-12-03T08:00:00.123Z"
+      },
+      {
+        "id": "fixture-broken",
+        "dataSource": "ALL",
+        "description": "Fixture: no start date",
+        "locations": ["DE"],
+        "outage": {"outageCause": "UNKNOWN", "outageType": "NATIONWIDE"},
+        "startDate": "yesterday"
+      }
+    ]
+  },
+  "success": true
+}

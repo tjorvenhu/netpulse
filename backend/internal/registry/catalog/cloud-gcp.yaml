@@ -49,7 +49,7 @@ providers:
     website: https://cloud.google.com/
     status_page_url: https://status.cloud.google.com/
     status_api_url: https://status.cloud.google.com/incidents.json
-    status_api_kind: custom
+    status_api_kind: google_cloud
     country: US
 
 entities:

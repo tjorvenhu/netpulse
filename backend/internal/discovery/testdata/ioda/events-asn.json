@@ -1,0 +1,132 @@
+{
+ "type": "outages.events",
+ "metadata": {
+  "requestTime": "2026-12-04T11:10:27+00:00",
+  "responseTime": "2026-12-04T11:10:30+00:00"
+ },
+ "requestParameters": {
+  "from": "1796209809",
+  "until": "1796382609",
+  "datasource": null,
+  "includeAlerts": false,
+  "format": "codf",
+  "limit": 500,
+  "page": null,
+  "relatedTo": null,
+  "entityType": "asn",
+  "entityCode": null,
+  "orderBy": null,
+  "overall": false,
+  "ignoreMethods": null,
+  "extendWindow": 1209600
+ },
+ "error": null,
+ "perf": null,
+ "data": [
+  {
+   "location": "asn/28212",
+   "start": 1795002000,
+   "duration": 1380609,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 109572.14285714287,
+   "location_name": "AS28212 ()",
+   "overlaps_window": true
+  },
+  {
+   "location": "asn/200665",
+   "start": 1795002300,
+   "duration": 1380309,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 65729,
+   "location_name": "AS200665 (hfestenergi)",
+   "overlaps_window": true
+  },
+  {
+   "location": "asn/59692",
+   "start": 1795006800,
+   "duration": 1375809,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 127389.72222222222,
+   "location_name": "AS59692 (IQWEB)",
+   "overlaps_window": true
+  },
+  {
+   "location": "asn/328608",
+   "start": 1795008000,
+   "duration": 1374609,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 24634.569892473122,
+   "location_name": "AS328608 (Africa-on-Cloud-AS)",
+   "overlaps_window": true
+  },
+  {
+   "location": "asn/15683",
+   "start": 1796377800,
+   "duration": 1800,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "ping-slash24",
+   "status": 0,
+   "fraction": null,
+   "score": 615.3846153846154,
+   "location_name": "AS15683 (DOMASHKA-AS)",
+   "overlaps_window": false
+  },
+  {
+   "location": "asn/200017",
+   "start": 1796377800,
+   "duration": 1500,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 217.39130434782606,
+   "location_name": "AS200017 (Ecolando)",
+   "overlaps_window": false
+  },
+  {
+   "location": "asn/18396",
+   "start": 1796378100,
+   "duration": 1200,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "bgp",
+   "status": 0,
+   "fraction": null,
+   "score": 2000,
+   "location_name": "AS18396 (PHILCOMCORP-MND-AS-AP)",
+   "overlaps_window": false
+  },
+  {
+   "location": "asn/10439",
+   "start": 1796380020,
+   "duration": 660,
+   "uncertainty": null,
+   "method": "median",
+   "datasource": "merit-nt",
+   "status": 0,
+   "fraction": null,
+   "score": 916.6666666666667,
+   "location_name": "AS10439 (CARINET)",
+   "overlaps_window": false
+  }
+ ],
+ "copyright": "This data is Copyright (c) 2021-2025 Georgia Tech Research Corporation. All Rights Reserved."
+}

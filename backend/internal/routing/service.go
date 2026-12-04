@@ -14,6 +14,8 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/notify/safedial"
 )
 
 // SourceRPKI is the id of the external_sources row of the VRP source.
@@ -43,6 +45,9 @@ type Deps struct {
 	Publisher EventPublisher
 	// HTTPClient is used for the VRP download and RIPEstat. Optional.
 	HTTPClient *http.Client
+	// FetchPolicy guards the downloads of RouteViews archive files. The
+	// zero value allows https to public addresses only; tests relax it.
+	FetchPolicy safedial.Policy
 }
 
 type controlFunc func(g *engine, now time.Time) []Notable
@@ -58,6 +63,7 @@ type counters struct {
 	eventsWatched   atomic.Uint64
 	eventsGlobal    atomic.Uint64
 	eventsUnmatched atomic.Uint64 // delivered with a matching UPDATE, but neither watched nor global
+	eventsArchived  atomic.Uint64 // read from RouteViews files and handed to the processor
 	skippedPrefixes atomic.Uint64
 	peerStates      atomic.Uint64
 
@@ -76,9 +82,10 @@ type Service struct {
 	pg    *pgxpool.Pool
 	ch    driver.Conn
 
-	client *risClient // nil if RIS Live is switched off
-	stat   *ripestat  // nil if RIPEstat is switched off
-	vrps   *vrpSource // nil if RPKI is switched off
+	client *risClient  // nil if RIS Live is switched off
+	stat   *ripestat   // nil if RIPEstat is switched off
+	vrps   *vrpSource  // nil if RPKI is switched off
+	rv     *routeViews // nil if no RouteViews collector is configured
 	orgs   *orgCache
 
 	watch     atomic.Pointer[watchSet]
@@ -87,6 +94,7 @@ type Service struct {
 
 	watchCh   chan batch
 	globalCh  chan batch
+	archiveCh chan batch // RouteViews files; the sender waits instead of dropping
 	ctl       chan controlFunc
 	reconnCh  chan time.Duration
 	pokeWatch chan struct{}
@@ -174,6 +182,7 @@ func New(deps Deps) (*Service, error) {
 		globalSet: map[string]struct{}{},
 		watchCh:   make(chan batch, opt.QueueWatched),
 		globalCh:  make(chan batch, opt.QueueGlobal),
+		archiveCh: make(chan batch, 64),
 		ctl:       make(chan controlFunc, 256),
 		reconnCh:  make(chan time.Duration, 8),
 		pokeWatch: make(chan struct{}, 1),
@@ -193,6 +202,9 @@ func New(deps Deps) (*Service, error) {
 			silenceTimeout: opt.RISSilenceTimeout, pingInterval: opt.RISPingInterval, dialTimeout: opt.RISDialTimeout,
 			backoffMin: opt.RISBackoffMin, backoffMax: opt.RISBackoffMax, backoffReset: opt.RISBackoffReset,
 		}, log, risCallbacks{onMessage: s.onMessage, onConnect: s.onConnect})
+	}
+	if !isOff(opt.RouteViewsURL) && len(opt.RouteViewsCollectors) > 0 {
+		s.rv = newRouteViews(opt, deps.FetchPolicy, userAgent, log, clock)
 	}
 	if !isOff(opt.RIPEstatURL) {
 		s.stat = newRIPEstat(opt.RIPEstatURL, opt.RISClient, userAgent, httpClient)
@@ -247,7 +259,7 @@ func (s *Service) run(ctx context.Context) error {
 	}
 	s.log.Info("routing: observatory starting",
 		"ris_live", s.client != nil, "client", s.opt.RISClient, "global_collectors", s.opt.RISCollectors,
-		"rpki", s.vrps != nil, "ripestat", s.stat != nil)
+		"rpki", s.vrps != nil, "ripestat", s.stat != nil, "routeviews_collectors", s.opt.RouteViewsCollectors)
 
 	// Writer and sink outlive the rest by a moment, to store what is queued.
 	ioCtx, ioCancel := context.WithCancel(context.Background())
@@ -266,6 +278,9 @@ func (s *Service) run(ctx context.Context) error {
 		start(func(ctx context.Context) { _ = s.client.Run(ctx) })
 	}
 	start(s.watchlistLoop)
+	if s.rv != nil {
+		start(func(ctx context.Context) { s.rv.run(ctx, s.ingestArchived) })
+	}
 	if s.vrps != nil {
 		start(s.rpkiLoop)
 	}
@@ -368,6 +383,42 @@ func (s *Service) onMessage(msg *Message) {
 	}
 }
 
+// ingestArchived classifies the events of one record of a RouteViews file
+// and hands them to the processor. Unlike onMessage it waits while the
+// processor is busy: a file is not a live stream that would close the
+// connection on a slow reader.
+func (s *Service) ingestArchived(ctx context.Context, rec *MRTRecord) error {
+	var b batch
+	if rec.PeerState != nil {
+		s.rv.peerStates.Add(1)
+		b.peer = rec.PeerState
+	} else {
+		ws := s.watch.Load()
+		events := rec.Events[:0]
+		for _, e := range rec.Events {
+			if entry, ok := ws.Lookup(e.Prefix); ok {
+				e.Watched, e.Watch = true, entry.Prefix
+			} else if s.rv.scope != RouteViewsScopeAll {
+				s.rv.discarded.Add(1)
+				continue
+			}
+			events = append(events, e)
+		}
+		if len(events) == 0 {
+			return nil
+		}
+		s.rv.events.Add(uint64(len(events)))
+		s.c.eventsArchived.Add(uint64(len(events)))
+		b.events = events
+	}
+	select {
+	case s.archiveCh <- b:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (s *Service) onConnect(gap time.Duration) {
 	select {
 	case s.reconnCh <- gap:
@@ -449,6 +500,8 @@ func (s *Service) process(ctx context.Context) {
 			s.handle(b)
 		case b := <-s.globalCh:
 			s.handle(b)
+		case b := <-s.archiveCh:
+			s.handle(b)
 		case fn := <-s.ctl:
 			s.emit(fn(g, s.clock.Now()))
 		case gap := <-s.reconnCh:
@@ -500,6 +553,10 @@ func (s *Service) handle(b batch) {
 		switch {
 		case e.Watched:
 			s.writer.addWatched(e)
+		case e.archived():
+			// RouteViews events outside the watchlist are counted, never
+			// stored raw: the budget of raw rows belongs to the stream.
+			s.agg.add(e)
 		case s.bucket.allow(now):
 			s.writer.addGlobal(e)
 		default:

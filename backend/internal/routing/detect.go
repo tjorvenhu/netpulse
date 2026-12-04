@@ -23,7 +23,7 @@ func (noOrgs) OrgName(uint32) string { return "" }
 
 // suspicionNote is stored with every finding. The detectors see BGP updates
 // at route collectors, not intent.
-const suspicionNote = "This is a suspicion derived from BGP updates seen by RIPE RIS route collectors, not a confirmed cause."
+const suspicionNote = "This is a suspicion derived from BGP updates seen by public route collectors (RIPE RIS, and RouteViews where enabled), not a confirmed cause."
 
 // rpkiInvalidNote is the caveat required for RPKI findings.
 const rpkiInvalidNote = "An RPKI-invalid announcement is not necessarily an attack. Most are caused by ROAs that were not updated after a change of origin or prefix length."
@@ -188,9 +188,16 @@ func (g *engine) Reconnected(now time.Time, gap time.Duration, warmupUntil time.
 // withdrawal tracker.
 func (g *engine) Observe(now time.Time, e *Event) []Notable {
 	var out []Notable
-	if e.Type == Announcement {
+	switch {
+	case e.archived():
+		// The withdrawal rules count per minute of arrival. A file of
+		// fifteen minutes arrives at once and would look like a burst.
+		if e.Type == Announcement {
+			g.wd.learnOrigin(e.Prefix, e.OriginASN)
+		}
+	case e.Type == Announcement:
 		g.wd.announce(now, e)
-	} else {
+	default:
 		g.wd.withdraw(now, e)
 	}
 	if !e.Watched {
@@ -204,7 +211,9 @@ func (g *engine) Observe(now time.Time, e *Event) []Notable {
 	if ap.ps == nil {
 		return out
 	}
-	g.countChurn(ap.ps, e)
+	if !e.archived() {
+		g.countChurn(ap.ps, e)
+	}
 	if e.Type != Announcement {
 		return out
 	}

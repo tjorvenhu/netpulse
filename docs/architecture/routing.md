@@ -241,19 +241,47 @@ Checked 2026-12-03: <https://www.routeviews.org/routeviews/>.
 - I found no documented public WebSocket or JSON stream comparable to RIS Live, and no stated
   terms or registration for the Kafka stream.
 
-**Not implemented.** A RouteViews connector would need a Kafka client and a BMP/MRT parser (two
-new dependencies or a lot of code) and terms that are not written down. RIS alone has more than
-800 peers on 23 collectors.
+**Implemented as an archive reader** (2026-12-04), off by default. RouteViews has no public
+stream comparable to RIS Live, so the connector reads the UPDATES files of the archive: one
+bzip2-compressed MRT file per collector every 15 minutes, published a few minutes after the
+period ends. That makes RouteViews a second set of vantage points with a delay of 15 to 25
+minutes, not a second live feed.
 
-The seam for a second source is small, and deliberately so:
+- **Parser** (`mrt.go`, standard library only, `compress/bzip2`): RFC 6396 `BGP4MP` and
+  `BGP4MP_ET` (state changes, UPDATE, OPEN, NOTIFICATION, 2- and 4-byte AS, ADD-PATH subtypes of
+  RFC 8050), `TABLE_DUMP_V2` (peer index, IPv4/IPv6 unicast RIB, ADD-PATH RIB). AS_PATH and
+  AS4_PATH (merged as in RFC 6793), COMMUNITIES, NEXT_HOP, MP_REACH/MP_UNREACH for unicast.
+  Every field is bounds checked; a record longer than 4 MiB ends the file, a malformed record body is counted and skipped. It parses about
+  110 MB/s on the development machine (`BenchmarkParseMRT`).
+- **Files.** Every `NETPULSE_ROUTEVIEWS_INTERVAL` the reader lists
+  `<collector>/bgpdata/<YYYY.MM>/UPDATES/` (and the previous month when needed). A file is ready
+  when its 15-minute period plus `NETPULSE_ROUTEVIEWS_SETTLE` is over. After a start only the
+  newest ready file is read; after a pause at most `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL` of the
+  newest, the rest is counted as skipped. A file is downloaded to a temporary file with a size
+  cap, then decompressed with a second cap. A file that fails three times, is too large or is not
+  valid bzip2 is counted as failed and not fetched again. The position is kept in memory only.
+- **Network.** Every request goes through `notify/safedial` (`Deps.FetchPolicy`, the zero value is
+  the strict policy: HTTPS only, public addresses only, checked again on every redirect, at most
+  three redirects), with the routing `User-Agent`.
+- **Pipeline.** Events carry `Source = "routeviews"` and the collector directory name
+  (`route-views2`, `route-views.linx`). Names of the form `rrcNN` are refused so that RIS and
+  RouteViews collectors never collide. Events run through the same classification as RIS Live;
+  the reader blocks instead of dropping when the processor is busy. Scope `watched` (default)
+  keeps events of watched prefixes only; `all` also counts the other events in
+  `routing_stats_1m` (no raw rows). Rows in `routing_events` have `source = 'routeviews'`.
+- **Detectors.** Archived events add sightings to the origin change, RPKI-invalid and leak rules
+  and update the route state. They do not enter the rules that count events per minute of
+  arrival (withdrawal tracker, churn), because a file delivers 15 minutes of history at once,
+  and they do not count towards the visibility share, which would otherwise be judged on routes
+  that are 20 minutes old.
+- **Health.** Row `routeviews` in `external_sources` (licence CC BY 4.0, the attribution text
+  RouteViews asks for). `ok` after a file was read, `degraded` after a failed poll, `failing` when
+  no file was read since the start and the last poll failed, or when the newest file read is
+  older than twice the interval plus one hour. Degraded or failing RouteViews makes the routing
+  health `degraded`, never worse.
 
-- A connector produces `Event` values (`event.go`) with `Collector`, peer, prefix, path and
-  origin filled in, and `PeerState` values for session changes.
-- It hands them to the same classification as `Service.onMessage`. Everything behind that
-  (queues, state, detectors, writer) is independent of RIS Live.
-- `routing_events.source` already tells sources apart (`ris_live` today).
-- Collector names must not collide (`rrc00` versus `route-views2`), because the detectors count
-  collectors and peers as vantage points.
+Not done: the BMP/Kafka stream, seeding the state from RIB files, and persisting the position
+across restarts.
 
 ## 5. Design
 
@@ -506,6 +534,7 @@ type Deps struct {
     Options    Options
     Publisher  EventPublisher  // optional
     HTTPClient *http.Client    // optional, for the VRP download and RIPEstat
+    FetchPolicy safedial.Policy // RouteViews downloads; the zero value is the strict policy
 }
 
 type EventPublisher interface {
@@ -549,7 +578,8 @@ A failed publish is logged and counted, not repeated.
 **Status** reports the connection state, time of the last message, messages and events per
 second (average of the last minute), subscriptions, every drop counter of section 5, writer and
 sink counters with their last errors, the RPKI set (`State`, `VRPs`, `DataTime`, `DataAge`, last
-attempt, last error), the warm-up state and the watchlist maintenance.
+attempt, last error), the warm-up state, the watchlist maintenance and the RouteViews reader
+(files read, failed and skipped, newest file, records, events, last error).
 
 **Source health.** Every `NETPULSE_ROUTING_HEALTH_INTERVAL` the rows `ris_live` and `rpki` of
 `external_sources` get `health`, `last_sync_at`, `last_success_at` and `last_error`. The rows are
@@ -559,8 +589,9 @@ silence timeout, `degraded` shortly after a disconnect, `failing` after two minu
 message, `unknown` when there is nothing to subscribe to, `disabled` when switched off. `rpki` is
 `ok`, `degraded` (last refresh failed, the set in use is still young enough), `failing` (no set,
 or older than the maximum age), `unknown` before the first download, or `disabled`.
-**The `enabled` column is not read.** Whether the feeds run is decided by `NETPULSE_RIS_URL` and
-`NETPULSE_RPKI_URL`.
+The row `routeviews` follows the states of section 4.
+**The `enabled` column is not read.** Whether the feeds run is decided by `NETPULSE_RIS_URL`,
+`NETPULSE_RPKI_URL` and `NETPULSE_ROUTEVIEWS_COLLECTORS`.
 
 ### Options
 
@@ -604,6 +635,15 @@ seconds. Lists are comma separated. `off` disables a URL or a list. The list bel
 | `NETPULSE_RPKI_MAX_SHRINK` | `0.2` | Largest accepted shrink against the set in use. |
 | `NETPULSE_RPKI_FORCE` | `false` | Accept a shrunken set, skip conditional requests. |
 | `NETPULSE_ROUTING_HEALTH_INTERVAL` | `30s` | Update of `external_sources`. |
+| `NETPULSE_ROUTEVIEWS_COLLECTORS` | empty | RouteViews collectors (archive directory names, for example `route-views2,route-views.linx`). Empty or `off`: the archive reader is off. |
+| `NETPULSE_ROUTEVIEWS_URL` | `https://archive.routeviews.org` | Archive base URL. `off` disables the reader. |
+| `NETPULSE_ROUTEVIEWS_INTERVAL` | `5m` | Listing interval, at least `1m`. |
+| `NETPULSE_ROUTEVIEWS_SETTLE` | `3m` | Wait after the end of a 15-minute period before its file counts as complete. |
+| `NETPULSE_ROUTEVIEWS_SCOPE` | `watched` | `watched`: only events of watched prefixes. `all`: other events are counted in `routing_stats_1m`. |
+| `NETPULSE_ROUTEVIEWS_MAX_FILE_BYTES` | `67108864` | Largest download (compressed). |
+| `NETPULSE_ROUTEVIEWS_MAX_MRT_BYTES` | `1073741824` | Largest decompressed file. |
+| `NETPULSE_ROUTEVIEWS_MAX_FILES_PER_POLL` | `4` | Files per collector and poll when catching up. |
+| `NETPULSE_ROUTEVIEWS_TIMEOUT` | `5m` | Download and read of one file. |
 | `NETPULSE_ROUTING_ORIGIN_MIN_PEERS` / `_MIN_COLLECTORS` / `_MIN_PEER_ASNS` | `5` / `2` / `3` | Evidence needed for an origin change. |
 | `NETPULSE_ROUTING_ORIGIN_WINDOW` / `_CLEAR_AFTER` | `15m` / `30m` | Window of the sightings; close after this long without a carrier. |
 | `NETPULSE_ROUTING_SIBLINGS` | empty | Sibling groups, `701+702+703,3356+3549`. |
@@ -751,6 +791,17 @@ time as an argument.
   one `routing_notable` row for a hijack-like change; deduplication and escalation; published
   event; `external_sources`; a second process closing the adopted anomaly. Skipped when the
   databases are not reachable.
+- **MRT** (`mrt_test.go`): real RouteViews excerpts (two UPDATES files, IPv4 and IPv6, two RIB
+  files), the same excerpt through bzip2, 17 synthetic cases (AS4_PATH merge, AS_SET, ADD-PATH,
+  MP_REACH/UNREACH, extended length, state changes, NOTIFICATION, truncated and lying lengths),
+  a malformed record in the middle of a file, framing errors, and `FuzzParseMRT` with the
+  excerpts and the synthetic records as seed corpus (`go test -run XXX -fuzz FuzzParseMRT
+  ./internal/routing`; several minutes, about 700,000 inputs, no failure).
+- **RouteViews** (`routeviews_test.go`) against a fake archive on a random port: listing parser,
+  only the newest ready file after a start, the next file once, previous month, watched events
+  with source `routeviews`, broken bzip2, size limits, retries, catching up, the strict policy
+  refusing a private address before any connection, health rows, and the detector rules
+  (archived sightings count for an origin change, not for visibility, mass withdrawal or churn).
 - **Live**, only with `NETPULSE_TEST_INTERNET=1`: `TestLiveRISLive` (30 s, watch tier only by
   default; asserts that every event is well formed, that nothing was dropped and that there were
   no parse errors), `TestLiveRPKISource` (one download, validates five well-known routes),
@@ -768,10 +819,13 @@ Test data:
 - `ripestat_looking_glass.json`: response for `193.0.0.0/21` from 2026-12-03, reduced to three
   collectors with four peers each and without `community_info`.
 - `ripestat_network_info.json`: response for `193.0.0.1` from 2026-12-04, unmodified.
+- `mrt/`: excerpts of RouteViews archive files from 2026-12-04, cut at record boundaries, byte
+  for byte. CC BY 4.0, attribution and origin in `mrt/SOURCE.txt`.
 
 ## 10. Limitations
 
-- **Vantage points.** Everything is what RIS peers see. A hijack that stays regional and reaches
+- **Vantage points.** Everything is what RIS peers see, plus RouteViews peers 15 to 25 minutes
+  late when the archive reader is on. A hijack that stays regional and reaches
   no RIS peer is invisible; a problem of one collector's peers can look bigger than it is.
 - **The global tier is a sample.** With the default, mass withdrawals are judged from `rrc00`
   alone, and the by-origin rule knows only the prefixes it has seen announced since the start.

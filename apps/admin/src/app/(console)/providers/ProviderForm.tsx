@@ -24,7 +24,19 @@ export const PROVIDER_KINDS = [
   'research',
   'other',
 ] as const;
-export const STATUS_API_KINDS = ['statuspage_io', 'instatus', 'custom'] as const;
+export const STATUS_API_KINDS = [
+  'statuspage_io',
+  'incident_io',
+  'instatus',
+  'betterstack',
+  'status_io',
+  'google_cloud',
+  'aws_health_rss',
+  'azure_rss',
+  'rss',
+  'atom',
+  'custom',
+] as const;
 
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
