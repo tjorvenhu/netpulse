@@ -495,4 +495,38 @@ func TestRecordPackets(t *testing.T) {
 		record("tcp", fd, &tp.base)
 		p.Close()
 	}
+
+	// Loopback, both families: echo replies as a raw socket delivers them and
+	// the error queue message of a port unreachable.
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		dst := netip.MustParseAddr(host)
+		cfg := config{method: methodICMP, maxTTL: 1, probes: 1, hopTimeout: time.Second, maxSilent: 1, paris: true, icmpMode: icmpModeRaw}
+		if p, err := openProber(localEnv(), cfg, dst); err != nil {
+			t.Logf("raw %s: %v", host, err)
+		} else {
+			ip := p.(*icmpProber)
+			if _, err := ip.Send(1, 7); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			for {
+				n, _, err := unix.Recvfrom(ip.fd, ip.buf, unix.MSG_DONTWAIT)
+				if err != nil {
+					break
+				}
+				t.Logf("raw icmp %s id=%#04x seq=7 tag=%#08x flow=%#04x: packet=%s", host, ip.id, ip.tag, ip.flow, hex.EncodeToString(ip.buf[:n]))
+			}
+			p.Close()
+		}
+		cfg.method, cfg.port = methodUDP, defaultUDPPort
+		if p, err := openProber(localEnv(), cfg, dst); err == nil {
+			up := p.(*udpProber)
+			if _, err := up.Send(1, 7); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("udp %s tag=%#08x seq=7", host, up.tag)
+			record("udp "+host, up.shared.fd, &up.base)
+			p.Close()
+		}
+	}
 }
