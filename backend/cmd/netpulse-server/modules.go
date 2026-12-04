@@ -113,6 +113,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		if err != nil {
 			return nil, err
 		}
+		opt.TempDir = filepath.Join(a.cfg.DataDir, "routing-tmp")
 		svc, err := routing.New(routing.Deps{
 			Postgres: a.pool, ClickHouse: a.ch, Log: a.logger.With("module", "routing"),
 			Clock: a.clock, Options: opt, Publisher: a.bus,

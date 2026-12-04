@@ -136,7 +136,8 @@ type routeViews struct {
 
 func newRouteViews(opt Options, policy safedial.Policy, positions routeViewsPositions, userAgent string, log *slog.Logger, clock Clock) *routeViews {
 	return &routeViews{
-		base: strings.TrimRight(opt.RouteViewsURL, "/"), collectors: opt.RouteViewsCollectors, scope: opt.RouteViewsScope,
+		tempDir: opt.TempDir,
+		base:    strings.TrimRight(opt.RouteViewsURL, "/"), collectors: opt.RouteViewsCollectors, scope: opt.RouteViewsScope,
 		interval: opt.RouteViewsInterval, settle: opt.RouteViewsSettle, maxFile: opt.RouteViewsMaxFileBytes,
 		maxMRT: opt.RouteViewsMaxMRTBytes, maxPerPoll: opt.RouteViewsMaxFilesPerPoll,
 		catchUp: max(opt.RouteViewsCatchUpFiles, opt.RouteViewsMaxFilesPerPoll), positions: positions,
@@ -467,6 +468,11 @@ func (rv *routeViews) download(ctx context.Context, url string) (*os.File, int64
 	defer resp.Body.Close()
 	if resp.ContentLength > rv.maxFile {
 		return nil, 0, fmt.Errorf("%w: %d bytes announced, limit %d", errRouteViewsTooLarge, resp.ContentLength, rv.maxFile)
+	}
+	if rv.tempDir != "" {
+		if err := os.MkdirAll(rv.tempDir, 0o700); err != nil {
+			return nil, 0, err
+		}
 	}
 	tmp, err := os.CreateTemp(rv.tempDir, "netpulse-routeviews-*.bz2")
 	if err != nil {

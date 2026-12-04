@@ -441,8 +441,13 @@ func (f *Fetcher) store(resp *http.Response, rawURL string, useCache bool, metaP
 	if resp.ContentLength > maxBytes {
 		return nil, fmt.Errorf("%w: %s announces %d bytes, cap is %d", ErrResponseTooBig, redact(rawURL), resp.ContentLength, maxBytes)
 	}
+	// The server container has a read-only root file system: /tmp is not
+	// writable there, the cache directory on the data volume is.
 	dir := os.TempDir()
-	if useCache {
+	if f.o.CacheDir != "" {
+		if err := os.MkdirAll(f.o.CacheDir, 0o700); err != nil {
+			return nil, fmt.Errorf("discovery: cache dir: %w", err)
+		}
 		dir = f.o.CacheDir
 	}
 	tmp, err := os.CreateTemp(dir, "fetch-*.tmp")

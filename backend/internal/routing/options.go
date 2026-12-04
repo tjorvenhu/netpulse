@@ -25,6 +25,10 @@ type Options struct {
 	// the client identification sent to RIPE NCC services.
 	BrandName string
 	SiteURL   string
+	// TempDir holds downloads while they are read. Empty: os.TempDir(). The
+	// server sets a directory on its data volume, its root file system is
+	// read-only.
+	TempDir string
 
 	// RIS Live connection.
 	RISURL                   string        `cfg:"ris_url"`

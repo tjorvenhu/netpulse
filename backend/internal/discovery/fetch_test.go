@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -275,5 +276,27 @@ func TestGetJSONReportsMalformedInput(t *testing.T) {
 	var v map[string]any
 	if _, err := f.GetJSON(context.Background(), Request{URL: srv.URL}, &v); !errors.Is(err, ErrMalformedSource) {
 		t.Fatalf("err = %v, want ErrMalformedSource", err)
+	}
+}
+
+// In the server container the root file system is read-only and /tmp is not
+// writable. Responses must be buffered in the cache directory, also the ones
+// fetched without the cache.
+func TestFetcherBuffersInCacheDirWithoutWritableTemp(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(v, missing)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+	f, _ := testFetcher(t, FetchOptions{CacheDir: filepath.Join(t.TempDir(), "cache")})
+	for _, noCache := range []bool{true, false} {
+		r, err := f.Get(context.Background(), Request{URL: srv.URL + "/a", NoCache: noCache})
+		if err != nil {
+			t.Fatalf("NoCache=%v: %v", noCache, err)
+		}
+		readAll(t, r)
 	}
 }
