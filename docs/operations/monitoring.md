@@ -105,7 +105,8 @@ NetPulse does not export metrics of PostgreSQL, ClickHouse or NATS. Use their ow
 
 Rules in Prometheus format. The expressions use the metrics listed above. Thresholds are
 starting points and were not tuned on a running installation. Adjust `for` and the numbers
-after a few weeks of data.
+after a few weeks of data. The rule file below passes `promtool check rules` (11 rules). That
+checks the syntax, not whether an alert fires at the right moment.
 
 ```yaml
 groups:
