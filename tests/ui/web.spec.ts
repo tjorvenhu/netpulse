@@ -19,7 +19,19 @@ test.describe('website', () => {
     expect(problems.console).toEqual([]);
   });
 
-  const pages = ['/incidents', '/explore', '/networks', '/coverage', '/community', '/status'];
+  const pages = [
+    '/incidents',
+    '/explore',
+    '/networks',
+    '/countries',
+    '/services',
+    '/ixps',
+    '/dns',
+    '/routing',
+    '/coverage',
+    '/community',
+    '/status',
+  ];
   for (const route of pages) {
     test(`${route} answers and renders`, async ({ page, problems }) => {
       const response = await page.goto(`${appUrl('web')}${route}`);
