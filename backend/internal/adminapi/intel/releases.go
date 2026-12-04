@@ -336,6 +336,9 @@ func (a *API) getRelease(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) createRelease(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	var in ReleaseCreate
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -396,6 +399,9 @@ func (a *API) createRelease(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) patchRelease(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Release")
 	if err != nil {
 		return err
@@ -495,6 +501,9 @@ func (a *API) patchRelease(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) deleteRelease(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Release")
 	if err != nil {
 		return err
@@ -643,6 +652,9 @@ func (a *API) getRollout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) createRollout(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	var in RolloutCreate
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -711,6 +723,9 @@ func (a *API) createRollout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) patchRollout(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Rollout")
 	if err != nil {
 		return err
@@ -801,6 +816,9 @@ func timeOf(t *contract.Time) *time.Time {
 }
 
 func (a *API) deleteRollout(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Rollout")
 	if err != nil {
 		return err

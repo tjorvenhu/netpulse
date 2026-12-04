@@ -428,6 +428,9 @@ func (a *API) getWatch(w http.ResponseWriter, r *http.Request) error {
 const prefixTaken = "This prefix is already on the watchlist."
 
 func (a *API) createWatch(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	var in WatchlistCreate
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -471,6 +474,9 @@ func (a *API) createWatch(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) patchWatch(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Watchlist entry")
 	if err != nil {
 		return err
@@ -540,6 +546,9 @@ func (a *API) patchWatch(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *API) deleteWatch(w http.ResponseWriter, r *http.Request) error {
+	if _, err := a.pool(); err != nil {
+		return err
+	}
 	id, err := pathID(r, "Watchlist entry")
 	if err != nil {
 		return err

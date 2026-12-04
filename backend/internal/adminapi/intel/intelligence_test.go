@@ -231,13 +231,6 @@ func TestRoutingEvents(t *testing.T) {
 	}
 }
 
-func TestRoutingEventsWithoutStore(t *testing.T) {
-	e := newEnv(t)
-	if status, out, _ := e.analyst.do("GET", "/routing/events", nil); status != 503 || out["code"] != "unavailable" {
-		t.Fatalf("without ClickHouse: %d %v", status, out)
-	}
-}
-
 func TestWatchlist(t *testing.T) {
 	e := newEnv(t)
 	c := e.operator

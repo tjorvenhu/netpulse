@@ -135,14 +135,6 @@ func cleanBlock(field, s string, min, max int) (string, error) {
 	return s, nil
 }
 
-func uuidString(id *uuid.UUID) *string {
-	if id == nil {
-		return nil
-	}
-	s := id.String()
-	return &s
-}
-
 func oneOf(s string, allowed []string) bool {
 	for _, a := range allowed {
 		if a == s {

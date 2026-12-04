@@ -76,13 +76,21 @@ type AdminIncidentEvidence struct {
 	Weight    float64 `json:"weight"`
 }
 
-// AdminIncidentDetail is GET /incidents/{id}. Timeline and Evidence replace
-// the public forms of the embedded contract type.
+// AdminIncidentDetail is GET /incidents/{id}: the keys of
+// contract.IncidentDetail, with timeline and evidence in their admin forms
+// (which is why the contract type is not embedded), plus the internal fields.
 type AdminIncidentDetail struct {
-	contract.IncidentDetail
+	contract.IncidentSummary
 	IncidentInternal
-	Timeline []AdminIncidentEvent    `json:"timeline"`
-	Evidence []AdminIncidentEvidence `json:"evidence"`
+	Summary        string                            `json:"summary"`
+	DetectedAt     contract.Time                     `json:"detected_at"`
+	ConfirmedAt    *contract.Time                    `json:"confirmed_at"`
+	Analysis       contract.IncidentAnalysis         `json:"analysis"`
+	Timeline       []AdminIncidentEvent              `json:"timeline"`
+	Evidence       []AdminIncidentEvidence           `json:"evidence"`
+	Entities       []contract.IncidentEntity         `json:"entities"`
+	Charts         []contract.Series                 `json:"charts"`
+	ExternalStatus []contract.IncidentExternalStatus `json:"external_status"`
 	// Anomalies are the anomalies attached to the incident, newest first.
 	Anomalies []Anomaly `json:"anomalies"`
 	// ChartsAvailable is false when the measurement store could not be asked:
