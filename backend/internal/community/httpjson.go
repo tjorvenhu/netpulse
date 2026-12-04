@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,7 +66,70 @@ var problemTitles = map[string]string{
 func (s *Service) writeJSON(w http.ResponseWriter, status int, data any, page *pageInfo) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(envelope{Data: data, Meta: meta{GeneratedAt: s.now()}, Page: page})
+	_ = json.NewEncoder(w).Encode(envelope{Data: utc(data), Meta: meta{GeneratedAt: s.now()}, Page: page})
+}
+
+var timeType = reflect.TypeFor[time.Time]()
+
+// utc returns v with every time in it converted to UTC. Times read from
+// PostgreSQL carry the zone of the server process; the API always answers in
+// UTC, whatever that zone is.
+func utc(v any) any {
+	if v == nil {
+		return nil
+	}
+	rv := reflect.ValueOf(v)
+	c := reflect.New(rv.Type()).Elem()
+	c.Set(rv)
+	utcWalk(c)
+	return c.Interface()
+}
+
+func utcWalk(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if !v.IsNil() {
+			utcWalk(v.Elem())
+		}
+	case reflect.Interface:
+		if !v.IsNil() && v.CanSet() {
+			c := reflect.New(v.Elem().Type()).Elem()
+			c.Set(v.Elem())
+			utcWalk(c)
+			v.Set(c)
+		}
+	case reflect.Struct:
+		if v.Type() == timeType {
+			if v.CanSet() {
+				v.Set(reflect.ValueOf(v.Interface().(time.Time).UTC()))
+			}
+			return
+		}
+		for i := 0; i < v.NumField(); i++ {
+			if v.Type().Field(i).IsExported() {
+				utcWalk(v.Field(i))
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		if k := v.Type().Elem().Kind(); k == reflect.Uint8 || k == reflect.String {
+			return
+		}
+		for i := 0; i < v.Len(); i++ {
+			utcWalk(v.Index(i))
+		}
+	case reflect.Map:
+		switch v.Type().Elem().Kind() {
+		case reflect.Interface, reflect.Struct, reflect.Pointer, reflect.Slice, reflect.Map:
+		default:
+			return
+		}
+		for _, k := range v.MapKeys() {
+			c := reflect.New(v.Type().Elem()).Elem()
+			c.Set(v.MapIndex(k))
+			utcWalk(c)
+			v.SetMapIndex(k, c)
+		}
+	}
 }
 
 func writeProblem(w http.ResponseWriter, status int, code, detail string, errs ...fieldError) {
@@ -216,7 +280,7 @@ func (s *Service) servePublic(w http.ResponseWriter, r *http.Request, key string
 			s.fail(w, r, err)
 			return
 		}
-		body, err := json.Marshal(envelope{Data: data, Meta: meta{GeneratedAt: now}, Page: page})
+		body, err := json.Marshal(envelope{Data: utc(data), Meta: meta{GeneratedAt: now}, Page: page})
 		if err != nil {
 			s.fail(w, r, err)
 			return

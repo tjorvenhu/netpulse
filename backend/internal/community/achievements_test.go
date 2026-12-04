@@ -350,7 +350,9 @@ func TestHighAvailabilityGrades(t *testing.T) {
 		{ptr(1.0), 90, 85, 2},   // exactly at both limits
 		{nil, 120, 90, -1},      // uptime unknown is not 100 %
 	} {
-		f := factsOf(plainNode("a", func(n *NodeFacts) { n.Uptime90d, n.ContributingSince, n.UptimeDays90 = c.uptime, daysAgo(c.days), c.history }))
+		f := factsOf(plainNode("a", func(n *NodeFacts) {
+			n.Uptime90d, n.ContributingSince, n.UptimeDays90 = c.uptime, daysAgo(c.days), c.history
+		}))
 		wantGrade(t, fmt.Sprintf("uptime %v, %.0f days, %d days of history", c.uptime, c.days, c.history), Evaluate(f, st, t0), "high_availability", c.grade)
 	}
 }

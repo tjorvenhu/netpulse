@@ -150,7 +150,7 @@ func TestComponentMaximumsAddUp(t *testing.T) {
 
 func TestVolumeIsNotAnInput(t *testing.T) {
 	base := []NodeFacts{
-		testNode("a", func(n *NodeFacts) { n.Measurements30d, n.TrafficBytes30d = 1000, 1 << 20 }),
+		testNode("a", func(n *NodeFacts) { n.Measurements30d, n.TrafficBytes30d = 1000, 1<<20 }),
 		testNode("b", func(n *NodeFacts) { n.ASN, n.City, n.Measurements30d = 3320, "Berlin", 500 }),
 	}
 	want := score(base, base)
@@ -179,10 +179,12 @@ func TestConcaveInNodeCount(t *testing.T) {
 	// A fixed population, so that rarity does not move with the test size.
 	population := distinct(60, func(i int, n *NodeFacts) { n.OwnerID, n.ASN, n.City = "other", int64(1000+i%5), fmt.Sprintf("p%d", i) })
 	cases := map[string]func(i int, n *NodeFacts){
-		"distinct networks":             func(i int, n *NodeFacts) { n.ASN, n.City = int64(50000+i), fmt.Sprintf("c%d", i) },
-		"one network, distinct cities":  func(i int, n *NodeFacts) { n.City = fmt.Sprintf("c%d", i) },
-		"one network, one city":         func(i int, n *NodeFacts) {},
-		"one /24, different everything": func(i int, n *NodeFacts) { n.ASN, n.City, n.IPv4 = int64(50000+i), fmt.Sprintf("c%d", i), netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)) },
+		"distinct networks":            func(i int, n *NodeFacts) { n.ASN, n.City = int64(50000+i), fmt.Sprintf("c%d", i) },
+		"one network, distinct cities": func(i int, n *NodeFacts) { n.City = fmt.Sprintf("c%d", i) },
+		"one network, one city":        func(i int, n *NodeFacts) {},
+		"one /24, different everything": func(i int, n *NodeFacts) {
+			n.ASN, n.City, n.IPv4 = int64(50000+i), fmt.Sprintf("c%d", i), netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1))
+		},
 	}
 	for name, mod := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -387,7 +389,9 @@ func TestRarityFallsWhenARegionFillsUp(t *testing.T) {
 	for others := 0; others <= 12; others += 3 {
 		pop := []NodeFacts{mine}
 		for i := 0; i < others; i++ {
-			pop = append(pop, testNode(fmt.Sprintf("o%d", i), func(n *NodeFacts) { n.OwnerID, n.Country, n.City, n.ASN = "x", "MN", fmt.Sprintf("c%d", i), int64(100+i) }))
+			pop = append(pop, testNode(fmt.Sprintf("o%d", i), func(n *NodeFacts) {
+				n.OwnerID, n.Country, n.City, n.ASN = "x", "MN", fmt.Sprintf("c%d", i), int64(100+i)
+			}))
 		}
 		r := score([]NodeFacts{mine}, pop).Nodes["mine"].Rarity
 		if r >= prev {
@@ -403,7 +407,9 @@ func TestSubdivisionAndClosedNeedRaiseCoverage(t *testing.T) {
 	alone := testNode("a", func(n *NodeFacts) { n.Country, n.RegionCode, n.City, n.ASN = "BR", "AM", "Manaus", 1 })
 	var pop []NodeFacts
 	for i := 0; i < 6; i++ {
-		pop = append(pop, testNode(fmt.Sprintf("o%d", i), func(n *NodeFacts) { n.OwnerID, n.Country, n.RegionCode, n.City, n.ASN = "x", "BR", "SP", fmt.Sprintf("c%d", i), int64(10+i) }))
+		pop = append(pop, testNode(fmt.Sprintf("o%d", i), func(n *NodeFacts) {
+			n.OwnerID, n.Country, n.RegionCode, n.City, n.ASN = "x", "BR", "SP", fmt.Sprintf("c%d", i), int64(10+i)
+		}))
 	}
 	crowded := testNode("a", func(n *NodeFacts) { n.Country, n.RegionCode, n.City, n.ASN = "BR", "SP", "Campinas", 1 })
 	p := BuildPopulation(append(pop, alone), t0)

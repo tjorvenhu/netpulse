@@ -433,7 +433,9 @@ func TestNeedIsNotAttributedToOlderNodes(t *testing.T) {
 }
 
 func TestMatchesNeed(t *testing.T) {
-	n := testNode("a", func(n *NodeFacts) { n.Country, n.RegionCode, n.ASN, n.NetworkType, n.HasIPv6 = "BR", "SP", 100, "RES", true })
+	n := testNode("a", func(n *NodeFacts) {
+		n.Country, n.RegionCode, n.ASN, n.NetworkType, n.HasIPv6 = "BR", "SP", 100, "RES", true
+	})
 	cases := []struct {
 		need NeedSpec
 		want bool
