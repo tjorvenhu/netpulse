@@ -247,7 +247,7 @@ func (e *Engine) enqueue(ctx context.Context, ev Event, r rule) (bool, error) {
 
 // dailyBoundary is the most recent daily digest time that has passed.
 func (e *Engine) dailyBoundary(now time.Time) time.Time {
-	b := time.Date(now.Year(), now.Month(), now.Day(), e.o.DailyDigestHour, 0, 0, 0, time.UTC)
+	b := time.Date(now.Year(), now.Month(), now.Day(), e.o.DailyDigestHour%24, 0, 0, 0, time.UTC)
 	if now.Before(b) {
 		b = b.AddDate(0, 0, -1)
 	}

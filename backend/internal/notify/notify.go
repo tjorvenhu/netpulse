@@ -120,7 +120,8 @@ type Options struct {
 	// MaxImmediatePerHour is the burst guard: more immediate messages per
 	// channel and clock hour are folded into one summary. Default 20.
 	MaxImmediatePerHour int
-	// DailyDigestHour is the hour (UTC) at which daily digests are sent. Default 6.
+	// DailyDigestHour is the hour (UTC) at which daily digests are sent:
+	// 1 to 24, where 24 is midnight. 0 means the default, 6.
 	DailyDigestHour int
 	// Workers bounds how many channels are served at the same time. Default 4.
 	Workers int
@@ -203,8 +204,11 @@ func New(d Deps, o Options) (*Engine, error) {
 	if o.MaxImmediatePerHour <= 0 {
 		o.MaxImmediatePerHour = 20
 	}
-	if o.DailyDigestHour < 0 || o.DailyDigestHour > 23 {
-		return nil, fmt.Errorf("notify: Options.DailyDigestHour must be 0..23")
+	if o.DailyDigestHour < 0 || o.DailyDigestHour > 24 {
+		return nil, fmt.Errorf("notify: Options.DailyDigestHour must be 1..24")
+	}
+	if o.DailyDigestHour == 0 {
+		o.DailyDigestHour = 6
 	}
 	if o.Workers <= 0 {
 		o.Workers = 4

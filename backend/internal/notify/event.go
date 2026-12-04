@@ -152,7 +152,12 @@ func (e Event) subject() string {
 	return ""
 }
 
-func (e Event) cooldownKey() string { return e.Type + "|" + e.subject() }
+// cooldownKey is stored in the payload of every delivery, also of those for
+// users. It is a hash, so the internal id of a node does not get there.
+func (e Event) cooldownKey() string {
+	h := sha256.Sum256([]byte(e.Type + "|" + e.subject()))
+	return hex.EncodeToString(h[:12])
+}
 
 // severity on the incident scale, or "" for events that have none.
 func (e Event) severity() string {
