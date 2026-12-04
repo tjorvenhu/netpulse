@@ -10,7 +10,7 @@ State of the pieces:
 | `backend/Dockerfile`, `infrastructure/docker/compose.yml` (server, stores, web, admin), `.env.example` | exist |
 | `apps/web/Dockerfile`, `apps/admin/Dockerfile` | exist. Built for amd64 (web also for arm64), and the whole Compose stack started with them: all six services healthy, `/api/v1/meta` answered through web |
 | Agent image | `agent/Dockerfile`. The release workflow publishes it as `ghcr.io/<owner>/netpulse-agent` |
-| Install script | generated and served by the server: `GET /install.sh` and `GET /install/manifest.json` (`backend/internal/installer`). See `../community/contributing-a-node.md` |
+| Install script | generated and served by the server: `GET /install.sh` (Linux), `GET /install.ps1` (Windows) and `GET /install/manifest.json` (`backend/internal/installer`). See `../community/contributing-a-node.md` |
 | Release workflow | `.github/workflows/release.yml`. Needs the GitHub environment `release` with the secret `NETPULSE_RELEASE_SIGNING_KEY`, which the operator of the repository creates (see "Agent releases") |
 
 Where this document and the files disagree, the files are right. `.env.example` is the
@@ -69,7 +69,7 @@ ports.
 | `/agent/v1/*` | `server:8080` | agents |
 | `/api/v1/*` | `server:8080` | the website, API users |
 | `/api/admin/v1/*` | `server:8080` | the operations center |
-| `/install.sh`, `/install/manifest.json` | `server:8080` | people who install an agent |
+| `/install.sh`, `/install.ps1`, `/install/manifest.json` | `server:8080` | people who install an agent |
 | `/healthz`, `/readyz`, `/metrics` | `server:8080` | monitoring. Do not route them publicly |
 | everything else on the public host | `web:3000` | visitors |
 | everything else on the admin host | `admin:3001` | staff |
@@ -86,7 +86,7 @@ through Node.js.
 | `netpulse.example.org` | `NETPULSE_PUBLIC_URL` | `/api/v1/` to `server`, the rest to `web` |
 | `admin.netpulse.example.org` | `NETPULSE_ADMIN_URL` | `/api/` to `server`, the rest to `admin` |
 | `api.netpulse.example.org` | `NETPULSE_API_URL` | `/api/v1/` and `/install/` to `server`. Nothing else |
-| `agents.netpulse.example.org` | `NETPULSE_AGENT_URL` | `/agent/`, `/install.sh` and `/install/` to `server`. Nothing else |
+| `agents.netpulse.example.org` | `NETPULSE_AGENT_URL` | `/agent/`, `/install.sh`, `/install.ps1` and `/install/` to `server`. Nothing else |
 
 This is the recommended layout. Agents get their own host, so that it can move to another
 address later without touching the website, and so that the admin API is not reachable through
@@ -97,7 +97,7 @@ Two things to know about the agent host:
 - The install script. The website shows `<NETPULSE_AGENT_URL>/install.sh` as the download
   (`install_script_url` in `GET /api/v1/meta`). The script itself fetches
   `<NETPULSE_API_URL>/install/manifest.json`. Both are served by the server
-  (`backend/internal/installer`), so the agent host needs `/install.sh` and `/install/`, and the
+  (`backend/internal/installer`), so the agent host needs `/install.sh`, `/install.ps1` and `/install/`, and the
   API host (or the public host, when `NETPULSE_API_URL` is not set) needs `/install/`. The
   proxy examples below include these paths.
 - The agent puts a link into the User-Agent of its HTTP measurements. Its default is
@@ -112,7 +112,7 @@ Two things to know about the agent host:
 
 | Host | Variables | Proxy rule |
 |---|---|---|
-| `netpulse.example.org` | `NETPULSE_PUBLIC_URL`, `NETPULSE_AGENT_URL` and `NETPULSE_API_URL` all set to it | `/agent/`, `/api/v1/`, `/install.sh` and `/install/` to `server`, the rest to `web` |
+| `netpulse.example.org` | `NETPULSE_PUBLIC_URL`, `NETPULSE_AGENT_URL` and `NETPULSE_API_URL` all set to it | `/agent/`, `/api/v1/`, `/install.sh`, `/install.ps1` and `/install/` to `server`, the rest to `web` |
 
 The operations center still needs an origin of its own: a second host name, or the same name on
 another port that only staff can reach. Serving it under a path of the public host would need a
@@ -332,7 +332,7 @@ services:
       - traefik.enable=true
       - traefik.http.services.np-server.loadbalancer.server.port=8080
       # agents
-      - traefik.http.routers.np-agents.rule=Host(`agents.netpulse.example.org`) && (PathPrefix(`/agent/`) || Path(`/install.sh`) || PathPrefix(`/install/`))
+      - traefik.http.routers.np-agents.rule=Host(`agents.netpulse.example.org`) && (PathPrefix(`/agent/`) || Path(`/install.sh`) || Path(`/install.ps1`) || PathPrefix(`/install/`))
       - traefik.http.routers.np-agents.entrypoints=websecure
       - traefik.http.routers.np-agents.tls.certresolver=le
       - traefik.http.routers.np-agents.service=np-server
@@ -409,6 +409,7 @@ frontend web
     acl path_api_v1 path_beg /api/v1/
     acl path_api    path_beg /api/
     acl path_install path /install.sh
+    acl path_install path /install.ps1
     acl path_install path_beg /install/
 
     use_backend np_server if host_agents path_agent
@@ -495,6 +496,9 @@ agents.netpulse.example.org {
         reverse_proxy 127.0.0.1:8080
     }
     handle /install.sh {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle /install.ps1 {
         reverse_proxy 127.0.0.1:8080
     }
     handle /install/* {

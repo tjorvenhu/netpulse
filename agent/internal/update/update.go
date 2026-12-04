@@ -1,5 +1,6 @@
 // Package update installs agent releases the controller offers, on Linux
-// under systemd, when the operator allows it (NETPULSE_AUTO_UPDATE=1).
+// under systemd and on Windows as the service, when the operator allows it
+// (NETPULSE_AUTO_UPDATE=1).
 //
 // What it trusts: only the release keys built into the binary or named in
 // the operator's configuration. The controller decides which release is
@@ -24,6 +25,11 @@
 // controller answers. A slot that was started twice without that
 // confirmation is abandoned: the previous confirmed slot, or the installed
 // binary, runs again and the version is not tried again.
+//
+// On Windows the slot is netpulse-agent-<version>.exe and the installed
+// binary is in Program Files. The service process cannot replace itself, so
+// Exec runs the slot as its child and returns when it ends; see
+// exec_windows.go.
 //
 // Nothing else is ever executed: no shell, no helper, no other program.
 package update

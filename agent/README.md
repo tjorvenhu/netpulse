@@ -10,8 +10,8 @@ What it never does:
 
 - It runs no shell and starts no other program.
 - It loads no code into itself. The one program it ever starts is a new release of itself, and
-  only with `NETPULSE_AUTO_UPDATE=1` on Linux under systemd, signed with a release key. See
-  "Updates".
+  only with `NETPULSE_AUTO_UPDATE=1` on Linux under systemd or on Windows as a service, signed
+  with a release key. See "Updates".
 - It accepts no free-form commands. The controller can send six commands: `pause`, `resume`,
   `emergency_stop`, `refresh_plan`, `report_capabilities`, `revoked`. Anything else is logged and
   ignored.
@@ -31,6 +31,7 @@ NETPULSE_CONTROLLER=https://controller.example.org \
   docker compose -f agent/packaging/docker-compose.yml up -d
 
 # systemd: see the header of agent/packaging/netpulse-agent.service
+# Windows: see "Windows" under "Packaging"
 ```
 
 `enroll` is optional. `run` enrolls by itself when the node is not enrolled yet.
@@ -46,6 +47,7 @@ NETPULSE_CONTROLLER=https://controller.example.org \
 | `status` | Prints the local state: key fingerprint, node, mode, cached plan, clock offset, traffic counters, results waiting on disk. Reads files only, works next to a running agent. `--json` for machines. Exit status 1 if a file is damaged. |
 | `selftest` | Checks configuration, state directory, key, address policy, modules, IPv4 and IPv6, and whether the controller answers. `--json` for machines. Exit status 1 if a check fails. It creates nothing, enrolls nothing and contacts only the controller (plus the resolver for its name). |
 | `version` | Prints version, commit, protocol version, Go version and platform. `--json` for machines. |
+| `service` | Windows only: `install`, `uninstall`, `start` or `stop` the Windows service. Needs administrator rights. `service help` explains the actions. See "Windows". |
 | `help` | Prints commands and settings. |
 
 Exit status: 0 success, 1 failure at run time, 2 wrong usage or invalid configuration.
@@ -57,7 +59,8 @@ Exit status: 0 success, 1 failure at run time, 2 wrong usage or invalid configur
 Settings come from three places. A flag wins over the environment, the environment wins over the
 file.
 
-- File: `/etc/netpulse/agent.conf` if it exists, or the file named with `--config`. One
+- File: `/etc/netpulse/agent.conf` (Windows: `%ProgramData%\NetPulse\agent.conf`) if it
+  exists, or the file named with `--config`. One
   `KEY=value` per line, `#` starts a comment, quotes around the value are optional. Unknown keys
   are an error.
 - Environment: `NETPULSE_*`.
@@ -69,11 +72,11 @@ file.
 | `NETPULSE_CONTROLLER` | none, required | Base URL of the controller. Must be `https`. |
 | `NETPULSE_ALLOW_INSECURE_CONTROLLER` | `0` | `1` accepts an `http` URL. For local tests only: token and plans travel in the clear. |
 | `NETPULSE_ENROLLMENT_TOKEN` | empty | Binds the node to an organization or a private network. Empty for a public community node. Never logged. Not needed after the first enrollment: the agent logs a reminder to remove it. |
-| `NETPULSE_ENROLLMENT_TOKEN_FILE` | empty | File with the token on its first line, instead of `NETPULSE_ENROLLMENT_TOKEN` (not both). The agent deletes the file after the first enrollment, so put it where the agent may write, such as the state directory. A missing file means no token. The install script uses `/var/lib/netpulse/enrollment-token`, mode 0600. |
-| `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\netpulse`) | Node key, state, plan cache, result queue. |
+| `NETPULSE_ENROLLMENT_TOKEN_FILE` | empty | File with the token on its first line, instead of `NETPULSE_ENROLLMENT_TOKEN` (not both). The agent deletes the file after the first enrollment, so put it where the agent may write, such as the state directory. A missing file means no token. The install script uses `/var/lib/netpulse/enrollment-token`, mode 0600, `install.ps1` uses `%ProgramData%\NetPulse\state\enrollment-token`. |
+| `NETPULSE_STATE_DIR` | `/var/lib/netpulse` (Windows: `%ProgramData%\NetPulse\state`) | Node key, state, plan cache, result queue. |
 | `NETPULSE_PROFILE` | `balanced` | `minimal`, `balanced`, `high_performance`, `anchor` or `custom`. See below. |
 | `NETPULSE_CHANNEL` | `stable` | `stable`, `beta` or `canary`. The controller offers releases of this channel and of the more stable ones. |
-| `NETPULSE_AUTO_UPDATE` | `0` | `1` installs signed releases the controller offers. Linux under systemd only. See "Updates". |
+| `NETPULSE_AUTO_UPDATE` | `0` | `1` installs signed releases the controller offers. Linux under systemd and Windows as a service only. See "Updates". |
 | `NETPULSE_RELEASE_KEY` | empty | Release public key(s), base64, comma separated, in addition to the keys built into a release build. |
 | `NETPULSE_UPDATE_HOSTS` | controller host and the hosts built in | Hosts a release may be downloaded from, comma separated. Replaces the default. |
 | `NETPULSE_ALLOW_DOWNGRADE` | `0` | `1` lets automatic update install a version lower than the running one. |
@@ -152,14 +155,18 @@ handshakes and headers. The traffic with the controller is not part of the budge
 | `plan.json` | The signed plan as received. Verified again on every start. |
 | `queue/` | Results waiting for upload, gzip segments. |
 | `agent.lock` | Lock that keeps a second agent off the directory. |
-| `update/` | Staged releases (`netpulse-agent-<version>`, at most two) and `status.json`: current and previous release, start count, versions rolled back, last update report. |
+| `update/` | Staged releases (`netpulse-agent-<version>`, on Windows with `.exe`, at most two) and `status.json`: current and previous release, start count, versions rolled back, last update report. |
 
 The key is the node. A restart keeps it, and the node keeps its ID and name. If the file is
 damaged the agent refuses to start instead of creating a new key, because a new key is a new node.
 The one way to change the key of an existing node is a rotation.
 The private key never leaves the host. Every request is signed with it.
 
-The directory is created with mode 0700. In a container it has to be a volume.
+The directory is created with mode 0700. On Windows it gets a protected access list instead:
+full control for SYSTEM, Administrators and the account that creates it, nothing for anybody
+else (`agent/internal/winacl`). An existing directory keeps its list; `selftest` and the start of
+`run` warn when Everyone, Users, Authenticated Users or a similar group can read it. In a
+container it has to be a volume.
 
 ### Controller key
 
@@ -360,7 +367,7 @@ in memory are lost if the process is killed in between.
 
 | Type | What it measures | Limits |
 |---|---|---|
-| `ping` | ICMP echo, IPv4 and IPv6: loss, min, avg, median, max, jitter | At most 20 requests, at least 100 ms apart, payload up to 1400 bytes. Unprivileged datagram sockets first, raw sockets as fallback. |
+| `ping` | ICMP echo, IPv4 and IPv6: loss, min, avg, median, max, jitter | At most 20 requests, at least 100 ms apart, payload up to 1400 bytes. Unprivileged datagram sockets first, raw sockets as fallback. On Windows the IP helper API (`IcmpSendEcho2`, method `icmp_iphlpapi`), which needs no privileges. |
 | `tcp` | One TCP handshake, timed, then closed | No payload. Ports 53, 80, 443, 853, 8080, 8443. |
 | `tls` | TLS handshake: version, cipher, ALPN, certificate chain, validity | The handshake completes, then the chain is verified, so a bad certificate still gives a full result. Ports 443, 853, 8443. |
 | `http` | DNS, connect, TLS, first byte and total time, status | GET and HEAD only, no body sent, no cookies, no credentials. At most 5 redirects, each checked by the address policy. The response body is read up to a cap (1 MB at most) and discarded. Ports 80, 443, 8080, 8443. |
@@ -374,8 +381,8 @@ The agent installs a new release itself when all of this holds: `NETPULSE_AUTO_U
 not in a container, started by systemd, a release build (not `dev`), and at least one release
 key built in or configured. `netpulse-agent version --json` lists the key IDs it knows
 (`release_keys`). Otherwise it logs once per version that a newer release is available and why
-it does not install it. On Windows and macOS install the new version by hand; in a container
-pull the new image.
+it does not install it. On Windows the agent has to run as the service (see "Windows"); on
+macOS install the new version by hand; in a container pull the new image.
 
 What happens:
 
@@ -406,6 +413,17 @@ A refused or failed release is tried again at the earliest after an hour.
 To undo an update by hand: stop the service, delete `update/` in the state directory, start it.
 The installed binary runs. Installing a newer binary to `/usr/local/bin` also wins over a staged
 release that is not newer.
+
+On Windows a running program cannot be replaced, and there is no `execve`. Step 4 is different
+there: the agent ends with status 3, and the service process, which runs the installed program,
+checks the staged file with its own keys and starts it as a child process with the same
+arguments. The child runs in a job object, so it ends with the service. A stop of the service
+closes the standard input of the child, which then stops like on SIGTERM; after 25 seconds it
+is ended. A release that fails ends the service with an error status, the service manager starts
+it again after 10 seconds, and the start count in `update/status.json` leads to the rollback as
+above. `C:\Program Files\NetPulse\netpulse-agent.exe` is never changed by an update; the service
+cannot write there. To undo an update by hand: `netpulse-agent service stop`, delete
+`%ProgramData%\NetPulse\state\update`, `netpulse-agent service start`.
 
 After a change of the release key the installed binary may not know the new key. It then starts
 the previous confirmed release, which knows both keys and checks the new one. A node that missed
@@ -445,6 +463,83 @@ The install script that the controller serves at `/install.sh` (`backend/interna
 creates the user `netpulse`, writes `/usr/local/bin/netpulse-agent`, `/etc/netpulse/agent.conf`
 and this unit (an embedded copy, kept equal by a test), and starts the service. `--help` lists
 its options, `--dry-run` shows what it would do.
+
+### Windows
+
+Builds exist for `windows/amd64` and `windows/arm64`, with the flags of the Linux builds
+(`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`). A release has two assets per architecture:
+`netpulse-agent-windows-<arch>`, the signed program that the release manifest names and that
+install script and self-update download, and `netpulse-agent-windows-<arch>.zip` with the same
+bytes as `netpulse-agent.exe` for an installation by hand. Both are in `SHA256SUMS`.
+
+The install script that the controller serves at `/install.ps1` does on Windows what
+`/install.sh` does on Linux. In PowerShell opened with "Run as administrator":
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://controller.example.org/install.ps1 -OutFile netpulse-install.ps1
+notepad netpulse-install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\netpulse-install.ps1
+```
+
+Its options are those of `install.sh` in PowerShell form (`-TokenFile`, `-Profile`, `-Channel`,
+`-Paused`, `-ReleaseKey`, `-RequireSignature`, `-NoAutoUpdate`, `-DryRun`, `-Uninstall`,
+`-Purge`, `-Help`). It checks the SHA-256 and the Ed25519 signature of the release manifest itself,
+in PowerShell, with no other tool. Then it runs `netpulse-agent service install`, writes the
+configuration and starts the service.
+
+By hand, from the unpacked archive:
+
+```powershell
+.\netpulse-agent.exe service install
+notepad C:\ProgramData\NetPulse\agent.conf     # NETPULSE_CONTROLLER=https://...
+.\netpulse-agent.exe selftest
+& "C:\Program Files\NetPulse\netpulse-agent.exe" service start
+```
+
+`service install` sets up this layout. Run it again from a newer program to update the installed
+one; configuration, node key and logs stay.
+
+| Path | Content | Access |
+|---|---|---|
+| `%ProgramFiles%\NetPulse\netpulse-agent.exe` | the installed program | that of `Program Files`: Administrators write, other accounts read and run |
+| `%ProgramData%\NetPulse\agent.conf` | configuration | SYSTEM and Administrators full control, the service reads |
+| `%ProgramData%\NetPulse\state\` | node key, state, result queue, staged releases | SYSTEM, Administrators and the service full control |
+| `%ProgramData%\NetPulse\logs\agent.log` | log, JSON lines, moved to `agent.log.1` at 10 MiB | as `state\` |
+
+The access lists are protected: nothing is inherited from `ProgramData`, where every user may
+create files. An entry for OWNER RIGHTS takes from the owner of a file the implicit right to change
+its access list. `service install` refuses to continue when it finds files of other accounts below
+these directories, because somebody could have put a key or a configuration there.
+
+The service `netpulse-agent`:
+
+- runs as the virtual account `NT SERVICE\netpulse-agent`. Windows manages it; it has no password
+  and no administrator rights. The access lists above name its SID.
+- keeps one privilege, `SeChangeNotifyPrivilege` (the service manager removes the others from its
+  token, and the agent removes everything else it finds at start).
+- starts automatically (delayed) at boot. After a failure the service manager starts it again
+  after 10, 30 and 60 seconds; the count resets after a day. An exit with an error status counts
+  as a failure. Exit status 2 (invalid configuration) stops it without a restart, like
+  `RestartPreventExitStatus=2` of the systemd unit, and says so in the event log.
+- drains on a stop and at system shutdown (pre-shutdown, 30 seconds): the result queue is written
+  to disk, as on SIGTERM.
+- writes start, stop and failures to the Application event log (source `netpulse-agent`) and
+  everything else to the log file: `Get-Content -Wait C:\ProgramData\NetPulse\logs\agent.log`.
+
+`netpulse-agent service uninstall` stops and removes the service and leaves the files.
+`install.ps1 -Uninstall` removes program, configuration and logs and keeps the node key;
+`-Uninstall -Purge` removes `%ProgramData%\NetPulse` as well.
+
+What runs on Windows, and what does not:
+
+| | Windows |
+|---|---|
+| `ping` | yes, IP helper API, no privileges |
+| `traceroute` | ICMP only, through the same API with a rising TTL. UDP and TCP probes need raw sockets, which Windows gives to administrators only, so they are reported missing. No Paris mode. The hop limit of IPv6 replies is not reported by the API. |
+| raw ICMP sockets | no: they need administrator rights, which the service does not have. Reported missing. |
+| `tcp`, `tls`, `http`, `dns`, `ntp`, `quic` | as on Linux |
+| time source | `w32time` when the Windows Time service runs |
+| automatic update | yes, as the service (see "Updates") |
 
 A release build carries its release keys and download hosts, set at build time:
 
@@ -544,14 +639,24 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
 | `internal/netguard` | Address policy, guarded resolver and dialer |
 | `internal/measure` | Module interface and helpers |
 | `internal/modules/*` | Measurement modules |
-| `internal/privs` | Makes a permitted `CAP_NET_RAW` effective |
+| `internal/privs` | Makes a permitted `CAP_NET_RAW` effective; on Windows removes the privileges of the process token |
+| `internal/winacl` | Windows access lists: state directory, service directories, check for open lists |
+| `internal/winicmp` | Windows IP helper API for ICMP echo (ping and traceroute) |
 
 ## Known limitations
 
 - No deregistration call. The agent never calls `/agent/v1/deregister`, although the controller
   implements it (`backend/internal/agentapi/heartbeat.go`).
-- Automatic update only on Linux under systemd. It was tested with unit tests and a real
-  `execve` in a Linux container, not yet on a host under systemd.
+- Automatic update only on Linux under systemd and on Windows as the service. It was tested with
+  unit tests, a real `execve` in a Linux container and a real child process on Windows, not yet
+  on a host under systemd or under the Windows service manager.
+- Windows: `service install`, `start`, `stop` and `uninstall` need administrator rights and are
+  not part of the automated tests; their argument handling, the paths, the access lists and the
+  refusal without administrator rights are. The programs are not Authenticode-signed: started
+  from Explorer, SmartScreen may warn. The check that counts is the release signature.
+- Windows: the controller assigns traceroute tasks only to nodes with raw ICMP sockets
+  (`backend/internal/scheduler/eligibility.go`). A Windows node offers ICMP traceroute without
+  them and gets no traceroute tasks until the scheduler knows the methods of a node.
 - A release staged before it was withdrawn on the controller still starts.
 - A revoked identity cannot be reactivated. Removing the state directory creates a new node.
 - Results that are only in memory are lost when the process is killed without a signal.
@@ -561,8 +666,9 @@ node or to lose acknowledgements. `internal/engine` is tested against it end to 
   stored IDs. A resend later than that window can be stored twice.
 - The error class `packet_loss` is never produced. Partial loss is part of a successful ping
   result.
-- Windows: the system clock is coarse, timings below a millisecond are less precise than on
-  Linux. macOS: memory is the figure of the Go runtime and not the resident set.
+- Windows: the clock of the Go runtime is coarse. Ping and traceroute take their round-trip
+  times from the IP helper API and the performance counter; the other modules measure with the
+  coarse clock, so their timings below a millisecond are less precise than on Linux. macOS: memory is the figure of the Go runtime and not the resident set.
 - Linux CPU accounting assumes 100 clock ticks per second, the value on all common kernels.
 - The systemd unit has been checked with `systemd-analyze verify`. It has not been run under
   systemd as part of the tests.
