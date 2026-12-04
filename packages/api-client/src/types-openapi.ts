@@ -2849,6 +2849,7 @@ export interface ServerInstance {
 
 export interface SessionInfo {
   expires_at: string;
+  mfa_setup_required?: boolean;
   mfa_verified: boolean;
   password_change_required?: boolean;
   permissions: string[];

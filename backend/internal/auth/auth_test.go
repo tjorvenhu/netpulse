@@ -320,18 +320,20 @@ func TestSMTPMailer(t *testing.T) {
 
 func TestIdentityMFARules(t *testing.T) {
 	cases := []struct {
-		name string
-		id   Identity
-		code string
+		name  string
+		id    Identity
+		code  string
+		setup bool
 	}{
-		{"contributor without factor", Identity{Role: RoleContributor, Scope: ScopeWeb}, ""},
-		{"contributor with unverified factor", Identity{Role: RoleContributor, Scope: ScopeWeb, MFAEnabled: true}, "mfa_required"},
-		{"operator without factor in admin", Identity{Role: RoleOperator, Scope: ScopeAdmin}, ""},
-		{"operator with unverified factor", Identity{Role: RoleOperator, Scope: ScopeAdmin, MFAEnabled: true}, "mfa_required"},
-		{"administrator without factor", Identity{Role: RoleAdministrator, Scope: ScopeAdmin}, "mfa_required"},
-		{"super administrator unverified", Identity{Role: RoleSuperAdmin, Scope: ScopeAdmin, MFAEnabled: true}, "mfa_required"},
-		{"administrator verified", Identity{Role: RoleAdministrator, Scope: ScopeAdmin, MFAEnabled: true, MFAVerified: true}, ""},
-		{"administrator on the public site without factor", Identity{Role: RoleAdministrator, Scope: ScopeWeb}, ""},
+		{"contributor without factor", Identity{Role: RoleContributor, Scope: ScopeWeb}, "", false},
+		{"contributor with unverified factor", Identity{Role: RoleContributor, Scope: ScopeWeb, MFAEnabled: true}, "mfa_required", false},
+		{"operator without factor in admin", Identity{Role: RoleOperator, Scope: ScopeAdmin}, "", false},
+		{"operator with unverified factor", Identity{Role: RoleOperator, Scope: ScopeAdmin, MFAEnabled: true}, "mfa_required", false},
+		{"administrator without factor", Identity{Role: RoleAdministrator, Scope: ScopeAdmin}, "mfa_required", true},
+		{"super administrator without factor", Identity{Role: RoleSuperAdmin, Scope: ScopeAdmin}, "mfa_required", true},
+		{"super administrator unverified", Identity{Role: RoleSuperAdmin, Scope: ScopeAdmin, MFAEnabled: true}, "mfa_required", false},
+		{"administrator verified", Identity{Role: RoleAdministrator, Scope: ScopeAdmin, MFAEnabled: true, MFAVerified: true}, "", false},
+		{"administrator on the public site without factor", Identity{Role: RoleAdministrator, Scope: ScopeWeb}, "", false},
 	}
 	for _, tc := range cases {
 		err := tc.id.MFAProblem()
@@ -342,6 +344,9 @@ func TestIdentityMFARules(t *testing.T) {
 		}
 		if got != tc.code {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.code)
+		}
+		if info := tc.id.Info(); info.MFASetupRequired != tc.setup {
+			t.Errorf("%s: mfa_setup_required = %v, want %v", tc.name, info.MFASetupRequired, tc.setup)
 		}
 	}
 }

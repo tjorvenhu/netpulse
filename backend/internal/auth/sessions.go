@@ -46,10 +46,14 @@ func (i *Identity) MFAProblem() error {
 	switch {
 	case i.MFAEnabled && !i.MFAVerified:
 		return httpx.MFARequired("Enter the code of your second factor to continue.")
-	case i.Scope == ScopeAdmin && i.Role.RequiresMFA() && !i.MFAEnabled:
+	case i.mfaSetupRequired():
 		return httpx.MFARequired("This role requires a second factor. Set it up before using the operations center.")
 	}
 	return nil
+}
+
+func (i *Identity) mfaSetupRequired() bool {
+	return i.Scope == ScopeAdmin && i.Role.RequiresMFA() && !i.MFAEnabled
 }
 
 // Info returns the SessionInfo of the contract.
@@ -59,7 +63,7 @@ func (i *Identity) Info() contract.SessionInfo {
 		User: contract.SessionUser{ID: i.UserID.String(), Email: i.Email, DisplayName: i.DisplayName,
 			Role: string(i.Role), Locale: i.Locale, MFAEnabled: i.MFAEnabled},
 		MFAVerified: i.MFAVerified, Permissions: perms, ExpiresAt: contract.T(i.ExpiresAt),
-		PasswordChangeRequired: i.MustChangePassword,
+		PasswordChangeRequired: i.MustChangePassword, MFASetupRequired: i.mfaSetupRequired(),
 	}
 }
 

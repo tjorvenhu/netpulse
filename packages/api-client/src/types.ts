@@ -558,6 +558,10 @@ export interface SessionInfo {
   mfa_verified: boolean;
   permissions: string[];           // e.g. "nodes.read", "nodes.write", "targets.review"
   expires_at: string;
+  /** True while the account must set a new password before anything else (e.g. the first administrator). */
+  password_change_required?: boolean;
+  /** Operations center only: the role needs a second factor and the account has none yet. */
+  mfa_setup_required?: boolean;
 }
 
 /** Tools a website account can save views of. */

@@ -916,7 +916,7 @@ func TestAdminHTTPFlow(t *testing.T) {
 	var info contract.SessionInfo
 	b, _ := json.Marshal(body["data"])
 	json.Unmarshal(b, &info)
-	if info.User.Role != "administrator" || info.MFAVerified || len(info.Permissions) == 0 {
+	if info.User.Role != "administrator" || info.MFAVerified || len(info.Permissions) == 0 || !info.MFASetupRequired {
 		t.Fatalf("session info: %+v", info)
 	}
 
@@ -937,6 +937,9 @@ func TestAdminHTTPFlow(t *testing.T) {
 	rec, body = c.do("POST", "/api/admin/v1/auth/mfa/enable", CodeRequest{Code: otp})
 	if rec.Code != 200 || len(body["data"].(map[string]any)["recovery_codes"].([]any)) != 10 {
 		t.Fatalf("mfa enable: %d %v", rec.Code, body)
+	}
+	if _, still := body["data"].(map[string]any)["session"].(map[string]any)["mfa_setup_required"]; still {
+		t.Fatalf("mfa_setup_required after enable: %v", body)
 	}
 	if c.cookie.Value == before {
 		t.Fatal("cookie must rotate after MFA")
