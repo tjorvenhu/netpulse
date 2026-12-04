@@ -1005,11 +1005,31 @@ func (e *Engine) control(ctx context.Context) {
 	}
 }
 
+// enrollRefusedDelay is the least wait after the controller refused an
+// enrollment (token unknown, revoked or used up, public enrollment off). That
+// does not fix itself within minutes, and fast retries only pile up 403
+// answers, for which a WAF in front of the controller bans the node's address
+// (CrowdSec http-generic-403-bf). Only the delay depends on the status, so an
+// unsigned answer can make the agent wait, nothing else.
+const enrollRefusedDelay = 15 * time.Minute
+
+func refusedEnrollment(err error) bool {
+	var ae *client.APIError
+	return errors.As(err, &ae) && (ae.Status == 400 || ae.Status == 401 || ae.Status == 403)
+}
+
 func (e *Engine) failDelay(what string, err error, bo *client.Backoff) time.Duration {
 	if errors.Is(err, context.Canceled) {
 		return time.Hour
 	}
 	delay := max(bo.Next(), client.RetryAfterOf(err))
+	if what == "enrollment" && refusedEnrollment(err) {
+		floor := enrollRefusedDelay
+		if m := e.o.Test.BackoffMax; m > 0 {
+			floor = m
+		}
+		delay = max(delay, jittered(floor))
+	}
 	e.setLastError(what + ": " + err.Error())
 	e.log.Warn(what+" failed", "error", err.Error(), "retry_in", delay.Round(time.Millisecond).String(), "attempt", bo.Attempt())
 	return delay
