@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -168,6 +169,17 @@ func TestBuildTrace(t *testing.T) {
 	}
 	if again := buildTrace(in, lookup); again.asPathHash != tr.asPathHash {
 		t.Fatal("as path hash is not stable")
+	}
+
+	// Agents mask the private first hop. The AS path is the one an older
+	// agent produced with the address (the lookup knows no AS for it), so
+	// path change detection does not fire on the update.
+	asns["192.168.1.1"] = 0
+	old := &protocol.TracerouteResult{Hops: append([]protocol.TracerouteHop{{TTL: 1, Addrs: []string{"192.168.1.1"}, RTTsMs: []float64{0.5}, Replies: 1}}, in.Hops...)}
+	masked := &protocol.TracerouteResult{Hops: append([]protocol.TracerouteHop{{TTL: 1, Masked: []string{"private"}, RTTsMs: []float64{0.5}, Replies: 1}}, in.Hops...)}
+	before, after := buildTrace(old, lookup), buildTrace(masked, lookup)
+	if !slices.Equal(before.asPath, after.asPath) || before.asPathHash != after.asPathHash || after.addr[0] != "" || after.replies[0] != 1 || after.rtt[0] != 0.5 {
+		t.Fatalf("masked hop: as path %v (%q), before %v (%q), addr %q replies %d", after.asPath, after.asPathHash, before.asPath, before.asPathHash, after.addr[0], after.replies[0])
 	}
 
 	// Without an ASN source nothing is invented.

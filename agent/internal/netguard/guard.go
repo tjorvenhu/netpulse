@@ -408,6 +408,25 @@ func (g *Guard) blockedName(name string) bool {
 	return false
 }
 
+// DisclosedClass tells whether an address the agent saw (a traceroute hop,
+// not a destination) may be reported. It returns Allowed for a global
+// address and for one inside the operator's exemptions, and otherwise the
+// class of the address, such as ReasonPrivate. The blocklist plays no part:
+// it says where not to send, not what may be reported.
+func (g *Guard) DisclosedClass(addr netip.Addr) Reason {
+	addr = addr.Unmap()
+	r := CheckAddr(addr)
+	if r == Allowed || !exemptible(r, g.allowLoopback) {
+		return r
+	}
+	for _, p := range g.allow {
+		if p.Contains(addr) {
+			return Allowed
+		}
+	}
+	return r
+}
+
 // CheckAddr applies the static address policy, the operator exemptions and
 // the dynamic blocklist. The blocklist always wins, also over exemptions.
 func (g *Guard) CheckAddr(addr netip.Addr) error {

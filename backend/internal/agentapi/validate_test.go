@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,18 @@ func TestValidateResult(t *testing.T) {
 			r.Type, r.Ping = protocol.TypeTraceroute, nil
 			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1}, {TTL: 2, Addrs: []string{"2001:db8::1"}, RTTsMs: []float64{3}, Replies: 1}}}
 		}, ""},
+		{"masked hop is fine", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Masked: []string{"private"}, RTTsMs: []float64{1}, Replies: 1}}}
+		}, ""},
+		{"masked class is free text", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Masked: []string{"192.168.1.1"}, Replies: 1}}}
+		}, RejectSchema},
+		{"too many responders at one hop", func(r *protocol.Result) {
+			r.Type, r.Ping = protocol.TypeTraceroute, nil
+			r.Traceroute = &protocol.TracerouteResult{Hops: []protocol.TracerouteHop{{TTL: 1, Addrs: []string{"2001:db8::1"}, Masked: slices.Repeat([]string{"private"}, 16), Replies: 1}}}
+		}, RejectSchema},
 		{"http status out of range", func(r *protocol.Result) {
 			r.Type, r.Ping = protocol.TypeHTTP, nil
 			r.HTTP = &protocol.HTTPResult{StatusCode: 70000}

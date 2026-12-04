@@ -295,7 +295,12 @@ func buildTrace(t *protocol.TracerouteResult, asnLookup func(netip.Addr) uint32)
 		tr.rtt = append(tr.rtt, rtt)
 		tr.replies = append(tr.replies, clampUint[uint8](int64(h.Replies)))
 		tr.country = append(tr.country, "")
-		if asnLookup != nil && addr != "" && (len(tr.asPath) == 0 || tr.asPath[len(tr.asPath)-1] != asn) {
+		// A masked hop (an address the agent did not report because it is
+		// not global) stands in the AS path as AS 0, which is what the
+		// lookup gave for its address before agents masked it. AS path
+		// hashes stay comparable across the change.
+		answered := addr != "" || len(h.Masked) > 0
+		if asnLookup != nil && answered && (len(tr.asPath) == 0 || tr.asPath[len(tr.asPath)-1] != asn) {
 			tr.asPath = append(tr.asPath, asn)
 		}
 	}

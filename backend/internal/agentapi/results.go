@@ -360,6 +360,14 @@ func validateResult(r *protocol.Result) string {
 					return RejectSchema
 				}
 			}
+			if len(h.Addrs)+len(h.Masked) > 16 {
+				return RejectSchema
+			}
+			for _, class := range h.Masked {
+				if !addrClass(class) {
+					return RejectSchema
+				}
+			}
 		}
 	case r.NTP != nil:
 		if bad(r.NTP.OffsetMs, r.NTP.DelayMs, r.NTP.RootDelayMs, r.NTP.RootDispMs) || r.NTP.Stratum < 0 || r.NTP.Stratum > 255 {
@@ -380,6 +388,20 @@ func bad(values ...float64) bool {
 		}
 	}
 	return false
+}
+
+// addrClass accepts the class name of a masked traceroute hop, such as
+// "private" or "cgnat": lower-case letters, digits and underscores.
+func addrClass(s string) bool {
+	if s == "" || len(s) > 32 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 // sanitizeResult trims free-text fields to their documented bounds.

@@ -385,6 +385,58 @@ func TestTraceSendError(t *testing.T) {
 	}
 }
 
+// TestMaskHops: addresses that are not global leave the node as their class
+// only. The replies stay, so the hop still counts as answered, and the path
+// hash does not carry the address either.
+func TestMaskHops(t *testing.T) {
+	g := netguard.New(netguard.Options{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("10.9.0.0/16")}})
+	classify := func(a netip.Addr) string { return string(g.DisclosedClass(a)) }
+	hops := []protocol.TracerouteHop{
+		{TTL: 1, Addrs: []string{"192.168.178.1"}, Replies: 3, RTTsMs: []float64{0.4, 0.5, 0.6}},
+		{TTL: 2, Addrs: []string{"100.64.12.1", "fd00::1"}, Replies: 2, RTTsMs: []float64{8, 9}},
+		{TTL: 3},
+		{TTL: 4, Addrs: []string{"10.9.1.1", "198.51.100.7"}, Replies: 2, RTTsMs: []float64{11, 12}},
+		{TTL: 5, Addrs: []string{"203.0.113.9"}, Replies: 1, RTTsMs: []float64{14}},
+		{TTL: 6, Addrs: []string{"93.184.216.34"}, Replies: 1, RTTsMs: []float64{15}},
+	}
+	maskHops(hops, classify)
+	want := []struct {
+		addrs, masked []string
+	}{
+		{nil, []string{"private"}},
+		{nil, []string{"cgnat", "unique_local"}},
+		{nil, nil},
+		// The operator's exemption is a private measurement network: it is
+		// reported. Documentation ranges are not global addresses.
+		{[]string{"10.9.1.1"}, []string{"documentation"}},
+		{nil, []string{"documentation"}},
+		{[]string{"93.184.216.34"}, nil},
+	}
+	for i, w := range want {
+		h := hops[i]
+		if !slices.Equal(h.Addrs, w.addrs) || !slices.Equal(h.Masked, w.masked) {
+			t.Errorf("hop %d: addrs %v masked %v, want %v %v", h.TTL, h.Addrs, h.Masked, w.addrs, w.masked)
+		}
+	}
+	if hops[0].Replies != 3 || len(hops[0].RTTsMs) != 3 || hopCount(hops) != 6 {
+		t.Errorf("replies of a masked hop lost: %+v, hop count %d", hops[0], hopCount(hops))
+	}
+
+	// Two LANs with different router addresses give the same hash: the
+	// hash is over the class. A masked hop is not a silent one.
+	other := []protocol.TracerouteHop{{TTL: 1, Addrs: []string{"192.168.0.1"}, Replies: 1}, {TTL: 2, Addrs: []string{"93.184.216.34"}, Replies: 1}}
+	mine := []protocol.TracerouteHop{{TTL: 1, Addrs: []string{"10.0.0.1"}, Replies: 1}, {TTL: 2, Addrs: []string{"93.184.216.34"}, Replies: 1}}
+	silent := []protocol.TracerouteHop{{TTL: 1}, {TTL: 2, Addrs: []string{"93.184.216.34"}, Replies: 1}}
+	maskHops(other, classify)
+	maskHops(mine, classify)
+	if pathHash(other) != pathHash(mine) || pathHash(mine) == pathHash(silent) {
+		t.Errorf("hashes: %s %s %s", pathHash(other), pathHash(mine), pathHash(silent))
+	}
+	if onlyMasked := []protocol.TracerouteHop{{TTL: 1, Masked: []string{"private"}, Replies: 1}}; pathHash(onlyMasked) == "" {
+		t.Error("a path of masked hops has no hash")
+	}
+}
+
 func TestPathHash(t *testing.T) {
 	hop := func(ttl int, addrs ...string) protocol.TracerouteHop {
 		return protocol.TracerouteHop{TTL: ttl, Addrs: addrs, Replies: len(addrs)}

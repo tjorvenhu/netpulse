@@ -746,4 +746,7 @@ that ClickHouse never needs a join with PostgreSQL.
 
 `resolved_ip` is the address of the target, not of the node. No column in ClickHouse holds a
 node address. `traceroutes.hops.addr` holds router addresses on the path, and the first hops of
-a residential node are inside its provider's network (see `../privacy.md`).
+a residential node are inside its provider's network (see `../privacy.md`). Agents do not report
+hop addresses that are not global (`TracerouteHop.masked` carries their class instead). Such a
+hop has an empty `hops.addr` with its replies and round trip time, and counts as AS 0 in
+`as_path`, as before.

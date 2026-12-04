@@ -174,3 +174,6 @@ The shapes are in `protocol/`. These are additive: an older agent ignores or tol
   Shared bounds are new constants in `protocol/`: `MaxPlanJobs` (200), `MaxJobRepeat` (5),
   `MaxJobRetries` (2). The agent refuses plans and jobs beyond them and raises a shorter gap to
   the task interval.
+- `TracerouteHop.masked`: responders whose address is not global are reported by their class
+  (`private`, `cgnat`, `link_local`, `unique_local`, `documentation`, ...), not by address. The
+  controller accepts at most 16 responders per hop in `addrs` and `masked` together.

@@ -705,6 +705,12 @@ type TracerouteHop struct {
 	RTTsMs  []float64 `json:"rtts_ms,omitempty"`
 	Replies int       `json:"replies"`
 	ICMPErr string    `json:"icmp_err,omitempty"` // e.g. host_unreachable, admin_prohibited
+	// Masked names the responders whose address is not reported because it
+	// is not a global address (the operator's own network, the provider's
+	// CGNAT): one address class per distinct responder, such as "private",
+	// "cgnat", "link_local" or "unique_local", sorted. Their replies count
+	// in Replies and RTTsMs. Agents before this field reported the address.
+	Masked []string `json:"masked,omitempty"`
 }
 
 // NTPResult holds one NTP exchange.
