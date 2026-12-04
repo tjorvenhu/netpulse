@@ -308,7 +308,7 @@ func (b *BaselineBuilder) finish(a *seriesAcc) {
 	}
 	b.counts[a.key.Kind]++
 	o := stats.SeasonalOptions{
-		HourOfWeek:           !a.key.Kind.crossKind(),
+		HourOfWeek:           true,
 		MinSamplesHourOfWeek: b.cfg.BaselineMinHourOfWeek,
 		MinSamplesHourOfDay:  b.cfg.BaselineMinHourOfDay,
 		MinSamplesTrailing:   b.cfg.BaselineMinTrailing,
