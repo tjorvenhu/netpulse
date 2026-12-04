@@ -25,9 +25,9 @@ import (
 // server adds a block here: construct it from the fields of app, append a
 // module with its Mount (HTTP routes) and Run (background work).
 //
-// Expected to join, by role:
+// Expected to join, by role (api: auth, publicapi, adminapi and sse are wired
+// in api.go):
 //
-//	api           httpx and auth, adminapi, publicapi, sse
 //	scheduler     registry, scheduler, coverage
 //	intelligence  stats, intelligence, incidents
 //	routing       routing
@@ -158,6 +158,12 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			},
 		})
 		mods = append(mods, module{name: "nodes", run: monitor.Run})
+
+		apiMods, err := a.apiModules(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mods = append(mods, apiMods...)
 	}
 
 	if a.cfg.Has(config.RoleIngest) {

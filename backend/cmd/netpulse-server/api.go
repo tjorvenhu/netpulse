@@ -1,0 +1,218 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
+	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
+	"github.com/tjorvenhu/netpulse/backend/internal/observability/health"
+	"github.com/tjorvenhu/netpulse/backend/internal/publicapi"
+	"github.com/tjorvenhu/netpulse/backend/internal/sse"
+)
+
+// apiModules builds the HTTP APIs of the role api: accounts and sessions
+// (auth), the public API under /api/v1, the admin API under /api/admin/v1 and
+// the event broker both stream from. It runs after the modules of the other
+// roles, so a.discovery is set when the discovery role runs in this process.
+//
+// Options without a field in config are read here (NETPULSE_BOOTSTRAP_EMAIL,
+// NETPULSE_PUBLIC_REGISTRATION, NETPULSE_TAGLINE, NETPULSE_DOCS_URL,
+// NETPULSE_COOKIE_INSECURE).
+func (a *app) apiModules(ctx context.Context) ([]module, error) {
+	getenv := a.cfg.Getenv
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	flag := func(key string) bool {
+		v, _ := strconv.ParseBool(strings.TrimSpace(getenv(key)))
+		return v
+	}
+	proxies := trustedPrefixes(getenv("NETPULSE_TRUSTED_PROXIES"))
+	publicURL, adminURL := urlString(a.cfg.PublicURL), urlString(a.cfg.AdminURL)
+	registration := flag("NETPULSE_PUBLIC_REGISTRATION")
+	logger := a.logger.With("module", "api")
+
+	var mailer auth.Mailer
+	if a.cfg.SMTP.Addr != "" {
+		m, err := smtpMailer(a.cfg.SMTP.Addr, a.cfg.SMTP.From, a.cfg.SMTP.FromName, a.cfg.SMTP.Username, a.cfg.SMTP.Password, a.cfg.SMTP.ImplicitTLS)
+		if err != nil {
+			return nil, err
+		}
+		mailer = m
+	} else {
+		logger.Warn("NETPULSE_SMTP_ADDR is not set: verification and password reset mails are written to the log, not sent")
+	}
+
+	svc, err := auth.New(auth.Deps{
+		Pool: a.pool, Logger: a.logger.With("module", "auth"), Clock: a.clock.Now, Mailer: mailer,
+		Options: auth.Options{
+			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, SecretKey: a.cfg.SecretKey,
+			PublicRegistration: registration, BootstrapEmail: strings.TrimSpace(getenv("NETPULSE_BOOTSTRAP_EMAIL")),
+			DemoMode: a.cfg.DemoMode, CookieInsecure: flag("NETPULSE_COOKIE_INSECURE"),
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := svc.EnsureBootstrapAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	broker := sse.NewBroker(sse.Options{Logger: a.logger.With("module", "sse"), Clock: a.clock.Now})
+
+	pub := publicapi.New(publicapi.Deps{
+		Pool: a.pool, CH: a.ch, Logger: a.logger.With("module", "publicapi"), Clock: a.clock.Now, Auth: svc, Broker: broker,
+		Options: publicapi.Options{
+			PublicURL: publicURL, AdminURL: adminURL, APIURL: urlString(a.cfg.APIURL), AgentURL: urlString(a.cfg.AgentURL),
+			RepositoryURL: a.cfg.RepositoryURL, DocsURL: strings.TrimSpace(getenv("NETPULSE_DOCS_URL")),
+			BrandName: a.cfg.BrandName, Tagline: strings.TrimSpace(getenv("NETPULSE_TAGLINE")), AgentImage: a.cfg.AgentImage,
+			TrustedProxies: proxies, SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode,
+			PublicRegistration: registration, Accounts: true,
+		},
+	})
+
+	deps := adminapi.Deps{
+		Pool: a.pool, CH: a.ch, Logger: a.logger.With("module", "adminapi"), Clock: a.clock.Now, Auth: svc, Broker: broker,
+		Options: adminapi.Options{
+			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, TrustedProxies: proxies,
+			SecretKey: a.cfg.SecretKey, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
+		},
+		Health: healthSource{a.health},
+	}
+	if a.discovery != nil {
+		deps.Discovery = discoverySyncer{a.discovery}
+	}
+	adm := adminapi.New(deps)
+
+	return []module{
+		{name: "publicapi", mount: pub.Mount},
+		{name: "adminapi", mount: adm.Mount, run: func(ctx context.Context) error {
+			<-ctx.Done()
+			broker.Close()
+			return nil
+		}},
+	}, nil
+}
+
+func urlString(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	return strings.TrimRight(u.String(), "/")
+}
+
+// trustedPrefixes reads NETPULSE_TRUSTED_PROXIES as platform does (config
+// has validated it already): CIDRs or single addresses, comma separated.
+func trustedPrefixes(s string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked())
+		} else if addr, err := netip.ParseAddr(part); err == nil {
+			addr = addr.Unmap()
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+		}
+	}
+	return out
+}
+
+func smtpMailer(addr, from, fromName, user, password string, implicitTLS bool) (*auth.SMTPMailer, error) {
+	host, portText, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return nil, err
+	}
+	mode := "starttls"
+	if implicitTLS {
+		mode = "tls"
+	}
+	if fromName != "" {
+		from = fromName + " <" + from + ">"
+	}
+	return auth.NewSMTPMailer(auth.SMTPOptions{Host: host, Port: port, TLS: mode, Username: user, Password: password, From: from})
+}
+
+// healthSource gives GET /api/admin/v1/system/health the checks every role
+// registered in the health registry.
+type healthSource struct{ reg *health.Registry }
+
+var healthStates = map[health.State]string{
+	health.StateOK: contract.StateOperational, health.StateDegraded: contract.StateDegraded,
+	health.StateFailing: contract.StateOutage, health.StateUnknown: contract.StateUnknown,
+}
+
+func (h healthSource) Components(ctx context.Context) ([]contract.HealthComponent, error) {
+	snap := h.reg.Snapshot(ctx)
+	out := make([]contract.HealthComponent, 0, len(snap))
+	for _, s := range snap {
+		state, ok := healthStates[s.State]
+		if !ok {
+			state = contract.StateUnknown
+		}
+		metrics := make(map[string]any, len(s.Metrics))
+		for k, v := range s.Metrics {
+			metrics[k] = v
+		}
+		out = append(out, contract.HealthComponent{ID: s.Name, Name: componentName(s.Name), State: state, Detail: s.Detail,
+			Metrics: metrics, CheckedAt: contract.T(s.CheckedAt)})
+	}
+	return out, nil
+}
+
+func componentName(id string) string {
+	switch id {
+	case "nats":
+		return "NATS JetStream"
+	case "geoip":
+		return "Location databases"
+	case "agentapi":
+		return "Agent API"
+	}
+	if id == "" {
+		return id
+	}
+	return strings.ToUpper(id[:1]) + id[1:]
+}
+
+// discoverySyncer starts a sync of one source for POST
+// /api/admin/v1/discovery/sources/{id}/sync. The run is finished when it
+// answers. It survives a client that disconnects, so that a source is not
+// left half imported.
+type discoverySyncer struct{ r *discovery.Runner }
+
+const discoverySyncTimeout = 15 * time.Minute
+
+func (d discoverySyncer) SyncSource(ctx context.Context, sourceID string) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discoverySyncTimeout)
+	defer cancel()
+	res, err := d.r.SyncNow(ctx, sourceID)
+	switch {
+	case errors.Is(err, discovery.ErrUnknownSource):
+		return uuid.Nil, httpx.NotFound("Source")
+	case errors.Is(err, discovery.ErrNotImplemented):
+		return uuid.Nil, httpx.Unavailable("This source has no connector yet.")
+	case errors.Is(err, discovery.ErrSourceDisabled):
+		return uuid.Nil, httpx.Conflict("The source is disabled.")
+	case errors.Is(err, discovery.ErrAlreadyRunning):
+		return uuid.Nil, httpx.Conflict("A sync of this source is already running.")
+	case err != nil:
+		return uuid.Nil, err
+	}
+	return res.RunID, nil
+}

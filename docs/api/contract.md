@@ -102,3 +102,50 @@ verified second factor. Every mutation writes an audit log entry.
 | operator | analyst plus node actions, target review, plans, incidents, campaigns |
 | administrator | operator plus users (below administrator), settings, releases, enrollment tokens. MFA required |
 | super_administrator | everything including roles, emergency stop reset, key rotation. MFA required |
+
+## Additions made while implementing the APIs
+
+Nothing above was changed. What follows was added by the implementation of `/api/v1` and
+`/api/admin/v1`; the complete and authoritative route list with request and response schemas is
+`backend/api/openapi.yaml`, which is generated from the routes the server mounts.
+
+Related documents: `docs/api/authentication.md` (sessions, second factor, roles, first
+administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query limits),
+`docs/api/privacy-aggregation.md` (grid cells of the public API).
+
+### Conventions
+
+- Problem code `password_change_required` (403): the session must change its password before
+  anything else (first login of the bootstrap administrator). `SessionInfo` carries the optional
+  field `password_change_required: true` in that state. It is absent otherwise.
+- Requests whose result is delivered by mail answer `202` with `{status}`
+  (`POST /auth/register`, `POST /auth/password/forgot`) and say the same for known and unknown
+  addresses. Requests that only change state answer `204` (`POST /auth/logout`,
+  `POST /auth/verify-email`, `POST /auth/password/reset`).
+- A route that depends on a component that is not connected answers `503 unavailable` with a detail
+  that names the component. In the OpenAPI document such routes carry `x-needs`.
+- Every admin route names its permission in the OpenAPI document (`x-permission`).
+
+### Session routes (both APIs)
+
+In addition to the routes in the tables: `POST /auth/mfa/setup` and `POST /auth/mfa/enable` also on
+the public API, `POST /auth/password/change`, `GET /auth/sessions`, `DELETE /auth/sessions/{id}`.
+Public API only: `POST /auth/verify-email`.
+
+### Routes that moved to the community package
+
+`GET /me/nodes`, `GET/PATCH/DELETE /me/nodes/{id}` and `POST /me/nodes/claim` are not served under
+these paths. The contributor area lives under `/api/v1/me/contributor/*` and the admin view of
+contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`).
+`GET /api/admin/v1/contributors` does not exist.
+
+### Routes added to the tables
+
+- Public: `POST /me/api-keys/{id}/rotate`, `GET /openapi.json`.
+- Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
+  `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
+  `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.
+- `POST /users` invites: the account is created without a password and a link to set one is mailed.
+- `PATCH /settings` takes an object of key to value and stores all keys or none.
+  `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
+  `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
