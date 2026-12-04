@@ -80,6 +80,20 @@
   gap: var(--np-space-3);
 }
 
+/* The buttons of a long form inside a dialog stay in view while the body scrolls. */
+.dialogActions {
+  position: sticky;
+  bottom: calc(-1 * var(--np-space-5));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--np-space-3);
+  margin-bottom: calc(-1 * var(--np-space-5));
+  padding: var(--np-space-3) 0 var(--np-space-5);
+  border-top: 1px solid var(--np-line);
+  background: var(--np-surface);
+}
+
 /* A block with an irreversible action: hairline on top, text, one button. */
 .danger {
   display: grid;

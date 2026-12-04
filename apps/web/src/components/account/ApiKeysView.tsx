@@ -282,12 +282,17 @@ function KeyList({
                 {t('apiKeys.rate', { rate: key.rate_limit_per_min })}
               </span>
               <span className={styles.listDetail}>
-                {t('apiKeys.lastUsed')}{' '}
-                <TimeAgo at={key.last_used_at} emptyLabel={t('apiKeys.neverUsed')} />,{' '}
+                {key.last_used_at ? (
+                  <>
+                    {t('apiKeys.lastUsed')} <TimeAgo at={key.last_used_at} />.
+                  </>
+                ) : (
+                  `${t('apiKeys.neverUsed')}.`
+                )}{' '}
                 {key.expires_at
                   ? t('apiKeys.expiresAt', { date: fmt.date(key.expires_at) })
                   : t('apiKeys.noExpiry')}
-                , {t('apiKeys.created', { date: fmt.date(key.created_at) })}
+                . {t('apiKeys.created', { date: fmt.date(key.created_at) })}.
               </span>
             </div>
             {status === 'active' ? (

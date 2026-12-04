@@ -299,8 +299,13 @@ function ChannelList({
               )}
             </span>
             <span className={styles.listDetail}>
-              {t('notify.channels.lastSuccess')}{' '}
-              <TimeAgo at={channel.last_success_at} emptyLabel={t('notify.channels.noSuccess')} />
+              {channel.last_success_at ? (
+                <>
+                  {t('notify.channels.lastSuccess')} <TimeAgo at={channel.last_success_at} />
+                </>
+              ) : (
+                t('notify.channels.noSuccess')
+              )}
             </span>
             {channel.last_error ? (
               <span className={styles.error}>
@@ -491,7 +496,7 @@ function ChannelForm({
       <Switch isSelected={enabled} onChange={setEnabled}>
         {t('notify.channels.enabled')}
       </Switch>
-      <div className={styles.actionsEnd}>
+      <div className={styles.dialogActions}>
         <Button variant="ghost" onPress={onCancel}>
           {t('notify.channels.cancel')}
         </Button>
@@ -592,7 +597,9 @@ function RuleList({
       );
     if (f.providers.length > 0)
       parts.push(t('notify.rules.filterProviders', { list: f.providers.join(', ') }));
-    return parts.length > 0 ? parts.join(', ') : t('notify.rules.filterAll');
+    if (parts.length === 0) return t('notify.rules.filterAll');
+    const text = parts.join(', ');
+    return text.charAt(0).toLocaleUpperCase(t.locale) + text.slice(1);
   };
 
   return (
@@ -613,8 +620,8 @@ function RuleList({
                 {t('notify.rules.to', {
                   channel: channel?.name ?? t('notify.rules.unknownChannel'),
                 })}
-                , {isDigest(rule.digest) ? t(`notify.rules.digests.${rule.digest}`) : rule.digest},{' '}
-                {t('notify.rules.cooldown')} {cooldownLabel(t, rule.cooldown_sec)}
+                . {isDigest(rule.digest) ? t(`notify.rules.digests.${rule.digest}`) : rule.digest}.{' '}
+                {t('notify.rules.every', { interval: cooldownLabel(t, rule.cooldown_sec) })}
               </span>
             </div>
             <div className={styles.actions}>
@@ -872,7 +879,7 @@ function RuleForm({
       <Switch isSelected={enabled} onChange={setEnabled}>
         {t('notify.rules.enabled')}
       </Switch>
-      <div className={styles.actionsEnd}>
+      <div className={styles.dialogActions}>
         <Button variant="ghost" onPress={onCancel}>
           {t('notify.rules.cancel')}
         </Button>
