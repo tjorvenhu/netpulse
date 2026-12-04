@@ -245,12 +245,12 @@ secrets; `--reconfigure` asks the questions again. It installs the command `netp
 (`netpulse ps`, `netpulse logs server`), which runs `docker compose` with the right files.
 
 ```bash
-# Private repository: a fine-grained token with Contents: Read-only
-curl -fsSL -H "Authorization: Bearer <TOKEN>" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/tjorvenhu/netpulse/contents/infrastructure/install-server.sh?ref=build/v1" \
-  -o install-server.sh
+curl -fsSLO https://raw.githubusercontent.com/tjorvenhu/netpulse/build/v1/infrastructure/install-server.sh
 sudo bash install-server.sh --lang de
 ```
+
+A private fork needs GitHub tokens; the script asks for them when an anonymous download is
+refused.
 
 The options and the environment variables for an unattended run are in the head of the script.
 

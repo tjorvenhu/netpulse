@@ -8,14 +8,14 @@
 # reverse proxy has to route. Running it again updates the installation and
 # keeps .env and its secrets.
 #
-# Fresh host (the repository is private, so the download needs a GitHub token
-# with read access to its contents):
+# Fresh host:
 #
-#   curl -fsSL -H "Authorization: Bearer <TOKEN>" \
-#     -H "Accept: application/vnd.github.raw" \
-#     "https://api.github.com/repos/tjorvenhu/netpulse/contents/infrastructure/install-server.sh?ref=build/v1" \
-#     -o install-server.sh
+#   curl -fsSLO https://raw.githubusercontent.com/tjorvenhu/netpulse/build/v1/infrastructure/install-server.sh
 #   sudo bash install-server.sh --lang de
+#
+# A private fork needs GitHub tokens: GITHUB_TOKEN for the repository
+# (Contents: Read-only) and GHCR_TOKEN for private images (read:packages). The
+# script asks for them when an anonymous download is refused.
 #
 # Host with a clone:   sudo bash /opt/netpulse/infrastructure/install-server.sh
 #
