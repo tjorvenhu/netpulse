@@ -106,7 +106,7 @@ func (a *API) mountGroups(rt *httpx.Router) {
 		}
 	}
 	route(rt, "GET", "/node-groups/{id}/members", auth.PermNodesRead, a.groupMembers, httpx.Doc{Summary: "Nodes of a group, with the filters and sort orders of the node list",
-		Tag: tagGroups, Query: append(members, "sort", "limit", "cursor"), Response: []contract.AdminNode{}})
+		Tag: tagGroups, Query: append(members, "sort", "limit", "cursor"), Sort: nodeSortValues, SortDefault: nodeSortDefault, Response: []contract.AdminNode{}})
 }
 
 const groupSelect = `SELECT g.id, g.slug::text, g.name, g.description, g.kind, g.rules,

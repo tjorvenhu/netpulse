@@ -23,6 +23,11 @@ type Doc struct {
 	Permission string
 	// Query lists the query parameters the route reads.
 	Query []string
+	// Sort lists the accepted values of ?sort= (Sorts.Values) and
+	// SortDefault the order without it. The document renders them as the
+	// enum of the sort parameter.
+	Sort        []string
+	SortDefault string
 	// Body and Response are zero values of the request body and of the
 	// response data type (the T of Envelope<T>). Use a slice value for lists.
 	// nil means no body.

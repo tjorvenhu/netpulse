@@ -13292,10 +13292,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
         - in: query
           name: limit
@@ -13471,10 +13488,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
         - in: query
           name: limit
@@ -14300,10 +14334,27 @@ paths:
           required: false
           schema:
             type: string
-        - in: query
+        - description: 'Order of the list: field ascending, -field descending. Rows without a value come last; ties are broken by the row ID, so the cursor stays stable.'
+          in: query
           name: sort
           required: false
           schema:
+            default: -registered_at
+            enum:
+              - asn
+              - -asn
+              - country
+              - -country
+              - last_heartbeat_at
+              - -last_heartbeat_at
+              - name
+              - -name
+              - registered_at
+              - -registered_at
+              - status
+              - -status
+              - trust_score
+              - -trust_score
             type: string
       responses:
         "200":
