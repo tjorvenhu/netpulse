@@ -154,7 +154,6 @@ export function ProvidersView({ initial }: { initial: Envelope<Provider[]> }) {
         columns={columns}
         getRowId={(row) => row.id}
         storageKey="admin.providers"
-        rowHref={(row) => `/providers/${encodeURIComponent(row.id)}`}
         onRowAction={(row) => router.push(`/providers/${encodeURIComponent(row.id)}`)}
         toolbar={
           <FilterBar
