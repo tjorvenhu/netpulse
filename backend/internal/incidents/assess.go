@@ -25,7 +25,11 @@ const (
 	confidenceDerived    = 0.75
 
 	durationSaturation = 600 * time.Second
-	maxListedEntities  = 50
+	// One network is narrower than a country or a target everyone uses.
+	priorityObserverASN = 0.8
+	// The median at least tripled.
+	latencySevereRelChange = 2.0
+	maxListedEntities      = 50
 )
 
 // ConfidenceTerms are the terms of the confidence formula, each 0..1.
@@ -46,6 +50,7 @@ type SeverityTerms struct {
 	Breadth  float64 `json:"breadth"`
 	Priority float64 `json:"priority"`
 	Score    float64 `json:"score"`
+	Cap      string  `json:"cap,omitempty"`   // latency alone is capped
 	Fixed    bool    `json:"fixed,omitempty"` // platform incidents have a fixed severity
 }
 
@@ -292,9 +297,11 @@ func Assess(g Group, wc WorldContext, cfg Config, now time.Time) Assessment {
 		st.Impact = 0.4
 	case f.latency > 0:
 		st.Impact = 0.3
+		st.Cap = anomaly.SeverityMinor
 		for i := range g.Primary {
-			if l := g.Primary[i].Details.Latency; l != nil && l.RelChange >= 2.0 {
+			if l := g.Primary[i].Details.Latency; l != nil && l.RelChange >= latencySevereRelChange {
 				st.Impact = 0.45
+				st.Cap = anomaly.SeverityModerate
 			}
 		}
 	default:
@@ -302,11 +309,21 @@ func Assess(g Group, wc WorldContext, cfg Config, now time.Time) Assessment {
 	}
 	st.Breadth = clamp01(breadth)
 	st.Priority = 1.0
-	if g.Side == SideTarget {
+	switch {
+	case g.Side == SideTarget:
 		st.Priority = 0.5 + float64(as.MaxPriority)/100
+	case g.Rule == RuleObserverASN:
+		st.Priority = priorityObserverASN
 	}
 	st.Score = st.Impact * (0.4 + 0.6*st.Breadth) * st.Priority
 	as.Severity = severityForScore(st.Score, cfg)
+	// Slow is not down: latency alone stays minor, or moderate when the
+	// median at least tripled, whatever the priority of the target.
+	if st.Cap != "" && anomaly.SeverityRank(as.Severity) > anomaly.SeverityRank(st.Cap) {
+		as.Severity = st.Cap
+	} else {
+		st.Cap = ""
+	}
 
 	// Independence for confirmation.
 	if g.Side == SideObserver {

@@ -137,6 +137,16 @@ type Assessment struct {
 	anomaly.Independence
 	SingleNode uuid.UUID // set for PatternSingleNode
 	SingleASN  uint32    // set for PatternSingleASN and PatternSingleNode
+
+	// The fields below are filled for ModeFailures only. DominantASN is the
+	// network with the most failures among the reliable affected nodes.
+	// RestTotal and RestOK count the measurements of all observing nodes
+	// outside it. OutsideStrong says that a reliable node outside it fails
+	// clearly on its own.
+	DominantASN   uint32
+	RestTotal     uint64
+	RestOK        uint64
+	OutsideStrong bool
 }
 
 // reliable reports whether a node counts as a full perspective: trusted, not
@@ -163,7 +173,47 @@ func reliable(n NodeObs, info NodeInfo, known bool, cfg Config, now time.Time) b
 // affected targets of an observer-side scope. baseLoss is the baseline packet
 // loss of the series in percent and only used by ModeLoss.
 func AssessIndependence(p Perspective, world *World, mode Mode, baseLoss float64, exclude map[uuid.UUID]bool, cfg Config, now time.Time) Assessment {
+	return assessIndependence(p, world, mode, baseLoss, exclude, cfg, now, 0)
+}
+
+// BeyondDominant checks that a failure pattern over several networks holds
+// without its most affected network. Two failures out of five from one node
+// are everyday noise, and such a node must not turn the outage of one network
+// into a problem of the target. The pattern holds when a reliable node outside
+// the dominant network fails clearly on its own (node_strong_min_failures,
+// node_strong_fail_rate), or when all nodes outside it together are below
+// bound by the Wilson rule of the series. Otherwise the assessment is redone
+// with the dominant network as the only affected one.
+func BeyondDominant(a Assessment, p Perspective, world *World, bound float64, exclude map[uuid.UUID]bool, cfg Config, now time.Time) Assessment {
+	if a.ASNsAffected < 2 || a.OutsideStrong || a.DominantASN == 0 {
+		return a
+	}
+	if a.RestTotal > 0 && finite(bound) {
+		if _, hi := stats.Wilson(a.RestOK, a.RestTotal, cfg.WilsonZ); hi < bound {
+			return a
+		}
+	}
+	return assessIndependence(p, world, ModeFailures, math.NaN(), exclude, cfg, now, a.DominantASN)
+}
+
+// signalBound is the success rate the series had to fall below to fire.
+func signalBound(sig *Signal) float64 {
+	if b, ok := sig.Thresholds["bound"]; ok {
+		return b
+	}
+	return 0.5
+}
+
+// assessIndependence is AssessIndependence with an optional restriction: when
+// only is not zero, nodes outside that network observe but cannot be affected.
+func assessIndependence(p Perspective, world *World, mode Mode, baseLoss float64, exclude map[uuid.UUID]bool, cfg Config, now time.Time, only uint32) Assessment {
 	var a Assessment
+	type failing struct {
+		asn          uint32
+		fails, total uint64
+	}
+	var failingNodes []failing
+	obsTotal, obsOK := map[uint32]uint64{}, map[uint32]uint64{}
 	asnsObs, ccObs := map[uint32]bool{}, map[string]bool{}
 	asnsAff, ccAff := map[uint32]bool{}, map[string]bool{}
 	prefixes := map[string]uuid.UUID{}
@@ -184,11 +234,13 @@ func AssessIndependence(p Perspective, world *World, mode Mode, baseLoss float64
 		}
 		observing := total > 0
 		affected := false
+		fails := total - min(ok, total)
 		switch mode {
 		case ModeFailures:
-			fails := total - min(ok, total)
 			affected = fails > 0 && float64(fails)/float64(total) >= cfg.NodeAffectedFailRate &&
 				(fails >= uint64(cfg.NodeMinFailures) || fails == total)
+			obsTotal[asn] += total
+			obsOK[asn] += min(ok, total)
 		case ModeLatency:
 			observing = n.LatencyCount > 0
 			if observing && finite(n.RefLatency) && n.RefLatency > 0 {
@@ -203,6 +255,9 @@ func AssessIndependence(p Perspective, world *World, mode Mode, baseLoss float64
 		}
 		if !observing {
 			continue
+		}
+		if only != 0 && asn != only {
+			affected = false
 		}
 		w := 1.0
 		if !rel {
@@ -230,6 +285,29 @@ func AssessIndependence(p Perspective, world *World, mode Mode, baseLoss float64
 		}
 		asnsAff[asn] = true
 		ccAff[cc] = true
+		if mode == ModeFailures {
+			failingNodes = append(failingNodes, failing{asn, fails, total})
+		}
+	}
+	failsByASN := map[uint32]uint64{}
+	for _, n := range failingNodes {
+		failsByASN[n.asn] += n.fails
+	}
+	for asn, n := range failsByASN {
+		if best := failsByASN[a.DominantASN]; a.DominantASN == 0 || n > best || (n == best && asn < a.DominantASN) {
+			a.DominantASN = asn
+		}
+	}
+	for asn, n := range obsTotal {
+		if asn != a.DominantASN {
+			a.RestTotal += n
+			a.RestOK += obsOK[asn]
+		}
+	}
+	for _, n := range failingNodes {
+		if n.asn != a.DominantASN && n.fails >= uint64(cfg.NodeStrongMinFailures) && float64(n.fails)/float64(n.total) >= cfg.NodeStrongFailRate {
+			a.OutsideStrong = true
+		}
 	}
 	a.ASNsObserving, a.CountriesObserving = len(asnsObs), len(ccObs)
 	a.ASNsAffected, a.CountriesAffected = len(asnsAff), len(ccAff)
@@ -393,10 +471,24 @@ func Progress(prev *anomaly.Details, sig Signal, p Perspective, ind anomaly.Inde
 		if !onsetHint.IsZero() {
 			onset = onsetHint
 		} else if failures {
+			// The onset is the bad minute from which the failures exceed half
+			// the failure share of the worst minute by the largest total
+			// (a backward CUSUM). A stray bad minute before the real start does
+			// not pull the onset forward, a good minute inside the run does
+			// not cut it short.
+			var worst float64
 			for _, m := range p.Minutes {
-				if bad(m) {
-					onset = m.At
-					break
+				if m.Total > 0 {
+					worst = math.Max(worst, float64(m.Failed)/float64(m.Total))
+				}
+			}
+			ref := math.Max(thr, worst/2)
+			best, sum := 0.0, 0.0
+			for i := len(p.Minutes) - 1; i >= 0; i-- {
+				m := p.Minutes[i]
+				sum += float64(m.Failed) - ref*float64(m.Total)
+				if bad(m) && sum >= best {
+					best, onset = sum, m.At
 				}
 			}
 		}
@@ -422,15 +514,17 @@ func Progress(prev *anomaly.Details, sig Signal, p Perspective, ind anomaly.Inde
 	if prev != nil && prev.Cumulative != nil {
 		cum = *prev.Cumulative
 	}
+	// The counts cover onset to lastBad, each minute once. Good minutes after
+	// the last bad one are not part of the problem unless it comes back.
 	for _, m := range p.Minutes {
-		if m.At.Before(cum.Through) || m.At.Before(onset) {
+		if m.At.Before(cum.Through) || m.At.Before(onset) || !m.At.Before(lastBad) {
 			continue
 		}
 		cum.Total += m.Total
 		cum.Failed += m.Failed
 	}
-	if windowEnd.After(cum.Through) {
-		cum.Through = windowEnd
+	if lastBad.After(cum.Through) {
+		cum.Through = lastBad
 	}
 
 	cur := anomaly.Peak{At: windowEnd, Total: sig.Obs.Total, Failed: sig.Obs.Failed,

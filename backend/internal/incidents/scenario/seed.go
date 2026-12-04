@@ -169,8 +169,8 @@ func (w *World) SetNodeStatus(ctx context.Context, pool *pgxpool.Pool, ids []uui
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := pool.Exec(ctx, `UPDATE nodes SET status = $1, status_changed_at = $2, updated_at = $2,
-			online_since = CASE WHEN $1 = 'online' THEN $2 ELSE NULL END
+	_, err := pool.Exec(ctx, `UPDATE nodes SET status = $1::text, status_changed_at = $2::timestamptz, updated_at = $2::timestamptz,
+			online_since = CASE WHEN $1::text = 'online' THEN $2::timestamptz ELSE NULL END
 		WHERE id = ANY($3)`, status, at.UTC(), ids)
 	if err != nil {
 		return fmt.Errorf("scenario: set node status: %w", err)

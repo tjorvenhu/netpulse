@@ -245,6 +245,9 @@ func EvaluateDivergence(bad, good Evaluation, cfg Config) Signal {
 	sig.Effect = clamp01(pGood - pBad)
 	sig.Rule = "ip_family_divergence"
 	sig.Thresholds = map[string]float64{"divergence_min_diff": cfg.DivergenceMinDiff, "divergence_z": cfg.DivergenceZ}
+	if b, ok := bad.Availability.Thresholds["bound"]; ok {
+		sig.Thresholds["bound"] = b
+	}
 	sig.Base = bad.Availability.Base
 	sig.Explanation = fmt.Sprintf("IPv%d success rate %s (%d measurements) against IPv%d success rate %s (%d measurements): two-proportion z %.1f. Required: difference at least %s, z at least %.1f, and the IPv%d series below its own baseline.",
 		bad.Key.IPVersion, pct(pBad), bad.Window.Total, good.Key.IPVersion, pct(pGood), good.Window.Total, z, pct(cfg.DivergenceMinDiff), cfg.DivergenceZ, bad.Key.IPVersion)

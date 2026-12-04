@@ -129,7 +129,7 @@ func (e *Engine) querySeries(ctx context.Context, from, recent, to time.Time, cf
 		w := WindowStats{Total: n, OK: okc, RecentTotal: rn, RecentOK: rok, LatencyN: ln, Nodes: nodes,
 			P50: q32(q, 0), P95: q32(q, 2), RecentP50: q32(rq, 0), RecentP95: q32(rq, 2), Loss: math.NaN()}
 		if loss != nil {
-			w.Loss = *loss
+			w.Loss = partialLoss(*loss, n, okc)
 		}
 		if len(errKeys) > 0 {
 			w.Errors = make(map[string]uint64, len(errKeys))
@@ -142,6 +142,19 @@ func (e *Engine) querySeries(ctx context.Context, from, recent, to time.Time, cf
 		samples = append(samples, SeriesSample{Key: key, Window: w})
 	}
 	return samples, truncated, rows.Err()
+}
+
+// partialLoss is the packet loss beyond outright failures. The rollups average
+// loss_pct over all pings, and a failed ping counts as 100 % loss there, so
+// the mean would repeat the availability signal. Subtracting the failed share
+// leaves the loss of the pings that got an answer. Where failed pings carry
+// no loss value the result is a little too low, never too high.
+func partialLoss(lossAvg float64, total, ok uint64) float64 {
+	if total == 0 || !finite(lossAvg) {
+		return math.NaN()
+	}
+	failed := total - min(ok, total)
+	return math.Max(0, lossAvg-100*float64(failed)/float64(total))
 }
 
 // queryHistory streams the history buckets of one rollup table, ordered by
@@ -188,7 +201,7 @@ func (e *Engine) queryHistory(ctx context.Context, table string, cross bool, fro
 		}
 		r := HistoryRow{Key: key, Bucket: bucket.UTC(), Total: n, OK: okc, P50: q32(q, 0), P95: q32(q, 2), Loss: math.NaN()}
 		if loss != nil {
-			r.Loss = *loss
+			r.Loss = partialLoss(*loss, n, okc)
 		}
 		fn(r)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/intelligence/anomaly"
+	"github.com/tjorvenhu/netpulse/backend/internal/stats"
 )
 
 // Candidate is an anomaly the current pass wants to exist.
@@ -30,6 +31,10 @@ type Candidate struct {
 	sig       *Signal
 	persp     Perspective
 	onsetHint time.Time
+	// redirected: derived from a target series whose pattern pointed at one
+	// network. The series of that network and target replaces it when it
+	// fired itself.
+	redirected bool
 }
 
 type targetType struct {
@@ -56,7 +61,8 @@ func (ps *passState) add(c *Candidate) {
 	if c.Details.ScopeLabel == "" {
 		c.Details.ScopeLabel = ps.world.Label(c.ScopeType, c.ScopeID)
 	}
-	if old := ps.cands[c.Fingerprint]; old != nil && anomaly.SeverityRank(old.Severity) >= anomaly.SeverityRank(c.Severity) {
+	if old := ps.cands[c.Fingerprint]; old != nil && anomaly.SeverityRank(old.Severity) >= anomaly.SeverityRank(c.Severity) &&
+		(!old.redirected || c.redirected) {
 		return
 	}
 	ps.cands[c.Fingerprint] = c
@@ -289,14 +295,41 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 		}
 		c.Details.Explanation = fmt.Sprintf("Only this node (or nodes behind the same /24) saw the problem for %d series. One node cannot blame a target, so the signal is recorded for the node.", len(ind.AffectedTargets))
 	}
-	redirectASN := func(f firing, a Assessment, p Perspective) {
+	redirectASN := func(f firing, a Assessment) {
 		k := f.sig.Key
 		dim := anomaly.Dimension{Type: k.Type, TargetID: k.TargetID.String()}
+		if k.Kind == KindTargetIPV {
+			dim.IPVersion = int(k.IPVersion)
+		}
 		asn := a.SingleASN
 		if asn == 0 && len(a.AffectedASNs) > 0 {
 			asn = a.AffectedASNs[0]
 		}
-		ps.add(seriesCandidate(f.sig, anomaly.ScopeASN, fmt.Sprint(asn), dim, anomaly.SeverityInformational, a, p))
+		// The anomaly of the network carries the numbers of the network, not
+		// those of the whole target series.
+		p := BuildPerspective(byTarget[k.TargetID], func(r *PerspectiveRow) bool {
+			return r.Type == k.Type && r.ASN == asn && (k.Kind != KindTargetIPV || r.IPVersion == k.IPVersion)
+		})
+		ar := AssessIndependence(p, ps.world, ModeFailures, math.NaN(), nil, cfg, ps.now)
+		var total, ok uint64
+		for _, n := range p.Nodes {
+			total += n.Total
+			ok += min(n.OK, n.Total)
+		}
+		sig := *f.sig
+		sig.Rule = "single_network_pattern"
+		sig.Obs = anomaly.Observed{WindowSec: sig.Obs.WindowSec, Total: total, Failed: total - ok}
+		if total > 0 {
+			sr := rate(ok, total)
+			lo, hi := stats.Wilson(ok, total, cfg.WilsonZ)
+			sig.Observed = sr
+			sig.Obs.SuccessRate, sig.Obs.SuccessLow, sig.Obs.SuccessHigh = ptr(sr), ptr(lo), ptr(hi)
+		}
+		sig.Explanation = fmt.Sprintf("Only nodes in AS%d saw the failures: %d of %d measurements failed there in the last %d s, the other networks stayed within bounds. One network cannot blame a target, so the signal is recorded for the network.",
+			asn, total-ok, total, sig.Obs.WindowSec)
+		c := seriesCandidate(&sig, anomaly.ScopeASN, fmt.Sprint(asn), dim, anomaly.SeverityInformational, ar, p)
+		c.redirected = true
+		ps.add(c)
 	}
 
 	// Target level first: it decides which targets fail everywhere.
@@ -315,6 +348,9 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 			}
 		}
 		a := AssessIndependence(p, ps.world, f.mode, f.ev.Baseline.Loss.Location, nil, cfg, ps.now)
+		if f.mode == ModeFailures {
+			a = BeyondDominant(a, p, ps.world, signalBound(f.sig), nil, cfg, ps.now)
+		}
 		d := DecideTarget(*f.sig, a, cfg)
 		switch {
 		case d.Emit:
@@ -333,7 +369,7 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 			ps.suppress("single_node", fp)
 		case d.Redirect == anomaly.ScopeASN:
 			if f.mode == ModeFailures {
-				redirectASN(f, a, p)
+				redirectASN(f, a)
 			}
 			ps.suppress("single_asn", fp)
 		default:
@@ -364,8 +400,10 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 			p = BuildPerspective(rows, func(r *PerspectiveRow) bool { return r.Country == k.Country })
 		}
 		a := AssessIndependence(p, ps.world, ModeFailures, math.NaN(), failingTargets, cfg, ps.now)
+		if k.Kind == KindCountry || k.Kind == KindTargetCountry {
+			a = BeyondDominant(a, p, ps.world, signalBound(f.sig), failingTargets, cfg, ps.now)
+		}
 		d := DecideObserver(*f.sig, a, cfg)
-		fmt.Printf("DEBUG %s %s win=%+v dec=%+v\n", ps.now.Format("15:04"), k, f.ev.Window, d)
 		switch {
 		case d.Emit:
 			st, id, dim := k.Scope()
@@ -374,7 +412,7 @@ func (e *Engine) evaluate(ctx context.Context, ps *passState, samples []SeriesSa
 			redirectNode(f, a)
 			ps.suppress("single_node", fp)
 		case d.Redirect == anomaly.ScopeASN:
-			redirectASN(f, a, p)
+			redirectASN(f, a)
 			ps.suppress("single_asn", fp)
 		default:
 			ps.suppress(d.Suppressed, fp)

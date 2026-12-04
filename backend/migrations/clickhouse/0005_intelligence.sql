@@ -13,6 +13,10 @@
 -- visible as a weak observer. total and ok count rows with quality >= 50 only
 -- and therefore add up to the numbers in agg_1m. Diagnostic jobs (job_id set)
 -- are left out because they are aimed at the affected area on purpose.
+--
+-- loss_sum and loss_count cover successful pings only. A failed ping is an
+-- availability failure and is counted in total minus ok. Its 100 % loss would
+-- otherwise make every failing node look like a node with packet loss.
 
 CREATE TABLE IF NOT EXISTS agg_perspective_1m
 (
@@ -47,8 +51,8 @@ SELECT
     countIf(quality < 50 AND success = 1) AS lq_ok,
     sumIf(toFloat64(assumeNotNull(latency_ms)), quality >= 50 AND isNotNull(latency_ms)) AS latency_sum,
     countIf(quality >= 50 AND isNotNull(latency_ms)) AS latency_count,
-    sumIf(toFloat64(assumeNotNull(loss_pct)), quality >= 50 AND isNotNull(loss_pct)) AS loss_sum,
-    countIf(quality >= 50 AND isNotNull(loss_pct)) AS loss_count
+    sumIf(toFloat64(assumeNotNull(loss_pct)), quality >= 50 AND success = 1 AND isNotNull(loss_pct)) AS loss_sum,
+    countIf(quality >= 50 AND success = 1 AND isNotNull(loss_pct)) AS loss_count
 FROM measurements
 WHERE job_id = toUUID('00000000-0000-0000-0000-000000000000')
 GROUP BY bucket, target_id, type, ip_version, node_id, node_country, node_asn;

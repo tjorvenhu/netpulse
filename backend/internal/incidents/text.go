@@ -877,8 +877,12 @@ func Explanation(g Group, a Assessment, s State, wc WorldContext, cfg Config) []
 	if st.Fixed {
 		out = append(out, fmt.Sprintf("Severity %s: fixed rule for platform incidents.", a.Severity))
 	} else {
-		out = append(out, fmt.Sprintf("Severity %s: score %.2f = %.2f (impact) * (0.4 + 0.6*%.2f breadth) * %.2f (priority). Thresholds: critical %.2f, major %.2f, moderate %.2f, minor %.2f.",
-			a.Severity, st.Score, st.Impact, st.Breadth, st.Priority, cfg.SeverityCritical, cfg.SeverityMajor, cfg.SeverityModerate, cfg.SeverityMinor))
+		line := fmt.Sprintf("Severity %s: score %.2f = %.2f (impact) * (0.4 + 0.6*%.2f breadth) * %.2f (priority). Thresholds: critical %.2f, major %.2f, moderate %.2f, minor %.2f.",
+			a.Severity, st.Score, st.Impact, st.Breadth, st.Priority, cfg.SeverityCritical, cfg.SeverityMajor, cfg.SeverityModerate, cfg.SeverityMinor)
+		if st.Cap != "" {
+			line += fmt.Sprintf(" Capped at %s because only latency is affected.", st.Cap)
+		}
+		out = append(out, line)
 	}
 	return out
 }

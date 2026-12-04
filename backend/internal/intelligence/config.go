@@ -44,12 +44,14 @@ type Config struct {
 	DivergenceMinDiff float64
 	DivergenceZ       float64
 
-	NodeAffectedFailRate float64
-	NodeMinFailures      int
-	NodeFailRate         float64
-	NodeFailZ            float64
-	NodeMinSamples       int
-	NodeMinTargets       int
+	NodeAffectedFailRate  float64
+	NodeMinFailures       int
+	NodeStrongMinFailures int
+	NodeStrongFailRate    float64
+	NodeFailRate          float64
+	NodeFailZ             float64
+	NodeMinSamples        int
+	NodeMinTargets        int
 
 	MinASNsTarget  int
 	LowTrustWeight float64
@@ -124,6 +126,8 @@ func (c *Config) set() *settings.Set {
 	s.Float("divergence_z", &c.DivergenceZ, 3, "z of the two-proportion test between IPv4 and IPv6")
 	s.Float("node_affected_fail_rate", &c.NodeAffectedFailRate, 0.3, "failure rate from which a node counts as affected")
 	s.Int("node_min_failures", &c.NodeMinFailures, 2, "failures a node needs to count as affected, unless all its measurements failed")
+	s.Int("node_strong_min_failures", &c.NodeStrongMinFailures, 3, "failures from which a node outside the most affected network proves a second network on its own")
+	s.Float("node_strong_fail_rate", &c.NodeStrongFailRate, 0.5, "failure rate such a node needs as well")
 	s.Float("node_fail_rate", &c.NodeFailRate, 0.5, "failure rate over all targets from which a node raises node_failure")
 	s.Float("node_fail_z", &c.NodeFailZ, 4, "z of the two-proportion test of a node against all other nodes")
 	s.Int("node_min_samples", &c.NodeMinSamples, 10, "measurements a node needs in the window for node_failure")
