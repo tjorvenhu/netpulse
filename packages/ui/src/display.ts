@@ -70,3 +70,5 @@ export {
 } from './components/Distinction/Distinction';
 export { ScoreBreakdown, type ScoreBreakdownProps } from './components/ScoreBreakdown/ScoreBreakdown';
 export { UiProvider, type UiProviderProps } from './components/Provider/UiProvider';
+export { AwardList, useAchievementName, type AwardListProps } from './components/Distinction/AwardList';
+export { SignInForm, type SignInFormProps } from './components/SignIn/SignInForm';

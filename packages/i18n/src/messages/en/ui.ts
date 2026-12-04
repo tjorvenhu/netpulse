@@ -82,6 +82,17 @@ export const ui = {
     locked: 'Not earned yet',
     empty: 'No distinctions yet',
   },
+  signIn: {
+    email: 'Email',
+    password: 'Password',
+    submit: 'Sign in',
+    failed: 'Email or password is not correct.',
+    code: 'Code from your authenticator app',
+    codeHint: 'Six digits.',
+    verify: 'Verify',
+    codeFailed: 'The code is not correct.',
+    back: 'Use another account',
+  },
   score: {
     total: 'Contribution score',
     of: 'of {max}',

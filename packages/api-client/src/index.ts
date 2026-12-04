@@ -21,6 +21,8 @@ export {
 } from './config';
 export {
   DEMO_ADMIN_COOKIE,
+  DEMO_LOGIN_EMAIL,
+  DEMO_LOGIN_PASSWORD,
   DEMO_MFA_CODE,
   DEMO_WEB_COOKIE,
   type DemoOptions,

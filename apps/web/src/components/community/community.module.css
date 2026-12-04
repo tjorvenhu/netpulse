@@ -1,0 +1,178 @@
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--np-space-5) var(--np-space-8);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--np-space-10);
+  align-items: start;
+}
+
+.quiet {
+  color: var(--np-text-3);
+  font-size: var(--np-text-sm);
+}
+
+.place {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--np-space-1) var(--np-space-3);
+  min-width: 0;
+}
+
+.placeDetail {
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+}
+
+/* Needs: level, place and reason, numbers. One line per need, hairlines between. */
+
+.needs,
+.feed,
+.recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--np-space-4);
+  min-height: 52px;
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+}
+
+.needs li:last-child,
+.feed li:last-child,
+.recent li:last-child {
+  border-bottom: 0;
+}
+
+.needMain {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.needReason {
+  font-size: var(--np-text-xs);
+  color: var(--np-text-3);
+}
+
+.needNumbers {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-size: var(--np-text-sm);
+  white-space: nowrap;
+}
+
+.feed li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--np-space-4);
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+}
+
+.feedTime {
+  flex: none;
+  color: var(--np-text-3);
+  font-size: var(--np-text-xs);
+}
+
+.recent li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--np-space-4);
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-sm);
+}
+
+/* Contributor profile and dashboard. */
+
+.profileHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-5);
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.bio {
+  max-width: 68ch;
+  line-height: var(--np-leading-normal);
+  color: var(--np-text-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--np-space-2) var(--np-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--np-text-sm);
+}
+
+.board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--np-space-3) var(--np-space-5);
+}
+
+.basis {
+  max-width: 76ch;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-2);
+}
+
+.signIn {
+  display: grid;
+  gap: var(--np-space-4);
+  max-width: 380px;
+}
+
+.mapSlot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  height: min(52vh, 520px);
+  background: var(--np-globe-space);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-md);
+  color: var(--np-text-2);
+  font-size: var(--np-text-sm);
+  text-align: center;
+  padding: var(--np-space-6);
+}
+
+@media (max-width: 1199.98px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .needs li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .needs li > :first-child {
+    grid-column: 1 / -1;
+  }
+}

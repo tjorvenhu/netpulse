@@ -84,6 +84,17 @@ export const ui: Shape<typeof en> = {
     locked: 'Noch nicht erreicht',
     empty: 'Noch keine Auszeichnungen',
   },
+  signIn: {
+    email: 'E-Mail',
+    password: 'Passwort',
+    submit: 'Anmelden',
+    failed: 'E-Mail oder Passwort stimmt nicht.',
+    code: 'Code aus Ihrer Authenticator-App',
+    codeHint: 'Sechs Ziffern.',
+    verify: 'Bestätigen',
+    codeFailed: 'Der Code stimmt nicht.',
+    back: 'Anderes Konto verwenden',
+  },
   score: {
     total: 'Beitragswert',
     of: 'von {max}',
