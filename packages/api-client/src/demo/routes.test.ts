@@ -144,6 +144,7 @@ async function walk(client: Client): Promise<void> {
   await adm.registrations();
   await adm.regions({ level: 'country' });
   await adm.networks();
+  await adm.nodeCommands(nodeId);
   await adm.assignments({ node: nodeId });
   await adm.jobs.list();
   const campaigns = await adm.campaigns.list();

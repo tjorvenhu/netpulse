@@ -370,8 +370,9 @@ describe('records and documents', () => {
     expect(anchors?.members).toBe(listed.page?.total);
     expect(listed.page?.total).toBe((await client.admin.overview()).data.nodes.anchors);
 
-    const registrations = await client.admin.records('registrations', { limit: 200 });
-    expect(registrations.data.every((row) => row.status === 'pending')).toBe(true);
+    const registrations = (await client.admin.registrations({ limit: 200 })).data.nodes;
+    const pending = new Set((await client.admin.nodes.list({ status: 'pending', limit: 200 })).data.map((node) => node.id));
+    expect(registrations.every((row) => pending.has(row.id))).toBe(true);
 
     const overview = (await client.admin.overview()).data;
     const storage = (await client.admin.document('storage')).data;

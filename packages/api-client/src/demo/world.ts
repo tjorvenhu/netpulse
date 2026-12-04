@@ -730,15 +730,25 @@ function buildTarget(
     max_nodes: spec.anycast ? 500 : rng.pick([100, 200, 300]),
     min_nodes: spec.category === 'isp' ? 5 : 20,
     status,
+    // One of the approval bases of the API. The note says what the basis rests on.
     approval_basis:
       status === 'pending_review'
         ? ''
         : spec.category === 'anchor'
-          ? 'Operated by the platform.'
+          ? 'own_infrastructure'
           : spec.category === 'isp'
-            ? 'Consent of the operator is on file.'
-            : 'Public infrastructure that is operated for general use.',
-    approval_note: status === 'rejected' ? 'The operator asked for at most 1 request per hour, below the minimum of a plan.' : '',
+            ? 'explicit_permission'
+            : 'public_service',
+    approval_note:
+      status === 'rejected'
+        ? 'The operator asked for at most 1 request per hour, below the minimum of a plan.'
+        : status === 'pending_review'
+          ? ''
+          : spec.category === 'anchor'
+            ? 'Operated by the platform.'
+            : spec.category === 'isp'
+              ? 'Consent of the operator is on file.'
+              : 'Public infrastructure that is operated for general use.',
     source,
     source_url: source?.url ?? '',
     enabled,
