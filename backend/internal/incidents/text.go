@@ -854,7 +854,11 @@ func observations(g Group, wc WorldContext) ([]string, []*ltext) {
 	for i, a := range ordered {
 		if i >= maxObservations {
 			n := len(ordered) - maxObservations
-			add(fmt.Sprintf("%s are linked as evidence.", plural(n, "further anomaly", "further anomalies")),
+			verb := "are"
+			if n == 1 {
+				verb = "is"
+			}
+			add(fmt.Sprintf("%s %s linked as evidence.", plural(n, "further anomaly", "further anomalies"), verb),
 				loctext.New("incident.observation.further", loctext.P{"count": n}))
 			break
 		}
