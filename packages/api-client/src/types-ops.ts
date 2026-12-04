@@ -21,6 +21,7 @@ export type {
   CampaignLive,
   DiscoveryRun,
   DiscoverySource,
+  DiscoverySourceUpdate,
   DiscoverySyncStarted,
   EmergencyResume,
   EmergencyStop,

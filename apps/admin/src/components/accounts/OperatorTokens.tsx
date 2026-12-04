@@ -3,7 +3,12 @@
 import { Ban, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import type { CreatedOperatorToken, Envelope, OperatorToken } from '@netpulse/api-client';
+import type {
+  CreatedOperatorToken,
+  Envelope,
+  OperatorToken,
+  OperatorTokenScope,
+} from '@netpulse/api-client';
 import { useApiClient, useQuery } from '@netpulse/api-client/react';
 import {
   Banner,
@@ -13,6 +18,7 @@ import {
   Dialog,
   IconButton,
   Input,
+  RadioGroup,
   Section,
   Select,
   TimeAgo,
@@ -20,13 +26,14 @@ import {
   type DataTableColumn,
 } from '@netpulse/ui';
 
+import { useSession } from '@/components/shell/session';
 import { FormDialog } from '@/components/work/FormDialog';
 import { useAction } from '@/components/work/useAction';
 import workStyles from '@/components/work/work.module.css';
 import { useT } from '@/i18n/client';
 
 import styles from './accounts.module.css';
-import { mcpCommand, tokenState } from './mcpTokens';
+import { mcpCommand, tokenState, writeScopeBlock } from './mcpTokens';
 import { Mark } from './parts';
 
 /** Length limit of a token name on the server. */
@@ -42,8 +49,9 @@ export interface OperatorTokensProps {
 }
 
 /**
- * Access tokens of the signed-in operator for the read-only MCP endpoint: list, create (the
- * token is shown once, with the command for Claude Code) and revoke.
+ * Access tokens of the signed-in operator for the MCP endpoint: list, create (read only by
+ * default, or read and change; the token is shown once, with the command for Claude Code) and
+ * revoke.
  */
 export function OperatorTokens({ adminUrl, initial }: OperatorTokensProps) {
   const t = useT();
@@ -88,6 +96,18 @@ export function OperatorTokens({ adminUrl, initial }: OperatorTokensProps) {
         cell: (row) => `npo_${row.prefix}_`,
         mono: true,
         width: 150,
+      },
+      {
+        id: 'scope',
+        header: t('security.tokens.columns.scope'),
+        accessor: (row) => row.scope,
+        cell: (row) => (
+          <Mark
+            kind={row.scope === 'write' ? 'warn' : 'info'}
+            label={t(`security.tokens.scope.${row.scope}`)}
+          />
+        ),
+        width: 160,
       },
       {
         id: 'created_at',
@@ -201,16 +221,21 @@ function CreateTokenDialog({ isOpen, onOpenChange, onCreated }: CreateTokenDialo
   const toast = useToast();
   const [name, setName] = useState('');
   const [days, setDays] = useState<Days>(DEFAULT_DAYS);
+  const [scope, setScope] = useState<OperatorTokenScope>('read');
+  const session = useSession();
+  const blocked = writeScopeBlock(session);
   const trimmed = name.trim();
 
   const submit = async () => {
     const created = await api.admin.operatorTokens.create({
       name: trimmed,
       expires_in_days: Number(days),
+      scope,
     });
     toast.ok(t('security.tokens.created'));
     setName('');
     setDays(DEFAULT_DAYS);
+    setScope('read');
     onCreated(created.data);
   };
 
@@ -247,6 +272,33 @@ function CreateTokenDialog({ isOpen, onOpenChange, onCreated }: CreateTokenDialo
             isRequired
             errorMessage={errors.expires_in_days}
           />
+          <RadioGroup<OperatorTokenScope>
+            label={t('security.tokens.scopeLabel')}
+            options={[
+              {
+                id: 'read',
+                label: t('security.tokens.scope.read'),
+                description: t('security.tokens.scopeReadHint'),
+              },
+              {
+                id: 'write',
+                label: t('security.tokens.scope.write'),
+                description:
+                  blocked === 'role'
+                    ? t('security.tokens.scopeWriteDenied')
+                    : blocked === 'mfa'
+                      ? t('security.tokens.scopeWriteNoMfa')
+                      : t('security.tokens.scopeWriteHint'),
+                disabled: blocked !== null,
+              },
+            ]}
+            value={scope}
+            onChange={setScope}
+            errorMessage={errors.scope}
+          />
+          {scope === 'write' ? (
+            <Banner tone="warn">{t('security.tokens.writeWarning')}</Banner>
+          ) : null}
         </>
       )}
     </FormDialog>

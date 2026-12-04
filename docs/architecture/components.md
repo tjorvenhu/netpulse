@@ -160,7 +160,7 @@ stores its reasons. Details: `scheduler.md`.
 | Role | `discovery` |
 | Owns | `external_sources`, `source_sync_runs`, `external_status_events` |
 | Writes elsewhere | new rows in `infrastructure_entities`, `autonomous_systems`, `providers`, and `targets` with `status = 'pending_review'` |
-| HTTP (admin) | `/discovery/sources`, `/discovery/sources/{id}/sync`, `/discovery/runs`, `/external-status` |
+| HTTP (admin) | `/discovery/sources`, `/discovery/sources/{id}` (PATCH, on or off), `/discovery/sources/{id}/sync`, `/discovery/runs`, `/external-status` |
 
 Connectors read public registries and propose entities and targets. A discovered target is never
 measured before a reviewer approved it, except for sources whose rows carry a documented approval

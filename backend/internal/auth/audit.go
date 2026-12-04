@@ -142,12 +142,28 @@ func WriteAudit(ctx context.Context, q Querier, e AuditEntry) error {
 	return nil
 }
 
+// AuditDetailAccessToken is the key of the details under which AuditRequest
+// names the operator access token a change was made with. (A key containing
+// "token" would be redacted.)
+const AuditDetailAccessToken = "via_mcp_access"
+
 // AuditRequest writes an audit row whose actor and IP come from the request:
-// the signed-in user, or the API key, or "system" for anonymous requests.
+// the signed-in user, or the API key, or "system" for anonymous requests. A
+// change made with an operator access token (MCP) keeps the user as actor,
+// names the token in the label and adds its ID, name and prefix to the
+// details (AuditDetailAccessToken).
 func AuditRequest(ctx context.Context, q Querier, r *http.Request, action, entityType, entityID string, details map[string]any) error {
 	e := AuditEntry{Action: action, EntityType: entityType, EntityID: entityID, IP: httpx.ClientIP(r), Details: details}
 	if id, ok := IdentityFrom(r.Context()); ok {
 		e.ActorType, e.ActorID, e.ActorLabel = ActorUser, &id.UserID, id.Email
+		if id.IsToken() {
+			e.ActorLabel = fmt.Sprintf("%s via access token %s (npo_%s)", id.Email, id.TokenName, id.TokenPrefix)
+			e.Details = make(map[string]any, len(details)+1)
+			for k, v := range details {
+				e.Details[k] = v
+			}
+			e.Details[AuditDetailAccessToken] = map[string]any{"id": id.TokenID.String(), "name": id.TokenName, "prefix": id.TokenPrefix}
+		}
 	} else if k, ok := APIKeyFrom(r.Context()); ok {
 		e.ActorType, e.ActorID, e.ActorLabel = ActorAPIKey, &k.ID, k.Prefix
 	}

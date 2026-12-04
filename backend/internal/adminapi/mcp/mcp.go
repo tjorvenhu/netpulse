@@ -1,23 +1,29 @@
-// Package mcp serves a read-only Model Context Protocol endpoint for AI
-// assistants (POST /api/admin/v1/mcp) and the routes with which a signed-in
-// operator manages the access tokens for it (/operator-tokens).
+// Package mcp serves a Model Context Protocol endpoint for AI assistants
+// (POST /api/admin/v1/mcp) and the routes with which a signed-in operator
+// manages the access tokens for it (/operator-tokens).
 //
 // Transport: MCP "Streamable HTTP" without sessions. Every POST carries one
 // JSON-RPC 2.0 message or a batch and gets application/json back; there is no
 // server-initiated stream, so GET answers 405.
 //
 // Authentication: "Authorization: Bearer npo_..." (auth.AuthenticateOperatorToken).
-// The token acts with the read permissions of its account only. It is
-// accepted here and nowhere else: the admin router resolves sessions from the
-// cookie and ignores the header.
+// A token of scope read acts with the read permissions of its account only;
+// one of scope write also with the few write permissions its tools need,
+// where the account holds them. It is accepted here and nowhere else: the
+// admin router resolves sessions from the cookie and ignores the header.
 //
-// Data: every tool reads through the GET routes of the admin API, dispatched
-// in process with the read-only identity of the token, so permissions,
+// Data: every reading tool reads through the GET routes of the admin API,
+// dispatched in process with the identity of the token, so permissions,
 // filters and queries are exactly those of the operations center. Each tool
 // then keeps only the fields listed in docs/api/mcp.md, and a last pass masks
 // whatever still looks like an IP address, an email address, a URL or a
-// host:port in any string (redact.go). Nothing here writes, except the
-// last_used_at of the token.
+// host:port in any string (redact.go).
+//
+// Changes: the tools of writeToolset, listed and callable only with a token
+// of scope write, send the request of the matching button of the operations
+// center to the same admin route (writetools.go). The route checks the
+// permission, validates and writes the audit row, which names the token.
+// Their answers pass the same last pass.
 package mcp
 
 import (
@@ -38,9 +44,12 @@ const Path = core.Prefix + "/mcp"
 
 // Rate limits of the endpoint. Before the token is checked a request counts
 // for its client address, afterwards for its token.
+// RateWritesPerTokenPerMin counts the calls of tools that change something,
+// on top of the requests.
 const (
-	RatePerTokenPerMin = 120
-	RatePerAddrPerMin  = 300
+	RatePerTokenPerMin       = 120
+	RatePerAddrPerMin        = 300
+	RateWritesPerTokenPerMin = 30
 )
 
 // Server is the MCP endpoint and the token routes. Create it with New, then
@@ -60,7 +69,7 @@ func New(d core.Deps) *Server {
 	if d.Auth != nil {
 		s.limiter = d.Auth.Limiter()
 	}
-	s.tools = s.toolset()
+	s.tools = append(s.toolset(), s.writeToolset()...)
 	for _, t := range s.tools {
 		s.byName[t.Name] = t
 	}
@@ -161,6 +170,11 @@ func (s *Server) originAllowed(origin string) bool {
 type caller struct {
 	id  *auth.Identity
 	req *http.Request
+}
+
+// canWrite reports whether the caller holds a token of scope write.
+func (c *caller) canWrite() bool {
+	return c != nil && c.id != nil && c.id.CanWriteThroughToken()
 }
 
 func (s *Server) logger(ctx context.Context) *slog.Logger { return httpx.LoggerFrom(ctx) }

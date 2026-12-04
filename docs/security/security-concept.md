@@ -92,15 +92,41 @@ Format `Authorization: Bearer npo_<prefix>_<secret>`, separate from the API keys
 staff account (analyst and above, with its second factor presented) creates them for itself in
 the Operations Center (`/security`). The full token is shown once and stored as SHA-256
 (`operator_tokens.token_hash`). Every token expires, 1 to 90 days after creation (default 30), and
-can be revoked; at most 10 are active per account. A token acts with the read permissions
-(`*.read`) of its owner's role only (`auth.Identity.ReadOnly`) and is accepted only by
+can be revoked; at most 10 are active per account. A token is accepted only by
 `POST /api/admin/v1/mcp`: the rest of the admin API reads sessions from the cookie and ignores the
 header. It is refused for a disabled, deleted or leaving account, a role below analyst, a pending
 password change, and an account whose role requires a second factor that it does not have.
-Creating and revoking are audited (`operator_token.create`, `operator_token.revoke`). What the
-endpoint returns leaves the installation to an AI service: it withholds addresses, host names,
-exact locations, names and owners of nodes and personal data at the source and masks addresses,
-emails, URLs and `host:port` in every answer (`../api/mcp.md`).
+Creating and revoking are audited (`operator_token.create`, `operator_token.revoke`, with the
+scope). What the endpoint returns leaves the installation to an AI service: it withholds
+addresses, host names, exact locations, names and owners of nodes and personal data at the source
+and masks addresses, emails, URLs and `host:port` in every answer (`../api/mcp.md`).
+
+Every token has a scope (`operator_tokens.scope`, migration 0026), chosen at creation:
+
+- `read` (default, and every token from before scopes): the read permissions (`*.read`) of the
+  owner's role only (`auth.Identity.ReadOnly`). The tools that change something are not listed
+  and a call to one is answered like a call to a tool that does not exist.
+- `write`: the read permissions plus those of `auth.OperatorTokenWritePermissions`
+  (`discovery.sync`, `nodes.write`, `settings.write`, `targets.review`) that the owner's role
+  holds at the time of the request. Creating one needs a role that holds at least one of them and
+  an account with a second factor; a write token whose account loses its second factor is refused
+  (`mfa_required`), its read tokens go on working. The token reaches nothing but five fixed MCP
+  tools: switch a discovery source on or off, sync a source, approve or reject targets, approve
+  pending nodes, change one editable setting. Each tool sends the request of the matching button
+  to the same admin route in process, so the route's permission check, validation and audit apply
+  unchanged. `nodes.write` and `settings.write` are therefore held, but only the approval of
+  pending nodes and the editable settings are reachable: no revoke, quarantine, emergency stop,
+  retention, blocklist, accounts, roles, tokens, enrollment tokens, releases, updates or deletion.
+  Every change is audited with the user as actor; the label says `<email> via access token
+  <name> (npo_<prefix>)` and the details carry the token under `via_mcp_access` (ID, name,
+  prefix). Calls of these tools are limited to 30 per minute per token on top of the request
+  limit.
+
+The write scope is bounded on purpose: the decisions it covers are routine review work that an
+operator repeats many times (review queue, registrations, a source that fails, a scheduler
+interval), each is reversible in the Operations Center, and none of them removes data, grants
+access or stops the measurement network as a whole (the emergency stop is left out; switching
+the scheduler off with `scheduler.enabled` is an editable setting and is reversible).
 
 ### Roles and permissions
 
@@ -668,6 +694,7 @@ defaults.
 | Public API with key | 120 requests per minute | key | schema |
 | MCP endpoint (`POST /api/admin/v1/mcp`) | 120 requests per minute | operator access token | code (`mcp.RatePerTokenPerMin`) |
 | MCP endpoint, before the token is checked | 300 requests per minute | source address | code (`mcp.RatePerAddrPerMin`) |
+| MCP tools that change something (token of scope write) | 30 calls per minute, on top of the request limit | operator access token | code (`mcp.RateWritesPerTokenPerMin`) |
 | Public queries | 500 points per series, 20 series, 10 seconds, 1 GB | query | contract |
 | Server-sent event streams | 6 at the same time | source address | code (`sse.Options.MaxPerIP`) |
 | Login | 10 per minute per address, lockout after 8 failures in a row per account | address, account | code |

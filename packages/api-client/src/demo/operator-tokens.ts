@@ -3,11 +3,13 @@
  *
  * The demo has no MCP endpoint, so a token made here works nowhere. Its prefix starts with
  * "demo" and its secret says so in plain words, so nobody takes it for a real one. The list
- * starts with two tokens of the demo operator, one active and one revoked, and changes in
- * memory per world.
+ * starts with three tokens of the demo operator: an active read token, an active token that may
+ * change things and a revoked read token. It changes in memory per world. Like the server, the
+ * demo takes scope read (default) or write; the demo operator is an administrator with a second
+ * factor, so both are allowed.
  */
 
-import type { CreatedOperatorToken, OperatorToken } from '../types';
+import type { CreatedOperatorToken, OperatorToken, OperatorTokenScope } from '../types';
 import {
   bodyObject,
   conflict,
@@ -52,6 +54,17 @@ function stateOf(world: World): State {
           last_used_at: iso(world.dayStart - 3 * HOUR),
           expires_at: iso(world.dayStart + 24 * DAY),
           revoked_at: null,
+          scope: 'read',
+        },
+        {
+          id: rng.uuid(),
+          name: 'Review assistant (demo)',
+          prefix: 'demo0003',
+          created_at: iso(world.dayStart - 2 * DAY),
+          last_used_at: iso(world.dayStart - 5 * HOUR),
+          expires_at: iso(world.dayStart + 5 * DAY),
+          revoked_at: null,
+          scope: 'write',
         },
         {
           id: rng.uuid(),
@@ -61,9 +74,10 @@ function stateOf(world: World): State {
           last_used_at: iso(world.dayStart - 41 * DAY),
           expires_at: iso(world.dayStart + 40 * DAY),
           revoked_at: iso(world.dayStart - 40 * DAY),
+          scope: 'read',
         },
       ],
-      counter: 2,
+      counter: 3,
     };
     states.set(world, current);
   }
@@ -91,6 +105,10 @@ function create(ctx: Ctx): Reply<CreatedOperatorToken> {
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
     errors.push({ field: 'expires_in_days', message: `must be between 1 and ${MAX_DAYS}` });
   }
+  const scope = body.scope === undefined ? 'read' : body.scope;
+  if (scope !== 'read' && scope !== 'write') {
+    errors.push({ field: 'scope', message: 'must be read or write' });
+  }
   if (errors.length > 0) throw validation(errors);
   const s = stateOf(ctx.world);
   if (s.tokens.filter((token) => active(token, ctx.now)).length >= MAX_ACTIVE) {
@@ -106,6 +124,7 @@ function create(ctx: Ctx): Reply<CreatedOperatorToken> {
     last_used_at: null,
     expires_at: iso(ctx.now + (days as number) * DAY),
     revoked_at: null,
+    scope: scope as OperatorTokenScope,
   };
   s.tokens.unshift(token);
   return { data: { ...token, token: `npo_${prefix}_${DEMO_OPERATOR_TOKEN_SECRET}` } };

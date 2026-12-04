@@ -13,6 +13,7 @@ const (
 	markEmail = "[redacted:email]"
 	markURL   = "[redacted:url]"
 	markHost  = "[redacted:host]"
+	markName  = "[redacted:name]"
 )
 
 var (
@@ -35,19 +36,32 @@ type scrubber struct {
 	// terms are literal strings that must not leave the server (names of
 	// server processes), longest first.
 	terms []string
+	// names are names of nodes that must not leave the server (they carry
+	// the metro code of the location), longest first.
+	names []string
 }
 
 // withTerms returns a scrubber that also replaces the given strings with
 // markHost. Terms shorter than 4 characters are ignored: they would mask
 // ordinary words.
 func (s scrubber) withTerms(terms ...string) scrubber {
-	out := scrubber{terms: append([]string(nil), s.terms...)}
-	for _, t := range terms {
+	return scrubber{terms: addTerms(s.terms, terms), names: s.names}
+}
+
+// withNames returns a scrubber that also replaces the given node names with
+// markName, with the same minimum length as withTerms.
+func (s scrubber) withNames(names ...string) scrubber {
+	return scrubber{terms: s.terms, names: addTerms(s.names, names)}
+}
+
+func addTerms(have, add []string) []string {
+	out := append([]string(nil), have...)
+	for _, t := range add {
 		if t = strings.TrimSpace(t); len(t) >= 4 {
-			out.terms = append(out.terms, t)
+			out = append(out, t)
 		}
 	}
-	sort.Slice(out.terms, func(i, j int) bool { return len(out.terms[i]) > len(out.terms[j]) })
+	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }
 
@@ -80,6 +94,9 @@ func (s scrubber) text(t string) string {
 	}
 	for _, term := range s.terms {
 		t = strings.ReplaceAll(t, term, markHost)
+	}
+	for _, name := range s.names {
+		t = strings.ReplaceAll(t, name, markName)
 	}
 	t = reURL.ReplaceAllString(t, markURL)
 	t = reEmail.ReplaceAllString(t, markEmail)

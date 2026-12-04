@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 
@@ -42,13 +43,30 @@ type page struct {
 }
 
 // read runs GET path (below the admin API prefix) in process with the
-// read-only identity of the caller and decodes the data of the envelope into
-// dst. It returns the paging block of a list.
+// identity of the caller and decodes the data of the envelope into dst. It
+// returns the paging block of a list.
 //
-// Only GET is ever sent, and the identity is read-only, so even a route
-// that wrongly served a mutation under GET would refuse it for lack of a
-// write permission.
+// The reading tools only ever send GET. The identity of a read token is
+// read-only, so even a route that wrongly served a mutation under GET would
+// refuse it for lack of a write permission.
 func (s *Server) read(ctx context.Context, c *caller, path string, q url.Values, dst any) (*page, error) {
+	return s.do(ctx, c, http.MethodGet, path, q, nil, dst)
+}
+
+// write runs a mutating request (POST, PATCH) on path in process with the
+// identity of the caller, a JSON body and the CSRF header and origin of the
+// operations center, so it passes the same middleware, permission check,
+// validation and audit as a click in the operations center. Only the tools
+// of writeToolset call it, and only for a token of scope write.
+func (s *Server) write(ctx context.Context, c *caller, method, path string, body, dst any) error {
+	if method == http.MethodGet || !c.id.CanWriteThroughToken() {
+		return errors.New("mcp: write without a write token")
+	}
+	_, err := s.do(ctx, c, method, path, nil, body, dst)
+	return err
+}
+
+func (s *Server) do(ctx context.Context, c *caller, method, path string, q url.Values, body, dst any) (*page, error) {
 	if s.admin == nil {
 		return nil, errors.New("mcp: not mounted")
 	}
@@ -56,12 +74,25 @@ func (s *Server) read(ctx context.Context, c *caller, path string, q url.Values,
 	if len(q) > 0 {
 		target += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(auth.WithIdentity(ctx, c.id), http.MethodGet, target, nil)
+	var rd io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("mcp: encode body of %s: %w", path, err)
+		}
+		rd = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(auth.WithIdentity(ctx, c.id), method, target, rd)
 	if err != nil {
-		return nil, fmt.Errorf("mcp: build read %s: %w", path, err)
+		return nil, fmt.Errorf("mcp: build %s %s: %w", method, path, err)
 	}
 	req.RemoteAddr = c.req.RemoteAddr
 	req.Header.Set("Accept", "application/json")
+	if method != http.MethodGet {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(httpx.HeaderCSRF, "1")
+		req.Header.Set("Origin", httpx.Origin(s.d.Options.AdminURL))
+	}
 	if rid := httpx.RequestIDFrom(ctx); rid != "" {
 		req.Header.Set("X-Request-Id", rid)
 	}
@@ -80,6 +111,9 @@ func (s *Server) read(ctx context.Context, c *caller, path string, q url.Values,
 			return nil, &apiError{Status: status, Code: "error", Detail: http.StatusText(status)}
 		}
 		return nil, &apiError{Status: status, Code: p.Code, Detail: p.Detail, Fields: p.Errors}
+	}
+	if dst == nil {
+		return nil, nil
 	}
 	var env struct {
 		Data json.RawMessage `json:"data"`

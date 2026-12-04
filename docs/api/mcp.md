@@ -1,18 +1,22 @@
-# MCP endpoint (read-only access for AI assistants)
+# MCP endpoint (access for AI assistants)
 
 The admin API serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint. An AI
 assistant such as Claude Code connects to it and reads a running installation the way an
 operator does in the Operations Center: platform health, components, sources, alerts, nodes,
-incidents, scheduler, pipeline, settings and the audit log. It cannot change anything.
+incidents, scheduler, pipeline, settings and the audit log. With a token of scope `read` (the
+default) it cannot change anything. A token of scope `write` also gets five tools that change
+something, each the equivalent of one button in the Operations Center
+([Tools that change something](#tools-that-change-something)).
 
 Code: `backend/internal/adminapi/mcp`. Tokens: `backend/internal/auth/operatortokens.go`,
-table `operator_tokens` (migration `0025_operator_tokens.sql`).
+table `operator_tokens` (migrations `0025_operator_tokens.sql`, `0026_operator_token_scope.sql`).
 
 ## Connecting Claude Code
 
 1. Sign in to the Operations Center and open **Security** (`/security`).
-2. Under the access tokens for AI assistants, create a token: a name and an expiry of 1 to 90 days
-   (default 30). The token is shown once, together with the ready command.
+2. Under the access tokens for AI assistants, create a token: a name, an expiry of 1 to 90 days
+   (default 30) and the access, "Read only" (default) or "Read and change". The token is shown
+   once, together with the ready command. The command is the same for both scopes.
 3. Run the command on the machine where Claude Code runs:
 
 ```bash
@@ -36,8 +40,8 @@ admin API). Revoke a token in the same place; it stops working at once.
 | `GET`, `DELETE`, other methods | `405` with `Allow: POST`. There is no server-initiated event stream and no `Mcp-Session-Id` |
 | Methods | `initialize`, `ping`, `tools/list`, `tools/call`. Notifications (`notifications/initialized`, `notifications/cancelled`, ...) are accepted and change nothing |
 | Protocol versions | `2025-11-25`, `2025-06-18`, `2025-03-26`. `initialize` answers with the version the client asked for when it is one of these, otherwise with the newest. A request with an unknown `MCP-Protocol-Version` header gets `400` |
-| `initialize` result | `serverInfo` `{name: "netpulse", title, version}` (version of the running build), `capabilities: {tools: {listChanged: false}}`, `instructions` |
-| Errors | `-32700` parse error (HTTP 400), `-32600` invalid request (HTTP 400 when the message has no usable `id`), `-32601` unknown method, `-32602` invalid params (params not an object, `tools/call` without a name, unknown tool, arguments not an object) |
+| `initialize` result | `serverInfo` `{name: "netpulse", title, version}` (version of the running build), `capabilities: {tools: {listChanged: false}}`, `instructions`. Title and instructions say whether the token may change something |
+| Errors | `-32700` parse error (HTTP 400), `-32600` invalid request (HTTP 400 when the message has no usable `id`), `-32601` unknown method, `-32602` invalid params (params not an object, `tools/call` without a name, unknown tool, arguments not an object). For a token of scope `read` a tool that changes something is an unknown tool |
 | Tool results | `content: [{type: "text", text: <JSON>}]` plus the same object as `structuredContent`. A tool that cannot answer (unknown ID, invalid argument value, a missing database) returns `isError: true` with a readable text, not a JSON-RPC error |
 | Origin | a request that carries `Origin` must come from `NETPULSE_ADMIN_URL`, otherwise `403` (DNS rebinding protection). Clients outside a browser send none |
 
@@ -51,26 +55,29 @@ HTTP problems before the JSON-RPC layer are `application/problem+json` like the 
 |---|---|
 | Format | `Authorization: Bearer npo_<prefix>_<secret>`, prefix 8 characters, secret 52 characters (base32 of 32 random bytes). Distinct from the API keys of the public API (`np_...`) |
 | Storage | SHA-256 of the full token in `operator_tokens.token_hash`. The token is shown once at creation |
-| Owner | the signed-in account. Every staff role (analyst and above) may create tokens for itself, at most 10 active at a time |
+| Owner | the signed-in account. Every staff role (analyst and above) may create tokens of scope `read` for itself, at most 10 active at a time (both scopes together) |
 | Expiry | mandatory, 1 to 90 days, default 30 |
-| Permissions | the read permissions (`*.read`) of the owner's role at the time of the request. Write permissions, including `views.write`, are never held |
+| Scope | `read` (default, and every token created before migration 0026) or `write`, fixed at creation |
+| Permissions, scope `read` | the read permissions (`*.read`) of the owner's role at the time of the request. Write permissions, including `views.write`, are never held |
+| Permissions, scope `write` | the read permissions plus those of `discovery.sync`, `nodes.write`, `settings.write`, `targets.review` (`auth.OperatorTokenWritePermissions`) that the owner's role holds at the time of the request. Nothing else, `views.write` included. They only matter for the tools that change something: the token reaches no other route |
+| Creating a write token | needs a role that holds at least one of those four permissions (`403` otherwise) and a second factor on the account (`400` with field `scope` otherwise) |
 | Where accepted | only at `POST /api/admin/v1/mcp`. Every other admin route resolves sessions from the cookie and ignores the header, so a token there gets `401` |
-| Refused when | unknown, expired or revoked token; owner disabled, deleted or scheduled for deletion; owner below analyst; owner must change the password; the owner's role requires a second factor and the account has none |
-| Audit | `operator_token.create` and `operator_token.revoke` with name, prefix and expiry, in the transaction of the change. Reads through the endpoint are not audited; `last_used_at` is updated at most once a minute |
-| Rate limit | 120 requests per minute per token, 300 per minute per client address before the token is checked |
+| Refused when | unknown, expired or revoked token; owner disabled, deleted or scheduled for deletion; owner below analyst; owner must change the password; the owner's role requires a second factor and the account has none; a token of scope `write` whose account has no second factor (`401 mfa_required`) |
+| Audit | `operator_token.create` and `operator_token.revoke` with name, prefix, expiry and scope, in the transaction of the change. Reads through the endpoint are not audited; `last_used_at` is updated at most once a minute. Every change through a tool is audited by its admin route, see below |
+| Rate limit | 120 requests per minute per token, 300 per minute per client address before the token is checked. Calls of tools that change something: 30 per minute per token on top (`mcp.RateWritesPerTokenPerMin`), answered with a tool error (`isError`) beyond that |
 
 Management routes (session with second factor, own tokens only):
 
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/admin/v1/operator-tokens` | | `OperatorToken[]`, newest first, revoked and expired included, at most 100 |
-| `POST /api/admin/v1/operator-tokens` | `OperatorTokenCreate` `{name, expires_in_days?}` | `201 CreatedOperatorToken` (with `token`, shown once). `400` for a name outside 1 to 80 characters or days outside 1 to 90, `409` at 10 active tokens |
+| `POST /api/admin/v1/operator-tokens` | `OperatorTokenCreate` `{name, expires_in_days?, scope?}` | `201 CreatedOperatorToken` (with `token`, shown once). `400` for a name outside 1 to 80 characters, days outside 1 to 90, a scope other than `read` or `write`, or `write` without a second factor; `403` for `write` with a role that holds none of the write permissions; `409` at 10 active tokens |
 | `DELETE /api/admin/v1/operator-tokens/{id}` | | `204`. `404` for an unknown, foreign or already revoked token |
 
 ## Tools
 
-Every tool is read-only (`readOnlyHint: true`) and reads through the GET routes of the admin API,
-in process, with the read-only identity of the token. Filters, permissions and queries are those
+The tools in this section are read-only (`readOnlyHint: true`) and read through the GET routes of
+the admin API, in process, with the identity of the token. Every token gets them. Filters, permissions and queries are those
 of the Operations Center. Lists take `limit` and `cursor` and return `next_cursor`.
 
 | Tool | Admin route | Arguments | Returns |
@@ -96,6 +103,44 @@ result and online times, and the live metrics.
 
 No tool exists for an area without an admin route that reads it (application logs of the server
 processes are not available through the API either, see `GET /logs`).
+
+## Tools that change something
+
+Only a token of scope `write` lists and calls these. Each sends the request that the matching
+button of the Operations Center sends, to the same admin route, in process and with the identity
+of the token (`writetools.go`). The route checks the permission of the owner's role, validates the
+input and writes the audit row in the transaction of the change. A refusal of the route (a
+missing permission, an invalid value, a conflict) comes back as a tool error (`isError`) with
+the route's problem text and HTTP status, after the same masking as every answer. Annotations:
+`readOnlyHint: false`, `openWorldHint: false`, `destructiveHint` and `idempotentHint` as below.
+
+| Tool | Admin route | Permission | Arguments | Returns | destructive / idempotent |
+|---|---|---|---|---|---|
+| `set_source_enabled` | `PATCH /discovery/sources/{id}` (`{enabled}`) | `settings.write` | `source`, `enabled` (both required) | `changed` and the source with the fields of `list_sources` | yes / yes |
+| `sync_source` | `POST /discovery/sources/{id}/sync` (the "sync now" button), then `GET /discovery/runs` | `discovery.sync` | `source` | `source_id`, `run_id` and the finished run. Waits until the run has finished | no / no |
+| `review_targets` | `POST /targets/{id}/review` once per target | `targets.review` | `ids` (1 to 100 UUIDs, duplicates dropped), `action` (`approve` or `reject`), `approval_basis` (only with approve), `note` (required for reject, 3 to 500 characters) | `succeeded`, `failed` and per ID `ok`, name, new status and approval basis, or the error. One failing target does not stop the others | yes / no |
+| `approve_nodes` | `GET /nodes?status=pending`, then `POST /nodes/bulk` with action `approve` (the bulk approval of the registrations page, one transaction) | `nodes.write` | `ids` (1 to 100 UUIDs), `reason` (up to 200 characters) | `approved` (IDs) and `not_pending` (ID and status, `unknown` for an ID that does not exist). IDs that are not pending are not sent | no / yes |
+| `set_setting` | `GET /settings`, then `PATCH /settings` with one key | `settings.write` | `key`, `value` (JSON of the type `get_settings` names) | `previous` value and the setting after the change | yes / yes |
+
+`set_setting` changes only keys that `get_settings` lists as `editable`, and never
+`scheduler.emergency_stop` or a `retention.*` key, even if one became editable later: the
+emergency stop and the retention have routes of their own that also reach the nodes and the
+ClickHouse TTLs. A setting with `affects_plans` makes every node fetch a new plan.
+
+`PATCH /discovery/sources/{id}` is a route of the admin API like any other (contract:
+`DiscoverySourceUpdate`, client `admin.discovery.update`). It needs `settings.write` because
+whether a source may run is a licence decision (`docs/data-sources.md`). It refuses to switch on
+a source whose connector is a stub (`409`), writes `discovery.source_update` with the old and new
+value, and writes nothing when the value does not change.
+
+Not offered, on purpose: deleting anything, accounts, roles, access tokens, enrollment tokens, the
+emergency stop, retention, the blocklist, releases, revoking or quarantining nodes, agent updates.
+
+**Audit.** The actor of every change is the owner of the token (`actor_type` `user`, `actor_id`
+the account). The label reads `<email> via access token <name> (npo_<prefix>)`, and the details
+carry `via_mcp_access` with the ID, name and prefix of the token (`auth.AuditRequest`). The
+actions are those of the routes: `discovery.source_update`, `discovery.sync`, `target.approve`,
+`target.reject`, `node.approve`, `settings.update`. Reads stay unaudited.
 
 ## What is withheld
 
@@ -125,6 +170,7 @@ addresses, host names, exact coordinates or owners of community nodes. Two layer
 | anything that parses as an IPv6 or IPv4 address (checked with `net/netip`, so times like `10:00:00` and versions like `1.2.3` stay) | `[redacted:ip]` |
 | `host:port` and `host:pid` with a name that starts with a letter | `[redacted:host]:port` |
 | names of server processes seen in the same answer | `[redacted:host]` |
+| names and display names of nodes that `approve_nodes` read (they can appear in error texts of the route) | `[redacted:name]` |
 
 The pass catches what slipped into free text: `last_error` of a source, the error of a scheduler
 run, the detail of a health component, the reason of a node status, incident messages. It

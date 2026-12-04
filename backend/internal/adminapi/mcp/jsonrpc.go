@@ -179,11 +179,11 @@ func (s *Server) handleOne(ctx context.Context, c *caller, raw json.RawMessage) 
 	}
 	switch m.Method {
 	case "initialize":
-		return rpcResult(m.ID, s.initialize(m.Params))
+		return rpcResult(m.ID, s.initialize(c, m.Params))
 	case "ping":
 		return rpcResult(m.ID, struct{}{})
 	case "tools/list":
-		return rpcResult(m.ID, map[string]any{"tools": s.listTools()})
+		return rpcResult(m.ID, map[string]any{"tools": s.listTools(c)})
 	case "tools/call":
 		res, rerr := s.callTool(ctx, c, m.Params)
 		if rerr != nil {
@@ -200,7 +200,15 @@ const serverInstructions = `Read-only view of a NetPulse installation, the same 
 	`null means "no data", never zero. Nodes are identified by their ID only: names, owners, addresses and exact locations are withheld on purpose. ` +
 	`Strings may contain markers such as [redacted:ip], [redacted:email], [redacted:url] or [redacted:host]: the server removed that part before answering.`
 
-func (s *Server) initialize(params json.RawMessage) map[string]any {
+const writeInstructions = `View of a NetPulse installation, the same data an operator sees in the Operations Center. ` +
+	`This token may also change a few things: switch a discovery source on or off, sync a source now, approve or reject targets in the review queue, ` +
+	`approve pending nodes, and change an editable runtime setting. Every change runs with the permissions of the token's account, is checked ` +
+	`like a click in the Operations Center and is written to the audit log with the name of the token. Read the current state first and change only ` +
+	`what the user asked for. Start with get_overview, then drill down. ` +
+	`null means "no data", never zero. Nodes are identified by their ID only: names, owners, addresses and exact locations are withheld on purpose. ` +
+	`Strings may contain markers such as [redacted:ip], [redacted:email], [redacted:url], [redacted:host] or [redacted:name]: the server removed that part before answering.`
+
+func (s *Server) initialize(c *caller, params json.RawMessage) map[string]any {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
@@ -213,10 +221,14 @@ func (s *Server) initialize(params json.RawMessage) map[string]any {
 	if serverVersion == "" {
 		serverVersion = "dev"
 	}
+	title, instructions := "NetPulse Operations Center (read-only)", serverInstructions
+	if c.canWrite() {
+		title, instructions = "NetPulse Operations Center (read and change)", writeInstructions
+	}
 	return map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-		"serverInfo":      map[string]any{"name": "netpulse", "title": "NetPulse Operations Center (read-only)", "version": serverVersion},
-		"instructions":    serverInstructions,
+		"serverInfo":      map[string]any{"name": "netpulse", "title": title, "version": serverVersion},
+		"instructions":    instructions,
 	}
 }

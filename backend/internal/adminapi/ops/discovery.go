@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -52,6 +53,14 @@ type DiscoveryRun struct {
 	Details      contract.Object `json:"details"`
 }
 
+// DiscoverySourceUpdate is the body of PATCH /discovery/sources/{id}.
+type DiscoverySourceUpdate struct {
+	// Enabled switches the source on or off. Whether a source may run here
+	// is a licence decision (docs/data-sources.md), so it needs
+	// settings.write.
+	Enabled *bool `json:"enabled"`
+}
+
 // DiscoverySyncStarted is the answer of POST /discovery/sources/{id}/sync.
 type DiscoverySyncStarted struct {
 	SourceID string `json:"source_id"`
@@ -78,6 +87,8 @@ var runSorts = httpx.Sorts{
 func (a *API) mountDiscovery(rt *httpx.Router) {
 	route(rt, "GET", "/discovery/sources", auth.PermTargetsRead, a.listSources, httpx.Doc{Summary: "External sources with license, health and their last sync run",
 		Tag: tagDiscovery, Response: []DiscoverySource{}})
+	route(rt, "PATCH", "/discovery/sources/{id}", auth.PermSettingsWrite, a.updateSource, httpx.Doc{Summary: "Switch an external source on or off",
+		Tag: tagDiscovery, Body: DiscoverySourceUpdate{}, Response: DiscoverySource{}})
 	route(rt, "POST", "/discovery/sources/{id}/sync", auth.PermDiscoverySync, a.syncSource, httpx.Doc{Summary: "Start a sync of an external source now",
 		Tag: tagDiscovery, Response: DiscoverySyncStarted{}, Needs: "Discovery"})
 	route(rt, "GET", "/discovery/runs", auth.PermTargetsRead, a.listRuns, httpx.Doc{Summary: "Sync runs of the external sources, newest first unless sorted", Tag: tagDiscovery,
@@ -89,13 +100,24 @@ func (a *API) listSources(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rows, err := pool.Query(r.Context(), `SELECT s.id, s.name, s.kind, s.url, s.license, s.license_url, s.attribution, s.commercial_use, s.enabled,
+	out, err := loadSources(r.Context(), pool, "")
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out, a.d.Meta())
+}
+
+// loadSources reads every source, or the one with the given ID, with its
+// last run.
+func loadSources(ctx context.Context, q auth.Querier, id string) ([]DiscoverySource, error) {
+	rows, err := q.Query(ctx, `SELECT s.id, s.name, s.kind, s.url, s.license, s.license_url, s.attribution, s.commercial_use, s.enabled,
 			s.sync_interval_sec, s.config, s.health, s.last_sync_at, s.last_success_at, s.last_error, s.updated_at,
 			l.id, l.started_at, l.finished_at, l.status, l.items_seen, l.items_created, l.items_updated, l.error, l.details
 		FROM external_sources s LEFT JOIN LATERAL (SELECT * FROM source_sync_runs x WHERE x.source_id = s.id ORDER BY x.started_at DESC, x.id DESC LIMIT 1) l ON true
-		ORDER BY s.id`)
+		WHERE $1 = '' OR s.id = $1
+		ORDER BY s.id`, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	out := []DiscoverySource{}
@@ -111,7 +133,7 @@ func (a *API) listSources(w http.ResponseWriter, r *http.Request) error {
 		if err := rows.Scan(&s.ID, &s.Name, &s.Kind, &s.URL, &s.License, &s.LicenseURL, &s.Attribution, &s.CommercialUse, &s.Enabled,
 			&s.SyncIntervalSec, &s.Config, &s.Health, &s.LastSyncAt, &s.LastSuccessAt, &s.LastError, &s.UpdatedAt,
 			&runID, &started, &finished, &status, &seen, &created, &updated, &runError, &details); err != nil {
-			return err
+			return nil, err
 		}
 		if runID != nil && started != nil && status != nil {
 			s.LastRun = &DiscoveryRun{ID: runID.String(), SourceID: s.ID, StartedAt: *started, FinishedAt: finished, Status: *status,
@@ -119,7 +141,71 @@ func (a *API) listSources(w http.ResponseWriter, r *http.Request) error {
 		}
 		out = append(out, s)
 	}
-	if err := rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+// notImplemented is the last_error the discovery runner gives a source whose
+// connector is a stub. Such a source cannot be switched on.
+const notImplemented = "not implemented"
+
+// updateSource is PATCH /discovery/sources/{id}. The discovery runner reads
+// enabled on every pass, so the change takes effect without a restart. A
+// request that changes nothing writes no audit row.
+func (a *API) updateSource(w http.ResponseWriter, r *http.Request) error {
+	pool, err := a.pool()
+	if err != nil {
+		return err
+	}
+	id := r.PathValue("id")
+	if !sourceIDRe.MatchString(id) {
+		return httpx.NotFound("Source")
+	}
+	var in DiscoverySourceUpdate
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Enabled == nil {
+		return httpx.Validation("Nothing to change.", httpx.Field("enabled", "is required"))
+	}
+	ctx := r.Context()
+	var out DiscoverySource
+	err = core.InTx(ctx, pool, func(tx pgx.Tx) error {
+		var enabled bool
+		var lastError string
+		err := tx.QueryRow(ctx, `SELECT enabled, last_error FROM external_sources WHERE id = $1 FOR UPDATE`, id).Scan(&enabled, &lastError)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.NotFound("Source")
+		}
+		if err != nil {
+			return err
+		}
+		if *in.Enabled && !enabled && lastError == notImplemented {
+			return httpx.Conflict("This source has no connector yet and cannot be switched on.")
+		}
+		if *in.Enabled != enabled {
+			// health follows the switch the way the runner keeps it (reconcileHealth).
+			if _, err := tx.Exec(ctx, `UPDATE external_sources SET enabled = $2,
+					health = CASE WHEN $2 THEN (CASE WHEN health = 'disabled' THEN 'unknown' ELSE health END) ELSE 'disabled' END,
+					updated_at = now()
+				WHERE id = $1`, id, *in.Enabled); err != nil {
+				return err
+			}
+			if err := auth.AuditRequest(ctx, tx, r, "discovery.source_update", "external_source", id,
+				map[string]any{"enabled": map[string]any{"from": enabled, "to": *in.Enabled}}); err != nil {
+				return err
+			}
+		}
+		list, err := loadSources(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if len(list) != 1 {
+			return httpx.NotFound("Source")
+		}
+		out = list[0]
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	return httpx.OK(w, out, a.d.Meta())

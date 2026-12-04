@@ -36,20 +36,49 @@ type Identity struct {
 	ExpiresAt         time.Time
 	AbsoluteExpiresAt time.Time
 
-	// ReadOnly is set when the request carries an operator access token
-	// instead of a session (TokenID): the identity then holds only the read
-	// permissions of its role.
-	ReadOnly bool
-	TokenID  uuid.UUID
+	// TokenID is set when the request carries an operator access token
+	// instead of a session. ReadOnly is set for a token of scope "read": the
+	// identity then holds only the read permissions of its role. A token of
+	// scope "write" (TokenScope) holds those plus the permissions of
+	// OperatorTokenWritePermissions that its role holds.
+	ReadOnly    bool
+	TokenID     uuid.UUID
+	TokenScope  string
+	TokenName   string
+	TokenPrefix string
+}
+
+// IsToken reports whether the identity comes from an operator access token.
+func (i *Identity) IsToken() bool { return i.TokenID != uuid.Nil }
+
+// CanWriteThroughToken reports whether the identity is a token of scope
+// "write".
+func (i *Identity) CanWriteThroughToken() bool {
+	return i.IsToken() && !i.ReadOnly && i.TokenScope == OperatorTokenScopeWrite
 }
 
 // Can reports whether the identity's role holds the permission. A read-only
-// identity holds only read permissions.
+// identity holds only read permissions, a write token only read permissions
+// and OperatorTokenWritePermissions.
 func (i *Identity) Can(permission string) bool {
-	if i.ReadOnly && !IsReadPermission(permission) {
+	if !i.tokenAllows(permission) {
 		return false
 	}
 	return i.Role.Can(permission)
+}
+
+// tokenAllows is the limit an access token puts on top of the role.
+func (i *Identity) tokenAllows(permission string) bool {
+	if IsReadPermission(permission) {
+		return true
+	}
+	if i.ReadOnly {
+		return false
+	}
+	if i.IsToken() {
+		return i.TokenScope == OperatorTokenScopeWrite && IsOperatorTokenWritePermission(permission)
+	}
+	return true
 }
 
 // MFAProblem returns the reason the session may not act yet, or nil. An
@@ -72,9 +101,7 @@ func (i *Identity) mfaSetupRequired() bool {
 // Info returns the SessionInfo of the contract.
 func (i *Identity) Info() contract.SessionInfo {
 	perms := PermissionsOf(i.Role)
-	if i.ReadOnly {
-		perms = slices.DeleteFunc(perms, func(p string) bool { return !IsReadPermission(p) })
-	}
+	perms = slices.DeleteFunc(perms, func(p string) bool { return !i.tokenAllows(p) })
 	return contract.SessionInfo{
 		User: contract.SessionUser{ID: i.UserID.String(), Email: i.Email, DisplayName: i.DisplayName,
 			Role: string(i.Role), Locale: i.Locale, MFAEnabled: i.MFAEnabled},
