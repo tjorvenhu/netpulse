@@ -166,9 +166,11 @@ stack), runs steps 1 to 6, then:
 12. **Controller outage.** The server is stopped for three minutes. Every 30 s every agent must
     be in mode `running` with a plan; the results it holds on disk are recorded (at most 20,000
     for the balanced profile, more than 0). After the restart (the published port is read again)
-    every node must deliver results of every plan type that started during the outage, at least
-    half of the expected count (4 tasks every 30 s on the control target), and results that
-    started a minute after the restart. Asserted: `count()` equals `uniqExact(result_id)` over the
+    every node must deliver results that started during the outage for every type it is assigned
+    on the control target (read from the admin API before the stop), at least half of the
+    expected count (one result per assigned type every 30 s), and results that started a minute
+    after the restart. The layout is the scheduler's: after agent-f took a share and was revoked,
+    a node may hold 3 of the 4 types (run 2 below). Asserted: `count()` equals `uniqExact(result_id)` over the
     whole table, and no node reports dropped results (`queue_dropped` of its last heartbeat).
 
 ## What is shortened, what is not
@@ -205,6 +207,8 @@ has every value under `scenarios`.
 | Run | Total | Blocklist: plan applied after the entry, per agent (bound 16 s) | Revocation: admin action to agent stopped | Forged answers ignored | Mass offline: stop to detection, detection to webhook | Outage: length, results per node started in it, last delivered after restart, duplicates |
 |---|---|---|---|---|---|---|
 | 1 | 840 s | 2.9, 5.7, 7.8, 7.9, 9.9 s (last 9.9 s) | 8.7 s, no request in 30 s after | 3 unsigned, 5 wrong key, 5 replay, 5 forged command | 46.4 s, 72 ms | 191 s, 18 to 21 (about 24 expected), 192 s, 0 of 454 rows |
+| 2 | 869 s, failed | 1.5, 2.9, 3.3, 8.5, 8.8 s (last 8.8 s) | 10.2 s, no request in 30 s after | 8, 5, 5, 3 | 48 s, 348 ms | 201 s, 20 to 21, 164 s, 0 of 489 rows. Failed on the old check "every node has all 4 types": agent-e was assigned 3 (its plan had 3 tasks) and measured all 3. The check now reads the assignments |
+| 3 | 814 s | 1.0, 2.0, 6.2, 9.5, 9.9 s (last 9.9 s) | 7.6 s, no request in 30 s after | 3, 3, 3, 4 | 49 s, 28 ms | 190 s, 19 to 21 (about 24 expected, 4 types assigned and measured per node), 211 s, 0 of 458 rows |
 
 What the numbers say:
 

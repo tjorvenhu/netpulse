@@ -841,6 +841,34 @@ func (r *run) scenarioControllerOutage(t *testing.T) {
 	}
 	rep["rows_before"], rep["unique_before"] = atoi(cell(rows, 0, 0)), atoi(cell(rows, 0, 1))
 
+	// What every node is assigned on the control target when the server
+	// goes away. The layout is the scheduler's (agent-f took a share while
+	// it was there, and its share went to some of the others); each node is
+	// judged by its own plan.
+	assigned := map[string]map[string]bool{}
+	all, err := r.assignments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, as := range all {
+		if str(obj(as, "target"), "id") != r.controlID {
+			continue
+		}
+		id := str(obj(as, "node"), "id")
+		if assigned[id] == nil {
+			assigned[id] = map[string]bool{}
+		}
+		assigned[id][str(as, "measurement_type")] = true
+	}
+	layout := map[string]int{}
+	for svc, n := range r.nodes {
+		layout[svc] = len(assigned[n.ID])
+		if len(assigned[n.ID]) == 0 {
+			t.Fatalf("%s has no assignment on the control target", svc)
+		}
+	}
+	rep["control_types_assigned"] = layout
+
 	stoppedAt := time.Now().UTC()
 	r.s.mustCompose(ctx, "stop", "--timeout", "10", "server")
 	r.s.logf("controller outage: server stopped for %s", outageLength)
@@ -908,11 +936,12 @@ toUnixTimestamp64Milli(maxIf(received_at, %s)), uniqExactIf(type, %s) FROM measu
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Four tasks per node on the control target (the target is blocked),
-	// every 30 s: about 4 * outage / 30 s results each. The check asks for
-	// half of that and for every type: the agents kept measuring, which a
-	// stricter count would only make flaky (tasks run with jitter).
-	expected := int(4 * (startedAt.Sub(stoppedAt) - 10*time.Second).Seconds() / planIntervalSec)
+	// Every assigned type of a node runs every 30 s on the control target
+	// (the target is blocked): about types * outage / 30 s results. The
+	// check asks for half of that and for every assigned type: the agents
+	// kept measuring, which a stricter count would only make flaky (tasks
+	// run with jitter).
+	perType := (startedAt.Sub(stoppedAt) - 10*time.Second).Seconds() / planIntervalSec
 	perNode := []map[string]any{}
 	byID := map[string]string{}
 	for svc, n := range r.nodes {
@@ -927,11 +956,13 @@ toUnixTimestamp64Milli(maxIf(received_at, %s)), uniqExactIf(type, %s) FROM measu
 		got := atoi(row[1])
 		delivered := time.UnixMilli(int64(atoi(row[3]))).UTC()
 		lastDelivery = later(lastDelivery, delivered)
-		types := atoi(row[4])
+		types, want := atoi(row[4]), len(assigned[row[0]])
+		expected := int(float64(want) * perType)
 		perNode = append(perNode, map[string]any{"service": svc, "results_started_in_outage": got, "types_in_outage": types,
+			"types_assigned": want, "expected": expected,
 			"max_queued_on_disk": maxQueued[svc], "delivered_after_restart_ms": delivered.Sub(startedAt).Milliseconds()})
-		if got < expected/2 || types != len(planTypes) {
-			t.Errorf("%s: %d results of %d types started during the outage, expected about %d of %d types", svc, got, types, expected, len(planTypes))
+		if got < expected/2 || types != want {
+			t.Errorf("%s: %d results of %d types started during the outage, expected about %d of %d types", svc, got, types, expected, want)
 		}
 	}
 	sort.Slice(perNode, func(i, j int) bool { return str(perNode[i], "service") < str(perNode[j], "service") })
@@ -963,7 +994,6 @@ toUnixTimestamp64Milli(maxIf(received_at, %s)), uniqExactIf(type, %s) FROM measu
 	}
 	problems, _ := r.platformProblems(startedAt.Add(-time.Second))
 	rep["outage_ms"] = startedAt.Sub(stoppedAt).Milliseconds()
-	rep["expected_per_node"] = expected
 	rep["nodes"] = perNode
 	rep["rows_after"], rep["unique_after"], rep["duplicates"] = total, unique, total-unique
 	rep["queue_dropped"] = dropped
