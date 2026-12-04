@@ -19,7 +19,7 @@ import (
 )
 
 func loopbackGuard() *netguard.Guard {
-	return netguard.New(netguard.Options{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+	return netguard.New(netguard.Options{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, AllowLoopback: true, TestAnchorAnyPort: true})
 }
 
 func udpListener(t *testing.T) (*net.UDPConn, netip.AddrPort) {

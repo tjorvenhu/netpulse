@@ -18,7 +18,7 @@ import (
 // prefixes.
 func localEnv(extra ...netip.Prefix) *measure.Env {
 	allow := append([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}, extra...)
-	return &measure.Env{Guard: netguard.New(netguard.Options{AllowPrivate: allow}), HasIPv4: true, HasIPv6: true, Now: time.Now}
+	return &measure.Env{Guard: netguard.New(netguard.Options{AllowPrivate: allow, AllowLoopback: true, TestAnchorAnyPort: true}), HasIPv4: true, HasIPv6: true, Now: time.Now}
 }
 
 func hasIPv6Loopback() bool {

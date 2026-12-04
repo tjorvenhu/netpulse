@@ -184,6 +184,12 @@ func TestServerEndToEnd(t *testing.T) {
 	if header.Get("X-Request-Id") == "" {
 		t.Fatal("response without X-Request-Id")
 	}
+	if status, _, body := get(t, s.base+"/install.sh"); status != 200 || !strings.Contains(body, "CONTROLLER='https://agents.netpulse.test'") {
+		t.Fatalf("/install.sh: %d, controller not named in the script", status)
+	}
+	if status, _, body := get(t, s.base+"/install/manifest.json"); status != 404 || !strings.Contains(body, "no_release") {
+		t.Fatalf("/install/manifest.json without releases: %d %s", status, body)
+	}
 
 	agent := agenttest.New(s.base, s.cfg.AgentAudience())
 	enrolled, err := agent.Enroll(ctx, "")
