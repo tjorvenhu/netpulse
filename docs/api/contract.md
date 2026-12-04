@@ -17,8 +17,13 @@ The machine readable form is `backend/api/openapi.yaml`, served at `/api/v1/open
 - Error: `application/problem+json` with `Problem`. Codes: `validation` 400, `unauthenticated` 401,
   `mfa_required` 401, `forbidden` 403, `not_found` 404, `conflict` 409, `too_large` 413,
   `rate_limited` 429 (with `Retry-After`), `unavailable` 503.
-- Lists: `?limit=` (default 50, max 200) and `?cursor=`. Sort with `?sort=field` or `?sort=-field`.
-  Filters are plain query parameters, repeated or comma separated for several values.
+- Lists: `?limit=` (default 50, max 200) and `?cursor=`. Lists that sort on request take
+  `?sort=field` or `?sort=-field`; which ones do is in `backend/api/openapi.yaml` (the query
+  parameters of each operation). The others answer in a fixed order. Today: `/nodes`,
+  `/nodes/export.csv`, `/node-groups/{id}/members`, `/targets`, `/targets/pending`, the public
+  `/measurements` and `/community/contributors`. `/countries` and `/discovery/sources` are not
+  paginated. Filters are plain query parameters, repeated or comma separated for several values,
+  where the route documents it; the community needs filters take one value each.
 - Time ranges: `?range=24h` (`1h, 6h, 24h, 7d, 30d, 90d`) or `?from=&to=` in RFC 3339. The server
   picks the resolution and reports it. Public queries are capped: at most 500 points per series,
   at most 20 series, 10 s query timeout, 1 GB memory per query.

@@ -16,7 +16,7 @@ export default async function NetworksPage() {
   // Countries only fill the filter. Without them the filter is left out.
   const [first, countries] = await Promise.all([
     settle(api.admin.networks({ limit: 100 })),
-    settle(api.public.countries.list({ limit: 200 })),
+    settle(api.public.countries.list()),
   ]);
   return (
     <div className="np-page np-stack">

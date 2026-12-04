@@ -16,7 +16,7 @@ export default async function DiscoveryPage() {
   if (!(await routeAllowed(route))) return <Forbidden permission={route.permission ?? ''} />;
   const [{ t }, api] = await Promise.all([getI18n(), getApi()]);
   const [sources, runs] = await Promise.all([
-    settle(api.admin.discovery.sources({ limit: 200 })),
+    settle(api.admin.discovery.sources()),
     settle(api.admin.discovery.runs({ limit: 50 })),
   ]);
   if (!sources.ok) {

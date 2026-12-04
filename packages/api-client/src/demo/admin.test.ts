@@ -154,14 +154,22 @@ describe('node actions', () => {
     expect(assignments.page?.total).toBe(node.live.assignments);
     expect(assignments.data.every((entry) => entry.reasons.length === 3)).toBe(true);
     const metrics = (await client.admin.nodes.metrics(node.id, { range: '24h' })).data;
-    expect(metrics.map((series) => series.key)).toEqual(['cpu_percent', 'memory_rss_mb', 'measurements_per_min', 'error_rate']);
+    expect(metrics.series.map((series) => series.key)).toEqual([
+      'cpu_percent',
+      'memory_rss_mb',
+      'queue_results',
+      'traffic_bytes_day',
+      'clock_offset_ms',
+      'heartbeat_gap_ms',
+    ]);
+    expect(metrics.range).toBe('24h');
     const rows = await client.admin.nodes.measurements(node.id);
     expect(rows.data.every((row) => row.node.id === node.id)).toBe(true);
     expect((await client.admin.measurements.list({ node: node.id })).data.every((row) => row.node.id === node.id)).toBe(true);
 
     const offline = await firstNode(client, 'offline');
     const silent = (await client.admin.nodes.metrics(offline.id, { range: '1h' })).data;
-    expect(silent.every((series) => series.points.every((point) => point.v === null))).toBe(true);
+    expect(silent.series.every((series) => series.points.every((point) => point.v === null))).toBe(true);
     expect((await client.admin.nodes.assignments(offline.id)).data).toEqual([]);
   });
 });
@@ -366,13 +374,13 @@ describe('records and documents', () => {
   const client = demoClient(64);
 
   it('searches, sorts and pages a record list', async () => {
-    const logs = await client.admin.records('audit-logs', { limit: 20, sort: '-at' });
+    const logs = await client.admin.records('audit-logs', { limit: 20 });
     expect(logs.data).toHaveLength(20);
     expect(logs.page?.total).toBeNull(); // listAudit in manage/keys.go counts nothing
     expect(logs.page?.next_cursor).not.toBeNull();
     const times = logs.data.map((row) => String(row.at));
     expect(times).toEqual([...times].sort().reverse());
-    const next = await client.admin.records('audit-logs', { limit: 20, sort: '-at', cursor: logs.page?.next_cursor });
+    const next = await client.admin.records('audit-logs', { limit: 20, cursor: logs.page?.next_cursor });
     expect(next.data[0]?.id).not.toBe(logs.data[0]?.id);
 
     const users = await client.admin.records('users', { q: 'operator' });

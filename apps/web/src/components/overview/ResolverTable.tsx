@@ -1,5 +1,7 @@
 'use client';
 
+import { useMemo } from 'react';
+
 import type { Envelope, TargetStats } from '@netpulse/api-client';
 import { useQuery } from '@netpulse/api-client/react';
 import {
@@ -17,6 +19,17 @@ import { useT } from '@/i18n/client';
 
 import styles from './ResolverTable.module.css';
 
+/** How many resolvers the overview shows. */
+const SHOWN = 8;
+
+/**
+ * The most observed targets first. The DNS list comes ordered by name and the API does not sort
+ * it, so the overview loads a full page (app/page.tsx asks for the same) and picks the top rows.
+ */
+function mostObserved(rows: readonly TargetStats[]): TargetStats[] {
+  return [...rows].sort((a, b) => b.nodes_reporting - a.nodes_reporting).slice(0, SHOWN);
+}
+
 /**
  * The most observed public resolvers. A plain table that turns into two-line rows on a phone:
  * name and address first, the numbers below.
@@ -24,10 +37,11 @@ import styles from './ResolverTable.module.css';
 export function ResolverTable({ initial }: { initial: Envelope<TargetStats[]> | undefined }) {
   const t = useT();
   const { data, meta, error, isLoading, reload } = useQuery(
-    'public/dns?limit=8',
-    (api, signal) => api.public.dns.list({ limit: 8, sort: '-nodes_reporting' }, { signal }),
+    'public/dns?limit=200',
+    (api, signal) => api.public.dns.list({ limit: 200 }, { signal }),
     { fallbackData: initial, refreshInterval: 60_000 },
   );
+  const rows = useMemo(() => (data ? mostObserved(data) : []), [data]);
 
   return (
     <Panel
@@ -77,7 +91,7 @@ export function ResolverTable({ initial }: { initial: Envelope<TargetStats[]> | 
               </tr>
             </thead>
             <tbody>
-              {data.map((target) => (
+              {rows.map((target) => (
                 <tr key={target.target_id}>
                   <th scope="row" className={styles.name}>
                     <span>{target.name}</span>

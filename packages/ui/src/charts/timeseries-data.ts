@@ -181,14 +181,18 @@ export function chooseAxisFormat(
       return { unit: '', format: counted };
     case 'per_sec':
       return { unit: '/s', format: counted };
+    case 'per_minute':
+      return { unit: '/min', format: counted };
+    case 'megabytes':
     case 'bytes': {
+      const factor = unit === 'megabytes' ? 1e6 : 1;
       let index = 0;
-      let scaled = Math.abs(maxAbs);
+      let scaled = Math.abs(maxAbs) * factor;
       while (scaled >= 1000 && index < BYTE_UNITS.length - 1) {
         scaled /= 1000;
         index += 1;
       }
-      const divisor = 1000 ** index;
+      const divisor = 1000 ** index / factor;
       return { unit: BYTE_UNITS[index] ?? 'B', format: (value) => plain(value / divisor) };
     }
     default:

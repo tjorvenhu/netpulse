@@ -478,6 +478,8 @@ const TARGET_LIST: ListSpec<TargetStats> = {
     provider: (item, values) => oneOf(item.provider, values),
   },
   search: (item) => [item.name, item.slug, item.host_display, item.provider],
+  // The server lists targets by name and does not sort on request.
+  defaultSort: 'name',
 };
 
 function targetCoverage(ctx: Ctx, targets: DemoTarget[]) {
@@ -497,9 +499,11 @@ function targetList(ctx: Ctx, categories: TargetCategory[]): Reply<TargetStats[]
   return { ...listReply(targets.map(targetStats), ctx.query, TARGET_LIST), meta: targetCoverage(ctx, targets) };
 }
 
-const DNS_CATEGORIES: TargetCategory[] = ['dns_resolver', 'dns_root', 'dns_tld', 'dns_authoritative'];
+/** Like the server: the list leaves authoritative servers out, a detail page has them. */
+const DNS_LIST_CATEGORIES: TargetCategory[] = ['dns_resolver', 'dns_root', 'dns_tld'];
+const DNS_CATEGORIES: TargetCategory[] = [...DNS_LIST_CATEGORIES, 'dns_authoritative'];
 
-export const dnsList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, DNS_CATEGORIES);
+export const dnsList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, DNS_LIST_CATEGORIES);
 export const serviceList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, ['service', 'cdn', 'ntp']);
 /** IXPs as registry entities with the statistics of their targets, as GET /ixps returns them. */
 function registryEntity(target: DemoTarget): RegistryEntity {
@@ -628,20 +632,12 @@ export const publicTarget = (ctx: Ctx): Reply<TargetDetail> => targetReply(ctx, 
 // Countries and networks
 // ---------------------------------------------------------------------------
 
+/** Every country at once, most nodes online first, like the server. Not paginated. */
 export function countries(ctx: Ctx): Reply<CountrySummary[]> {
-  const list = derive(ctx.world).countries;
-  return {
-    ...listReply(list, ctx.query, {
-      filters: {
-        continent: (item, values) => oneOf(item.continent, values),
-        state: (item, values) => oneOf(item.state, values),
-        coverage_level: (item, values) => oneOf(item.coverage_level, values),
-      },
-      search: (item) => [item.name, item.code],
-      defaultSort: '-nodes_online',
-    }),
-    meta: aggregateMeta(ctx),
-  };
+  const data = [...derive(ctx.world).countries].sort(
+    (a, b) => b.nodes_online - a.nodes_online || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+  );
+  return { data, meta: aggregateMeta(ctx) };
 }
 
 export function country(ctx: Ctx): Reply<CountryDetail> {

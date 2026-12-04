@@ -74,7 +74,6 @@ export function PlanDetailView({
       setSimulation(
         (
           await api.admin.plans.simulate({
-            id: plan.id,
             name: plan.name,
             measurement_type: plan.measurement_type,
             params: plan.params,

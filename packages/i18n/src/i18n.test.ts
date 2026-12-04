@@ -108,6 +108,13 @@ describe('formatters', () => {
     expect(de.percent(0.5)).toEqual({ value: '50,0', unit: '%' });
   });
 
+  it('formats every series unit of the API', () => {
+    expect(en.unit(42.5, 'megabytes')).toEqual({ value: '42.5', unit: 'MB' });
+    expect(en.unit(1500, 'megabytes')).toEqual({ value: '1.50', unit: 'GB' });
+    expect(en.unit(4200, 'per_minute')).toEqual({ value: '4,200', unit: '/min' });
+    expect(en.unit(12.5, 'per_sec')).toEqual({ value: '12.5', unit: '/s' });
+  });
+
   it('formats signed changes', () => {
     expect(en.change(0.023)).toBe('+2.3 %');
     expect(en.change(-0.1)).toBe('-10.0 %');

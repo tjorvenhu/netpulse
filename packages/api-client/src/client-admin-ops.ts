@@ -5,7 +5,7 @@
  * createApiClient() spreads the result into `admin`.
  */
 
-import type { ListParams, ModerationAction, RequestOptions } from './client';
+import type { ListParams, ModerationAction, RequestOptions, SortableListParams } from './client';
 import type { Envelope, IncidentCategory, IncidentStatus, Severity } from './types';
 import type { AchievementDefinition, AdminAchievementAction, AdminContributor } from './types-community';
 import type {
@@ -190,10 +190,13 @@ export interface DeliveryListParams extends ListParams {
   status?: Many<string>;
 }
 
-export interface ContributorListParams extends ListParams {
+export type ContributorFlag = 'prefix_cluster' | 'enrollment_burst' | 'identical_capabilities' | 'score_jump';
+
+/** sort: score, joined_at, nodes, handle or member_number, each with an optional leading minus. */
+export interface ContributorListParams extends SortableListParams {
   q?: Text;
-  /** Only contributors with this flag code, or "any" for every flagged one. */
-  flag?: Text;
+  /** Only contributors with this flag, or "any" for every flagged one. */
+  flag?: ContributorFlag | 'any' | undefined;
 }
 
 /** The admin list of needs filters by status only. */

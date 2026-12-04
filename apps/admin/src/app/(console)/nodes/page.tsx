@@ -27,7 +27,7 @@ export default async function NodesPage({ searchParams }: NodesPageProps) {
         limit: PAGE_SIZE,
       }),
     ),
-    settle(api.public.countries.list({ limit: 200 })),
+    settle(api.public.countries.list()),
     settle(api.admin.overview()),
   ]);
 

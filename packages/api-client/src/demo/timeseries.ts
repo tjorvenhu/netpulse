@@ -275,8 +275,8 @@ export function routingStats(world: World, range: Range, now: number): Timeserie
   const filters: TimeseriesFilters = { target: null, category: null, country: null, asn: null, ip_version: null, type: null };
   const relevance = relevanceFor(world, 'routing', filters);
   const specs: SeriesSpec[] = [
-    { key: 'announcements', label: 'Announcements per minute', unit: 'count', base: 4200, daily: 0.08, jitter: 0.06, effect: 900, min: 0, max: 1e9, digits: 0 },
-    { key: 'withdrawals', label: 'Withdrawals per minute', unit: 'count', base: 880, daily: 0.07, jitter: 0.09, effect: 1400, min: 0, max: 1e9, digits: 0 },
+    { key: 'announcements', label: 'Announcements per minute', unit: 'per_minute', base: 4200, daily: 0.08, jitter: 0.06, effect: 900, min: 0, max: 1e9, digits: 0 },
+    { key: 'withdrawals', label: 'Withdrawals per minute', unit: 'per_minute', base: 880, daily: 0.07, jitter: 0.09, effect: 1400, min: 0, max: 1e9, digits: 0 },
   ];
   return {
     range,
@@ -302,23 +302,27 @@ export function currentAvailability(world: World, now: number): number | null {
 // Node metrics (admin) and contributor history
 // ---------------------------------------------------------------------------
 
-export function nodeMetrics(world: World, node: AdminNode, live: AdminNode['live'], range: Range, now: number): Series[] {
-  const { step } = RANGES[range];
+/** The heartbeat series of GET /nodes/{id}/metrics, with the keys and units of the server. */
+export function nodeMetrics(world: World, node: AdminNode, live: AdminNode['live'], range: Range, now: number): TimeseriesResponse {
+  const { resolution, step } = RANGES[range];
   const times = bucketTimes(range, now);
   const key = `node:${node.id}`;
   const lastSeen = node.last_heartbeat_at ? Date.parse(node.last_heartbeat_at) : 0;
   const specs: SeriesSpec[] = [
-    { key: 'cpu_percent', label: 'CPU', unit: 'percent', base: live.cpu_percent ?? 6, daily: 0.2, jitter: 0.18, effect: 0, min: 0, max: 100, digits: 1 },
-    { key: 'memory_rss_mb', label: 'Memory', unit: 'count', base: live.memory_rss_mb ?? 40, daily: 0.02, jitter: 0.03, effect: 0, min: 1, max: 4096, digits: 1 },
-    { key: 'measurements_per_min', label: 'Measurements per minute', unit: 'count', base: live.measurements_per_min ?? 12, daily: 0.04, jitter: 0.05, effect: 0, min: 0, max: 1e6, digits: 0 },
-    { key: 'error_rate', label: 'Failed measurements', unit: 'ratio', base: Math.max(0.004, live.error_rate ?? 0.01), daily: 0.3, jitter: 0.4, effect: 0, min: 0, max: 1, digits: 4 },
+    { key: 'cpu_percent', label: 'CPU', unit: 'percent', base: live.cpu_percent ?? 6, daily: 0.2, jitter: 0.18, effect: 0, min: 0, max: 100, digits: 3 },
+    { key: 'memory_rss_mb', label: 'Memory (RSS)', unit: 'megabytes', base: live.memory_rss_mb ?? 40, daily: 0.02, jitter: 0.03, effect: 0, min: 1, max: 4096, digits: 3 },
+    { key: 'queue_results', label: 'Results waiting on the node', unit: 'count', base: live.queue_results ?? 2, daily: 0.3, jitter: 0.6, effect: 0, min: 0, max: 1e6, digits: 0 },
+    { key: 'traffic_bytes_day', label: 'Traffic of the day', unit: 'bytes', base: live.traffic_bytes_day ?? 4e7, daily: 0.4, jitter: 0.05, effect: 0, min: 0, max: 1e12, digits: 0 },
+    { key: 'clock_offset_ms', label: 'Clock offset', unit: 'ms', base: live.clock_offset_ms ?? 2, daily: 0.1, jitter: 0.5, effect: 0, min: -1e4, max: 1e4, digits: 3 },
+    { key: 'heartbeat_gap_ms', label: 'Longest heartbeat gap', unit: 'ms', base: 30_000, daily: 0.05, jitter: 0.1, effect: 0, min: 0, max: 1e7, digits: 0 },
   ];
-  return specs.map((spec) => {
-    const series = sampleSeries(world, key, spec, times, step, null);
+  const series = specs.map((spec) => {
+    const sampled = sampleSeries(world, key, spec, times, step, null);
     // Nothing arrives from a node after its last heartbeat.
-    for (const point of series.points) if (Date.parse(point.t) > lastSeen) point.v = null;
-    return series;
+    for (const point of sampled.points) if (Date.parse(point.t) > lastSeen) point.v = null;
+    return sampled;
   });
+  return { range, resolution, series, annotations: [] };
 }
 
 export function dailySeries(

@@ -115,7 +115,7 @@ export interface Point {
 export interface Series {
   key: string;
   label: string;
-  unit: "ms" | "percent" | "count" | "per_sec" | "bytes" | "ratio";
+  unit: "ms" | "percent" | "count" | "per_sec" | "per_minute" | "bytes" | "megabytes" | "ratio";
   points: Point[];
 }
 

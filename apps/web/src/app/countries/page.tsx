@@ -14,7 +14,7 @@ export const generateMetadata = titled('countries.title');
 export default async function CountriesPage() {
   const { t } = await getI18n();
   const api = await getApi();
-  const first = await settle(api.public.countries.list({ limit: 200 }));
+  const first = await settle(api.public.countries.list());
 
   return (
     <div className="np-page np-stack">

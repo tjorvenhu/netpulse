@@ -33,7 +33,7 @@ export default async function StatusPage() {
   const api = await getApi();
   const [result, open] = await Promise.all([
     settle(api.public.status()),
-    settle(api.public.incidents.list({ status: OPEN_STATUSES, limit: 10, sort: '-started_at' })),
+    settle(api.public.incidents.list({ status: OPEN_STATUSES, limit: 10 })),
   ]);
   const freshness = result.envelope?.meta.freshness;
 

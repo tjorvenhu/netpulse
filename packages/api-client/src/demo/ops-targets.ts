@@ -1560,15 +1560,11 @@ function sourceView(state: RegistryState, source: DiscoverySource): DiscoverySou
   };
 }
 
-const SOURCE_LIST: ListSpec<DiscoverySource> = { defaultSort: 'name' };
-
+/** Every source at once, ordered by id like the server (ORDER BY s.id). Not paginated. */
 function sources(ctx: Ctx): Reply<DiscoverySource[]> {
   const state = settleRuns(ctx.world, ctx.now);
-  return listReply(
-    state.sources.map((source) => sourceView(state, source)),
-    ctx.query,
-    SOURCE_LIST,
-  );
+  const data = state.sources.map((source) => sourceView(state, source));
+  return { data: data.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
 function syncSource(ctx: Ctx): Reply<DiscoverySyncStarted> {

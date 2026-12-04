@@ -71,7 +71,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
 
   const sources = useQuery(
     'admin/discovery/sources',
-    (client, signal) => client.admin.discovery.sources({ limit: 200 }, { signal }),
+    (client, signal) => client.admin.discovery.sources({ signal }),
     {
       fallbackData: initialSources,
     },

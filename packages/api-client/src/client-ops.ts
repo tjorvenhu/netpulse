@@ -1,4 +1,4 @@
-import type { ListParams, RequestOptions } from './client';
+import type { ListParams, RequestOptions, SortableListParams } from './client';
 import type { Envelope, MeasurementType } from './types';
 import type {
   AdminNetworkSummary,
@@ -140,7 +140,7 @@ export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
         patch<NodeGroup>(`${ADMIN}/node-groups/${seg(id)}`, body, o),
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/node-groups/${seg(id)}`, o),
       /** The nodes of a group, with the filters and sort orders of the node list. */
-      members: (id: string, params?: ListParams & { q?: string | undefined }, o?: RequestOptions) =>
+      members: (id: string, params?: SortableListParams & { q?: string | undefined }, o?: RequestOptions) =>
         get<AdminNode[]>(`${ADMIN}/node-groups/${seg(id)}/members`, params, o),
       /** Count and sample of the nodes a rule tree matches now. Stores nothing. */
       preview: (rules: unknown, o?: RequestOptions) =>
@@ -206,8 +206,8 @@ export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/blocklist/${seg(id)}`, o),
     },
     discovery: {
-      sources: (params?: ListParams, o?: RequestOptions) =>
-        get<DiscoverySource[]>(`${ADMIN}/discovery/sources`, params, o),
+      /** Every source at once. Not paginated. */
+      sources: (o?: RequestOptions) => get<DiscoverySource[]>(`${ADMIN}/discovery/sources`, undefined, o),
       sync: (id: string, o?: RequestOptions) =>
         post<DiscoverySyncStarted>(`${ADMIN}/discovery/sources/${seg(id)}/sync`, undefined, o),
       runs: (params?: DiscoveryRunListParams, o?: RequestOptions) =>

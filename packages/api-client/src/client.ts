@@ -107,13 +107,17 @@ export interface RequestOptions {
   signal?: AbortSignal | undefined;
 }
 
-/** Parameters every list endpoint understands (docs/api/contract.md, "Lists"). */
+/** Parameters every paginated list endpoint understands (docs/api/contract.md, "Lists"). */
 export interface ListParams {
   /** Default 50, at most 200. */
   limit?: number | undefined;
   cursor?: string | null | undefined;
+}
+
+/** Lists that the server sorts on request. The others answer in a fixed order. */
+export interface SortableListParams<Field extends string = string> extends ListParams {
   /** "field" or "-field". */
-  sort?: string | undefined;
+  sort?: Field | `-${Field}` | undefined;
 }
 
 type Many<T> = T | readonly T[] | undefined;
@@ -211,7 +215,7 @@ export type GlobeLayer =
   | 'countries'
   | 'bgp';
 
-export interface AdminNodeListParams extends ListParams {
+export interface AdminNodeListParams extends SortableListParams {
   q?: string | undefined;
   status?: Many<NodeStatus>;
   health?: Many<NodeHealth>;
@@ -227,7 +231,7 @@ export interface AdminNodeListParams extends ListParams {
   ipv6?: boolean | undefined;
 }
 
-export interface AdminTargetListParams extends ListParams {
+export interface AdminTargetListParams extends SortableListParams {
   q?: string | undefined;
   status?: Many<TargetStatus>;
   category?: Many<TargetCategory>;
@@ -264,10 +268,11 @@ export interface AdminMeasurementListParams extends ListParams {
   to?: string | undefined;
 }
 
+/** One value per filter. */
 export interface NeedListParams extends ListParams {
-  country?: Many<string>;
-  scope_type?: Many<CoverageNeed['scope_type']>;
-  level?: Many<Exclude<NeedLevel, 'none'>>;
+  country?: string | undefined;
+  scope_type?: CoverageNeed['scope_type'] | undefined;
+  level?: Exclude<NeedLevel, 'none'> | undefined;
 }
 
 /**
@@ -371,8 +376,8 @@ export function createApiClient(transport: Transport) {
         get<IncidentDetail>(`${PUBLIC}/incidents/${seg(id)}`, undefined, o),
     },
     countries: {
-      list: (params?: ListParams, o?: RequestOptions) =>
-        get<CountrySummary[]>(`${PUBLIC}/countries`, params, o),
+      /** Every country at once, most nodes online first. Not paginated. */
+      list: (o?: RequestOptions) => get<CountrySummary[]>(`${PUBLIC}/countries`, undefined, o),
       get: (code: string, o?: RequestOptions) =>
         get<CountryDetail>(`${PUBLIC}/countries/${seg(code)}`, undefined, o),
     },
@@ -575,8 +580,12 @@ export function createApiClient(transport: Transport) {
         get<NodeAssignment[]>(`${ADMIN}/nodes/${seg(id)}/assignments`, params, o),
       measurements: (id: string, params?: ListParams, o?: RequestOptions) =>
         get<MeasurementRow[]>(`${ADMIN}/nodes/${seg(id)}/measurements`, params, o),
-      metrics: (id: string, params?: { range?: Range | undefined }, o?: RequestOptions) =>
-        get<Series[]>(`${ADMIN}/nodes/${seg(id)}/metrics`, params, o),
+      /** Heartbeat metrics of the node: CPU, memory, queue, traffic, clock offset, heartbeat gap. */
+      metrics: (
+        id: string,
+        params?: { range?: Range | undefined; from?: string | undefined; to?: string | undefined },
+        o?: RequestOptions,
+      ) => get<TimeseriesResponse>(`${ADMIN}/nodes/${seg(id)}/metrics`, params, o),
       /** CSV with the same filters as the list. */
       exportCsv: (params?: Omit<AdminNodeListParams, 'limit' | 'cursor'>, o?: RequestOptions) =>
         transport.text({
@@ -605,7 +614,7 @@ export function createApiClient(transport: Transport) {
         patch<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}`, body, o),
       /** Only a plan that is not built in and not active. */
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/plans/${seg(id)}`, o),
-      simulate: (body: Partial<PlanInput> & { id?: string }, o?: RequestOptions) =>
+      simulate: (body: Partial<PlanInput>, o?: RequestOptions) =>
         post<PlanSimulation>(`${ADMIN}/plans/simulate`, body, o),
       activate: (id: string, o?: RequestOptions) =>
         post<MeasurementPlan>(`${ADMIN}/plans/${seg(id)}/activate`, undefined, o),

@@ -12,7 +12,7 @@ export const generateMetadata = titled('networks.title');
 export default async function NetworksPage() {
   const { t } = await getI18n();
   const api = await getApi();
-  const first = await settle(api.public.networks.list({ limit: 50, sort: '-nodes_online' }));
+  const first = await settle(api.public.networks.list({ limit: 50 }));
 
   return (
     <div className="np-page np-stack">
