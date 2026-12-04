@@ -73,6 +73,63 @@ components:
         - scopes
         - user_id
       type: object
+    AccountDeletionExecuted:
+      properties:
+        enrollments_revoked:
+          type: integer
+        measurement_erasures:
+          type: integer
+        nodes_detached:
+          type: integer
+        nodes_retired:
+          type: integer
+        organizations_deleted:
+          type: integer
+      required:
+        - enrollments_revoked
+        - measurement_erasures
+        - nodes_detached
+        - nodes_retired
+        - organizations_deleted
+      type: object
+    AccountDeletionOptions:
+      properties:
+        active_nodes:
+          type: integer
+        allowed:
+          type: boolean
+        grace_days:
+          type: integer
+        has_password:
+          type: boolean
+        owned_nodes:
+          type: integer
+      required:
+        - active_nodes
+        - allowed
+        - grace_days
+        - has_password
+        - owned_nodes
+      type: object
+    AccountDeletionResult:
+      properties:
+        measurement_erasures:
+          type: integer
+        nodes_paused:
+          type: integer
+        scheduled_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+      required:
+        - measurement_erasures
+        - nodes_paused
+        - scheduled_at
+        - status
+      type: object
     AdminAPIKey:
       properties:
         created_at:
@@ -2174,6 +2231,13 @@ components:
         - by_status
         - jobs
       type: object
+    CancelDeletionRequest:
+      properties:
+        token:
+          type: string
+      required:
+        - token
+      type: object
     Channel:
       properties:
         config_summary:
@@ -2895,10 +2959,26 @@ components:
       type: object
     DeleteAccountRequest:
       properties:
+        challenge_id:
+          type: string
+        code:
+          type: string
+        credential: {}
+        erase_measurements:
+          type: boolean
+        immediately:
+          type: boolean
         password:
           type: string
       required:
         - password
+      type: object
+    DeletionStatus:
+      properties:
+        status:
+          type: string
+      required:
+        - status
       type: object
     Delivery:
       properties:
@@ -5145,6 +5225,87 @@ components:
         - code
         - name
       type: object
+    MeasurementErasure:
+      properties:
+        attempts:
+          type: integer
+        blocklist_id:
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        cutoff:
+          format: date-time
+          type:
+            - string
+            - "null"
+        finished_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        kind:
+          type: string
+        last_error:
+          type: string
+        node_id:
+          type:
+            - string
+            - "null"
+        origin:
+          type: string
+        requested_by:
+          type:
+            - string
+            - "null"
+        rows_deleted:
+          type: integer
+        scope_kind:
+          type: string
+        scope_value:
+          type: string
+        started_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        tables:
+          items:
+            type: string
+          type: array
+        tables_done:
+          items:
+            type: string
+          type: array
+        targets:
+          type: integer
+      required:
+        - attempts
+        - blocklist_id
+        - created_at
+        - cutoff
+        - finished_at
+        - id
+        - kind
+        - last_error
+        - node_id
+        - origin
+        - requested_by
+        - rows_deleted
+        - scope_kind
+        - scope_value
+        - started_at
+        - status
+        - tables
+        - tables_done
+        - targets
+      type: object
     MeasurementPlan:
       properties:
         bucket:
@@ -6747,6 +6908,36 @@ components:
         - display_name
         - email
         - id
+      type: object
+    PendingDeletion:
+      properties:
+        display_name:
+          type: string
+        email:
+          type: string
+        erase_measurements:
+          type: boolean
+        nodes_paused:
+          type: integer
+        owned_nodes:
+          type: integer
+        requested_at:
+          format: date-time
+          type: string
+        scheduled_at:
+          format: date-time
+          type: string
+        user_id:
+          type: string
+      required:
+        - display_name
+        - email
+        - erase_measurements
+        - nodes_paused
+        - owned_nodes
+        - requested_at
+        - scheduled_at
+        - user_id
       type: object
     PendingNode:
       properties:
@@ -9455,6 +9646,11 @@ components:
         created_at:
           format: date-time
           type: string
+        deletion_scheduled_at:
+          format: date-time
+          type:
+            - string
+            - "null"
         display_name:
           type: string
         email:
@@ -9490,6 +9686,7 @@ components:
           type: string
       required:
         - created_at
+        - deletion_scheduled_at
         - display_name
         - email
         - email_verified
@@ -9529,6 +9726,11 @@ components:
         created_at:
           format: date-time
           type: string
+        deletion_scheduled_at:
+          format: date-time
+          type:
+            - string
+            - "null"
         display_name:
           type: string
         email:
@@ -9568,6 +9770,7 @@ components:
         - active_sessions
         - api_keys
         - created_at
+        - deletion_scheduled_at
         - display_name
         - email
         - email_verified
@@ -9710,6 +9913,141 @@ info:
   version: "1"
 openapi: 3.1.0
 paths:
+  /api/admin/v1/account-deletions:
+    get:
+      operationId: get_api_admin_v1_account_deletions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/PendingDeletion'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Accounts whose deletion is scheduled, soonest first
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: users.read
+  /api/admin/v1/account-deletions/{id}/cancel:
+    post:
+      operationId: post_api_admin_v1_account_deletions_by_id_cancel
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: 'Cancel a scheduled account deletion: the paused nodes measure again and the user gets a mail'
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: users.write
+  /api/admin/v1/account-deletions/{id}/execute:
+    post:
+      operationId: post_api_admin_v1_account_deletions_by_id_execute
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountDeletionExecuted'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an account with a scheduled deletion now, without waiting for the grace period
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: users.write
   /api/admin/v1/anomalies:
     get:
       operationId: get_api_admin_v1_anomalies
@@ -11330,6 +11668,57 @@ paths:
         - Blocklist
       x-auth: permission
       x-permission: blocklist.write
+  /api/admin/v1/blocklist/{id}/erase-measurements:
+    post:
+      operationId: post_api_admin_v1_blocklist_by_id_erase_measurements
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeasurementErasure'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete the stored measurements about the targets a blocklist entry covers, for a network that opted out (30 per hour)
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: blocklist.write
   /api/admin/v1/campaigns:
     get:
       operationId: get_api_admin_v1_campaigns
@@ -12114,6 +12503,130 @@ paths:
         - Registry
       x-auth: permission
       x-permission: targets.read
+  /api/admin/v1/erasures:
+    get:
+      operationId: get_api_admin_v1_erasures
+      parameters:
+        - in: query
+          name: kind
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: node
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/MeasurementErasure'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Requests to delete stored measurements, newest first
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: nodes.read
+  /api/admin/v1/erasures/{id}:
+    get:
+      operationId: get_api_admin_v1_erasures_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeasurementErasure'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: One request to delete stored measurements
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: nodes.read
   /api/admin/v1/external-status:
     get:
       operationId: get_api_admin_v1_external_status
@@ -13759,6 +14272,57 @@ paths:
         - Nodes
       x-auth: permission
       x-permission: nodes.read
+  /api/admin/v1/nodes/{id}/erase-measurements:
+    post:
+      operationId: post_api_admin_v1_nodes_by_id_erase_measurements
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeasurementErasure'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete the stored measurements of a node from every table that carries its ID (30 per hour); a request that is still open is returned
+      tags:
+        - Data rights
+      x-auth: permission
+      x-permission: nodes.write
   /api/admin/v1/nodes/{id}/events:
     get:
       operationId: get_api_admin_v1_nodes_by_id_events
@@ -19310,6 +19874,42 @@ paths:
         - Users
       x-auth: permission
       x-permission: users.write
+  /api/v1/account/deletion/cancel:
+    post:
+      operationId: post_api_v1_account_deletion_cancel
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelDeletionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeletionStatus'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security: []
+      summary: Cancel a requested account deletion with the link of the confirmation mail (10 per minute and address)
+      tags:
+        - Account
   /api/v1/anchors:
     get:
       operationId: get_api_v1_anchors
@@ -20906,8 +21506,22 @@ paths:
               $ref: '#/components/schemas/DeleteAccountRequest'
         required: true
       responses:
-        "204":
-          description: No Content
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountDeletionResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
         "401":
           content:
             application/problem+json:
@@ -20928,7 +21542,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Delete the own account after confirming the password; own nodes are retired
+      summary: 'Delete the own account after the grace period, or at once: confirm with the password, a passkey or a mailed code; own nodes are paused, then retired'
       tags:
         - Account
       x-auth: user
@@ -21156,6 +21770,140 @@ paths:
       tags:
         - Account
       x-auth: user
+  /api/v1/me/deletion:
+    get:
+      operationId: get_api_v1_me_deletion
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccountDeletionOptions'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: What deleting the own account would do, and how the account can confirm it
+      tags:
+        - Account
+      x-auth: user
+  /api/v1/me/deletion/code:
+    post:
+      operationId: post_api_v1_me_deletion_code
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeletionStatus'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Mail a single-use code that confirms deleting the own account (3 per 10 minutes)
+      tags:
+        - Account
+      x-auth: user
+  /api/v1/me/erasures:
+    get:
+      operationId: get_api_v1_me_erasures
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/MeasurementErasure'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Requests to delete the stored measurements of own nodes, newest first
+      tags:
+        - Account
+      x-auth: user
   /api/v1/me/export:
     get:
       operationId: get_api_v1_me_export
@@ -21197,6 +21945,56 @@ paths:
       security:
         - session: []
       summary: Export everything stored about the own account (6 per hour)
+      tags:
+        - Account
+      x-auth: user
+  /api/v1/me/nodes/{id}/erase-measurements:
+    post:
+      operationId: post_api_v1_me_nodes_by_id_erase_measurements
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MeasurementErasure'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete the stored measurements of an own node from the measurement store (10 per hour); a request that is still open is returned
       tags:
         - Account
       x-auth: user
@@ -23438,6 +24236,7 @@ tags:
   - name: Community
   - name: Countries and networks
   - name: Coverage
+  - name: Data rights
   - name: Discovery
   - name: Enrollment
   - name: Globe

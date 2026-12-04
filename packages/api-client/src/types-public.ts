@@ -24,6 +24,21 @@ export interface APIKey {
   user_id: string | null;
 }
 
+export interface AccountDeletionOptions {
+  active_nodes: number;
+  allowed: boolean;
+  grace_days: number;
+  has_password: boolean;
+  owned_nodes: number;
+}
+
+export interface AccountDeletionResult {
+  measurement_erasures: number;
+  nodes_paused: number;
+  scheduled_at: string | null;
+  status: string;
+}
+
 export interface Annotation {
   from: string;
   incident_id: string;
@@ -32,6 +47,10 @@ export interface Annotation {
   title: string;
   title_text?: LocalizedText | null;
   to: string | null;
+}
+
+export interface CancelDeletionRequest {
+  token: string;
 }
 
 export interface Channel {
@@ -147,7 +166,16 @@ export interface CreatedAPIKey {
 }
 
 export interface DeleteAccountRequest {
+  challenge_id?: string;
+  code?: string;
+  credential?: unknown;
+  erase_measurements?: boolean;
+  immediately?: boolean;
   password: string;
+}
+
+export interface DeletionStatus {
+  status: string;
 }
 
 export interface EmailRequest {
@@ -396,6 +424,28 @@ export interface MatrixCell {
 export interface MatrixRegion {
   code: string;
   name: string;
+}
+
+export interface MeasurementErasure {
+  attempts: number;
+  blocklist_id: string | null;
+  created_at: string;
+  cutoff: string | null;
+  finished_at: string | null;
+  id: string;
+  kind: string;
+  last_error: string;
+  node_id: string | null;
+  origin: string;
+  requested_by: string | null;
+  rows_deleted: number;
+  scope_kind: string;
+  scope_value: string;
+  started_at: string | null;
+  status: string;
+  tables: string[];
+  tables_done: string[];
+  targets: number;
 }
 
 export interface MemberRole {
