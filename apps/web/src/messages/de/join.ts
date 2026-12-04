@@ -57,7 +57,7 @@ export const join: typeof en = {
       beta: 'Beta',
       canary: 'Canary',
     },
-    channelHint: 'Der Agent meldet seinen Kanal an die Plattform. Er aktualisiert sich nicht selbst.',
+    channelHint: 'Der Agent meldet seinen Kanal an die Plattform. Unter Linux mit systemd installiert er signierte Versionen dieses Kanals selbst, wenn Sie das nicht abschalten.',
     token: 'Anmeldetoken',
     tokenHint: 'Nur nötig, wo die Betreiber einen verlangen. Sonst leer lassen.',
     tokenInvalid: 'Ein Token enthält nur Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich.',

@@ -203,7 +203,7 @@ export const account: typeof en = {
     lastHeartbeat: 'Letzter Heartbeat',
     registered: 'Registriert',
     version: 'Agent-Version',
-    updateAvailable: 'Version {version} ist verfügbar. Der Agent aktualisiert sich nicht selbst: Führen Sie das Installationsskript erneut aus, oder holen Sie das neue Container-Image.',
+    updateAvailable: 'Version {version} ist verfügbar. Ein Agent unter Linux mit systemd und automatischen Updates installiert sie selbst. Sonst führen Sie das Installationsskript erneut aus oder holen das neue Container-Image.',
     profile: 'Ressourcenprofil',
     types: 'Messarten',
     missing: 'Nicht verfügbar',

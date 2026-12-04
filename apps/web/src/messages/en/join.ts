@@ -56,7 +56,7 @@ export const join = {
       beta: 'Beta',
       canary: 'Canary',
     },
-    channelHint: 'The agent reports its channel to the platform. It does not update itself.',
+    channelHint: 'The agent reports its channel to the platform. On Linux under systemd it installs signed releases of this channel itself, unless you turn that off.',
     token: 'Enrollment token',
     tokenHint: 'Only needed where the operators require one. Leave empty otherwise.',
     tokenInvalid: 'A token contains only letters, digits, dot, hyphen and underscore.',
