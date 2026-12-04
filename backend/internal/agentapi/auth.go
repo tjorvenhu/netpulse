@@ -144,7 +144,7 @@ func (a *API) signed(next signedHandler) http.HandlerFunc {
 			a.writeError(w, http.StatusUnauthorized, CodeBadSignature, "signature does not verify", 0)
 			return
 		}
-		switch err := a.nonces.add(nodeID.String(), nonce, now); {
+		switch err := a.addNonce(r.Context(), nodeID.String(), nonce, now); {
 		case errors.Is(err, errReplay):
 			a.writeError(w, http.StatusUnauthorized, CodeReplay, "this request was already received", 0)
 			return

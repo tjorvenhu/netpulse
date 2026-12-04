@@ -1,23 +1,96 @@
 package httpx
 
 import (
+	"context"
+	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-// Limiter is an in-process fixed-window rate limiter. Each key gets `limit`
-// requests per window. It is exact within one process. With several API
-// processes the effective limit is the sum, which is acceptable for abuse
-// protection (the reverse proxy is the place for a hard global limit).
+// Limiter is a fixed-window rate limiter. Each key gets `limit` requests per
+// window.
+//
+// By default it counts in process memory: exact within one process, and with
+// several API processes the effective limit is the sum. Share moves the
+// counters to a store that all processes use (NATS), so the limit holds for
+// the installation. When that store fails, the limiter counts in memory
+// again until it answers.
 type Limiter struct {
 	clock func() time.Time
 
 	mu      sync.Mutex
 	entries map[string]*limitEntry
 	calls   int
+
+	store   LimitStore
+	logger  *slog.Logger
+	windows map[string]time.Duration // shared mode: the last window per key, for Reset
+	warned  atomic.Int64
+}
+
+// LimitStore keeps counters for several processes (bus.Counters).
+type LimitStore interface {
+	// Add adds n to the counter under key unless the sum would exceed
+	// limit, and returns the counter after the call and whether n was
+	// added. n = 0 reads the counter. Counters expire on their own after
+	// the longest window in use.
+	Add(ctx context.Context, key string, n, limit int) (count int, added bool, err error)
+	// Delete resets a counter.
+	Delete(ctx context.Context, key string) error
+}
+
+// limitStoreTimeout bounds the wait for the shared store. Past it the request
+// is counted in memory.
+const limitStoreTimeout = 300 * time.Millisecond
+
+// Share counts in store from now on. Windows are then aligned to multiples of
+// their length instead of starting with the first request of a key, so that
+// all processes agree on them.
+func (l *Limiter) Share(store LimitStore, logger *slog.Logger) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	l.mu.Lock()
+	l.store, l.logger, l.windows = store, logger, map[string]time.Duration{}
+	l.mu.Unlock()
+}
+
+// Shared reports whether the limiter counts in a shared store.
+func (l *Limiter) Shared() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.store != nil
+}
+
+// sharedKey names the counter of key in the window that contains now.
+func sharedKey(key string, window time.Duration, now time.Time) (string, time.Time) {
+	idx := now.UnixNano() / int64(window)
+	return key + "|" + strconv.FormatInt(int64(window/time.Millisecond), 10) + "|" + strconv.FormatInt(idx, 10), time.Unix(0, (idx+1)*int64(window))
+}
+
+// allowShared counts in the store. ok is false when the store failed.
+func (l *Limiter) allowShared(store LimitStore, key string, n, limit int, window time.Duration, now time.Time) (Decision, bool) {
+	skey, end := sharedKey(key, window, now)
+	ctx, cancel := context.WithTimeout(context.Background(), limitStoreTimeout)
+	defer cancel()
+	count, added, err := store.Add(ctx, skey, n, limit)
+	if err != nil {
+		if last := l.warned.Load(); now.Unix()-last >= 60 && l.warned.CompareAndSwap(last, now.Unix()) {
+			l.logger.Warn("shared rate limits unavailable, counting in this process", "error", err)
+		}
+		return Decision{}, false
+	}
+	l.mu.Lock()
+	if len(l.windows) > limiterMaxKeys {
+		l.windows = map[string]time.Duration{}
+	}
+	l.windows[key] = window
+	l.mu.Unlock()
+	return Decision{Allowed: added, Limit: limit, Remaining: max(0, limit-count), Reset: end.Sub(now)}, true
 }
 
 type limitEntry struct {
@@ -67,6 +140,14 @@ func (l *Limiter) Allow(key string, limit int, window time.Duration) Decision {
 func (l *Limiter) AllowN(key string, n, limit int, window time.Duration) Decision {
 	now := l.clock()
 	l.mu.Lock()
+	store := l.store
+	l.mu.Unlock()
+	if store != nil {
+		if d, ok := l.allowShared(store, key, n, limit, window, now); ok {
+			return d
+		}
+	}
+	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.calls++
 	if l.calls%4096 == 0 || len(l.entries) > limiterMaxKeys {
@@ -104,7 +185,15 @@ func (l *Limiter) Peek(key string, limit int, window time.Duration) Decision {
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	delete(l.entries, key)
+	store, window := l.store, l.windows[key]
+	delete(l.windows, key)
 	l.mu.Unlock()
+	if store != nil && window > 0 {
+		skey, _ := sharedKey(key, window, l.clock())
+		ctx, cancel := context.WithTimeout(context.Background(), limitStoreTimeout)
+		defer cancel()
+		_ = store.Delete(ctx, skey)
+	}
 }
 
 // RateLimit limits requests per key and sets the RateLimit-* headers. name

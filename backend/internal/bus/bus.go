@@ -39,6 +39,7 @@ const (
 	SubjectRouting        = "np.events.routing"     //
 	SubjectMeasurement    = "np.events.measurement" // sampled live results
 	SubjectRolloutEvents  = "np.events.rollout"     // np.events.rollout.<kind>, see package releases
+	SubjectLive           = "np.live"               // np.live.<poll>: events of shared stream polls, core NATS only, not stored (see Live)
 	SubjectDLQ            = "np.dlq"                // np.dlq.results
 )
 
@@ -266,11 +267,13 @@ func (b *Bus) EnsureStreams(ctx context.Context) error {
 	return nil
 }
 
-// DeleteStreams removes all streams of this prefix. Tests call it on cleanup.
+// DeleteStreams removes all streams and key-value buckets of this prefix.
+// Tests call it on cleanup.
 func (b *Bus) DeleteStreams(ctx context.Context) {
-	for _, s := range []string{StreamResults, StreamEvents, StreamDLQ} {
+	for _, s := range []string{StreamResults, StreamEvents, StreamDLQ, StreamLimits} {
 		_ = b.js.DeleteStream(ctx, b.StreamName(s))
 	}
+	b.DeleteStores(ctx)
 }
 
 // Publish implements Publisher.

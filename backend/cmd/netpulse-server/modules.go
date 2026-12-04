@@ -197,10 +197,14 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			a.logger.Info("no release key configured (NETPULSE_RELEASE_KEY): agent releases are not offered")
 		}
 		rel := releases.New(releases.Deps{Keys: a.cfg.ReleaseKeys, Events: a.bus, Clock: a.clock, Logger: a.logger.With("module", "releases")})
+		nonces, err := a.nonceStore(ctx)
+		if err != nil {
+			return nil, err
+		}
 		api, err := agentapi.New(ctx, agentapi.Deps{
 			Pool: a.pool, ClickHouse: a.ch, Results: a.bus, Events: a.bus, Settings: a.settings, Sealer: a.sealer,
 			GeoIP: resolver, Location: locationCode, Clock: a.clock, Logger: a.logger.With("module", "agentapi"),
-			Metrics: a.metrics, Health: a.health, Releases: rel,
+			Metrics: a.metrics, Health: a.health, Releases: rel, Nonces: nonces,
 			Config: agentapi.Config{
 				Audience:         a.cfg.AgentAudience(),
 				PublicURL:        a.cfg.PublicURL.String(),
@@ -253,14 +257,21 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		// every process starts above, never from the online routing source:
 		// see geoip.Service.LookupASN.
 		asns := geoip.NewASNCache(geo.LookupASN, geoip.ASNCacheConfig{Now: a.clock.Now})
+		// Late results are claimed here by every ingest process. On disk:
+		// it must survive a restart of NATS for a day.
+		seen, err := a.bus.Store(ctx, bus.BucketResultsSeen, bus.StoreOptions{TTL: ingest.SeenTTL, MaxBytes: 1 << 30})
+		if err != nil {
+			return nil, err
+		}
 		worker, err := ingest.New(ingest.Deps{
-			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN,
+			Pool: a.pool, ClickHouse: a.ch, Stream: a.bus, Clock: a.clock, ASNLookup: asns.ASN, Seen: seen,
 			Logger: a.logger.With("module", "ingest"), Metrics: a.metrics, Health: a.health,
 			Config: ingest.Config{
 				BatchSize:     a.cfg.Ingest.BatchSize,
 				FlushInterval: a.cfg.Ingest.FlushInterval,
 				MaxDeliver:    a.cfg.Ingest.MaxDeliver,
 				SampleRate:    a.cfg.Ingest.SampleRate,
+				DedupWindow:   a.cfg.Ingest.DedupWindow,
 			},
 		})
 		if err != nil {

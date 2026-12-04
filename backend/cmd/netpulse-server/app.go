@@ -124,11 +124,15 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger, onListen 
 	defer a.bus.Close()
 
 	var migrated atomic.Bool
-	applied, err := migrate.Postgres(ctx, a.pool, migrations.FS, "postgres")
+	migrateOpts := migrate.Options{Logger: logger.With("module", "migrate")}
+	if cfg.Getenv != nil {
+		migrateOpts.AcceptChanged = migrate.ParseAccepted(cfg.Getenv(migrate.EnvAcceptChanged))
+	}
+	applied, err := migrate.Postgres(ctx, a.pool, migrations.FS, "postgres", migrateOpts)
 	if err != nil {
 		return err
 	}
-	appliedCH, err := migrate.ClickHouse(ctx, a.ch, migrations.FS, "clickhouse")
+	appliedCH, err := migrate.ClickHouse(ctx, a.ch, migrations.FS, "clickhouse", migrateOpts)
 	if err != nil {
 		return err
 	}
