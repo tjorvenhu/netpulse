@@ -772,8 +772,9 @@ function sybilMember(node: AdminNode): SybilMember {
 
 /**
  * The groups the trust engine would flag in the demo world: the nodes of each flagged account
- * share a prefix (I1). The first account's nodes also run one image (I4) and went offline
- * together (I5), which makes a hard flag.
+ * share a prefix (I1). Two nodes of the first account also went offline and started together
+ * (I5), the nodes of the others run one image (I4). All are soft flags: a hard flag would have
+ * quarantined the members.
  */
 function sybilGroups(world: World, clustered: DemoContributor[], prefixes: string[]): SybilGroup[] {
   const evaluatedAt = iso(world.dayStart - 10 * MINUTE);
@@ -784,22 +785,12 @@ function sybilGroups(world: World, clustered: DemoContributor[], prefixes: strin
     const prefix = prefixes[index % prefixes.length];
     if (own.length < 2 || !prefix) return [];
     const ids = own.map((node) => node.id);
-    const hard = index === 0;
+    const correlated = index === 0;
     const evidence: SybilGroup['evidence'] = [
       { indicator: 'I1', members: ids, prefix, asn: null, fingerprint: null, from: null, to: null, pairs: [] },
     ];
-    if (hard) {
+    if (correlated) {
       const [a, b] = ids;
-      evidence.push({
-        indicator: 'I4',
-        members: ids,
-        prefix: null,
-        asn: null,
-        fingerprint: '9f2c4e81d07b3a65c8e1f4d2b6a9073e5c1d8f2a4b6e9c0d3f7a1b5e8c2d4f60',
-        from: null,
-        to: null,
-        pairs: [],
-      });
       if (a && b) {
         evidence.push({
           indicator: 'I5',
@@ -812,12 +803,23 @@ function sybilGroups(world: World, clustered: DemoContributor[], prefixes: strin
           pairs: [{ a, b, offline_jaccard: 0.93, offline_periods: 4, start_occasions: 3 }],
         });
       }
+    } else {
+      evidence.push({
+        indicator: 'I4',
+        members: ids,
+        prefix: null,
+        asn: null,
+        fingerprint: '9f2c4e81d07b3a65c8e1f4d2b6a9073e5c1d8f2a4b6e9c0d3f7a1b5e8c2d4f60',
+        from: null,
+        to: null,
+        pairs: [],
+      });
     }
     return [
       {
         id: ids[0] ?? '',
-        flag: hard ? 'hard' : 'soft',
-        score: hard ? 3 : 1.5,
+        flag: 'soft',
+        score: correlated ? 2.5 : 1.5,
         indicators: evidence.map((item) => item.indicator),
         trusted_members: own.filter((node) => node.trust_level === 'trusted').length,
         evaluated_at: evaluatedAt,
