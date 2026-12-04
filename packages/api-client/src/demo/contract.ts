@@ -14,6 +14,13 @@ export type DemoSessionState = 'mfa' | 'ok';
 /** The second factor the demo accepts. Shown on the demo login page. */
 export const DEMO_MFA_CODE = '000000';
 
+/**
+ * Credentials for the hint on the demo login pages. The demo accepts any syntactically valid
+ * address with a password of at least 8 characters.
+ */
+export const DEMO_LOGIN_EMAIL = 'operator@demo.example';
+export const DEMO_LOGIN_PASSWORD = 'demo-password';
+
 export interface DemoOptions {
   /** Returns the Cookie header (server) or document.cookie (browser). Default: document.cookie. */
   getCookie?: () => string;
