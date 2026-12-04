@@ -106,14 +106,14 @@ verified second factor. Every mutation writes an audit log entry.
 | Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
 | Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |
 | Measurements | GET `/measurements` (live results, filters), CRUD `/plans`, POST `/plans/simulate` (`PlanSimulation`), POST `/plans/{id}/activate`, `/plans/{id}/pause`, GET `/scheduler` (`SchedulerStatus`), POST `/scheduler/run`, POST `/scheduler/emergency-stop`, `/scheduler/resume`, GET `/assignments` (filters `node, target, plan`), GET/POST `/jobs`, POST `/jobs/{id}/cancel`, CRUD `/campaigns` |
-| Targets | CRUD `/targets`, GET `/targets/pending`, POST `/targets/{id}/review` (`{action, note}`), POST `/targets/{id}/validate`, POST `/targets/merge`, GET `/targets/{id}/history`, `/targets/{id}/nodes`, CRUD `/providers`, GET `/entities`, CRUD `/blocklist`, GET `/discovery/sources`, POST `/discovery/sources/{id}/sync`, GET `/discovery/runs` |
+| Targets | CRUD `/targets`, GET `/targets/pending`, POST `/targets/{id}/review` (`{action, note}`), POST `/targets/{id}/validate`, POST `/targets/merge`, GET `/targets/{id}/history`, `/targets/{id}/nodes`, CRUD `/providers`, GET `/entities`, CRUD `/blocklist`, GET `/discovery/sources`, PATCH `/discovery/sources/{id}` (`{enabled}`, `settings.write`), POST `/discovery/sources/{id}/sync`, GET `/discovery/runs` |
 | Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
 | Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
 | Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters, `sybil_groups`: the groups the trust engine flagged in its last run with members and evidence per indicator, `SybilGroup` in `types-admin.ts`) |
 | Organizations | GET `/organizations` (`q, status, kind`), GET `/organizations/{id}`, PATCH `/organizations/{id}` (name, kind, public flag, suspend with reason, reinstate), DELETE `/organizations/{id}` (`{reason}`). Read `community.read`, change `community.write` |
 | Data rights | GET `/account-deletions` (`PendingDeletion[]`), POST `/account-deletions/{id}/cancel`, `/account-deletions/{id}/execute` (`AccountDeletionExecuted`), GET `/erasures` (`kind, status, node`, cursor), GET `/erasures/{id}` (`MeasurementErasure`), POST `/nodes/{id}/erase-measurements`, POST `/blocklist/{id}/erase-measurements` |
 | Administration | CRUD `/users`, GET `/roles`, CRUD `/api-keys`, GET `/audit-logs`, CRUD `/notifications/channels`, `/notifications/rules`, GET/PATCH `/settings`, CRUD `/saved-views` (`SavedView`, `scope` such as `admin.nodes`, table state in `query`) |
-| Access tokens | GET `/operator-tokens` (`OperatorToken[]`, own tokens, newest first, at most 100), POST `/operator-tokens` (`OperatorTokenCreate` `{name, expires_in_days?}` 1 to 90, default 30, returns `CreatedOperatorToken` with the token once, 409 at 10 active), DELETE `/operator-tokens/{id}` (own token only). Every staff role, session with second factor. The token reads through `POST /mcp` only (`mcp.md`) |
+| Access tokens | GET `/operator-tokens` (`OperatorToken[]`, own tokens, newest first, at most 100), POST `/operator-tokens` (`OperatorTokenCreate` `{name, expires_in_days?, scope?}` 1 to 90, default 30, scope `read` (default) or `write`, returns `CreatedOperatorToken` with the token once, 409 at 10 active), DELETE `/operator-tokens/{id}` (own token only). Every staff role, session with second factor; scope `write` needs one of the permissions of the changing tools and a second factor on the account. The token works through `POST /mcp` only (`mcp.md`) |
 
 ## Roles
 
@@ -288,6 +288,10 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - Admin, access tokens (2026-12): `GET/POST /operator-tokens`, `DELETE /operator-tokens/{id}`
   (`OperatorToken`, `CreatedOperatorToken`, `OperatorTokenCreate` in `types.ts`) and the read-only MCP
   endpoint `POST /mcp` (JSON-RPC, not an envelope route, not in `openapi.yaml`; `mcp.md`).
+- Admin, MCP write scope (2026-12): `OperatorToken.scope` and `OperatorTokenCreate.scope`
+  (`OperatorTokenScope`, `read` or `write`), and `PATCH /discovery/sources/{id}`
+  (`DiscoverySourceUpdate` `{enabled}`, answers `DiscoverySource`, `settings.write`), used by the MCP
+  tool `set_source_enabled`.
 - Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
   `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
   `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.
