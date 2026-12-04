@@ -143,7 +143,12 @@ export function useQuery<T>(
   );
 
   // First load. With fallback data the cache is seeded instead and the first request is skipped.
+  // The fallback belongs to the key it is passed with: a later key must not be seeded with the
+  // data of the first one. Declared before the load effect so it runs first.
   const fallbackRef = useRef(fallbackData);
+  useEffect(() => {
+    fallbackRef.current = fallbackData;
+  });
   useEffect(() => {
     if (activeKey === null) return;
     if (store.get(activeKey).fetchedAt > 0) return;
