@@ -63,8 +63,39 @@ active emergency stop or a switched-off scheduler shows the scheduler as degrade
 
 A component that is `failing` in two reports in a row of one process is sent to the platform
 notification channels as `platform.problem`, once per failure (`np.events.platform.component`,
-`../architecture/notifications.md`, "Platform problems"). So is the mass demotion stop of the
-trust engine. Degraded and unknown states are not sent.
+`../architecture/notifications.md`, "Platform problems"). So are a mass offline of nodes and the
+mass demotion stop of the trust engine. Degraded and unknown states are not sent. Every problem
+has an end, sent as `platform.problem.resolved`: the component works again, at least
+`NETPULSE_NODE_MASS_OFFLINE_RECOVERED_SHARE` (0.8) of the nodes of a mass offline report again
+(after `NETPULSE_NODE_MASS_OFFLINE_MAX_DURATION`, 24 h, it is closed and the message says how many
+are still offline), a complete pass of the trust engine stays within its limit.
+
+#### Server processes
+
+The health page also lists every server process that wrote reports (`instances` in
+`/system/health`, "Server processes" in the operations center): its name (host name and process
+id), whether it is the process that answered, its components, its last report and a state.
+
+| State | Meaning |
+|---|---|
+| `reporting` | the newest report is at most 90 seconds old |
+| `late` | older, not yet silent |
+| `silent` | no report for `NETPULSE_INSTANCE_SILENT_AFTER` (default 5 minutes, 2 minutes to 24 hours) |
+
+A silent process is announced once as `platform.problem` (code `instance_silent`), shown as an
+alert on the overview and makes the system state at least degraded. The judge is whichever process
+holds the advisory lock of the check; the open problem is a row of `platform_problems`
+(migration 0020), so several processes announce it once. A process judges nobody before
+`NETPULSE_INSTANCE_SILENT_AFTER` has passed since its own start, so a deploy that replaces every
+process does not announce the old ones at once.
+
+The problem ends when the process reports again, or when an operator retires it. A process that
+was removed on purpose (scaled down, renamed host) is retired with "Retire" on its row
+(`POST /api/admin/v1/system/instances/{instance}/retire`, permission `settings.write`, audit
+`system.instance_retire`). That deletes its reports and sends the end of the problem. A process
+that still reports cannot be retired. Reports older than a day are deleted anyway; a silent
+process stays in the list from its open problem until it reports again or is retired. Closed
+problems are deleted after 90 days.
 
 ## Metrics
 
@@ -302,7 +333,7 @@ problem and suppresses conclusions about the Internet.
 | Ingest lag or backlog | ingest worker metrics, pipeline state | results exist but are not in ClickHouse yet. Recent data is incomplete |
 | No results at all | results accepted at the API fall to zero for all nodes | agents cannot deliver, or have no plans |
 | Scheduler stopped or emergency stop | scheduler state | nothing new is assigned. Plans run out within 6 hours |
-| Mass offline | the node monitor: more than 30 percent of the previously online nodes went offline within one minute, and at least 5 did (`NETPULSE_NODE_MASS_OFFLINE_SHARE`, `NETPULSE_NODE_MASS_OFFLINE_MINIMUM`) | far more likely the controller, its proxy, its DNS or its certificate than a simultaneous failure of many networks. Published as an event on the bus and written to the audit log as `platform.mass_offline` |
+| Mass offline | the node monitor: more than 30 percent of the previously online nodes went offline within one minute, and at least 5 did (`NETPULSE_NODE_MASS_OFFLINE_SHARE`, `NETPULSE_NODE_MASS_OFFLINE_MINIMUM`) | far more likely the controller, its proxy, its DNS or its certificate than a simultaneous failure of many networks. Published as an event on the bus and written to the audit log as `platform.mass_offline`, its end as `platform.mass_offline.resolved` |
 | Store not reachable | readiness checks | the platform cannot read or write |
 | Nodes report `local_network` | the error class of a result | the node itself has no connectivity. Its failures say nothing about the target |
 
