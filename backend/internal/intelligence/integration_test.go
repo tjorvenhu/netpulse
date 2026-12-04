@@ -219,9 +219,6 @@ func TestResolverFailureOpensAndClosesTargetAnomaly(t *testing.T) {
 
 	h.run(t0.Add(12*time.Minute), t0.Add(35*time.Minute))
 	all := h.anomalies("")
-	for _, a := range all {
-		t.Logf("%s %s detected %s closed %v rule %s: %s", a.Fingerprint, a.Severity, a.DetectedAt.Format("15:04"), a.ClosedAt, a.Details.Rule, a.Details.Explanation)
-	}
 	if len(all) != 1 || all[0].Status != "closed" || all[0].Details.CloseReason != anomaly.CloseRecovered {
 		t.Fatalf("after recovery: %v (reason %q)", describe(all), all[0].Details.CloseReason)
 	}
