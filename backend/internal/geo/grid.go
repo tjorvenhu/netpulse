@@ -235,3 +235,37 @@ func (g Grid) Anonymize(points []Point, k int) (groups []Group, suppressed []int
 	sort.Ints(suppressed)
 	return groups, suppressed
 }
+
+// CellIndexCount is the number of 1 degree cells: 180 rows of 360 columns.
+const CellIndexCount = 180 * 360
+
+// CellIndex returns the number of the plain 1 degree cell that contains the
+// position: row*360 + column, rows counted from the south pole, columns from
+// the date line eastwards (0..64799). The pole belongs to the last row and
+// longitude 180 to column 0. This is the cell number of
+// coverage_snapshots.cells and the same function as publicapi.CellIndex
+// (docs/api/privacy-aggregation.md); it is independent of Grid, whose cells
+// widen toward the poles. ok is false for a position that is not on Earth.
+// Unlike ValidCoordinates, 0,0 is a position here: callers decide whether
+// they treat it as unset.
+func CellIndex(lat, lon float64) (index uint32, ok bool) {
+	if !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+		return 0, false
+	}
+	row := min(max(int(math.Floor(lat+90)), 0), 179)
+	lon = math.Mod(lon+180, 360)
+	if lon < 0 {
+		lon += 360
+	}
+	col := min(max(int(math.Floor(lon)), 0), 359)
+	return uint32(row*360 + col), true
+}
+
+// CellIndexCenter returns the centre of a 1 degree cell numbered by
+// CellIndex.
+func CellIndexCenter(index uint32) (lat, lon float64, ok bool) {
+	if index >= CellIndexCount {
+		return 0, 0, false
+	}
+	return float64(index/360) - 90 + 0.5, float64(index%360) - 180 + 0.5, true
+}

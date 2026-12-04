@@ -72,6 +72,12 @@ type Node struct {
 	ASName      string
 	NetworkType string // DC, RES, MOB, ENT, EDU, UNK
 	HasIPv6     bool
+	// Hidden is public_visibility = 'hidden': the node counts in every total
+	// but is in no cell of the public map.
+	Hidden bool
+	// Anchor is a platform anchor (ownership 'platform', role 'anchor'). The
+	// public API shows anchors one by one, so they are in no cell either.
+	Anchor bool
 }
 
 // TargetObservation is a measurable target with the number of online nodes

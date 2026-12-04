@@ -342,3 +342,51 @@ func TestAnonymizeProperties(t *testing.T) {
 		}
 	}
 }
+
+// The vectors are shared with publicapi.CellIndex: coverage_snapshots.cells
+// is written here and read there.
+func TestCellIndex(t *testing.T) {
+	tests := []struct {
+		name     string
+		lat, lon float64
+		want     uint32
+		ok       bool
+	}{
+		{"origin", 0, 0, 32580, true},
+		{"south pole, date line", -90, -180, 0, true},
+		{"north pole belongs to the last row", 90, 0, 179*360 + 180, true},
+		{"longitude 180 is column 0", 0, 180, 90 * 360, true},
+		{"just west of the date line", 0, 179.99, 90*360 + 359, true},
+		{"Berlin", 52.52, 13.40, 142*360 + 193, true},
+		{"Sydney", -33.87, 151.21, 56*360 + 331, true},
+		{"just west of Greenwich", 10, -0.5, 100*360 + 179, true},
+		{"latitude out of range", 91, 0, 0, false},
+		{"longitude out of range", 0, -181, 0, false},
+		{"NaN", math.NaN(), 0, 0, false},
+		{"infinity", math.Inf(1), 0, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := CellIndex(tt.lat, tt.lon)
+			if got != tt.want || ok != tt.ok {
+				t.Fatalf("CellIndex(%v, %v) = %d, %v; want %d, %v", tt.lat, tt.lon, got, ok, tt.want, tt.ok)
+			}
+			if !ok {
+				return
+			}
+			lat, lon, ok := CellIndexCenter(got)
+			if !ok {
+				t.Fatalf("CellIndexCenter(%d) not ok", got)
+			}
+			if back, _ := CellIndex(lat, lon); back != got {
+				t.Fatalf("centre (%v, %v) of cell %d lies in cell %d", lat, lon, got, back)
+			}
+			if math.Abs(lat-tt.lat) > 0.5 || (math.Abs(lon-tt.lon) > 0.5 && math.Abs(math.Abs(lon-tt.lon)-360) > 0.5) {
+				t.Fatalf("centre (%v, %v) is not within half a degree of (%v, %v)", lat, lon, tt.lat, tt.lon)
+			}
+		})
+	}
+	if _, _, ok := CellIndexCenter(CellIndexCount); ok {
+		t.Fatal("CellIndexCenter accepts an index beyond the grid")
+	}
+}

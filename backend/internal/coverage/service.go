@@ -73,7 +73,8 @@ var ErrNoClickHouse = errors.New("coverage: no ClickHouse connection")
 // online.
 const nodeSQL = `
 SELECT id::text, status, coalesce(country::text, ''), coalesce(continent::text, ''), latitude, longitude,
-       coalesce(asn, 0), as_name, network_type, has_ipv6
+       coalesce(asn, 0), as_name, network_type, has_ipv6,
+       public_visibility = 'hidden', ownership = 'platform' AND role = 'anchor'
 FROM nodes
 WHERE status NOT IN ('pending', 'quarantined', 'revoked', 'retired')
 ORDER BY id`
@@ -89,7 +90,7 @@ func (s *Service) loadNodes(ctx context.Context) ([]Node, error) {
 		var n Node
 		var status string
 		var lat, lon *float64
-		if err := rows.Scan(&n.ID, &status, &n.Country, &n.Continent, &lat, &lon, &n.ASN, &n.ASName, &n.NetworkType, &n.HasIPv6); err != nil {
+		if err := rows.Scan(&n.ID, &status, &n.Country, &n.Continent, &lat, &lon, &n.ASN, &n.ASName, &n.NetworkType, &n.HasIPv6, &n.Hidden, &n.Anchor); err != nil {
 			return nil, fmt.Errorf("coverage: load nodes: %w", err)
 		}
 		n.Online = status == "online" || status == "degraded"
@@ -200,14 +201,20 @@ type Map struct {
 }
 
 // BuildMap places nodes on the grid. Every cell of the result holds at least
-// k nodes. It is pure.
+// k nodes. Hidden nodes and anchors are left out: they are in no cell and do
+// not count towards any. It is pure.
 func BuildMap(nodes []Node, grid geo.Grid, k int) Map {
 	if k < 2 {
 		k = 2
 	}
-	points := make([]geo.Point, len(nodes))
+	placed := make([]*Node, 0, len(nodes))
+	points := make([]geo.Point, 0, len(nodes))
 	for i := range nodes {
-		points[i] = geo.Point{Lat: nodes[i].Lat, Lon: nodes[i].Lon, HasLocation: nodes[i].HasLocation, Country: nodes[i].Country}
+		if nodes[i].Hidden || nodes[i].Anchor {
+			continue
+		}
+		placed = append(placed, &nodes[i])
+		points = append(points, geo.Point{Lat: nodes[i].Lat, Lon: nodes[i].Lon, HasLocation: nodes[i].HasLocation, Country: nodes[i].Country})
 	}
 	groups, suppressed := grid.Anonymize(points, k)
 	m := Map{Cells: make([]MapCell, 0, len(groups)), Hidden: len(suppressed), K: k}
@@ -215,7 +222,7 @@ func BuildMap(nodes []Node, grid geo.Grid, k int) Map {
 		cell := MapCell{Cell: g.Cell, Nodes: len(g.Members), NetworkTypes: map[string]int{}}
 		countries := map[string]bool{}
 		for _, i := range g.Members {
-			n := &nodes[i]
+			n := placed[i]
 			cell.NodeIDs = append(cell.NodeIDs, n.ID)
 			countries[n.Country] = true
 			cell.NetworkTypes[n.NetworkType]++
@@ -227,7 +234,7 @@ func BuildMap(nodes []Node, grid geo.Grid, k int) Map {
 			}
 		}
 		if len(countries) == 1 {
-			cell.Country = nodes[g.Members[0]].Country
+			cell.Country = placed[g.Members[0]].Country
 		}
 		sort.Strings(cell.NodeIDs)
 		m.Cells = append(m.Cells, cell)
@@ -254,15 +261,18 @@ type SnapshotRow struct {
 	NodesTotal  uint32
 	NodesIPv6   uint32
 	ASNs        uint32
-	// Cells and CellCounts say where the online nodes of the row are, in
-	// cells of the public map (geo.Cell.Num). Nodes the map hides are not in
-	// them.
+	// Cells are 1 degree cells (geo.CellIndex) and CellCounts the number of
+	// online nodes of the row in each, raw and without any merge. Hidden
+	// nodes, anchors and nodes without a position are in no cell. The public
+	// API runs these counts through its privacy merge before it publishes
+	// them (docs/api/privacy-aggregation.md), so the table itself is not
+	// public output.
 	Cells      []uint32
 	CellCounts []uint16
 }
 
 // BuildSnapshot groups the fleet by country and network type. It is pure.
-func BuildSnapshot(nodes []Node, grid geo.Grid, k int) []SnapshotRow {
+func BuildSnapshot(nodes []Node) []SnapshotRow {
 	type key struct{ country, networkType string }
 	type group struct {
 		row   SnapshotRow
@@ -270,24 +280,18 @@ func BuildSnapshot(nodes []Node, grid geo.Grid, k int) []SnapshotRow {
 		cells map[uint32]int
 	}
 	groups := map[key]*group{}
-	get := func(n *Node) *group {
+	for i := range nodes {
+		n := &nodes[i]
 		k := key{n.Country, n.NetworkType}
 		g := groups[k]
 		if g == nil {
 			g = &group{row: SnapshotRow{Country: n.Country, Continent: n.Continent, NetworkType: n.NetworkType}, asns: map[int64]bool{}, cells: map[uint32]int{}}
 			groups[k] = g
 		}
-		return g
-	}
-	var online []Node
-	for i := range nodes {
-		n := &nodes[i]
-		g := get(n)
 		g.row.NodesTotal++
 		if !n.Online {
 			continue
 		}
-		online = append(online, *n)
 		g.row.NodesOnline++
 		if n.HasIPv6 {
 			g.row.NodesIPv6++
@@ -295,14 +299,11 @@ func BuildSnapshot(nodes []Node, grid geo.Grid, k int) []SnapshotRow {
 		if n.ASN > 0 {
 			g.asns[n.ASN] = true
 		}
-	}
-	byID := map[string]*Node{}
-	for i := range online {
-		byID[online[i].ID] = &online[i]
-	}
-	for _, cell := range BuildMap(online, grid, k).Cells {
-		for _, id := range cell.NodeIDs {
-			get(byID[id]).cells[cell.Cell.Num]++
+		if n.Hidden || n.Anchor || !n.HasLocation {
+			continue
+		}
+		if idx, ok := geo.CellIndex(n.Lat, n.Lon); ok {
+			g.cells[idx]++
 		}
 	}
 	rows := make([]SnapshotRow, 0, len(groups))
@@ -316,11 +317,7 @@ func BuildSnapshot(nodes []Node, grid geo.Grid, k int) []SnapshotRow {
 		g.row.Cells = nums
 		g.row.CellCounts = make([]uint16, len(nums))
 		for i, num := range nums {
-			count := g.cells[num]
-			if count > 65535 {
-				count = 65535
-			}
-			g.row.CellCounts[i] = uint16(count)
+			g.row.CellCounts[i] = uint16(min(g.cells[num], 65535))
 		}
 		rows = append(rows, g.row)
 	}
@@ -343,7 +340,7 @@ func (s *Service) WriteSnapshot(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	rows := BuildSnapshot(nodes, s.grid, s.k)
+	rows := BuildSnapshot(nodes)
 	if len(rows) == 0 {
 		return 0, nil
 	}

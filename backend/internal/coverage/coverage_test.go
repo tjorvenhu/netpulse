@@ -414,20 +414,54 @@ func TestBuildMap(t *testing.T) {
 }
 
 func TestBuildSnapshot(t *testing.T) {
-	rows := BuildSnapshot(mapNodes(), geo.DefaultGrid, 2)
-	// Online nodes only are placed. With k = 2: a and b share g0-70-94, e
-	// and f and g have no cell in common and form cc-AU, d is hidden.
-	de := geo.DefaultGrid.CellAt(50.1, 8.6, 0).Num
-	au := geo.CountryCell("AU").Num
+	nodes := append(mapNodes(),
+		// Online, but in no cell: a hidden node and an anchor.
+		Node{ID: "h", Online: true, Country: "DE", Lat: 50.2, Lon: 8.7, HasLocation: true, ASN: 2, NetworkType: "RES", Hidden: true},
+		Node{ID: "i", Online: true, Country: "DE", Lat: 50.11, Lon: 8.68, HasLocation: true, ASN: 6, NetworkType: "DC", HasIPv6: true, Anchor: true},
+	)
+	rows := BuildSnapshot(nodes)
+	// Raw 1 degree cells (row from the south pole times 360 plus column
+	// from the date line), online nodes only, no merge: Iceland's single
+	// node is in its cell. Frankfurt (50.1, 8.6) is row 140, column 188.
 	want := []SnapshotRow{
-		{Country: "AU", NetworkType: "MOB", NodesOnline: 2, NodesTotal: 2, NodesIPv6: 1, ASNs: 1, Cells: []uint32{au}, CellCounts: []uint16{2}},
-		{Country: "AU", NetworkType: "RES", NodesOnline: 1, NodesTotal: 1, NodesIPv6: 0, ASNs: 1, Cells: []uint32{au}, CellCounts: []uint16{1}},
-		{Country: "DE", NetworkType: "DC", NodesOnline: 1, NodesTotal: 1, NodesIPv6: 1, ASNs: 1, Cells: []uint32{de}, CellCounts: []uint16{1}},
-		{Country: "DE", NetworkType: "RES", NodesOnline: 1, NodesTotal: 2, NodesIPv6: 0, ASNs: 1, Cells: []uint32{de}, CellCounts: []uint16{1}},
-		{Country: "IS", NetworkType: "RES", NodesOnline: 1, NodesTotal: 1, NodesIPv6: 1, ASNs: 1, Cells: []uint32{}, CellCounts: []uint16{}},
+		{Country: "AU", NetworkType: "MOB", NodesOnline: 2, NodesTotal: 2, NodesIPv6: 1, ASNs: 1, Cells: []uint32{56*360 + 331, 58*360 + 295}, CellCounts: []uint16{1, 1}},
+		{Country: "AU", NetworkType: "RES", NodesOnline: 1, NodesTotal: 1, NodesIPv6: 0, ASNs: 1, Cells: []uint32{77*360 + 310}, CellCounts: []uint16{1}},
+		{Country: "DE", NetworkType: "DC", NodesOnline: 2, NodesTotal: 2, NodesIPv6: 2, ASNs: 2, Cells: []uint32{140*360 + 188}, CellCounts: []uint16{1}},
+		{Country: "DE", NetworkType: "RES", NodesOnline: 2, NodesTotal: 3, NodesIPv6: 0, ASNs: 1, Cells: []uint32{140*360 + 189}, CellCounts: []uint16{1}},
+		{Country: "IS", NetworkType: "RES", NodesOnline: 1, NodesTotal: 1, NodesIPv6: 1, ASNs: 1, Cells: []uint32{154*360 + 158}, CellCounts: []uint16{1}},
 	}
 	if !reflect.DeepEqual(rows, want) {
 		t.Errorf("rows:\n got %+v\nwant %+v", rows, want)
+	}
+	for _, r := range rows {
+		for i, c := range r.Cells {
+			if lat, lon, ok := geo.CellIndexCenter(c); !ok {
+				t.Errorf("cell %d of %s/%s is not a 1 degree cell", c, r.Country, r.NetworkType)
+			} else if back, _ := geo.CellIndex(lat, lon); back != c || r.CellCounts[i] == 0 {
+				t.Errorf("cell %d of %s/%s", c, r.Country, r.NetworkType)
+			}
+		}
+	}
+
+	// Several online nodes in one cell are one entry with their count.
+	two := BuildSnapshot([]Node{
+		{ID: "x", Online: true, Country: "DE", Lat: 50.1, Lon: 8.6, HasLocation: true, NetworkType: "RES"},
+		{ID: "y", Online: true, Country: "DE", Lat: 50.9, Lon: 8.1, HasLocation: true, NetworkType: "RES"},
+	})
+	if len(two) != 1 || !slices.Equal(two[0].Cells, []uint32{140*360 + 188}) || !slices.Equal(two[0].CellCounts, []uint16{2}) {
+		t.Errorf("two nodes in one cell: %+v", two)
+	}
+}
+
+func TestBuildMapLeavesOutHiddenNodesAndAnchors(t *testing.T) {
+	nodes := mapNodes()
+	nodes[0].Hidden = true // the German cell keeps two nodes
+	nodes[1].Anchor = true
+	m := BuildMap(nodes, geo.DefaultGrid, 2)
+	for _, c := range m.Cells {
+		if slices.Contains(c.NodeIDs, "a") || slices.Contains(c.NodeIDs, "b") {
+			t.Errorf("cell %s holds a hidden node or an anchor: %v", c.Cell.ID, c.NodeIDs)
+		}
 	}
 }
 
@@ -595,11 +629,10 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'ping', 60, 5000, 'global_refere
 		}
 		got = append(got, fmt.Sprintf("%s %s %s online=%d total=%d v6=%d asns=%d cells=%v counts=%v", r.Country, r.Continent, r.NetworkType, r.NodesOnline, r.NodesTotal, r.NodesIPv6, r.ASNs, r.Cells, r.CellCounts))
 	}
-	cell := geo.DefaultGrid.CellAt(50.1, 8.6, 0).Num
 	want := []string{
 		"DE EU DC online=0 total=1 v6=0 asns=0 cells=[] counts=[]",
-		fmt.Sprintf("DE EU RES online=2 total=2 v6=1 asns=1 cells=[%d] counts=[2]", cell),
-		"FR EU MOB online=1 total=2 v6=1 asns=1 cells=[] counts=[]",
+		fmt.Sprintf("DE EU RES online=2 total=2 v6=1 asns=1 cells=[%d %d] counts=[1 1]", 140*360+188, 140*360+189),
+		fmt.Sprintf("FR EU MOB online=1 total=2 v6=1 asns=1 cells=[%d] counts=[1]", 138*360+182),
 		"US NA UNK online=1 total=1 v6=0 asns=0 cells=[] counts=[]",
 	}
 	if !slices.Equal(got, want) {

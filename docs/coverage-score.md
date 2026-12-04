@@ -155,7 +155,10 @@ it, and review the difference. The downloads do not belong in the repository.
 
 ## Map cells and k-anonymity
 
-Positions of nodes are never published. The public map shows cells.
+Positions of nodes are never published. The public map shows cells. The cells the public API
+publishes are its own (1 degree, then 5 degrees, then the country, rules in
+`api/privacy-aggregation.md`). `coverage.Service.Map` and `geo.Grid.Anonymize` are a second,
+coarser grid for the admin view and for analyses:
 
 - The grid has cells of 2° of latitude at its finest level, about 220 km. Three coarser levels
   double the size each time: 4°, 8°, 16°.
@@ -165,6 +168,8 @@ Positions of nodes are never published. The public map shows cells.
   next coarser level and are grouped again. What is left after the coarsest level is grouped by
   country (cell `cc-DE`). Nodes that are still fewer than 3 in their country are in no cell. They
   count in totals only.
+- Hidden nodes (`public_visibility = 'hidden'`) and platform anchors are in no cell and do not
+  count towards any. Anchors are published one by one by the public API.
 - A cell carries its centre, the number of nodes, how many are online, how many have IPv6, and the
   count per network type. Node IDs stay on the server (`MapCell.NodeIDs` is not part of the JSON
   form). They are there so that the API can attach measurement results to a cell.
@@ -175,10 +180,16 @@ than k and that every node is in exactly one group or in none.
 ## Snapshots
 
 Every 5 minutes `Service.Run` writes the fleet to the ClickHouse table `coverage_snapshots`: one
-row per country and network type with the nodes online, nodes in total, online nodes with IPv6,
-distinct networks, and the map cells of the online nodes with their counts. Nodes that the map
-hides are in the counts and in no cell. Without ClickHouse no snapshot is written and everything
-else works.
+row per country and network type with the nodes online, nodes in total, online nodes with IPv6 and
+distinct networks. All nodes of the fleet count here, hidden ones included.
+
+`cells` and `cell_counts` say where the online nodes of the row are: `cells` holds 1 degree cell
+numbers from `geo.CellIndex` (row from the south pole times 360 plus column from the date line,
+0 to 64799, the same function as `publicapi.CellIndex`), `cell_counts` the number of online nodes
+of the row in each cell. The counts are raw: no merge, no minimum. Hidden nodes, platform anchors
+and nodes without a position are in no cell. The table is input for the public API, which runs the
+counts through its privacy merge before it publishes anything (`GET /replay`). Without ClickHouse
+no snapshot is written and everything else works.
 
 ## Limits
 
