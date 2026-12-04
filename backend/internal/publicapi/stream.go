@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
 )
@@ -17,11 +18,24 @@ const (
 	eventRouting      = "routing"
 )
 
+// streamReconcile is the timer of the incident and routing polls while the
+// bus is up. Their messages trigger a run at once, the timer only catches
+// what no message announced (an edit in the operations center, a message
+// lost while NATS was away).
+const streamReconcile = time.Minute
+
 // namedPoller is a polling source of the public stream.
 type namedPoller struct {
 	name  string
 	every time.Duration
 	fn    sse.PollFunc
+	// While the bus is up: the timer interval (0: triggers only), the
+	// subjects whose messages run the poll at once, and whether one process
+	// runs it for all (see sse.Poll).
+	reconcile time.Duration
+	triggers  []string
+	debounce  time.Duration
+	shared    bool
 }
 
 // pollers returns the polling sources of the public stream. since is the
@@ -30,19 +44,24 @@ type namedPoller struct {
 // itself (the broker guarantees that).
 func (a *API) pollers(since time.Time) []namedPoller {
 	list := []namedPoller{
-		{eventStats, 5 * time.Second, a.pollStats()},
-		{eventCellActivity, 5 * time.Second, a.pollCellActivity(since)},
-		{eventIncident, 5 * time.Second, a.pollIncidents(since)},
+		{name: eventStats, every: 5 * time.Second, fn: a.pollStats(), shared: true},
+		{name: eventCellActivity, every: 5 * time.Second, fn: a.pollCellActivity(since), shared: true},
+		{name: eventIncident, every: 5 * time.Second, fn: a.pollIncidents(since), reconcile: streamReconcile,
+			triggers: []string{bus.SubjectIncidentEvents + ".>"}},
 	}
 	if a.ch.Ready() {
-		list = append(list, namedPoller{eventRouting, 10 * time.Second, a.pollRouting(since)})
+		// The routing sink publishes before it writes routing_notable: wait
+		// for the row.
+		list = append(list, namedPoller{name: eventRouting, every: 10 * time.Second, fn: a.pollRouting(since), reconcile: streamReconcile,
+			triggers: []string{bus.SubjectRouting}, debounce: 2 * time.Second})
 	}
 	return list
 }
 
 func (a *API) registerPollers() {
 	for _, p := range a.pollers(a.now()) {
-		a.d.Broker.AddPoller(p.name, p.every, p.fn)
+		a.d.Broker.AddPoll(sse.Poll{Name: p.name, Every: p.every, Reconcile: p.reconcile, Triggers: p.triggers,
+			Debounce: p.debounce, Shared: p.shared, Fn: p.fn})
 	}
 }
 
@@ -73,9 +92,20 @@ func (a *API) pollStats() sse.PollFunc {
 // result: no rollup counts results per cell, and raw rows are not read for
 // public data. Only cells with at least min_cell_nodes nodes are named, so a
 // pulse never shows the rhythm of a single node.
+//
+// The poll is shared between API processes: one of them runs it per
+// interval. A process whose last run is more than two intervals old looks
+// back one interval only, so it does not repeat what the others reported.
 func (a *API) pollCellActivity(since time.Time) sse.PollFunc {
+	const every = 5 * time.Second
 	watermark := since
+	var lastRun time.Time
 	return func(ctx context.Context) ([]sse.Event, error) {
+		now := a.now()
+		if !lastRun.IsZero() && now.Sub(lastRun) > 2*every && watermark.Before(now.Add(-every)) {
+			watermark = now.Add(-every)
+		}
+		lastRun = now
 		view, err := a.nodeView(ctx)
 		if err != nil {
 			return nil, err

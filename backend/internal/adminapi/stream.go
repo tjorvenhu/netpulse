@@ -2,12 +2,15 @@ package adminapi
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/chq"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx/contract"
@@ -17,6 +20,10 @@ import (
 const (
 	nodePollEvery        = 3 * time.Second
 	measurementPollEvery = 5 * time.Second
+	// While the bus is up, node events run the node poll at once. The timer
+	// then only picks up heartbeats (they publish nothing) and changes made
+	// without an event.
+	nodeReconcile = 15 * time.Second
 	// A poll reports at most this many nodes: with many nodes every poll
 	// sees fresh heartbeats, and the stream is a ticker, not a replica.
 	nodePollMax = 200
@@ -24,6 +31,9 @@ const (
 	// happened in between.
 	pollMaxGap           = 30 * time.Second
 	measurementSampleMax = 20
+	// The ingest worker publishes up to 50 sampled results per second. The
+	// stream reads them in runs at most this often.
+	measurementDebounce = 2 * time.Second
 )
 
 // measurementPollLimits keep the sample query small: it has no index on
@@ -40,9 +50,13 @@ func (a *API) mountStream(rt *httpx.Router) {
 // nodes, so every event is internal and never reaches the public stream that
 // shares the broker.
 func (a *API) addStreamPollers() {
-	a.d.Broker.AddPoller("admin-nodes", nodePollEvery, a.pollNodes())
+	a.d.Broker.AddPoll(sse.Poll{Name: "admin-nodes", Every: nodePollEvery, Reconcile: nodeReconcile,
+		Triggers: []string{bus.SubjectNodeEvents + ".>"}, Debounce: 500 * time.Millisecond, Fn: a.pollNodes()})
 	if a.ch.Ready() {
-		a.d.Broker.AddPoller("admin-measurements", measurementPollEvery, a.pollMeasurements())
+		samples := &sampledResults{}
+		a.d.Broker.AddPoll(sse.Poll{Name: "admin-measurements", Every: measurementPollEvery,
+			Triggers: []string{bus.SubjectMeasurement}, Debounce: measurementDebounce, OnMessage: samples.add,
+			Fn: a.pollMeasurements(samples)})
 	}
 }
 
@@ -86,9 +100,50 @@ func (a *API) pollNodes() sse.PollFunc {
 	}
 }
 
+// sampledResults collects the result IDs of np.events.measurement between two
+// runs of the measurement poll, the newest measurementSampleMax of them.
+type sampledResults struct {
+	mu  sync.Mutex
+	ids []uuid.UUID
+	min time.Time // earliest started_at among ids
+}
+
+func (s *sampledResults) add(_ string, data []byte) {
+	var m struct {
+		At       time.Time `json:"at"`
+		ResultID string    `json:"result_id"`
+	}
+	if json.Unmarshal(data, &m) != nil {
+		return
+	}
+	id, err := uuid.Parse(m.ResultID)
+	if err != nil || m.At.IsZero() {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.ids) >= measurementSampleMax {
+		s.ids = s.ids[1:]
+	}
+	s.ids = append(s.ids, id)
+	if s.min.IsZero() || m.At.Before(s.min) {
+		s.min = m.At
+	}
+}
+
+func (s *sampledResults) take() ([]uuid.UUID, time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids, from := s.ids, s.min
+	s.ids, s.min = nil, time.Time{}
+	return ids, from
+}
+
 // pollMeasurements reports a small sample of the results the controller
-// received since the last poll.
-func (a *API) pollMeasurements() sse.PollFunc {
+// received. With the bus up these are the results the ingest worker sampled
+// on np.events.measurement, read back by ID. Without it the poll samples the
+// newest rows since its last run.
+func (a *API) pollMeasurements(samples *sampledResults) sse.PollFunc {
 	ch := a.ch.With(measurementPollLimits)
 	var mu sync.Mutex
 	var since time.Time
@@ -96,24 +151,40 @@ func (a *API) pollMeasurements() sse.PollFunc {
 		mu.Lock()
 		defer mu.Unlock()
 		now := a.d.Clock().UTC()
-		from := since
-		if from.IsZero() || now.Sub(from) > pollMaxGap {
-			from = now.Add(-pollMaxGap)
-		}
-		// started_at bounds the partitions that are read.
-		raws, err := a.readMeasurements(ctx, ch, `WHERE started_at >= fromUnixTimestamp64Milli(@t_part, 'UTC')
-			AND received_at > fromUnixTimestamp64Milli(@t_from, 'UTC') ORDER BY received_at DESC LIMIT @n`,
-			chq.Named("t_part", now.Add(-time.Hour).UnixMilli()), chq.Named("t_from", from.UnixMilli()), chq.Named("n", measurementSampleMax))
-		if err != nil {
-			return nil, err
+		var raws []rawMeasurement
+		var err error
+		if ids, earliest := samples.take(); len(ids) > 0 {
+			// started_at bounds the partitions that are read.
+			raws, err = a.readMeasurements(ctx, ch, `WHERE started_at >= fromUnixTimestamp64Milli(@t_part, 'UTC')
+				AND result_id IN @ids ORDER BY received_at DESC LIMIT @n`,
+				chq.Named("t_part", earliest.Add(-time.Minute).UnixMilli()), chq.Named("ids", ids), chq.Named("n", measurementSampleMax))
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			from := since
+			if from.IsZero() || now.Sub(from) > pollMaxGap {
+				from = now.Add(-pollMaxGap)
+			}
+			raws, err = a.readMeasurements(ctx, ch, `WHERE started_at >= fromUnixTimestamp64Milli(@t_part, 'UTC')
+				AND received_at > fromUnixTimestamp64Milli(@t_from, 'UTC') ORDER BY received_at DESC LIMIT @n`,
+				chq.Named("t_part", now.Add(-time.Hour).UnixMilli()), chq.Named("t_from", from.UnixMilli()), chq.Named("n", measurementSampleMax))
+			if err != nil {
+				return nil, err
+			}
+			if len(raws) == 0 {
+				if since.IsZero() {
+					since = from
+				}
+				return nil, nil
+			}
 		}
 		if len(raws) == 0 {
-			if since.IsZero() {
-				since = from
-			}
 			return nil, nil
 		}
-		since = raws[0].receivedAtTime
+		if raws[0].receivedAtTime.After(since) {
+			since = raws[0].receivedAtTime
+		}
 		rows, err := a.nameMeasurements(ctx, a.d.Pool, raws)
 		if err != nil {
 			return nil, err

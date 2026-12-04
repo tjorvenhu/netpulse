@@ -39,7 +39,7 @@ const (
 	SubjectRouting        = "np.events.routing"     //
 	SubjectMeasurement    = "np.events.measurement" // sampled live results
 	SubjectRolloutEvents  = "np.events.rollout"     // np.events.rollout.<kind>, see package releases
-	SubjectStream         = "np.events.stream"      // np.events.stream.<poll>: events of a shared stream poll, see package sse
+	SubjectLive           = "np.live"               // np.live.<poll>: events of shared stream polls, core NATS only, not stored (see Live)
 	SubjectDLQ            = "np.dlq"                // np.dlq.results
 )
 

@@ -258,26 +258,3 @@ func TestHeartbeatAndPollers(t *testing.T) {
 		t.Fatal("pollers must stop when the last client leaves")
 	}
 }
-
-type chanSource chan Event
-
-func (c chanSource) Subscribe(ctx context.Context, subjects ...string) (<-chan Event, error) {
-	return c, nil
-}
-
-func TestExternalSource(t *testing.T) {
-	b := NewBroker(Options{})
-	pub, _ := serve(t, b)
-	src := make(chanSource, 1)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if err := b.Attach(ctx, src, "np.events.>"); err != nil {
-		t.Fatal(err)
-	}
-	c, _, _ := stream(t, pub, nil)
-	next(t, c, "heartbeat")
-	src <- ev("routing", `{"kind":"origin_change"}`, false)
-	if m := next(t, c, "routing"); m.data != `{"kind":"origin_change"}` {
-		t.Fatalf("event from the source: %+v", m)
-	}
-}

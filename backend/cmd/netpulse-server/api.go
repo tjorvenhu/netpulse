@@ -15,6 +15,7 @@ import (
 
 	"github.com/tjorvenhu/netpulse/backend/internal/adminapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
+	"github.com/tjorvenhu/netpulse/backend/internal/bus"
 	"github.com/tjorvenhu/netpulse/backend/internal/community"
 	"github.com/tjorvenhu/netpulse/backend/internal/discovery"
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
@@ -150,11 +151,26 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		{name: "community", mount: mountCommunity, run: comm.Run},
 		{name: "publicapi", mount: pub.Mount},
 		{name: "adminapi", mount: adm.Mount, run: func(ctx context.Context) error {
+			defer broker.Close()
+			a.attachStreams(ctx, broker)
 			<-ctx.Done()
-			broker.Close()
 			return nil
 		}},
 	}, nil
+}
+
+// attachStreams feeds the event broker from the bus: producers publish on
+// NATS, every API process receives every message. Without the bus the
+// broker keeps polling on its own, so a failure here only costs database
+// load.
+func (a *app) attachStreams(ctx context.Context, broker *sse.Broker) {
+	live, err := a.bus.Live(ctx)
+	if err == nil {
+		err = broker.Attach(ctx, live, bus.SubjectLive)
+	}
+	if err != nil {
+		a.logger.Warn("live streams poll the databases: the bus is not attached", "error", err)
+	}
 }
 
 func urlString(u *url.URL) string {

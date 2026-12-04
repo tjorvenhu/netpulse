@@ -1,22 +1,37 @@
 // Package sse serves the live streams of the public and the admin API as
 // Server-Sent Events.
 //
-// A Broker fans events out to connected clients. Events come from two kinds
-// of sources:
+// A Broker fans events out to connected clients. Events come from polls
+// (AddPoll): functions that derive events from PostgreSQL and ClickHouse.
+// Polls only run while at least one client is connected to this process.
 //
-//  1. an optional EventSource (to be backed by NATS), attached with Attach;
-//  2. pollers, added with AddPoller: functions that derive events from
-//     PostgreSQL and ClickHouse every few seconds. They are the fallback that
-//     works without any bus, and they only run while a client is connected.
+// With the event bus attached (Attach), the bus decides when a poll runs:
 //
-// Every client has a bounded buffer. A client that does not keep up is
-// disconnected instead of slowing the others down; it reconnects and resumes
-// with Last-Event-ID from a small replay buffer.
+//   - A message on one of the poll's trigger subjects (an incident changed, a
+//     node changed its status) makes it run at once. The poll reads what
+//     changed since its watermark, so what reaches a browser is always built
+//     by the API's own queries and privacy rules, never taken from the bus
+//     as it is.
+//   - A shared poll (the overview ticks) runs in one process per interval:
+//     the processes claim each interval on the bus, the winner runs the poll
+//     and publishes the events, and every process forwards them to its
+//     clients.
+//   - Timers still run, but slowly (Poll.Reconcile): they catch what a lost
+//     message or a writer without bus events left out.
+//
+// Without the bus, or while it is down, every poll runs on its own fast
+// timer (Poll.Every), as before the bus existed.
+//
+// Every client has a bounded queue (events and bytes). A client that does not
+// keep up is disconnected with a retry hint instead of slowing the others
+// down; it reconnects and resumes with Last-Event-ID from a small replay
+// buffer of this process.
 package sse
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -24,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tjorvenhu/netpulse/backend/internal/httpx"
@@ -53,16 +69,51 @@ func NewEvent(typ string, v any, internal bool) (Event, error) {
 	return Event{Type: typ, Data: b, Internal: internal}, nil
 }
 
-// EventSource delivers events from outside the process (NATS). The channel
-// is closed when ctx ends.
-type EventSource interface {
-	Subscribe(ctx context.Context, subjects ...string) (<-chan Event, error)
+// Bus is what the broker needs from the event bus (NATS).
+type Bus interface {
+	// Subscribe calls fn for every message on subject (wildcards allowed)
+	// published from now on. Every process receives every message. stop
+	// ends the subscription.
+	Subscribe(ctx context.Context, subject string, fn func(subject string, data []byte)) (stop func(), err error)
+	// Publish sends data on subject to every process. It need not be
+	// stored: shared polls publish live events only.
+	Publish(ctx context.Context, subject string, data []byte) error
+	// Claim reports whether this call was the first of all processes to
+	// claim key. A claim lasts at least a few minutes.
+	Claim(ctx context.Context, key string) (bool, error)
+	// Connected reports whether the bus is usable right now.
+	Connected() bool
 }
 
-// PollFunc derives events from the databases. It is called every interval
-// while at least one client is connected. It keeps its own watermark (what it
-// reported last) and is never called concurrently with itself.
+// PollFunc derives events from the databases. It keeps its own watermark
+// (what it reported last) and is never called concurrently with itself.
 type PollFunc func(ctx context.Context) ([]Event, error)
+
+// Poll is a source of events. See the package comment for how the bus
+// changes when it runs.
+type Poll struct {
+	Name string
+	// Every is the interval without a bus or while the bus is down. At
+	// least one second.
+	Every time.Duration
+	// Reconcile is the interval while the bus is up. 0: no timer, the poll
+	// then only runs on triggers. Ignored for shared polls.
+	Reconcile time.Duration
+	// Triggers are bus subjects. A message on one of them makes the poll
+	// run after Debounce.
+	Triggers []string
+	// Debounce merges a burst of trigger messages into one run. Default
+	// 250 ms.
+	Debounce time.Duration
+	// OnMessage, when set, sees every trigger message before the run. It is
+	// only called while clients are connected and must not block.
+	OnMessage func(subject string, data []byte)
+	// Shared: while the bus is up, one process per Every runs Fn and
+	// publishes the events on the bus. Fn must then not depend on what this
+	// process reported before.
+	Shared bool
+	Fn     PollFunc
+}
 
 // Options configure a Broker. Zero values give the defaults.
 type Options struct {
@@ -73,6 +124,15 @@ type Options struct {
 	// ClientBuffer is the number of events a client may lag behind before it
 	// is dropped. Default 64.
 	ClientBuffer int
+	// ClientBytes is the payload a client may lag behind before it is
+	// dropped. Payloads are shared between clients, so this bounds what one
+	// slow client keeps alive, not a copy. Default 1 MiB.
+	ClientBytes int64
+	// MaxEventBytes drops larger events. Default 256 KiB.
+	MaxEventBytes int
+	// RetryAfterDrop is the reconnect delay a dropped client is told.
+	// Default 15 s.
+	RetryAfterDrop time.Duration
 	// MaxPerIP caps concurrent streams per client address. Default 6.
 	MaxPerIP int
 	// MaxClients caps concurrent streams in total. Default 5000.
@@ -89,6 +149,7 @@ type client struct {
 	types    map[string]bool // nil: all
 	dropped  chan struct{}
 	once     sync.Once
+	queued   atomic.Int64 // payload bytes waiting in ch
 }
 
 func (c *client) wants(e Event) bool {
@@ -99,9 +160,9 @@ func (c *client) wants(e Event) bool {
 }
 
 type poller struct {
-	name  string
-	every time.Duration
-	fn    PollFunc
+	Poll
+	trigger chan struct{}
+	lastRun time.Time // only touched by the goroutine of the poll
 }
 
 // Broker fans events out to SSE clients.
@@ -114,10 +175,15 @@ type Broker struct {
 	perIP    map[string]int
 	seq      uint64
 	replay   []Event
-	pollers  []poller
+	pollers  []*poller
 	stopPoll context.CancelFunc
 	pollWG   sync.WaitGroup
 	closed   bool
+	bus      Bus
+	live     string // subject prefix of shared polls
+
+	polling atomic.Bool // the polls run: a client is connected
+	dropped atomic.Uint64
 }
 
 // NewBroker returns a broker.
@@ -134,6 +200,15 @@ func NewBroker(o Options) *Broker {
 	if o.ClientBuffer <= 0 {
 		o.ClientBuffer = 64
 	}
+	if o.ClientBytes <= 0 {
+		o.ClientBytes = 1 << 20
+	}
+	if o.MaxEventBytes <= 0 {
+		o.MaxEventBytes = 256 << 10
+	}
+	if o.RetryAfterDrop <= 0 {
+		o.RetryAfterDrop = 15 * time.Second
+	}
 	if o.MaxPerIP <= 0 {
 		o.MaxPerIP = 6
 	}
@@ -149,46 +224,127 @@ func NewBroker(o Options) *Broker {
 	return &Broker{opt: o, boot: strconv.FormatInt(o.Clock().UnixMilli(), 36), clients: map[*client]struct{}{}, perIP: map[string]int{}}
 }
 
-// AddPoller registers a polling source. Register before clients connect.
+// AddPoller registers a poll that runs every interval, with or without bus.
 func (b *Broker) AddPoller(name string, every time.Duration, fn PollFunc) {
-	if every < time.Second {
-		every = time.Second
+	b.AddPoll(Poll{Name: name, Every: every, Reconcile: every, Fn: fn})
+}
+
+// AddPoll registers a poll. Register before Attach and before clients
+// connect.
+func (b *Broker) AddPoll(p Poll) {
+	if p.Every < time.Second {
+		p.Every = time.Second
+	}
+	if p.Reconcile > 0 && p.Reconcile < p.Every {
+		p.Reconcile = p.Every
+	}
+	if p.Debounce <= 0 {
+		p.Debounce = 250 * time.Millisecond
 	}
 	b.mu.Lock()
-	b.pollers = append(b.pollers, poller{name: name, every: every, fn: fn})
+	b.pollers = append(b.pollers, &poller{Poll: p, trigger: make(chan struct{}, 1)})
 	b.mu.Unlock()
 }
 
-// Attach forwards the events of an external source until ctx ends.
-func (b *Broker) Attach(ctx context.Context, src EventSource, subjects ...string) error {
-	ch, err := src.Subscribe(ctx, subjects...)
-	if err != nil {
-		return fmt.Errorf("sse: subscribe: %w", err)
+// wireEvent is an event of a shared poll on the bus.
+type wireEvent struct {
+	Type     string          `json:"type"`
+	Data     json.RawMessage `json:"data"`
+	Internal bool            `json:"internal,omitempty"`
+}
+
+// Attach connects the broker to the bus until ctx ends: the trigger subjects
+// of the polls, and the events of shared polls, which travel below
+// liveSubject. Call it once, after the polls are added.
+func (b *Broker) Attach(ctx context.Context, bus Bus, liveSubject string) error {
+	b.mu.Lock()
+	if b.bus != nil {
+		b.mu.Unlock()
+		return errors.New("sse: a bus is already attached")
 	}
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case e, ok := <-ch:
-				if !ok {
+	pollers := append([]*poller(nil), b.pollers...)
+	b.mu.Unlock()
+
+	var stops []func()
+	stopAll := func() {
+		for _, stop := range stops {
+			stop()
+		}
+	}
+	for _, p := range pollers {
+		for _, subject := range p.Triggers {
+			stop, err := bus.Subscribe(ctx, subject, func(subject string, data []byte) {
+				if !b.polling.Load() {
 					return
 				}
-				b.Publish(e)
+				if p.OnMessage != nil {
+					p.OnMessage(subject, data)
+				}
+				select {
+				case p.trigger <- struct{}{}:
+				default:
+				}
+			})
+			if err != nil {
+				stopAll()
+				return fmt.Errorf("sse: subscribe %s: %w", subject, err)
 			}
+			stops = append(stops, stop)
 		}
+	}
+	stop, err := bus.Subscribe(ctx, liveSubject+".>", func(subject string, data []byte) {
+		var events []wireEvent
+		if err := json.Unmarshal(data, &events); err != nil {
+			b.opt.Logger.Warn("sse: undecodable shared event", "subject", subject, "error", err)
+			return
+		}
+		for _, e := range events {
+			b.Publish(Event{Type: e.Type, Data: e.Data, Internal: e.Internal})
+		}
+	})
+	if err != nil {
+		stopAll()
+		return fmt.Errorf("sse: subscribe %s: %w", liveSubject, err)
+	}
+	stops = append(stops, stop)
+
+	b.mu.Lock()
+	b.bus, b.live = bus, liveSubject
+	b.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		b.mu.Lock()
+		b.bus = nil
+		b.mu.Unlock()
+		stopAll()
 	}()
 	return nil
 }
 
+// attached returns the bus while it is connected, nil otherwise.
+func (b *Broker) attached() (Bus, string) {
+	b.mu.Lock()
+	bus, live := b.bus, b.live
+	b.mu.Unlock()
+	if bus == nil || !bus.Connected() {
+		return nil, ""
+	}
+	return bus, live
+}
+
 // Publish sends an event to every client that may see it. It never blocks: a
-// client whose buffer is full is dropped.
+// client whose queue is full is dropped.
 func (b *Broker) Publish(e Event) {
 	// The type becomes a line of the wire format: a source must not be able
 	// to inject fields through it.
 	if e.Type == "" || strings.ContainsAny(e.Type, "\r\n") || len(e.Data) == 0 {
 		return
 	}
+	if len(e.Data) > b.opt.MaxEventBytes {
+		b.opt.Logger.Warn("sse: event too large, dropped", "type", e.Type, "bytes", len(e.Data))
+		return
+	}
+	size := int64(len(e.Data))
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -204,10 +360,17 @@ func (b *Broker) Publish(e Event) {
 		if !c.wants(e) {
 			continue
 		}
+		if c.queued.Load()+size > b.opt.ClientBytes {
+			b.dropLocked(c)
+			b.dropped.Add(1)
+			continue
+		}
 		select {
 		case c.ch <- e:
+			c.queued.Add(size)
 		default:
 			b.dropLocked(c)
+			b.dropped.Add(1)
 		}
 	}
 }
@@ -224,6 +387,9 @@ func (b *Broker) Clients() int {
 	return len(b.clients)
 }
 
+// Dropped returns how many clients were disconnected for not keeping up.
+func (b *Broker) Dropped() uint64 { return b.dropped.Load() }
+
 // Close disconnects all clients and stops the pollers.
 func (b *Broker) Close() {
 	b.mu.Lock()
@@ -233,6 +399,7 @@ func (b *Broker) Close() {
 	}
 	stop := b.stopPoll
 	b.stopPoll = nil
+	b.polling.Store(false)
 	b.mu.Unlock()
 	if stop != nil {
 		stop()
@@ -271,40 +438,100 @@ func (b *Broker) startPollersLocked() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b.stopPoll = cancel
+	b.polling.Store(true)
 	for _, p := range b.pollers {
 		b.pollWG.Add(1)
 		go b.runPoller(ctx, p)
 	}
 }
 
-func (b *Broker) runPoller(ctx context.Context, p poller) {
+func (b *Broker) stopPollersLocked() {
+	if b.stopPoll != nil {
+		b.stopPoll()
+		b.stopPoll = nil
+	}
+	b.polling.Store(false)
+}
+
+// runPoller runs a poll at once, then on triggers and timers. The timer
+// always fires at Every, so a bus that goes down is noticed within one
+// interval. While the bus is up, a timer run of a poll that is not shared is
+// skipped until Reconcile has passed since its last run.
+func (b *Broker) runPoller(ctx context.Context, p *poller) {
 	defer b.pollWG.Done()
-	t := time.NewTicker(p.every)
+	t := time.NewTicker(p.Every)
 	defer t.Stop()
+	b.pollOnce(ctx, p)
 	for {
-		b.pollOnce(ctx, p)
 		select {
 		case <-ctx.Done():
 			return
+		case <-p.trigger:
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(p.Debounce):
+			}
+			// Triggers that arrived during the wait are covered by this run.
+			select {
+			case <-p.trigger:
+			default:
+			}
 		case <-t.C:
+			if bus, _ := b.attached(); bus != nil && !p.Shared && (p.Reconcile == 0 || time.Since(p.lastRun) < p.Reconcile-p.Every/2) {
+				continue
+			}
 		}
+		b.pollOnce(ctx, p)
 	}
 }
 
-func (b *Broker) pollOnce(ctx context.Context, p poller) {
+func (b *Broker) pollOnce(ctx context.Context, p *poller) {
 	defer func() {
 		if v := recover(); v != nil {
-			b.opt.Logger.Error("sse poller panicked", "poller", p.name, "panic", fmt.Sprint(v))
+			b.opt.Logger.Error("sse poller panicked", "poller", p.Name, "panic", fmt.Sprint(v))
 		}
 	}()
-	pctx, cancel := context.WithTimeout(ctx, p.every+10*time.Second)
+	p.lastRun = time.Now()
+	pctx, cancel := context.WithTimeout(ctx, p.Every+10*time.Second)
 	defer cancel()
-	events, err := p.fn(pctx)
+
+	var bus Bus
+	var live string
+	if p.Shared {
+		if bus, live = b.attached(); bus != nil {
+			key := p.Name + "." + strconv.FormatInt(b.opt.Clock().UnixNano()/int64(p.Every), 10)
+			won, err := bus.Claim(pctx, key)
+			switch {
+			case err != nil:
+				b.opt.Logger.Warn("sse: claim failed, the poll runs locally", "poller", p.Name, "error", err)
+				bus = nil
+			case !won:
+				return // another process runs this interval
+			}
+		}
+	}
+
+	events, err := p.Fn(pctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			b.opt.Logger.Warn("sse poller failed", "poller", p.name, "error", err)
+			b.opt.Logger.Warn("sse poller failed", "poller", p.Name, "error", err)
 		}
 		return
+	}
+	if bus != nil && len(events) > 0 {
+		wire := make([]wireEvent, len(events))
+		for i, e := range events {
+			wire[i] = wireEvent{Type: e.Type, Data: e.Data, Internal: e.Internal}
+		}
+		data, err := json.Marshal(wire)
+		if err == nil {
+			// Every process, this one too, forwards them on receipt.
+			if err = bus.Publish(pctx, live+"."+p.Name, data); err == nil {
+				return
+			}
+		}
+		b.opt.Logger.Warn("sse: shared events not published, sent locally", "poller", p.Name, "error", err)
 	}
 	for _, e := range events {
 		b.Publish(e)
@@ -360,9 +587,8 @@ func (b *Broker) Handler(o HandlerOptions) httpx.HandlerFunc {
 			if b.perIP[ip]--; b.perIP[ip] <= 0 {
 				delete(b.perIP, ip)
 			}
-			if len(b.clients) == 0 && b.stopPoll != nil {
-				b.stopPoll()
-				b.stopPoll = nil
+			if len(b.clients) == 0 {
+				b.stopPollersLocked()
 			}
 			b.mu.Unlock()
 		}()
@@ -401,9 +627,15 @@ func (b *Broker) Handler(o HandlerOptions) httpx.HandlerFunc {
 			case <-r.Context().Done():
 				return nil
 			case <-c.dropped:
-				// Too slow, or the broker closed. The client reconnects.
+				// Too slow, or the broker closes. Tell the client when to
+				// come back, with a short deadline: a slow reader may not
+				// take even this.
+				_ = rc.SetWriteDeadline(time.Now().Add(time.Second))
+				_, _ = io.WriteString(w, "retry: "+strconv.FormatInt(b.opt.RetryAfterDrop.Milliseconds(), 10)+"\n: reconnect later\n\n")
+				_ = rc.Flush()
 				return nil
 			case e := <-c.ch:
+				c.queued.Add(-int64(len(e.Data)))
 				if err := write(format(e)); err != nil {
 					return nil
 				}
