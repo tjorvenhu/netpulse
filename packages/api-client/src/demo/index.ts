@@ -73,9 +73,19 @@ textRoute('GET', `${PUBLIC}/incidents.rss`, pub.incidentsRss);
 // Public API: accounts.
 route('POST', `${PUBLIC}/auth/login`, session.webLogin);
 route('POST', `${PUBLIC}/auth/register`, session.webRegister);
+route('POST', `${PUBLIC}/auth/verify-email`, session.webVerifyEmail);
+route('POST', `${PUBLIC}/auth/password/forgot`, session.webPasswordForgot);
+route('POST', `${PUBLIC}/auth/password/reset`, session.webPasswordReset);
+route('POST', `${PUBLIC}/auth/password/change`, session.webPasswordChange);
 route('POST', `${PUBLIC}/auth/mfa/verify`, session.webMfaVerify);
+route('POST', `${PUBLIC}/auth/mfa/setup`, session.webMfaSetup);
+route('POST', `${PUBLIC}/auth/mfa/enable`, session.webMfaEnable);
+route('GET', `${PUBLIC}/auth/sessions`, session.webSessionList);
+route('DELETE', `${PUBLIC}/auth/sessions/:id`, session.webSessionRevoke);
 route('POST', `${PUBLIC}/auth/logout`, session.webLogout);
 route('GET', `${PUBLIC}/me`, session.webSession);
+route('GET', `${PUBLIC}/me/export`, session.webExport);
+route('DELETE', `${PUBLIC}/me`, session.webDeleteAccount);
 
 // Public API: community.
 route('GET', `${PUBLIC}/community`, community.communityOverview);

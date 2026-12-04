@@ -147,13 +147,77 @@ describe('web session', () => {
     expect((await problemOf(client.public.me.session())).code).toBe('unauthenticated');
   });
 
-  it('registers and signs in', async () => {
+  it('registers without signing in, like the API', async () => {
     const jar = createJar();
     const client = demoClient(SEED, jar);
-    const missing = await problemOf(client.public.auth.register({ email: DEMO_LOGIN_EMAIL, password: DEMO_LOGIN_PASSWORD, display_name: '' }));
+    const missing = await problemOf(
+      client.public.auth.register({ email: DEMO_LOGIN_EMAIL, password: 'long-enough-password', display_name: '', locale: 'en' }),
+    );
     expect(missing.fieldErrors).toHaveProperty('display_name');
-    await client.public.auth.register({ email: 'new@example.org', password: DEMO_LOGIN_PASSWORD, display_name: 'New' });
-    expect(jar.values.get(DEMO_WEB_COOKIE)).toBe('ok');
+    const short = await problemOf(
+      client.public.auth.register({ email: 'new@example.org', password: 'short', display_name: 'New', locale: 'en' }),
+    );
+    expect(short.fieldErrors).toHaveProperty('password');
+    const result = await client.public.auth.register({
+      email: 'new@example.org',
+      password: 'long-enough-password',
+      display_name: 'New',
+      locale: 'en',
+    });
+    expect(result.data.status).toBe('verification_sent');
+    expect(jar.values.has(DEMO_WEB_COOKIE)).toBe(false);
+  });
+
+  it('confirms addresses and resets passwords with mailed tokens', async () => {
+    const client = demoClient(SEED, createJar());
+    await client.public.auth.verifyEmail('a-valid-demo-token');
+    expect((await problemOf(client.public.auth.verifyEmail('expired'))).code).toBe('validation');
+    expect((await client.public.auth.passwordForgot('somebody@example.org')).data.status).toBe('sent_if_registered');
+    const weak = await problemOf(client.public.auth.passwordReset({ token: 'a-valid-demo-token', new_password: 'short' }));
+    expect(weak.fieldErrors).toHaveProperty('new_password');
+    await client.public.auth.passwordReset({ token: 'a-valid-demo-token', new_password: 'a-new-password' });
+  });
+
+  it('enables a second factor that later sign-ins ask for', async () => {
+    const jar = createJar();
+    const client = demoClient(SEED, jar);
+    await client.public.auth.login({ email: DEMO_LOGIN_EMAIL, password: DEMO_LOGIN_PASSWORD });
+    const setup = await client.public.auth.mfaSetup();
+    expect(setup.data.provisioning_uri).toMatch(/^otpauth:\/\/totp\//);
+    expect((await problemOf(client.public.auth.mfaEnable('123456'))).code).toBe('validation');
+    const enabled = await client.public.auth.mfaEnable(DEMO_MFA_CODE);
+    expect(enabled.data.recovery_codes).toHaveLength(10);
+    expect((await problemOf(client.public.auth.mfaSetup())).code).toBe('conflict');
+
+    await client.public.auth.logout();
+    const pending = await client.public.auth.login({ email: DEMO_LOGIN_EMAIL, password: DEMO_LOGIN_PASSWORD });
+    expect(pending.data.user.mfa_enabled).toBe(true);
+    expect(pending.data.mfa_verified).toBe(false);
+    expect((await problemOf(client.public.me.session())).code).toBe('mfa_required');
+    expect((await problemOf(client.public.contributor.dashboard())).code).toBe('mfa_required');
+    expect((await problemOf(client.public.auth.mfaVerify({ code: '111111' }))).code).toBe('unauthenticated');
+    const verified = await client.public.auth.mfaVerify({ code: DEMO_MFA_CODE });
+    expect(verified.data.mfa_verified).toBe(true);
+    expect((await client.public.me.session()).data.user.mfa_enabled).toBe(true);
+  });
+
+  it('lists and ends sessions, exports and deletes the account', async () => {
+    const jar = createJar({ [DEMO_WEB_COOKIE]: 'ok' });
+    const client = demoClient(SEED, jar);
+    const sessions = (await client.public.auth.sessions.list()).data;
+    expect(sessions.filter((entry) => entry.current)).toHaveLength(1);
+    const other = sessions.find((entry) => !entry.current);
+    expect(other).toBeDefined();
+    await client.public.auth.sessions.revoke(other?.id ?? '');
+    expect((await client.public.auth.sessions.list()).data.some((entry) => entry.id === other?.id)).toBe(false);
+
+    const exported = (await client.public.me.export()).data;
+    expect(exported.profile.email).toBe(DEMO_LOGIN_EMAIL);
+    expect(exported.nodes.length).toBeGreaterThan(0);
+
+    expect((await problemOf(client.public.me.deleteAccount('short'))).code).toBe('validation');
+    await client.public.me.deleteAccount(DEMO_LOGIN_PASSWORD);
+    expect(jar.values.has(DEMO_WEB_COOKIE)).toBe(false);
   });
 
   it('reads document.cookie when no jar is given', async () => {

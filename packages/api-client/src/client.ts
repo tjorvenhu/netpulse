@@ -58,6 +58,14 @@ import type {
   SearchResult,
 } from './types-additions';
 import type {
+  Export as AccountExport,
+  MFAEnabledResponse,
+  RegisterRequest,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from './types-public';
+import type {
   AchievementAward,
   AchievementDefinition,
   AdminAchievementAction,
@@ -314,14 +322,38 @@ export function createApiClient(transport: Transport) {
     auth: {
       login: (body: LoginRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/login`, body, o),
-      register: (body: LoginRequest & { display_name: string }, o?: RequestOptions) =>
-        post<SessionInfo>(`${PUBLIC}/auth/register`, body, o),
+      /** 202: the account waits for the confirmation of its address. Same answer for known addresses. */
+      register: (body: RegisterRequest, o?: RequestOptions) =>
+        post<StatusResponse>(`${PUBLIC}/auth/register`, body, o),
+      verifyEmail: (token: string, o?: RequestOptions) =>
+        post<void>(`${PUBLIC}/auth/verify-email`, { token }, o),
+      /** 202 for every address. */
+      passwordForgot: (email: string, o?: RequestOptions) =>
+        post<StatusResponse>(`${PUBLIC}/auth/password/forgot`, { email }, o),
+      passwordReset: (body: { token: string; new_password: string }, o?: RequestOptions) =>
+        post<void>(`${PUBLIC}/auth/password/reset`, body, o),
+      passwordChange: (
+        body: { current_password: string; new_password: string },
+        o?: RequestOptions,
+      ) => post<SessionInfo>(`${PUBLIC}/auth/password/change`, body, o),
       mfaVerify: (body: MfaVerifyRequest, o?: RequestOptions) =>
         post<SessionInfo>(`${PUBLIC}/auth/mfa/verify`, body, o),
+      mfaSetup: (o?: RequestOptions) => post<TOTPSetup>(`${PUBLIC}/auth/mfa/setup`, undefined, o),
+      mfaEnable: (code: string, o?: RequestOptions) =>
+        post<MFAEnabledResponse>(`${PUBLIC}/auth/mfa/enable`, { code }, o),
+      sessions: {
+        list: (o?: RequestOptions) => get<SessionView[]>(`${PUBLIC}/auth/sessions`, undefined, o),
+        revoke: (id: string, o?: RequestOptions) => del(`${PUBLIC}/auth/sessions/${seg(id)}`, o),
+      },
       logout: (o?: RequestOptions) => post<void>(`${PUBLIC}/auth/logout`, undefined, o),
     },
     me: {
       session: (o?: RequestOptions) => get<SessionInfo>(`${PUBLIC}/me`, undefined, o),
+      /** Everything stored about the account (6 per hour). */
+      export: (o?: RequestOptions) => get<AccountExport>(`${PUBLIC}/me/export`, undefined, o),
+      /** Deletes the account after the password was confirmed. Own nodes are retired. */
+      deleteAccount: (password: string, o?: RequestOptions) =>
+        call<void>('DELETE', `${PUBLIC}/me`, undefined, { password }, o),
     },
 
     community: {
@@ -373,6 +405,9 @@ export function createApiClient(transport: Transport) {
         o?: RequestOptions,
       ) => put<ContributorProfileSettings>(`${PUBLIC}/me/contributor/profile`, body, o),
       deleteProfile: (o?: RequestOptions) => del(`${PUBLIC}/me/contributor/profile`, o),
+      /** Profile, nodes, score, history, distinctions and pledges as JSON. */
+      export: (o?: RequestOptions) =>
+        get<Record<string, unknown>>(`${PUBLIC}/me/contributor/export`, undefined, o),
       nodes: {
         list: (o?: RequestOptions) =>
           get<ContributorNode[]>(`${PUBLIC}/me/contributor/nodes`, undefined, o),

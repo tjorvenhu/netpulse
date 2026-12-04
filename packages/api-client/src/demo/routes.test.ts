@@ -104,6 +104,9 @@ async function walk(client: Client): Promise<void> {
   await pub.contributor.dashboard();
   const mine = await pub.contributor.nodes.list();
   await pub.contributor.nodes.get(mine.data[0]?.id ?? '');
+  await pub.contributor.export();
+  await pub.auth.sessions.list();
+  await pub.me.export();
 
   await adm.auth.session();
   await adm.overview();

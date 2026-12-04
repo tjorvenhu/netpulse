@@ -4,16 +4,29 @@
  */
 
 import type { SessionInfo } from '../types';
+import type { Export, MFAEnabledResponse, SessionView, StatusResponse, TOTPSetup } from '../types-public';
 import {
   DEMO_ADMIN_COOKIE,
   DEMO_LOGIN_EMAIL,
   DEMO_MFA_CODE,
   DEMO_WEB_COOKIE,
+  DEMO_WEB_MFA_COOKIE,
   type DemoOptions,
   type DemoSessionState,
 } from './contract';
-import { bodyObject, mfaRequired, stringField, unauthenticated, validation, type Ctx, type Reply } from './http';
-import { HOUR, iso, rngFor } from './rng';
+import {
+  bodyObject,
+  conflict,
+  mfaRequired,
+  notFound,
+  param,
+  stringField,
+  unauthenticated,
+  validation,
+  type Ctx,
+  type Reply,
+} from './http';
+import { DAY, HOUR, iso, MINUTE, rngFor } from './rng';
 
 const MAX_AGE_SEC = 8 * 3600;
 
@@ -42,24 +55,37 @@ function cookieHeader(options: DemoOptions): string {
   return typeof document === 'undefined' ? '' : document.cookie;
 }
 
-export function readSession(options: DemoOptions, name: string): DemoSessionState | null {
+function readCookie(options: DemoOptions, name: string): string | null {
   for (const part of cookieHeader(options).split(';')) {
     const separator = part.indexOf('=');
     if (separator < 0) continue;
     if (part.slice(0, separator).trim() !== name) continue;
-    const value = part.slice(separator + 1).trim();
-    return value === 'mfa' || value === 'ok' ? value : null;
+    return part.slice(separator + 1).trim();
   }
   return null;
 }
 
-function writeSession(options: DemoOptions, name: string, value: DemoSessionState | null): void {
+export function readSession(options: DemoOptions, name: string): DemoSessionState | null {
+  const value = readCookie(options, name);
+  return value === 'mfa' || value === 'ok' ? value : null;
+}
+
+function writeCookie(options: DemoOptions, name: string, value: string | null, maxAgeSec: number): void {
   const cookie =
     value === null
       ? `${name}=; Path=/; SameSite=Lax; Max-Age=0`
-      : `${name}=${value}; Path=/; SameSite=Lax; Max-Age=${MAX_AGE_SEC}`;
+      : `${name}=${value}; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}`;
   if (options.setCookie) options.setCookie(cookie);
   else if (typeof document !== 'undefined') document.cookie = cookie;
+}
+
+function writeSession(options: DemoOptions, name: string, value: DemoSessionState | null): void {
+  writeCookie(options, name, value, MAX_AGE_SEC);
+}
+
+/** True once the demo contributor enabled the second factor on the website. */
+function webMfaEnabled(options: DemoOptions): boolean {
+  return readCookie(options, DEMO_WEB_MFA_COOKIE) === 'on';
 }
 
 /** Every admin endpoint except the session endpoints needs a session with a verified second factor. */
@@ -69,8 +95,11 @@ export function requireAdmin(options: DemoOptions): void {
   if (state === 'mfa') throw mfaRequired();
 }
 
+/** /me and everything below it: a session, and the second factor if the account has one. */
 export function requireWeb(options: DemoOptions): void {
-  if (readSession(options, DEMO_WEB_COOKIE) !== 'ok') throw unauthenticated();
+  const state = readSession(options, DEMO_WEB_COOKIE);
+  if (state === null) throw unauthenticated();
+  if (state === 'mfa') throw mfaRequired();
 }
 
 function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): SessionInfo {
@@ -82,7 +111,7 @@ function sessionInfo(ctx: Ctx, surface: 'admin' | 'web', mfaVerified: boolean): 
       display_name: admin ? 'Demo Operator' : ctx.world.community.me.profile.display_name,
       role: admin ? 'administrator' : 'contributor',
       locale: 'en',
-      mfa_enabled: admin,
+      mfa_enabled: admin || webMfaEnabled(ctx.options),
     },
     mfa_verified: mfaVerified,
     permissions: admin ? (mfaVerified ? [...ADMIN_PERMISSIONS] : []) : [...WEB_PERMISSIONS],
@@ -131,22 +160,120 @@ export function adminSession(ctx: Ctx): Reply<SessionInfo> {
 
 export function webLogin(ctx: Ctx): Reply<SessionInfo> {
   checkCredentials(ctx);
-  writeSession(ctx.options, DEMO_WEB_COOKIE, 'ok');
+  writeSession(ctx.options, DEMO_WEB_COOKIE, webMfaEnabled(ctx.options) ? 'mfa' : 'ok');
   return { data: sessionInfo(ctx, 'web', false) };
 }
 
-export function webRegister(ctx: Ctx): Reply<SessionInfo> {
+const PASSWORD_MIN = 10;
+const PASSWORD_MAX = 128;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function passwordProblem(field: string, password: string): { field: string; message: string } | null {
+  if (password.length < PASSWORD_MIN) return { field, message: `must have at least ${PASSWORD_MIN} characters` };
+  if (password.length > PASSWORD_MAX) return { field, message: `must have at most ${PASSWORD_MAX} characters` };
+  return null;
+}
+
+/**
+ * Like the API: the account waits for the confirmation of its address, nobody is signed in, and
+ * the answer is the same for an address that is already registered.
+ */
+export function webRegister(ctx: Ctx): Reply<StatusResponse> {
   const body = bodyObject(ctx);
-  if (stringField(body, 'display_name') === '') {
-    throw validation([{ field: 'display_name', message: 'Enter a name.' }]);
-  }
-  return webLogin(ctx);
+  const password = typeof body.password === 'string' ? body.password : '';
+  const errors: { field: string; message: string }[] = [];
+  if (stringField(body, 'display_name') === '') errors.push({ field: 'display_name', message: 'Enter a name.' });
+  if (!EMAIL.test(stringField(body, 'email'))) errors.push({ field: 'email', message: 'The email address is not valid.' });
+  const weak = passwordProblem('password', password);
+  if (weak) errors.push(weak);
+  if (errors.length > 0) throw validation(errors);
+  return { data: { status: 'verification_sent' } };
 }
 
-/** The demo contributor has no second factor. The endpoint answers the session it already has. */
-export function webMfaVerify(ctx: Ctx): Reply<SessionInfo> {
+/** Mailed tokens of the demo: any token of at least 8 characters works, "expired" never does. */
+function checkToken(body: Record<string, unknown>): void {
+  const token = stringField(body, 'token');
+  if (token.length < 8 || token === 'expired') {
+    throw validation(
+      [{ field: 'token', message: 'is invalid or expired' }],
+      'The link is not valid or has expired. Request a new one.',
+    );
+  }
+}
+
+export function webVerifyEmail(ctx: Ctx): Reply<undefined> {
+  checkToken(bodyObject(ctx));
+  return { data: undefined };
+}
+
+export function webPasswordForgot(ctx: Ctx): Reply<StatusResponse> {
+  if (!EMAIL.test(stringField(bodyObject(ctx), 'email'))) {
+    throw validation([{ field: 'email', message: 'The email address is not valid.' }]);
+  }
+  return { data: { status: 'sent_if_registered' } };
+}
+
+export function webPasswordReset(ctx: Ctx): Reply<undefined> {
+  const body = bodyObject(ctx);
+  checkToken(body);
+  const weak = passwordProblem('new_password', typeof body.new_password === 'string' ? body.new_password : '');
+  if (weak) throw validation([weak]);
+  return { data: undefined };
+}
+
+export function webPasswordChange(ctx: Ctx): Reply<SessionInfo> {
   requireWeb(ctx.options);
-  return { data: sessionInfo(ctx, 'web', false) };
+  const body = bodyObject(ctx);
+  const current = typeof body.current_password === 'string' ? body.current_password : '';
+  const next = typeof body.new_password === 'string' ? body.new_password : '';
+  if (current.length < 8) {
+    throw validation([{ field: 'current_password', message: 'does not match' }], 'The current password is wrong.');
+  }
+  const weak = passwordProblem('new_password', next);
+  if (weak) throw validation([weak]);
+  return { data: sessionInfo(ctx, 'web', webMfaEnabled(ctx.options)) };
+}
+
+/** A fixed secret: the demo accepts only DEMO_MFA_CODE anyway. */
+const DEMO_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+export function webMfaSetup(ctx: Ctx): Reply<TOTPSetup> {
+  requireWeb(ctx.options);
+  if (webMfaEnabled(ctx.options)) throw conflict('A second factor is already enabled for this account.');
+  const issuer = 'NetPulse Demo';
+  const label = encodeURIComponent(`${issuer}:${DEMO_LOGIN_EMAIL}`);
+  return {
+    data: {
+      secret: DEMO_TOTP_SECRET,
+      provisioning_uri: `otpauth://totp/${label}?secret=${DEMO_TOTP_SECRET}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
+    },
+  };
+}
+
+export function webMfaEnable(ctx: Ctx): Reply<MFAEnabledResponse> {
+  requireWeb(ctx.options);
+  if (webMfaEnabled(ctx.options)) throw conflict('A second factor is already enabled for this account.');
+  const code = stringField(bodyObject(ctx), 'code');
+  if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
+  if (code !== DEMO_MFA_CODE) throw validation([{ field: 'code', message: 'is not valid' }], 'The code is not valid.');
+  writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, 'on', 30 * 24 * 3600);
+  const rng = rngFor(ctx.world.seed, 'recovery-codes', ctx.now);
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const part = () => Array.from({ length: 5 }, () => alphabet.charAt(rng.int(0, alphabet.length - 1))).join('');
+  const codes = Array.from({ length: 10 }, () => `${part()}-${part()}`);
+  return { data: { recovery_codes: codes, session: sessionInfo(ctx, 'web', true) } };
+}
+
+/** With a second factor the code is checked. Without one the endpoint answers the session it has. */
+export function webMfaVerify(ctx: Ctx): Reply<SessionInfo> {
+  const state = readSession(ctx.options, DEMO_WEB_COOKIE);
+  if (state === null) throw unauthenticated();
+  if (state === 'ok') return { data: sessionInfo(ctx, 'web', webMfaEnabled(ctx.options)) };
+  const code = stringField(bodyObject(ctx), 'code');
+  if (code === '') throw validation([{ field: 'code', message: 'Enter the 6 digit code.' }]);
+  if (code !== DEMO_MFA_CODE) throw unauthenticated('The code is not valid.');
+  writeSession(ctx.options, DEMO_WEB_COOKIE, 'ok');
+  return { data: sessionInfo(ctx, 'web', true) };
 }
 
 export function webLogout(ctx: Ctx): Reply<undefined> {
@@ -156,5 +283,153 @@ export function webLogout(ctx: Ctx): Reply<undefined> {
 
 export function webSession(ctx: Ctx): Reply<SessionInfo> {
   requireWeb(ctx.options);
-  return { data: sessionInfo(ctx, 'web', false) };
+  return { data: sessionInfo(ctx, 'web', webMfaEnabled(ctx.options)) };
+}
+
+// ---------------------------------------------------------------------------
+// Sessions, export, deletion
+// ---------------------------------------------------------------------------
+
+/** Sessions the demo contributor ended in this process, per seed. */
+const endedSessions = new Map<number, Set<string>>();
+
+function demoSessions(ctx: Ctx): SessionView[] {
+  const rng = rngFor(ctx.world.seed, 'web-sessions');
+  const ended = endedSessions.get(ctx.world.seed) ?? new Set<string>();
+  const all: SessionView[] = [
+    {
+      id: rng.uuid(),
+      current: true,
+      scope: 'web',
+      created_at: iso(ctx.now - 2 * HOUR),
+      last_seen_at: iso(ctx.now),
+      expires_at: iso(ctx.now + 14 * DAY),
+      // Documentation ranges (RFC 5737, RFC 3849).
+      ip: '198.51.100.24',
+      user_agent: 'Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0',
+      mfa_verified: webMfaEnabled(ctx.options),
+    },
+    {
+      id: rng.uuid(),
+      current: false,
+      scope: 'web',
+      created_at: iso(ctx.now - 6 * DAY),
+      last_seen_at: iso(ctx.now - 9 * HOUR - 14 * MINUTE),
+      expires_at: iso(ctx.now + 8 * DAY),
+      ip: '2001:db8:4f2::17',
+      user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+      mfa_verified: false,
+    },
+  ];
+  return all.filter((entry) => !ended.has(entry.id));
+}
+
+export function webSessionList(ctx: Ctx): Reply<SessionView[]> {
+  requireWeb(ctx.options);
+  return { data: demoSessions(ctx) };
+}
+
+export function webSessionRevoke(ctx: Ctx): Reply<undefined> {
+  requireWeb(ctx.options);
+  const id = param(ctx, 'id');
+  const found = demoSessions(ctx).find((entry) => entry.id === id);
+  if (!found) throw notFound('There is no such session.');
+  if (found.current) {
+    writeSession(ctx.options, DEMO_WEB_COOKIE, null);
+    return { data: undefined };
+  }
+  const ended = endedSessions.get(ctx.world.seed) ?? new Set<string>();
+  ended.add(id);
+  endedSessions.set(ctx.world.seed, ended);
+  return { data: undefined };
+}
+
+export function webExport(ctx: Ctx): Reply<Export> {
+  const { world } = ctx;
+  const { community } = world;
+  const me = community.me;
+  const nodes = me.nodes.flatMap((index) => world.nodes[index] ?? []);
+  const joined = iso(ctx.now - me.joinedDaysAgo * DAY);
+  return {
+    data: {
+      exported_at: iso(ctx.now),
+      profile: {
+        id: me.user_id,
+        email: DEMO_LOGIN_EMAIL,
+        display_name: me.profile.display_name,
+        role: 'contributor',
+        status: 'active',
+        locale: 'en',
+        email_verified_at: joined,
+        mfa_enabled: webMfaEnabled(ctx.options),
+        public_profile: me.profile.is_public && !community.profileRemoved,
+        public_handle: community.profileRemoved ? null : me.profile.handle,
+        last_login_at: iso(ctx.now - 2 * HOUR),
+        password_changed_at: null,
+        created_at: joined,
+        updated_at: iso(ctx.now - DAY),
+      },
+      organizations: [],
+      passkeys: [],
+      sessions: demoSessions(ctx).map((entry) => ({ ...entry, revoked_at: null })),
+      api_keys: [],
+      nodes: nodes.map((node) => ({
+        id: node.id,
+        public_id: node.public_id,
+        name: node.name,
+        display_name: node.display_name,
+        status: node.status,
+        status_reason: node.status_reason,
+        health: node.health,
+        ownership: node.ownership,
+        role: node.role,
+        trust_level: node.trust_level,
+        trust_score: node.trust_score,
+        paused: node.paused,
+        paused_reason: node.paused ? 'Paused by the owner.' : '',
+        public_visibility: community.nodeSettings.get(node.id)?.public_visibility ?? 'aggregate',
+        profile: node.profile,
+        tags: node.tags,
+        country: node.country,
+        region_name: node.region_name,
+        city: node.city,
+        latitude: node.latitude,
+        longitude: node.longitude,
+        asn: node.asn,
+        as_name: node.as_name,
+        isp: node.isp,
+        network_type: node.network_type,
+        ipv4: node.ipv4,
+        ipv6: node.ipv6,
+        agent_version: node.agent_version,
+        agent_channel: 'stable',
+        agent_auto_update: true,
+        agent_os: 'linux',
+        agent_arch: 'arm64',
+        registered_at: node.registered_at,
+        approved_at: node.registered_at,
+        last_heartbeat_at: node.last_heartbeat_at,
+        last_result_at: node.last_heartbeat_at,
+        retired_at: null,
+      })),
+      notification_channels: [],
+      notification_rules: [],
+      saved_views: [],
+      audit_log: [],
+      audit_log_truncated: false,
+    },
+  };
+}
+
+/** The demo checks the password like a sign-in and ends the session. Nothing is deleted. */
+export function webDeleteAccount(ctx: Ctx): Reply<undefined> {
+  requireWeb(ctx.options);
+  const body = bodyObject(ctx);
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (password.length < 8) {
+    throw validation([{ field: 'password', message: 'does not match' }], 'The password is wrong.');
+  }
+  writeSession(ctx.options, DEMO_WEB_COOKIE, null);
+  writeCookie(ctx.options, DEMO_WEB_MFA_COOKIE, null, 0);
+  return { data: undefined };
 }

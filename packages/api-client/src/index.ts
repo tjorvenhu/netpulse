@@ -8,6 +8,14 @@ import type { Envelope, Problem } from './types';
 export * from './types';
 export * from './types-additions';
 export type * from './types-community';
+export type {
+  Export as AccountExport,
+  MFAEnabledResponse,
+  RegisterRequest,
+  SessionView,
+  StatusResponse,
+  TOTPSetup,
+} from './types-public';
 export * from './client';
 export * from './errors';
 export * from './transport';
