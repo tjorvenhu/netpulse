@@ -1,0 +1,60 @@
+.			86400	IN	SOA	a.root-servers.net. nstld.verisign-grs.com. 2026120301 1800 900 604800 86400
+.			518400	IN	NS	a.root-servers.net.
+.			518400	IN	NS	b.root-servers.net.
+.			518400	IN	NS	c.root-servers.net.
+.			518400	IN	NS	d.root-servers.net.
+.			518400	IN	NS	e.root-servers.net.
+.			518400	IN	NS	f.root-servers.net.
+.			518400	IN	NS	g.root-servers.net.
+.			518400	IN	NS	h.root-servers.net.
+.			518400	IN	NS	i.root-servers.net.
+.			518400	IN	NS	j.root-servers.net.
+.			518400	IN	NS	k.root-servers.net.
+.			518400	IN	NS	l.root-servers.net.
+.			518400	IN	NS	m.root-servers.net.
+aaa.			172800	IN	NS	a.nic.aaa.
+aaa.			172800	IN	NS	b.nic.aaa.
+aaa.			172800	IN	NS	c.nic.aaa.
+aaa.			172800	IN	NS	ns1.dns.nic.aaa.
+aaa.			172800	IN	NS	ns2.dns.nic.aaa.
+aaa.			172800	IN	NS	ns3.dns.nic.aaa.
+aaa.			86400	IN	DS	31852 8 2 89F7670AFC091B199B47900E4CE4135B9463B7F74D3D19A1C732E78C345D4DE6
+aaa.			86400	IN	DS	62303 13 2 B81CE4C58E8407062D58A8227521225406030703276745A1E5EA957D31968BA6
+com.			172800	IN	NS	a.gtld-servers.net.
+com.			172800	IN	NS	b.gtld-servers.net.
+com.			172800	IN	NS	c.gtld-servers.net.
+com.			172800	IN	NS	d.gtld-servers.net.
+com.			172800	IN	NS	e.gtld-servers.net.
+com.			172800	IN	NS	f.gtld-servers.net.
+com.			172800	IN	NS	g.gtld-servers.net.
+com.			172800	IN	NS	h.gtld-servers.net.
+com.			172800	IN	NS	i.gtld-servers.net.
+com.			172800	IN	NS	j.gtld-servers.net.
+com.			172800	IN	NS	k.gtld-servers.net.
+com.			172800	IN	NS	l.gtld-servers.net.
+com.			172800	IN	NS	m.gtld-servers.net.
+com.			86400	IN	DS	19718 13 2 8ACBB0CD28F41250A80A491389424D341522D946B0DA0C0291F2D3D771D7805A
+de.			172800	IN	NS	a.nic.de.
+de.			172800	IN	NS	f.nic.de.
+de.			172800	IN	NS	l.de.net.
+de.			172800	IN	NS	n.de.net.
+de.			172800	IN	NS	s.de.net.
+de.			172800	IN	NS	z.nic.de.
+de.			86400	IN	DS	26755 8 2 F341357809A5954311CCB82ADE114C6C1D724A75C0395137AA3978035425E78D
+de.			86400	IN	RRSIG	DS 8 1 86400 20261216180000 20261203170000 8763 . jpcnTu51zHNfOMe/hWayTKrzhOSL9vYtDDzsoVtP1KA8h62TRRk5gqymQuRsZunTEMJLMeOT7LAqRpsPzZfucZ/YJOHYrDbO1uHGwtFW1JuAlgobEc7LxC3W7iuRjS65cbR6XCfrKxPWz2yAjUfe0SpuNW8FtHfXGBROagrFnmiuuL0HMgoul5AIIeJR6A/ok20HamYOBOQXQ2uQi5lUSYJxl+lWJJkXWD0ZpJd4gfh3PyuNNpXbMBuMNyqIYIUbQj8ipMY5469mBsKOA7KY5sMbs9t2fNPinWlRgHs3ryQDcyTYjYMVDAM3KapG4nMSc4/wpjxuY9Y71ilpsyyiBQ==
+de.			86400	IN	NSEC	deal. NS DS RRSIG NSEC
+de.			86400	IN	RRSIG	NSEC 8 1 86400 20261216180000 20261203170000 8763 . sivvPWb6PnjDoDUy0kr4u5xNU+59WnuxByEn4qGLE/waGMSByQW3FWUSPLzwJJsJUsTikqV4k42UfN/AmjGM4Fu40O7JV/fgVdcA9jmxGhAVc8i+QW31+HqqOGCGu89X3vwzgw7MBvExlaInuRa0pGDCo9oLE0LBjYeO5ARu+tosVovc4xaR3VjwsSJe/oilJaNAZexATphcyLnxyJ9ZVuI2qKQTlIQ7pcaNEBEaL1VT0BsZkWCf8NUyAcK7jLTE6qhI4//T3g71gBoNY6tdBs2goQdQicoE7cAAoYbOeZME9ARGJE6T3jHF9+pr40Q8HC1s7zUwwRk1OMYGyO2dmw==
+org.			172800	IN	NS	v0n0.pir-ns.org.
+org.			172800	IN	NS	v0n1.pir-ns.org.
+org.			172800	IN	NS	v0n2.pir-ns.org.
+org.			172800	IN	NS	v0n3.pir-ns.org.
+org.			172800	IN	NS	v2n0.pir-ns.org.
+org.			172800	IN	NS	v2n1.pir-ns.org.
+org.			86400	IN	DS	725 8 2 EB3881030D9D34BB7BC40DDC5A198E7C830804C03FB6AA982592946DEB27BEBE
+xn--p1ai.		172800	IN	NS	a.dns.ripn.net.
+xn--p1ai.		172800	IN	NS	b.dns.ripn.net.
+xn--p1ai.		172800	IN	NS	c.tld-servers.ru.
+xn--p1ai.		172800	IN	NS	d.dns.ripn.net.
+xn--p1ai.		172800	IN	NS	e.dns.ripn.net.
+xn--p1ai.		172800	IN	NS	f.dns.ripn.net.
+xn--p1ai.		86400	IN	DS	60491 8 2 87F1F8C82EC00047C43AC499A73CC9BEB4FC1503E8558F086DCFB614405F7F21

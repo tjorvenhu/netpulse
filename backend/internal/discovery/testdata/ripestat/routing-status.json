@@ -1,0 +1,56 @@
+{
+ "messages": [
+  [
+   "info",
+   "Results exclude routes with very low visibility (less than 10 RIS full-feed peers seeing)."
+  ]
+ ],
+ "see_also": [],
+ "version": "3.4",
+ "data_call_name": "routing-status",
+ "data_call_status": "supported",
+ "cached": false,
+ "query_id": "20261203220636-31b21cc6-62e8-4027-970d-fec48567915f",
+ "process_time": 418,
+ "server_id": "app194",
+ "build_version": "v0.12.5-2026.12.02",
+ "pipeline": "1551086",
+ "status": "ok",
+ "status_code": 200,
+ "time": "2026-12-03T22:06:37.121776",
+ "data": {
+  "first_seen": {
+   "prefix": "193.0.0.0/22",
+   "origin": "3333",
+   "time": "2000-08-18T08:00:00"
+  },
+  "last_seen": {
+   "prefix": "193.0.10.0/23",
+   "origin": "3333",
+   "time": "2026-12-03T16:00:00"
+  },
+  "visibility": {
+   "v4": {
+    "ris_peers_seeing": 322,
+    "total_ris_peers": 322
+   },
+   "v6": {
+    "ris_peers_seeing": 311,
+    "total_ris_peers": 311
+   }
+  },
+  "announced_space": {
+   "v4": {
+    "prefixes": 6,
+    "ips": 4608
+   },
+   "v6": {
+    "prefixes": 2,
+    "48s": 17
+   }
+  },
+  "observed_neighbours": 908,
+  "resource": "3333",
+  "query_time": "2026-12-03T16:00:00"
+ }
+}
