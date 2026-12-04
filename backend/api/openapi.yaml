@@ -2957,6 +2957,42 @@ components:
         - scopes
         - user_id
       type: object
+    CreatedOperatorToken:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        prefix:
+          type: string
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        token:
+          type: string
+      required:
+        - created_at
+        - expires_at
+        - id
+        - last_used_at
+        - name
+        - prefix
+        - revoked_at
+        - token
+      type: object
     DeleteAccountRequest:
       properties:
         challenge_id:
@@ -6286,6 +6322,49 @@ components:
         - networks
         - nodes
         - window_min
+      type: object
+    OperatorToken:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        prefix:
+          type: string
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - created_at
+        - expires_at
+        - id
+        - last_used_at
+        - name
+        - prefix
+        - revoked_at
+      type: object
+    OperatorTokenCreate:
+      properties:
+        expires_in_days:
+          type: integer
+        name:
+          type: string
+      required:
+        - expires_in_days
+        - name
       type: object
     Organization:
       properties:
@@ -15949,6 +16028,137 @@ paths:
         - Notifications
       x-auth: permission
       x-permission: notifications.write
+  /api/admin/v1/operator-tokens:
+    get:
+      operationId: get_api_admin_v1_operator_tokens
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/OperatorToken'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Own access tokens for the read-only MCP endpoint, newest first (revoked and expired included)
+      tags:
+        - Access tokens
+      x-auth: user
+    post:
+      operationId: post_api_admin_v1_operator_tokens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorTokenCreate'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CreatedOperatorToken'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Create an access token for the read-only MCP endpoint (the token is shown once)
+      tags:
+        - Access tokens
+      x-auth: user
+  /api/admin/v1/operator-tokens/{id}:
+    delete:
+      operationId: delete_api_admin_v1_operator_tokens_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Revoke an own access token
+      tags:
+        - Access tokens
+      x-auth: user
   /api/admin/v1/organizations:
     get:
       operationId: get_api_admin_v1_organizations
@@ -25455,6 +25665,7 @@ paths:
         - Measurements
 tags:
   - name: API keys
+  - name: Access tokens
   - name: Account
   - name: Audit log
   - name: Blocklist

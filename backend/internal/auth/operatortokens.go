@@ -29,31 +29,13 @@ const (
 	operatorTokenLastUsedUpdate = time.Minute
 )
 
-// OperatorToken is the public description of a token. The secret is not part
-// of it.
-type OperatorToken struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Prefix     string         `json:"prefix"`
-	CreatedAt  contract.Time  `json:"created_at"`
-	LastUsedAt *contract.Time `json:"last_used_at"`
-	ExpiresAt  contract.Time  `json:"expires_at"`
-	RevokedAt  *contract.Time `json:"revoked_at"`
-}
-
-// CreatedOperatorToken is the answer to a create request. Token is the only
-// time the full token is shown.
-type CreatedOperatorToken struct {
-	OperatorToken
-	Token string `json:"token"`
-}
-
-// OperatorTokenCreate is the body of POST /operator-tokens.
-type OperatorTokenCreate struct {
-	Name string `json:"name"`
-	// ExpiresInDays is 1 to 90, 30 when absent or 0.
-	ExpiresInDays int `json:"expires_in_days"`
-}
+// The shapes are those of the contract (types.ts): contract.OperatorToken,
+// contract.CreatedOperatorToken, contract.OperatorTokenCreate.
+type (
+	OperatorToken        = contract.OperatorToken
+	CreatedOperatorToken = contract.CreatedOperatorToken
+	OperatorTokenCreate  = contract.OperatorTokenCreate
+)
 
 const operatorTokenColumns = `id, name, prefix, created_at, last_used_at, expires_at, revoked_at`
 

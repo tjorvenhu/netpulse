@@ -786,9 +786,6 @@ func toolPipeline(inv *invocation, args json.RawMessage) (any, error) {
 		out.QueuesError = qerr.Error()
 		out.Queues = nil
 	}
-	if perr != nil && qerr != nil {
-		return nil, perr
-	}
 	return out, nil
 }
 
