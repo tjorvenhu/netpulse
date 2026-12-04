@@ -263,6 +263,18 @@
   border: 0;
 }
 
+/* A legend normally sits in the fieldset's top border; floating it keeps the
+   hairline above the heading. */
+.fieldset > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+
+.fieldset > legend + * {
+  clear: both;
+}
+
 .fieldset + .fieldset {
   margin-top: var(--np-space-3);
   padding-top: var(--np-space-3);

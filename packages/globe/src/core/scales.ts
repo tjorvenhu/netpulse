@@ -93,5 +93,5 @@ export const DEFAULT_INCIDENT_RADIUS_KM: Record<Severity, number> = {
 
 /** Radius of a node disc in CSS pixels: square root of the node count, clamped. */
 export function nodeRadiusPx(nodes: number): number {
-  return Math.min(13, 1.7 + 0.62 * Math.sqrt(Math.max(0, nodes)));
+  return Math.min(10, 1.7 + 0.62 * Math.sqrt(Math.max(0, nodes)));
 }
