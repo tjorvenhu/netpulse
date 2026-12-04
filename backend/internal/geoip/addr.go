@@ -131,6 +131,7 @@ var fold = map[rune]string{
 // "amsterdam"). Two spellings of the same place that differ only in these
 // respects compare equal.
 func NormalizePlace(s string) string {
+	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '('); i > 0 {
 		s = s[:i]
 	}

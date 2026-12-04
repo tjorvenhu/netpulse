@@ -1,0 +1,601 @@
+# Metropolitan areas and their location codes for node names.
+#
+# code;country;region;latitude;longitude;name;aliases
+#
+# code     three letters, unique in the whole table. The IATA metropolitan area
+#          code where one exists (LON, NYC, TYO, PAR), otherwise the airport
+#          code by which the city is commonly abbreviated (FRA, AMS, SIN).
+#          Cities without such a code are not listed; they get the code of
+#          their subdivision.
+# region   ISO 3166-2 subdivision without the country prefix, used to tell
+#          cities of the same name apart when a result has no coordinates.
+#          Empty if not needed, "*" if the entry stands for the whole country
+#          (city states).
+# aliases  other spellings, separated by "|". Case, diacritics and
+#          punctuation do not matter, and "ue" for "ü" is matched without
+#          being listed.
+#
+# Coordinates are city centres, rounded to two decimals (about 1 km).
+
+# --- Europe ---------------------------------------------------------------
+FRA;DE;HE;50.11;8.68;Frankfurt am Main;Frankfurt|Frankfurt a.M.|Frankfurt/Main
+BER;DE;BE;52.52;13.40;Berlin;
+MUC;DE;BY;48.14;11.58;Munich;München
+HAM;DE;HH;53.55;9.99;Hamburg;
+DUS;DE;NW;51.23;6.78;Düsseldorf;Dusseldorf
+CGN;DE;NW;50.94;6.96;Cologne;Köln
+STR;DE;BW;48.78;9.18;Stuttgart;
+NUE;DE;BY;49.45;11.08;Nuremberg;Nürnberg
+HAJ;DE;NI;52.37;9.73;Hanover;Hannover
+LEJ;DE;SN;51.34;12.37;Leipzig;
+DRS;DE;SN;51.05;13.74;Dresden;
+BRE;DE;HB;53.08;8.80;Bremen;
+DTM;DE;NW;51.51;7.47;Dortmund;
+ESS;DE;NW;51.46;7.01;Essen;
+VIE;AT;9;48.21;16.37;Vienna;Wien
+GRZ;AT;6;47.07;15.44;Graz;
+LNZ;AT;4;48.31;14.29;Linz;
+SZG;AT;5;47.80;13.04;Salzburg;
+INN;AT;7;47.27;11.39;Innsbruck;
+ZRH;CH;ZH;47.37;8.54;Zurich;Zürich
+GVA;CH;GE;46.20;6.14;Geneva;Genève|Genf|Ginevra
+BSL;CH;BS;47.56;7.59;Basel;Bâle|Basle
+BRN;CH;BE;46.95;7.45;Bern;Berne
+LUG;CH;TI;46.00;8.95;Lugano;
+AMS;NL;NH;52.37;4.90;Amsterdam;
+RTM;NL;ZH;51.92;4.48;Rotterdam;
+HAG;NL;ZH;52.08;4.31;The Hague;Den Haag|'s-Gravenhage|s Gravenhage
+EIN;NL;NB;51.44;5.48;Eindhoven;
+GRQ;NL;GR;53.22;6.57;Groningen;
+BRU;BE;BRU;50.85;4.35;Brussels;Bruxelles|Brussel|Brüssel
+ANR;BE;VLG;51.22;4.40;Antwerp;Antwerpen|Anvers
+LGG;BE;WAL;50.63;5.57;Liège;Luik|Lüttich
+GNE;BE;VLG;51.05;3.72;Ghent;Gent|Gand
+LUX;LU;;49.61;6.13;Luxembourg;Luxemburg|Lëtzebuerg|Luxembourg City
+PAR;FR;IDF;48.86;2.35;Paris;
+LYS;FR;ARA;45.76;4.84;Lyon;Lyons
+MRS;FR;PAC;43.30;5.37;Marseille;Marseilles
+TLS;FR;OCC;43.60;1.44;Toulouse;
+NCE;FR;PAC;43.70;7.27;Nice;Nizza
+BOD;FR;NAQ;44.84;-0.58;Bordeaux;
+NTE;FR;PDL;47.22;-1.55;Nantes;
+SXB;FR;GES;48.58;7.75;Strasbourg;Strassburg|Straßburg
+LIL;FR;HDF;50.63;3.06;Lille;
+RNS;FR;BRE;48.11;-1.68;Rennes;
+MPL;FR;OCC;43.61;3.88;Montpellier;
+LON;GB;ENG;51.51;-0.13;London;City of London|Greater London
+MAN;GB;ENG;53.48;-2.24;Manchester;
+BHX;GB;ENG;52.48;-1.90;Birmingham;
+EDI;GB;SCT;55.95;-3.19;Edinburgh;
+GLA;GB;SCT;55.86;-4.25;Glasgow;
+LBA;GB;ENG;53.80;-1.55;Leeds;
+LPL;GB;ENG;53.41;-2.98;Liverpool;
+BRS;GB;ENG;51.45;-2.59;Bristol;
+NCL;GB;ENG;54.98;-1.61;Newcastle upon Tyne;Newcastle
+CWL;GB;WLS;51.48;-3.18;Cardiff;Caerdydd
+BFS;GB;NIR;54.60;-5.93;Belfast;
+ABZ;GB;SCT;57.15;-2.09;Aberdeen;
+SOU;GB;ENG;50.90;-1.40;Southampton;
+DUB;IE;;53.35;-6.26;Dublin;Baile Átha Cliath
+ORK;IE;;51.90;-8.47;Cork;Corcaigh
+MAD;ES;MD;40.42;-3.70;Madrid;
+BCN;ES;CT;41.39;2.17;Barcelona;
+VLC;ES;VC;39.47;-0.38;Valencia;València
+SVQ;ES;AN;37.39;-5.98;Seville;Sevilla
+BIO;ES;PV;43.26;-2.93;Bilbao;Bilbo
+AGP;ES;AN;36.72;-4.42;Málaga;
+ZAZ;ES;AR;41.65;-0.89;Zaragoza;Saragossa
+PMI;ES;IB;39.57;2.65;Palma;Palma de Mallorca
+LPA;ES;CN;28.12;-15.43;Las Palmas de Gran Canaria;Las Palmas
+LIS;PT;;38.72;-9.14;Lisbon;Lisboa|Lissabon
+OPO;PT;;41.15;-8.61;Porto;Oporto
+ROM;IT;62;41.90;12.50;Rome;Roma|Rom
+MIL;IT;25;45.46;9.19;Milan;Milano|Mailand
+NAP;IT;72;40.85;14.27;Naples;Napoli|Neapel
+TRN;IT;21;45.07;7.69;Turin;Torino
+BLQ;IT;45;44.49;11.34;Bologna;
+FLR;IT;52;43.77;11.25;Florence;Firenze|Florenz
+VCE;IT;34;45.44;12.32;Venice;Venezia|Venedig
+GOA;IT;42;44.41;8.93;Genoa;Genova|Genua
+PMO;IT;82;38.12;13.36;Palermo;
+BRI;IT;75;41.12;16.87;Bari;
+CTA;IT;82;37.50;15.09;Catania;
+CPH;DK;;55.68;12.57;Copenhagen;København|Kopenhagen
+AAR;DK;;56.16;10.20;Aarhus;Århus
+STO;SE;;59.33;18.07;Stockholm;
+GOT;SE;;57.71;11.97;Gothenburg;Göteborg
+MMA;SE;;55.60;13.00;Malmö;
+OSL;NO;;59.91;10.75;Oslo;
+BGO;NO;;60.39;5.32;Bergen;
+TRD;NO;;63.43;10.40;Trondheim;
+SVG;NO;;58.97;5.73;Stavanger;
+HEL;FI;;60.17;24.94;Helsinki;Helsingfors
+TMP;FI;;61.50;23.76;Tampere;Tammerfors
+TKU;FI;;60.45;22.27;Turku;Åbo
+OUL;FI;;65.01;25.47;Oulu;Uleåborg
+REK;IS;;64.15;-21.94;Reykjavik;Reykjavík
+WAW;PL;;52.23;21.01;Warsaw;Warszawa|Warschau
+KRK;PL;;50.06;19.94;Kraków;Cracow|Krakau
+WRO;PL;;51.11;17.03;Wrocław;Breslau
+POZ;PL;;52.41;16.93;Poznań;Posen
+GDN;PL;;54.35;18.65;Gdańsk;Danzig
+KTW;PL;;50.26;19.02;Katowice;Kattowitz
+LCJ;PL;;51.76;19.46;Łódź;
+PRG;CZ;;50.08;14.44;Prague;Praha|Prag
+BRQ;CZ;;49.20;16.61;Brno;Brünn
+OSR;CZ;;49.82;18.26;Ostrava;
+BTS;SK;;48.15;17.11;Bratislava;Pressburg
+KSC;SK;;48.72;21.26;Košice;Kaschau
+BUD;HU;;47.50;19.04;Budapest;
+DEB;HU;;47.53;21.63;Debrecen;
+BUH;RO;;44.43;26.10;Bucharest;București|Bukarest
+CLJ;RO;;46.77;23.60;Cluj-Napoca;Cluj
+TSR;RO;;45.76;21.23;Timișoara;Temeswar
+IAS;RO;;47.16;27.59;Iași;Jassy
+SOF;BG;;42.70;23.32;Sofia;Sofiya
+VAR;BG;;43.21;27.91;Varna;
+PDV;BG;;42.14;24.75;Plovdiv;
+ATH;GR;;37.98;23.73;Athens;Athina|Athen|Athína
+SKG;GR;;40.64;22.94;Thessaloniki;Salonica|Saloniki|Thessaloníki
+ZAG;HR;;45.81;15.98;Zagreb;
+SPU;HR;;43.51;16.44;Split;
+LJU;SI;;46.05;14.51;Ljubljana;Laibach
+BEG;RS;;44.79;20.45;Belgrade;Beograd|Belgrad
+SJJ;BA;;43.86;18.41;Sarajevo;
+SKP;MK;;42.00;21.43;Skopje;
+TIA;AL;;41.33;19.82;Tirana;Tiranë
+TGD;ME;;42.44;19.26;Podgorica;
+PRN;XK;;42.66;21.17;Pristina;Prishtina|Priština|Prishtinë
+KIV;MD;;47.01;28.86;Chișinău;Kishinev|Kischinau
+IEV;UA;;50.45;30.52;Kyiv;Kiev|Kyjiw|Kiew
+ODS;UA;;46.48;30.72;Odesa;Odessa
+LWO;UA;;49.84;24.03;Lviv;Lwiw|Lvov|Lemberg
+HRK;UA;;49.99;36.23;Kharkiv;Kharkov|Charkiw
+DNK;UA;;48.46;35.05;Dnipro;Dnipropetrovsk|Dnepr
+MSQ;BY;;53.90;27.57;Minsk;
+VNO;LT;;54.69;25.28;Vilnius;Wilna
+KUN;LT;;54.90;23.90;Kaunas;
+RIX;LV;;56.95;24.11;Riga;Rīga
+TLL;EE;;59.44;24.75;Tallinn;Reval
+MOW;RU;;55.76;37.62;Moscow;Moskva|Moskau
+LED;RU;;59.94;30.31;Saint Petersburg;St. Petersburg|Sankt-Peterburg|Sankt Petersburg
+OVB;RU;;55.03;82.92;Novosibirsk;
+SVX;RU;;56.84;60.61;Yekaterinburg;Ekaterinburg|Jekaterinburg
+KZN;RU;;55.80;49.11;Kazan;Kasan
+GOJ;RU;;56.33;44.00;Nizhny Novgorod;Nizhniy Novgorod|Nischni Nowgorod
+KUF;RU;;53.20;50.15;Samara;
+ROV;RU;;47.23;39.72;Rostov-on-Don;Rostov-na-Donu|Rostov|Rostow am Don
+KRR;RU;;45.04;38.98;Krasnodar;
+VVO;RU;;43.12;131.89;Vladivostok;Wladiwostok
+KHV;RU;;48.48;135.07;Khabarovsk;Chabarowsk
+IKT;RU;;52.29;104.30;Irkutsk;
+KJA;RU;;56.01;92.87;Krasnoyarsk;Krasnojarsk
+OMS;RU;;54.99;73.37;Omsk;
+UFA;RU;;54.74;55.97;Ufa;
+CEK;RU;;55.16;61.40;Chelyabinsk;Tscheljabinsk
+IST;TR;;41.01;28.98;Istanbul;İstanbul
+ANK;TR;;39.93;32.86;Ankara;
+IZM;TR;;38.42;27.14;Izmir;İzmir
+AYT;TR;;36.89;30.71;Antalya;
+ADA;TR;;37.00;35.32;Adana;
+NIC;CY;;35.17;33.36;Nicosia;Lefkosia|Lefkoşa|Nikosia
+LCA;CY;;34.92;33.63;Larnaca;Larnaka
+MLA;MT;*;35.90;14.51;Valletta;La Valletta|Il-Belt Valletta
+TBS;GE;;41.72;44.79;Tbilisi;Tiflis
+EVN;AM;;40.18;44.51;Yerevan;Erevan|Eriwan
+BAK;AZ;;40.41;49.87;Baku;Bakı
+
+# --- North America --------------------------------------------------------
+NYC;US;NY;40.71;-74.01;New York;New York City|NYC
+LAX;US;CA;34.05;-118.24;Los Angeles;
+CHI;US;IL;41.88;-87.63;Chicago;
+DFW;US;TX;32.78;-96.80;Dallas;Dallas-Fort Worth
+FTW;US;TX;32.76;-97.33;Fort Worth;
+HOU;US;TX;29.76;-95.37;Houston;
+WAS;US;DC;38.91;-77.04;Washington;Washington D.C.|Washington DC
+IAD;US;VA;39.04;-77.49;Ashburn;
+PHL;US;PA;39.95;-75.17;Philadelphia;
+PHX;US;AZ;33.45;-112.07;Phoenix;
+SAT;US;TX;29.42;-98.49;San Antonio;
+SAN;US;CA;32.72;-117.16;San Diego;
+SJC;US;CA;37.34;-121.89;San Jose;
+SFO;US;CA;37.77;-122.42;San Francisco;
+AUS;US;TX;30.27;-97.74;Austin;
+JAX;US;FL;30.33;-81.66;Jacksonville;
+CMH;US;OH;39.96;-83.00;Columbus;
+IND;US;IN;39.77;-86.16;Indianapolis;
+CLT;US;NC;35.23;-80.84;Charlotte;
+SEA;US;WA;47.61;-122.33;Seattle;
+DEN;US;CO;39.74;-104.99;Denver;
+BOS;US;MA;42.36;-71.06;Boston;
+DTT;US;MI;42.33;-83.05;Detroit;
+BNA;US;TN;36.16;-86.78;Nashville;
+MEM;US;TN;35.15;-90.05;Memphis;
+PDX;US;OR;45.52;-122.68;Portland;
+OKC;US;OK;35.47;-97.52;Oklahoma City;
+LAS;US;NV;36.17;-115.14;Las Vegas;
+BWI;US;MD;39.29;-76.61;Baltimore;
+MKE;US;WI;43.04;-87.91;Milwaukee;
+ABQ;US;NM;35.08;-106.65;Albuquerque;
+TUS;US;AZ;32.22;-110.97;Tucson;
+SMF;US;CA;38.58;-121.49;Sacramento;
+MCI;US;MO;39.10;-94.58;Kansas City;
+ATL;US;GA;33.75;-84.39;Atlanta;
+MIA;US;FL;25.76;-80.19;Miami;
+OMA;US;NE;41.26;-95.93;Omaha;
+RDU;US;NC;35.78;-78.64;Raleigh;
+MSP;US;MN;44.98;-93.27;Minneapolis;Minneapolis-Saint Paul|Saint Paul|St. Paul
+CLE;US;OH;41.50;-81.69;Cleveland;
+TPA;US;FL;27.95;-82.46;Tampa;
+PIT;US;PA;40.44;-80.00;Pittsburgh;
+CVG;US;OH;39.10;-84.51;Cincinnati;
+STL;US;MO;38.63;-90.20;St. Louis;Saint Louis
+MCO;US;FL;28.54;-81.38;Orlando;
+SLC;US;UT;40.76;-111.89;Salt Lake City;
+HNL;US;HI;21.31;-157.86;Honolulu;
+ANC;US;AK;61.22;-149.90;Anchorage;
+MSY;US;LA;29.95;-90.07;New Orleans;
+BUF;US;NY;42.89;-78.88;Buffalo;
+RIC;US;VA;37.54;-77.44;Richmond;
+SDF;US;KY;38.25;-85.76;Louisville;
+BOI;US;ID;43.62;-116.20;Boise;
+DSM;US;IA;41.59;-93.62;Des Moines;
+ELP;US;TX;31.76;-106.49;El Paso;
+BHM;US;AL;33.52;-86.80;Birmingham;
+ORF;US;VA;36.85;-76.29;Norfolk;
+ALB;US;NY;42.65;-73.76;Albany;
+PVD;US;RI;41.82;-71.41;Providence;
+BDL;US;CT;41.77;-72.67;Hartford;
+SYR;US;NY;43.05;-76.15;Syracuse;
+ROC;US;NY;43.16;-77.61;Rochester;
+TUL;US;OK;36.15;-95.99;Tulsa;
+LIT;US;AR;34.75;-92.29;Little Rock;
+CHS;US;SC;32.78;-79.93;Charleston;
+SAV;US;GA;32.08;-81.09;Savannah;
+GEG;US;WA;47.66;-117.43;Spokane;
+RNO;US;NV;39.53;-119.81;Reno;
+FAT;US;CA;36.74;-119.79;Fresno;
+COS;US;CO;38.83;-104.82;Colorado Springs;
+ICT;US;KS;37.69;-97.34;Wichita;
+MSN;US;WI;43.07;-89.40;Madison;
+GRR;US;MI;42.96;-85.67;Grand Rapids;
+DAY;US;OH;39.76;-84.19;Dayton;
+TYS;US;TN;35.96;-83.92;Knoxville;
+LEX;US;KY;38.04;-84.50;Lexington;
+YTO;CA;ON;43.65;-79.38;Toronto;
+YMQ;CA;QC;45.50;-73.57;Montreal;Montréal
+YVR;CA;BC;49.28;-123.12;Vancouver;
+YYC;CA;AB;51.05;-114.07;Calgary;
+YEG;CA;AB;53.55;-113.49;Edmonton;
+YOW;CA;ON;45.42;-75.70;Ottawa;
+YWG;CA;MB;49.90;-97.14;Winnipeg;
+YQB;CA;QC;46.81;-71.21;Quebec City;Québec|Quebec|Ville de Québec
+YHZ;CA;NS;44.65;-63.58;Halifax;
+YXE;CA;SK;52.13;-106.67;Saskatoon;
+YQR;CA;SK;50.45;-104.62;Regina;
+YYJ;CA;BC;48.43;-123.37;Victoria;
+YYT;CA;NL;47.56;-52.71;St. John's;Saint John's
+MEX;MX;CMX;19.43;-99.13;Mexico City;Ciudad de México|México|CDMX|Mexico
+GDL;MX;JAL;20.67;-103.35;Guadalajara;
+MTY;MX;NLE;25.69;-100.32;Monterrey;
+TIJ;MX;BCN;32.51;-117.04;Tijuana;
+CUN;MX;ROO;21.16;-86.85;Cancún;
+QRO;MX;QUE;20.59;-100.39;Querétaro;Santiago de Querétaro
+PBC;MX;PUE;19.04;-98.21;Puebla;Puebla de Zaragoza|Heroica Puebla de Zaragoza
+MID;MX;YUC;20.97;-89.62;Mérida;
+BJX;MX;GUA;21.12;-101.68;León;León de los Aldama
+CJS;MX;CHH;31.69;-106.42;Ciudad Juárez;Juárez
+GUA;GT;;14.63;-90.51;Guatemala City;Ciudad de Guatemala|Guatemala
+SAL;SV;;13.69;-89.22;San Salvador;
+TGU;HN;;14.07;-87.19;Tegucigalpa;
+SAP;HN;;15.50;-88.03;San Pedro Sula;
+MGA;NI;;12.11;-86.24;Managua;
+SJO;CR;;9.93;-84.08;San José;
+PTY;PA;;8.98;-79.52;Panama City;Panamá|Ciudad de Panamá|Panama
+HAV;CU;;23.11;-82.37;Havana;La Habana|Havanna
+SDQ;DO;;18.49;-69.93;Santo Domingo;
+SJU;PR;;18.47;-66.11;San Juan;
+KIN;JM;;17.97;-76.79;Kingston;
+POS;TT;;10.65;-61.51;Port of Spain;
+NAS;BS;;25.05;-77.35;Nassau;
+PAP;HT;;18.54;-72.34;Port-au-Prince;
+BGI;BB;;13.10;-59.61;Bridgetown;
+CUR;CW;;12.11;-68.93;Willemstad;
+BZE;BZ;;17.50;-88.20;Belize City;
+
+# --- South America --------------------------------------------------------
+SAO;BR;SP;-23.55;-46.63;São Paulo;
+RIO;BR;RJ;-22.91;-43.17;Rio de Janeiro;
+BSB;BR;DF;-15.79;-47.88;Brasília;
+BHZ;BR;MG;-19.92;-43.94;Belo Horizonte;
+POA;BR;RS;-30.03;-51.23;Porto Alegre;
+CWB;BR;PR;-25.43;-49.27;Curitiba;
+SSA;BR;BA;-12.97;-38.50;Salvador;Salvador da Bahia
+FOR;BR;CE;-3.73;-38.52;Fortaleza;
+REC;BR;PE;-8.05;-34.88;Recife;
+MAO;BR;AM;-3.12;-60.02;Manaus;
+BEL;BR;PA;-1.46;-48.50;Belém;
+GYN;BR;GO;-16.69;-49.26;Goiânia;
+CPQ;BR;SP;-22.91;-47.06;Campinas;
+FLN;BR;SC;-27.60;-48.55;Florianópolis;
+VIX;BR;ES;-20.32;-40.34;Vitória;
+NAT;BR;RN;-5.79;-35.21;Natal;
+BUE;AR;;-34.60;-58.38;Buenos Aires;Ciudad Autónoma de Buenos Aires|CABA
+COR;AR;;-31.42;-64.18;Córdoba;
+ROS;AR;;-32.95;-60.64;Rosario;
+MDZ;AR;;-32.89;-68.84;Mendoza;
+TUC;AR;;-26.81;-65.22;San Miguel de Tucumán;Tucumán
+SCL;CL;;-33.45;-70.67;Santiago;Santiago de Chile
+VAP;CL;;-33.05;-71.62;Valparaíso;
+CCP;CL;;-36.83;-73.05;Concepción;
+BOG;CO;;4.71;-74.07;Bogotá;Bogotá D.C.|Santa Fe de Bogotá
+MDE;CO;;6.25;-75.56;Medellín;
+CLO;CO;;3.45;-76.53;Cali;Santiago de Cali
+BAQ;CO;;10.97;-74.80;Barranquilla;
+CTG;CO;;10.39;-75.48;Cartagena;Cartagena de Indias
+LIM;PE;;-12.05;-77.04;Lima;
+AQP;PE;;-16.41;-71.54;Arequipa;
+CUZ;PE;;-13.53;-71.97;Cusco;Cuzco
+UIO;EC;;-0.18;-78.47;Quito;
+GYE;EC;;-2.19;-79.89;Guayaquil;
+CCS;VE;;10.48;-66.90;Caracas;
+MAR;VE;;10.65;-71.64;Maracaibo;
+MVD;UY;;-34.90;-56.16;Montevideo;
+ASU;PY;;-25.26;-57.58;Asunción;
+LPB;BO;;-16.50;-68.15;La Paz;
+VVI;BO;;-17.78;-63.18;Santa Cruz de la Sierra;Santa Cruz
+GEO;GY;;6.80;-58.16;Georgetown;
+PBM;SR;;5.85;-55.20;Paramaribo;
+
+# --- Asia -----------------------------------------------------------------
+TYO;JP;13;35.68;139.76;Tokyo;Tōkyō|Tokio
+OSA;JP;27;34.69;135.50;Osaka;Ōsaka
+NGO;JP;23;35.18;136.91;Nagoya;
+FUK;JP;40;33.59;130.40;Fukuoka;
+SPK;JP;01;43.06;141.35;Sapporo;
+SDJ;JP;04;38.27;140.87;Sendai;
+HIJ;JP;34;34.39;132.46;Hiroshima;
+UKB;JP;28;34.69;135.20;Kobe;Kōbe
+UKY;JP;26;35.01;135.77;Kyoto;Kyōto
+YOK;JP;14;35.44;139.64;Yokohama;
+OKA;JP;47;26.21;127.68;Naha;
+SEL;KR;;37.57;126.98;Seoul;
+PUS;KR;;35.18;129.08;Busan;Pusan
+ICN;KR;;37.46;126.71;Incheon;Inchon
+TAE;KR;;35.87;128.60;Daegu;Taegu
+KWJ;KR;;35.16;126.85;Gwangju;Kwangju
+BJS;CN;;39.90;116.40;Beijing;Peking
+SHA;CN;;31.23;121.47;Shanghai;Schanghai
+CAN;CN;;23.13;113.26;Guangzhou;Canton|Kanton
+SZX;CN;;22.54;114.06;Shenzhen;
+CTU;CN;;30.57;104.07;Chengdu;
+CKG;CN;;29.56;106.55;Chongqing;Chungking
+WUH;CN;;30.59;114.31;Wuhan;
+XIY;CN;;34.34;108.94;Xi'an;
+HGH;CN;;30.27;120.16;Hangzhou;
+NKG;CN;;32.06;118.80;Nanjing;Nanking
+TSN;CN;;39.13;117.20;Tianjin;Tientsin
+SHE;CN;;41.80;123.43;Shenyang;
+TAO;CN;;36.07;120.38;Qingdao;Tsingtao
+DLC;CN;;38.91;121.61;Dalian;
+XMN;CN;;24.48;118.09;Xiamen;Amoy
+KMG;CN;;25.04;102.71;Kunming;
+CGO;CN;;34.75;113.63;Zhengzhou;
+CSX;CN;;28.23;112.94;Changsha;
+HRB;CN;;45.80;126.53;Harbin;
+TNA;CN;;36.65;117.12;Jinan;
+FOC;CN;FJ;26.07;119.30;Fuzhou;
+URC;CN;;43.83;87.62;Ürümqi;Wulumuqi
+SZV;CN;JS;31.30;120.59;Suzhou;
+NGB;CN;;29.87;121.54;Ningbo;
+HFE;CN;;31.82;117.23;Hefei;
+NNG;CN;;22.82;108.32;Nanning;
+KWE;CN;;26.65;106.63;Guiyang;
+LHW;CN;;36.06;103.83;Lanzhou;
+TYN;CN;;37.87;112.55;Taiyuan;
+SJW;CN;;38.04;114.51;Shijiazhuang;
+CGQ;CN;;43.88;125.32;Changchun;
+KHN;CN;;28.68;115.86;Nanchang;
+HAK;CN;;20.04;110.34;Haikou;
+LXA;CN;;29.65;91.14;Lhasa;
+HKG;HK;*;22.32;114.17;Hong Kong;Hongkong
+MFM;MO;*;22.20;113.55;Macau;Macao
+TPE;TW;;25.03;121.57;Taipei;Taipei City|New Taipei|New Taipei City
+KHH;TW;;22.63;120.30;Kaohsiung;Kaohsiung City
+RMQ;TW;;24.15;120.67;Taichung;Taichung City
+TNN;TW;;22.99;120.21;Tainan;Tainan City
+ULN;MN;;47.89;106.91;Ulaanbaatar;Ulan Bator
+SIN;SG;*;1.35;103.82;Singapore;Singapur
+KUL;MY;;3.14;101.69;Kuala Lumpur;
+PEN;MY;;5.41;100.33;George Town;Georgetown|Penang
+JHB;MY;;1.49;103.74;Johor Bahru;Johor Baharu
+KCH;MY;;1.55;110.34;Kuching;
+BKI;MY;;5.98;116.07;Kota Kinabalu;
+JKT;ID;;-6.21;106.85;Jakarta;
+SUB;ID;;-7.26;112.75;Surabaya;
+BDO;ID;;-6.92;107.61;Bandung;
+MES;ID;;3.59;98.67;Medan;
+DPS;ID;;-8.65;115.22;Denpasar;
+UPG;ID;;-5.15;119.43;Makassar;Ujung Pandang
+SRG;ID;;-6.97;110.42;Semarang;
+PLM;ID;;-2.98;104.76;Palembang;
+BTH;ID;;1.13;104.05;Batam;
+BKK;TH;;13.76;100.50;Bangkok;Krung Thep|Krung Thep Maha Nakhon
+CNX;TH;;18.79;98.98;Chiang Mai;
+HKT;TH;;7.88;98.39;Phuket;
+SGN;VN;;10.82;106.63;Ho Chi Minh City;Ho Chi Minh|Saigon|Thành phố Hồ Chí Minh
+HAN;VN;;21.03;105.85;Hanoi;Ha Noi|Hà Nội
+DAD;VN;;16.05;108.21;Da Nang;Danang|Đà Nẵng
+HPH;VN;;20.86;106.68;Haiphong;Hai Phong
+MNL;PH;;14.60;120.98;Manila;Metro Manila
+CEB;PH;;10.32;123.89;Cebu City;Cebu
+DVO;PH;;7.07;125.61;Davao City;Davao
+PNH;KH;;11.56;104.92;Phnom Penh;
+VTE;LA;;17.97;102.63;Vientiane;
+RGN;MM;;16.84;96.17;Yangon;Rangoon
+MDL;MM;;21.97;96.08;Mandalay;
+BWN;BN;;4.90;114.94;Bandar Seri Begawan;
+DEL;IN;;28.65;77.23;Delhi;New Delhi
+BOM;IN;;19.08;72.88;Mumbai;Bombay
+BLR;IN;;12.97;77.59;Bengaluru;Bangalore
+MAA;IN;;13.08;80.27;Chennai;Madras
+CCU;IN;;22.57;88.36;Kolkata;Calcutta
+HYD;IN;;17.39;78.49;Hyderabad;
+PNQ;IN;;18.52;73.86;Pune;Poona
+AMD;IN;;23.02;72.57;Ahmedabad;
+JAI;IN;;26.91;75.79;Jaipur;
+LKO;IN;;26.85;80.95;Lucknow;
+COK;IN;;9.93;76.27;Kochi;Cochin
+GOI;IN;;15.49;73.83;Panaji;Panjim
+NAG;IN;;21.15;79.09;Nagpur;
+IDR;IN;;22.72;75.86;Indore;
+BHO;IN;;23.26;77.41;Bhopal;
+PAT;IN;;25.59;85.14;Patna;
+IXC;IN;;30.73;76.78;Chandigarh;
+CJB;IN;;11.02;76.96;Coimbatore;
+TRV;IN;;8.52;76.94;Thiruvananthapuram;Trivandrum
+VTZ;IN;;17.69;83.22;Visakhapatnam;Vizag
+STV;IN;;21.17;72.83;Surat;
+GAU;IN;;26.14;91.74;Guwahati;
+BBI;IN;;20.30;85.82;Bhubaneswar;
+KHI;PK;;24.86;67.01;Karachi;
+LHE;PK;;31.55;74.34;Lahore;
+ISB;PK;;33.69;73.06;Islamabad;
+PEW;PK;;34.01;71.58;Peshawar;
+LYP;PK;;31.42;73.08;Faisalabad;
+MUX;PK;;30.20;71.47;Multan;
+DAC;BD;;23.81;90.41;Dhaka;Dacca
+CGP;BD;;22.36;91.78;Chattogram;Chittagong
+CMB;LK;;6.93;79.86;Colombo;
+KTM;NP;;27.72;85.32;Kathmandu;
+MLE;MV;;4.18;73.51;Malé;
+KBL;AF;;34.53;69.17;Kabul;
+ALA;KZ;;43.24;76.89;Almaty;Alma-Ata
+NQZ;KZ;;51.17;71.43;Astana;Nur-Sultan|Nursultan
+TAS;UZ;;41.30;69.24;Tashkent;Toshkent|Taschkent
+FRU;KG;;42.87;74.59;Bishkek;Bischkek
+DYU;TJ;;38.56;68.77;Dushanbe;Duschanbe
+ASB;TM;;37.95;58.38;Ashgabat;Aşgabat|Aschgabat
+DXB;AE;;25.20;55.27;Dubai;
+AUH;AE;;24.45;54.38;Abu Dhabi;
+SHJ;AE;;25.35;55.39;Sharjah;
+RUH;SA;;24.71;46.68;Riyadh;Ar Riyad|Riad
+JED;SA;;21.49;39.19;Jeddah;Jiddah|Jedda
+DMM;SA;;26.43;50.10;Dammam;
+MED;SA;;24.47;39.61;Medina;Al Madinah|Madinah
+DOH;QA;;25.29;51.53;Doha;
+KWI;KW;;29.38;47.99;Kuwait City;Kuwait|Al Kuwayt
+BAH;BH;*;26.23;50.59;Manama;Al Manamah
+MCT;OM;;23.59;58.41;Muscat;Masqat|Maskat
+TLV;IL;;32.08;34.78;Tel Aviv;Tel Aviv-Yafo|Tel Aviv-Jaffa
+JRS;IL;;31.77;35.21;Jerusalem;
+HFA;IL;;32.79;34.99;Haifa;
+AMM;JO;;31.95;35.93;Amman;
+BEY;LB;;33.89;35.50;Beirut;Beyrouth
+BGW;IQ;;33.31;44.37;Baghdad;Bagdad
+EBL;IQ;;36.19;44.01;Erbil;Arbil|Irbil|Hewlêr
+THR;IR;;35.69;51.39;Tehran;Teheran
+MHD;IR;;36.30;59.61;Mashhad;Maschhad
+IFN;IR;;32.65;51.67;Isfahan;Esfahan
+SYZ;IR;;29.59;52.58;Shiraz;
+TBZ;IR;;38.08;46.29;Tabriz;
+DAM;SY;;33.51;36.29;Damascus;Damaskus|Dimashq
+SAH;YE;;15.37;44.19;Sanaa;Sana'a|Sana
+
+# --- Africa ---------------------------------------------------------------
+CAI;EG;;30.04;31.24;Cairo;Al Qahirah|Kairo
+ALY;EG;;31.20;29.92;Alexandria;Al Iskandariyah
+CAS;MA;;33.57;-7.59;Casablanca;
+RBA;MA;;34.02;-6.84;Rabat;
+RAK;MA;;31.63;-8.00;Marrakesh;Marrakech
+TNG;MA;;35.76;-5.83;Tangier;Tanger
+FEZ;MA;;34.03;-5.00;Fez;Fès
+ALG;DZ;;36.75;3.06;Algiers;Alger|Algier
+ORN;DZ;;35.70;-0.63;Oran;
+TUN;TN;;36.81;10.18;Tunis;
+TIP;LY;;32.89;13.19;Tripoli;Tripolis
+KRT;SD;;15.50;32.56;Khartoum;Khartum
+ADD;ET;;9.01;38.75;Addis Ababa;Addis Abeba
+NBO;KE;;-1.29;36.82;Nairobi;
+MBA;KE;;-4.04;39.67;Mombasa;
+DAR;TZ;;-6.79;39.21;Dar es Salaam;Daressalam
+KLA;UG;;0.35;32.58;Kampala;
+KGL;RW;;-1.95;30.06;Kigali;
+LOS;NG;;6.52;3.38;Lagos;
+ABV;NG;;9.06;7.49;Abuja;
+KAN;NG;;12.00;8.52;Kano;
+PHC;NG;;4.82;7.03;Port Harcourt;
+ACC;GH;;5.60;-0.19;Accra;
+KMS;GH;;6.69;-1.62;Kumasi;
+ABJ;CI;;5.36;-4.01;Abidjan;
+DKR;SN;;14.72;-17.47;Dakar;
+BKO;ML;;12.64;-8.00;Bamako;
+OUA;BF;;12.37;-1.52;Ouagadougou;
+NIM;NE;;13.51;2.11;Niamey;
+LFW;TG;;6.13;1.22;Lomé;
+COO;BJ;;6.37;2.39;Cotonou;
+DLA;CM;;4.05;9.77;Douala;
+YAO;CM;;3.85;11.50;Yaoundé;
+LBV;GA;;0.42;9.47;Libreville;
+BZV;CG;;-4.26;15.24;Brazzaville;
+FIH;CD;;-4.44;15.27;Kinshasa;
+FBM;CD;;-11.66;27.48;Lubumbashi;
+LAD;AO;;-8.84;13.23;Luanda;
+LUN;ZM;;-15.39;28.32;Lusaka;
+HRE;ZW;;-17.83;31.05;Harare;
+BUQ;ZW;;-20.15;28.58;Bulawayo;
+LLW;MW;;-13.96;33.77;Lilongwe;
+MPM;MZ;;-25.97;32.57;Maputo;
+GBE;BW;;-24.65;25.91;Gaborone;
+WDH;NA;;-22.56;17.08;Windhoek;Windhuk
+JNB;ZA;;-26.20;28.05;Johannesburg;
+CPT;ZA;;-33.92;18.42;Cape Town;Kapstadt|Kaapstad
+DUR;ZA;;-29.86;31.02;Durban;
+PRY;ZA;;-25.75;28.19;Pretoria;Tshwane
+PLZ;ZA;;-33.96;25.60;Gqeberha;Port Elizabeth
+BFN;ZA;;-29.12;26.21;Bloemfontein;
+TNR;MG;;-18.88;47.51;Antananarivo;Tananarive
+MRU;MU;;-20.16;57.50;Port Louis;
+SEZ;SC;;-4.62;55.45;Victoria;
+JIB;DJ;;11.59;43.15;Djibouti;Dschibuti
+MGQ;SO;;2.05;45.32;Mogadishu;Muqdisho|Mogadischu
+ASM;ER;;15.32;38.93;Asmara;
+JUB;SS;;4.85;31.58;Juba;
+CKY;GN;;9.64;-13.58;Conakry;
+FNA;SL;;8.48;-13.23;Freetown;
+MLW;LR;;6.30;-10.80;Monrovia;
+BJL;GM;;13.45;-16.58;Banjul;
+NKC;MR;;18.08;-15.98;Nouakchott;
+RAI;CV;;14.93;-23.51;Praia;
+NDJ;TD;;12.13;15.06;N'Djamena;
+BGF;CF;;4.39;18.56;Bangui;
+BJM;BI;;-3.38;29.36;Bujumbura;
+MSU;LS;;-29.31;27.48;Maseru;
+
+# --- Oceania --------------------------------------------------------------
+SYD;AU;NSW;-33.87;151.21;Sydney;
+MEL;AU;VIC;-37.81;144.96;Melbourne;
+BNE;AU;QLD;-27.47;153.03;Brisbane;
+PER;AU;WA;-31.95;115.86;Perth;
+ADL;AU;SA;-34.93;138.60;Adelaide;
+CBR;AU;ACT;-35.28;149.13;Canberra;
+HBA;AU;TAS;-42.88;147.33;Hobart;
+DRW;AU;NT;-12.46;130.84;Darwin;
+OOL;AU;QLD;-28.02;153.40;Gold Coast;
+NTL;AU;NSW;-32.93;151.78;Newcastle;
+CNS;AU;QLD;-16.92;145.77;Cairns;
+TSV;AU;QLD;-19.26;146.82;Townsville;
+AKL;NZ;;-36.85;174.76;Auckland;
+WLG;NZ;;-41.29;174.78;Wellington;
+CHC;NZ;;-43.53;172.64;Christchurch;
+DUD;NZ;;-45.87;170.50;Dunedin;
+HLZ;NZ;;-37.79;175.28;Hamilton;
+SUV;FJ;;-18.14;178.44;Suva;
+POM;PG;;-9.44;147.18;Port Moresby;
+NOU;NC;;-22.28;166.46;Nouméa;
+PPT;PF;;-17.54;-149.57;Papeete;
+GUM;GU;*;13.48;144.75;Hagåtña;Agana
+APW;WS;;-13.83;-171.77;Apia;
+TBU;TO;;-21.14;-175.20;Nukuʻalofa;Nuku'alofa
+VLI;VU;;-17.73;168.32;Port Vila;
+HIR;SB;;-9.43;159.95;Honiara;

@@ -87,6 +87,8 @@ func TestNormalizePlace(t *testing.T) {
 		{"Łódź", "lodz"},
 		{"Reykjavík", "reykjavik"},
 		{"Washington, D.C.", "washington d c"},
+		{"(Oder) Frankfurt", "oder frankfurt"},
+		{"  (Oder) Frankfurt", "oder frankfurt"}, // padding does not change the result
 		{"東京", "東京"},
 		{"", ""},
 	}
