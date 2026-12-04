@@ -330,7 +330,7 @@ against throwaway databases and skip without them. `tests/e2e` runs only with
 | Item | In the code and tested | Missing |
 |---|---|---|
 | Public enrollment | install script `backend/internal/installer/install.sh.tmpl`, served as `GET /install.sh`, tested in a Debian container with a stub for `systemctl` (`TestInstallInContainer`, needs `NETPULSE_TEST_DOCKER=1`). Enrollment limits and the `pending` state in `agentapi` | the install script has not run on a host with systemd |
-| Claiming | `POST /api/v1/me/contributor/nodes/claim` in `backend/internal/community`, rate limited, page `claim` in `apps/web` | no way to get a new claim code for an expired one, except a new node |
+| Claiming | `POST /api/v1/me/contributor/nodes/claim` in `backend/internal/community`, rate limited, page `claim` in `apps/web` | none found. A fresh code comes from `netpulse-agent claim-code` (re-enrollment with the node key) |
 | Trust system | `backend/internal/trust` (score, levels, Sybil indicators I1 to I4, physical latency floor), migration 0010, admin page `trust`, with tests | indicator I5 is not evaluated. Sybil groups are not shown in the admin API (`trust.md`) |
 | Contributor dashboard | `apps/web` pages under `account` with own nodes, statistics, visibility and location correction, routes in `backend/internal/community` | none found |
 | Privacy aggregation | grid cells with merge steps in `backend/internal/publicapi` (`cells_test.go`), hidden nodes, `TestPrivacyScan` | no minimum group size across every public breakdown (`security/threat-model.md`, B8-1) |
