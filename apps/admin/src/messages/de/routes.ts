@@ -42,6 +42,7 @@ export const routes = {
   pipeline: { title: 'Datenpipeline', description: 'Geschriebene Zeilen pro Minute, Verzögerung und Aktualität der Ergebnisse.' },
   queues: { title: 'Warteschlangen', description: 'Tiefe und Alter der internen Warteschlangen.' },
   health: { title: 'Systemzustand', description: 'Zustand jeder Komponente der Plattform.' },
+  update: { title: 'Server-Update', description: 'Installierte und verfügbare Version des Servers, Aktualisierung über den Host-Updater.' },
   storage: { title: 'Speicher', description: 'Größe, Wachstum und Aufbewahrung beider Datenbanken.' },
   logs: { title: 'Logs', description: 'Audit-Einträge und Knotenereignisse, neueste zuerst.' },
   communityOverview: { title: 'Community', description: 'Zahlen, Wachstum und Punktzahlen der Community, die Neuberechnung und reservierte Handles.' },
