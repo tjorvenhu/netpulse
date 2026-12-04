@@ -310,8 +310,16 @@ Stated plainly, so that nobody assumes otherwise:
 
 - No external audit or penetration test.
 - No fuzzing of the measurement modules or of the agent API decoders.
-- No Content-Security-Policy and no automated script injection test of the web applications.
-- No server-side address guard for outbound requests.
+- No automated script injection test of the web applications. A Content-Security-Policy with a
+  nonce per request is set by both applications in their workstream branch
+  (`apps/web/src/proxy.ts`, `apps/admin/src/proxy.ts`). It was added after this threat model
+  was written and has not been reviewed here. Rows B1-7 and 10 describe the state before it.
+- No shared server-side address guard for outbound requests. The notifications workstream
+  brings its own guard for webhooks and status page addresses
+  (`backend/internal/notify/safedial`, checked at connect time). It was added after this
+  threat model was written and has not been reviewed here. Other outbound fetches of the server
+  (discovery connectors, administrator-supplied URLs) must go through the same guard before
+  rows B6-1, B6-3 and 5 can be closed.
 - No per-destination traffic cap in the agent contract, no signed anchor list, no signed
   delivery of stop and revoke.
 - No rotation tooling for controller keys or for `NETPULSE_SECRET_KEY`. The procedures in
