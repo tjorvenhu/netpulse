@@ -52,6 +52,10 @@ const (
 	// KindMeasurementInfrastructure is a problem of the platform itself
 	// (ingest lag, mass offline, global volume collapse).
 	KindMeasurementInfrastructure = "measurement_infrastructure"
+	// KindExternalSignal is an outage signal of an external observatory
+	// (IODA, Cloudflare Radar) for a country or a network: family external,
+	// scope country or asn, details.external_signal.
+	KindExternalSignal = "external_signal"
 )
 
 // Scope types. target, provider, asn, country, prefix and global come from
@@ -276,6 +280,34 @@ type External struct {
 	StartedAt    *time.Time `json:"started_at,omitempty"`
 }
 
+// ExternalSignal describes an outage signal of an external observatory, a
+// row of external_signals (family external, kind external_signal). License
+// and attribution are copied from the row, because a signal may only be
+// shown with them.
+type ExternalSignal struct {
+	SignalID    string     `json:"signal_id"` // external_signals.id
+	SourceID    string     `json:"source_id"` // ioda, cloudflare_radar
+	SourceName  string     `json:"source_name"`
+	ExternalID  string     `json:"external_id"`
+	SignalType  string     `json:"signal_type"` // outage, traffic_anomaly
+	ScopeType   string     `json:"scope_type"`  // scope at the source: country, region, asn, asn_region, origin
+	ScopeCode   string     `json:"scope_code,omitempty"`
+	ScopeName   string     `json:"scope_name,omitempty"`
+	Country     string     `json:"country,omitempty"`
+	ASN         uint32     `json:"asn,omitempty"`
+	Title       string     `json:"title,omitempty"`
+	Status      string     `json:"status,omitempty"`
+	Cause       string     `json:"cause,omitempty"`
+	OutageType  string     `json:"outage_type,omitempty"`
+	Datasource  string     `json:"datasource,omitempty"`
+	Score       *float64   `json:"score,omitempty"`
+	StartedAt   time.Time  `json:"started_at"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	License     string     `json:"license"`
+	Attribution string     `json:"attribution"`
+}
+
 // Path describes a burst of traceroute path changes (family path).
 type Path struct {
 	PairsObserved int `json:"pairs_observed"` // node-target pairs with a traceroute in the window
@@ -343,11 +375,14 @@ type Details struct {
 	Latency      *Latency          `json:"latency,omitempty"`
 	Routing      *Routing          `json:"routing,omitempty"`
 	External     *External         `json:"external,omitempty"`
-	Path         *Path             `json:"path,omitempty"`
-	Dropout      *Dropout          `json:"dropout,omitempty"`
-	Platform     *Platform         `json:"platform,omitempty"`
-	Hysteresis   Hysteresis        `json:"hysteresis"`
-	CloseReason  string            `json:"close_reason,omitempty"`
+	// ExternalSignal is set for kind external_signal, External for
+	// status page events. Both have the family external.
+	ExternalSignal *ExternalSignal `json:"external_signal,omitempty"`
+	Path           *Path           `json:"path,omitempty"`
+	Dropout        *Dropout        `json:"dropout,omitempty"`
+	Platform       *Platform       `json:"platform,omitempty"`
+	Hysteresis     Hysteresis      `json:"hysteresis"`
+	CloseReason    string          `json:"close_reason,omitempty"`
 	// Labels resolved at detection time so that texts can be generated
 	// without another lookup.
 	ScopeLabel string `json:"scope_label,omitempty"` // target name, "AS3320 Deutsche Telekom", "Germany (DE)"
@@ -383,8 +418,8 @@ type Anomaly struct {
 func (a *Anomaly) Family() string { return a.Details.Family }
 
 // IsCorroborating reports whether the anomaly can only support an incident
-// and never open one on its own: routing events, status page events and
-// traceroute path changes.
+// and never open one on its own: routing events, status page events,
+// signals of external observatories and traceroute path changes.
 func (a *Anomaly) IsCorroborating() bool {
 	switch a.Details.Family {
 	case FamilyRouting, FamilyExternal, FamilyPath:

@@ -358,6 +358,9 @@ func corroborates(c *anomaly.Anomaly, g *Group, wc WorldContext) bool {
 	}
 	switch c.Details.Family {
 	case anomaly.FamilyExternal:
+		if c.Details.ExternalSignal != nil {
+			return signalCorroborates(c, g, wc)
+		}
 		slug := c.ScopeID
 		if c.Details.External != nil && c.Details.External.ProviderSlug != "" {
 			slug = c.Details.External.ProviderSlug
@@ -412,6 +415,67 @@ func corroborates(c *anomaly.Anomaly, g *Group, wc WorldContext) bool {
 		case anomaly.ScopeASN:
 			return g.Side == SideObserver && g.ASN != 0 && strconv.FormatUint(uint64(g.ASN), 10) == c.ScopeID
 		}
+	}
+	return false
+}
+
+// signalCorroborates decides whether an outage signal of an external
+// observatory supports a group: same network or same country, and the
+// signal did not end before the group began.
+//
+//   - observer ASN group: the signal names that network.
+//   - observer country group: the signal names that country, or a network
+//     whose nodes are among the affected ones.
+//   - target side: the signal names the network of an affected target, or a
+//     network whose nodes are among the affected ones. A country alone is
+//     not enough there: a target seen failing from many countries is not
+//     explained by an outage in one of them.
+func signalCorroborates(c *anomaly.Anomaly, g *Group, wc WorldContext) bool {
+	s := c.Details.ExternalSignal
+	if end := s.EndedAt; end != nil && len(g.Primary) > 0 {
+		start := onsetOf(&g.Primary[0])
+		for i := range g.Primary {
+			if t := onsetOf(&g.Primary[i]); t.Before(start) {
+				start = t
+			}
+		}
+		if end.Before(start) {
+			return false
+		}
+	}
+	affectedASN := func() bool {
+		if s.ASN == 0 {
+			return false
+		}
+		for i := range g.Primary {
+			if ind := g.Primary[i].Details.Independence; ind != nil {
+				for _, asn := range ind.AffectedASNs {
+					if asn == s.ASN {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	switch {
+	case g.Side == SideObserver && g.ASN != 0:
+		return s.ASN != 0 && s.ASN == g.ASN
+	case g.Side == SideObserver:
+		if s.ASN == 0 {
+			return s.Country != "" && s.Country == g.Country
+		}
+		return affectedASN()
+	case g.Side == SideTarget:
+		if s.ASN == 0 {
+			return false
+		}
+		for _, id := range g.Targets {
+			if wc.Targets[id].ASN == s.ASN {
+				return true
+			}
+		}
+		return affectedASN()
 	}
 	return false
 }

@@ -105,6 +105,10 @@ type Config struct {
 
 	RoutingLookback time.Duration
 	ExternalMaxAge  time.Duration
+	// ExternalSignalGrace keeps an ended signal of an external observatory
+	// for this long, so it can still support an incident it overlapped.
+	ExternalSignalGrace time.Duration
+	ExternalSignalMax   int
 }
 
 func (c *Config) set() *settings.Set {
@@ -188,6 +192,8 @@ func (c *Config) set() *settings.Set {
 	s.Float("platform_min_volume_ratio", &c.PlatformMinVolumeRatio, 0.5, "share of the expected global volume below which the detectors pause")
 	s.Seconds("routing_lookback_sec", &c.RoutingLookback, 30*time.Minute, "notable routing events of this age are kept as open anomalies")
 	s.Seconds("external_max_age_sec", &c.ExternalMaxAge, 7*24*time.Hour, "unresolved status page events older than this are ignored")
+	s.Seconds("external_signal_grace_sec", &c.ExternalSignalGrace, 30*time.Minute, "ended signals of external observatories are kept this long")
+	s.Int("external_signal_max", &c.ExternalSignalMax, 2000, "signals of external observatories read per pass at most, newest first")
 	return s
 }
 

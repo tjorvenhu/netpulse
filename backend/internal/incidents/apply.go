@@ -637,6 +637,11 @@ func evidenceKind(a *anomaly.Anomaly) (kind, classification string) {
 	case anomaly.FamilyPath:
 		return "traceroute_change", "observation"
 	case anomaly.FamilyExternal:
+		// An official status page speaks for the provider. A signal of an
+		// external observatory is an observation of a third party.
+		if a.Details.ExternalSignal != nil {
+			return "external_status", "observation"
+		}
 		return "external_status", "confirmed"
 	case anomaly.FamilyDropout:
 		return "node_dropout", "observation"
@@ -671,6 +676,10 @@ func (e *Engine) syncEvidence(ctx context.Context, tx pgx.Tx, inc *Incident, tg 
 			data := map[string]any{"anomaly_id": a.ID.String(), "fingerprint": a.Fingerprint, "anomaly_kind": a.Kind,
 				"family": a.Details.Family, "scope_type": a.ScopeType, "scope_id": a.ScopeID, "severity": a.Severity,
 				"rule": a.Details.Rule, "role": role, "status": a.Status}
+			if sig := a.Details.ExternalSignal; sig != nil {
+				data["signal_id"], data["source_id"], data["source"] = sig.SignalID, sig.SourceID, sig.SourceName
+				data["license"], data["attribution"], data["url"] = sig.License, sig.Attribution, sig.URL
+			}
 			if row, ok := byAnomaly[a.ID]; ok {
 				if row.Summary != summary {
 					if err := updateEvidence(ctx, tx, row.ID, summary, data); err != nil {
@@ -686,7 +695,7 @@ func (e *Engine) syncEvidence(ctx context.Context, tx pgx.Tx, inc *Incident, tg 
 			}
 			if announce && len(events) < maxEvidenceEventsPerPass {
 				ev := eventRow{Kind: EventEvidenceAdded, Message: summary, Public: true, Details: map[string]any{"anomaly_id": a.ID.String()}}
-				if kind == "external_status" {
+				if kind == "external_status" && a.Details.ExternalSignal == nil {
 					ev.Kind = EventExternalStatus
 				}
 				events = append(events, ev)

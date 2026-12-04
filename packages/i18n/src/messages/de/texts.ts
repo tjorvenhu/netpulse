@@ -86,6 +86,10 @@ export const texts: Shape<typeof en> = {
       external_unknown: '{label} meldet ein Problem auf der eigenen Statusseite.',
       external: '{name} meldet auf der eigenen Statusseite: „{title}“.',
       external_status: '{name} meldet auf der eigenen Statusseite: „{title}“ (Status: {status}).',
+      external_signal:
+        '{name} meldet seit {since} UTC {type, select, traffic_anomaly {eine Verkehrsanomalie} other {einen Ausfall}} für {label}.',
+      external_signal_ended:
+        '{name} meldete zwischen {from} und {to} UTC {type, select, traffic_anomaly {eine Verkehrsanomalie} other {einen Ausfall}} für {label}.',
       path_to:
         '{changed, number} von {observed, plural, one {# gemessenen Pfad} other {# gemessenen Pfaden}} zu {label} wechselten auf einen AS-Pfad, der {days, plural, one {am Tag davor} other {in den # Tagen davor}} nicht zu sehen war.',
       path_from:

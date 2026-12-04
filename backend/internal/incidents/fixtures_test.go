@@ -310,6 +310,27 @@ func statusPage(slug, name, title, status, url string) anomaly.Anomaly {
 		})
 }
 
+// externalSignal is an outage signal of IODA for a network (asn != 0) or a
+// country, as the detectors store it.
+func externalSignal(cc string, asn uint32, mods ...mod) anomaly.Anomaly {
+	scopeType, scopeID := anomaly.ScopeCountry, cc
+	if asn != 0 {
+		scopeType, scopeID = anomaly.ScopeASN, strconv.FormatUint(uint64(asn), 10)
+	}
+	ref := fmt.Sprintf("signal-%s-%d", cc, asn)
+	return anom(anomaly.FamilyExternal, anomaly.KindExternalSignal, scopeType, scopeID, anomaly.SeverityInformational,
+		append([]mod{func(a *anomaly.Anomaly) {
+			a.Dimension.Ref = ref
+			a.Details.Impact = anomaly.ImpactUnknown
+			a.Details.ExternalSignal = &anomaly.ExternalSignal{SignalID: ref, SourceID: "ioda", SourceName: "IODA", SignalType: "outage",
+				ScopeType: scopeType, Country: cc, ASN: asn, StartedAt: at(-20), License: "test license", Attribution: "Outage signals from IODA"}
+		}}, mods...)...)
+}
+
+func signalEnded(t time.Time) mod {
+	return func(a *anomaly.Anomaly) { a.Details.ExternalSignal.EndedAt = &t }
+}
+
 func routingEvent(kind, prefix string, origin, previous uint32, mods ...mod) anomaly.Anomaly {
 	return anom(anomaly.FamilyRouting, kind, anomaly.ScopePrefix, prefix, anomaly.SeverityInformational,
 		append([]mod{func(a *anomaly.Anomaly) {

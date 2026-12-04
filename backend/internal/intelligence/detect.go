@@ -562,12 +562,24 @@ func (e *Engine) corroborate(ctx context.Context, ps *passState) error {
 					b.Changed, b.Observed, cfg.PathChangeBaselineDays, cfg.PathChangeMinPairs, cfg.PathChangeMinShare*100)}})
 	}
 
+	var monitored *Monitored
+	loadMonitored := func() (Monitored, error) {
+		if monitored == nil {
+			m, err := e.loadMonitored(ctx, ps.world)
+			if err != nil {
+				return m, err
+			}
+			monitored = &m
+		}
+		return *monitored, nil
+	}
+
 	events, err := e.queryRoutingEvents(ctx, ps.now.Add(-cfg.RoutingLookback), ps.now)
 	if err != nil {
 		return err
 	}
 	if len(events) > 0 {
-		monitored, err := e.loadMonitored(ctx, ps.world)
+		monitored, err := loadMonitored()
 		if err != nil {
 			return err
 		}
@@ -598,6 +610,20 @@ func (e *Engine) corroborate(ctx context.Context, ps *passState) error {
 			Details: anomaly.Details{Family: anomaly.FamilyExternal, Rule: "unresolved_status_page_event", Impact: anomaly.ImpactUnknown,
 				External: &x, OnsetAt: x.StartedAt, ScopeLabel: x.ProviderName,
 				Explanation: fmt.Sprintf("%s lists an unresolved event on its status page: %q (status %s).", x.ProviderName, x.Title, x.Status)}})
+	}
+
+	signals, err := e.loadExternalSignals(ctx, ps.now, cfg)
+	if err != nil {
+		return err
+	}
+	if len(signals) > 0 {
+		monitored, err := loadMonitored()
+		if err != nil {
+			return err
+		}
+		for _, m := range MatchExternalSignals(signals, monitored, nodeCountries(ps.world)) {
+			ps.add(signalCandidate(m, ps.world.Label(m.ScopeType, m.ScopeID)))
+		}
 	}
 	return nil
 }

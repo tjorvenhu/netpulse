@@ -92,6 +92,10 @@ export const texts = {
       external_unknown: '{label} reports a problem on its status page.',
       external: '{name} reports on its status page: "{title}".',
       external_status: '{name} reports on its status page: "{title}" (status: {status}).',
+      external_signal:
+        '{name} reports {type, select, traffic_anomaly {a traffic anomaly} other {an outage}} for {label} since {since} UTC.',
+      external_signal_ended:
+        '{name} reported {type, select, traffic_anomaly {a traffic anomaly} other {an outage}} for {label} between {from} and {to} UTC.',
       path_to:
         '{changed, number} of {observed, plural, one {# measured path} other {# measured paths}} to {label} changed to an AS path not seen in the previous {days, plural, one {# day} other {# days}}.',
       path_from:

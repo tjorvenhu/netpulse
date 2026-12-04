@@ -424,6 +424,13 @@ func TestObservationFor(t *testing.T) {
 			"Quad9 reports a problem on its status page."},
 		{"status page event without a status", statusPage("quad9", "", "Resolver issues", "", ""),
 			"Quad9 reports on its status page: \"Resolver issues\"."},
+		{"external signal for a network", externalSignal("", 3320, label("AS3320 Deutsche Telekom AG")),
+			"IODA reports an outage for AS3320 Deutsche Telekom AG since 11:40 UTC."},
+		{"external signal that ended", externalSignal("DE", 0, signalEnded(at(10))),
+			"IODA reported an outage for DE between 11:40 and 12:10 UTC."},
+		{"external traffic anomaly", externalSignal("", 13335, func(a *anomaly.Anomaly) {
+			a.Details.ExternalSignal.SignalType, a.Details.ExternalSignal.SourceName = "traffic_anomaly", "Cloudflare Radar"
+		}), "Cloudflare Radar reports a traffic anomaly for AS13335 since 11:40 UTC."},
 		{"path changes without numbers", anom(anomaly.FamilyPath, anomaly.KindPathChange, anomaly.ScopeTarget, quad9.String(), informational),
 			"Several traceroute paths to Quad9 changed."},
 		{"platform without details", anom(anomaly.FamilyPlatform, anomaly.KindMeasurementInfrastructure, anomaly.ScopeGlobal, "platform", minor),
@@ -470,6 +477,7 @@ func TestStatusPageCause(t *testing.T) {
 			ptr(`"Resolver issues in Europe" (source: status page of Quad9, https://status.quad9.test/incidents/1)`)},
 		{"without a URL and a provider name", []anomaly.Anomaly{statusPage("quad9", "", "Resolver issues", "", "")},
 			ptr(`"Resolver issues" (source: status page of quad9)`)},
+		{"a signal of an external observatory is not a cause", []anomaly.Anomaly{externalSignal("", 19281)}, nil},
 	}
 	for _, tt := range tests {
 		g := f.oneGroup(t, append([]anomaly.Anomaly{down}, tt.c...)...)
