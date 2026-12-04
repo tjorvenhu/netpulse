@@ -68,7 +68,24 @@ erDiagram
     text password_hash
     bytea totp_secret_enc
     timestamptz deleted_at
+    timestamptz deletion_requested_at
+    timestamptz deletion_scheduled_at
+    boolean deletion_erase_measurements
+    uuid_array deletion_paused_nodes
   }
+  measurement_erasures {
+    uuid id PK
+    text kind
+    uuid node_id
+    uuid blocklist_id
+    text origin
+    text status
+    text_array tables
+    text_array tables_done
+    timestamptz cutoff
+    timestamptz next_attempt_at
+  }
+  users ||--o{ measurement_erasures : requests
   sessions {
     uuid id PK
     uuid user_id FK
@@ -119,6 +136,18 @@ erDiagram
 - `controller_keys` holds the Ed25519 keys that sign plans. The private key is sealed with the
   server secret. Losing this table means every agent must be re-pinned (see
   `../operations/backup-restore.md`).
+- A requested account deletion (0016) sets `users.deletion_requested_at` and
+  `deletion_scheduled_at` together (check `users_deletion_pair`); `deletion_erase_measurements`
+  keeps the choice to erase the measurements too, `deletion_paused_nodes` the nodes paused by
+  the request. `users.deleted_at` (0001) is a different thing and stays unset by it. `user_tokens.purpose` has two more
+  values: `step_up` (a mailed confirmation code) and `cancel_deletion` (the link in the mail).
+- `measurement_erasures` (0016) is a request to delete stored measurements from ClickHouse:
+  `kind` `node` (with `node_id`, no foreign key, so the request outlives the node) or `network`
+  (with the blocklist entry, its `scope_kind` and `scope_value`, and the matched `target_ids`
+  and `cidrs`). `tables` lists what to clear, `tables_done` what is cleared, so a restart
+  resumes. `cutoff` limits the deletion to rows up to that time (null: all rows). At most one
+  open request per node and per network scope (partial unique indexes). Procedure:
+  `../privacy.md`, "Deleting stored measurements".
 - `users.public_profile` and `users.public_handle` exist in 0001 but are not used. Public
   identity lives in `contributor_profiles` (0008).
 

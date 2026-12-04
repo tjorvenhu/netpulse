@@ -178,9 +178,13 @@ controller.
 | The audit entry of the operator's action | 400 days by default, settable from 90 days (`retention.audit_log_days`) | accountability |
 
 Deleting earlier results before they expire is possible on request (report kind
-`data_removal`). An operator then removes the rows for the target ID from ClickHouse and
-confirms. This is a manual step: the server has no route or command for it. A tool for it is
-planned for phase 4.
+`data_removal`, or with the opt-out). An operator opens the blocklist entry in the operations
+center and chooses "delete stored measurements"
+(`POST /api/admin/v1/blocklist/{id}/erase-measurements`, permission `blocklist.write`). The
+`datarights` job deletes the rows of the covered targets from every ClickHouse table with a
+target ID, and for a prefix entry the measurements whose resolved address lies in the prefix
+(`../privacy.md`, "Deleting stored measurements"). The page "Data rights" shows when it is done;
+the operator then confirms to the requester. An entry that covers no target is refused.
 
 Blocklist entries are not published. A public list of networks that asked not to be measured
 would itself be a disclosure.

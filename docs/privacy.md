@@ -230,7 +230,8 @@ Full tables: `architecture/data-retention.md`. The values that matter for person
 | Sessions | 30 days after expiry or revocation |
 | Audit log | 400 days, `retention.audit_log_days` (90 to 3650) |
 | Reports | 2 years after resolution |
-| Account | until deleted |
+| Account | until deleted. A requested deletion runs after the grace period (default 14 days) |
+| Erasure requests (`measurement_erasures`) | 400 days after they finished |
 
 The expiry of ClickHouse data is enforced by table TTLs. PostgreSQL rows expire through the
 cleanup job of the scheduler role (`backend/internal/cleanup`), once an hour, and through the
@@ -287,7 +288,7 @@ the node is the one who can inform the people they share a connection with.
 |---|---|---|---|
 | Access (Article 15) and portability (Article 20) | `GET /api/v1/me/contributor/export` returns the community data as JSON: profile, account, nodes, score, node addresses, contributions, uptime, daily statistics, awards, firsts, pledges, events, released handles | `GET /api/v1/me/export` (6 per hour): profile, organizations, passkeys, sessions, API keys, nodes, notification channels and rules, saved views, own audit entries | implemented. A node without an account has no self service: the request goes to the contact of the installation and is answered by an operator, who must check that the requester controls the node. Proposed check: the requester pauses the agent at a time the operator names |
 | Rectification (Article 16) | the owner corrects the estimated location down to city level (`ContributorNodePatch.location`), sets the display name | profile settings | in the contract |
-| Erasure (Article 17) | `DELETE /api/v1/me/contributor/nodes/{id}`, or uninstalling and asking the contact | `DELETE /api/v1/me`, `DELETE /api/v1/me/contributor/profile` | implemented. Procedures below |
+| Erasure (Article 17) | `DELETE /api/v1/me/contributor/nodes/{id}` (with `?erase_measurements=true` also the stored measurements), `POST /api/v1/me/nodes/{id}/erase-measurements`, or uninstalling and asking the contact | `DELETE /api/v1/me` (after a grace period, or at once), `DELETE /api/v1/me/contributor/profile` | implemented. Procedures below |
 | Objection (Article 21) and withdrawal of consent | pause, hide from the map, uninstall | switch off each publication | available |
 | Restriction | `public_visibility = 'hidden'`, pause | switches | available |
 
@@ -327,9 +328,11 @@ or by an operator for an unclaimed node whose operator proved control.
    "retired" entry.
 5. The row itself stays with its ID, former name, country, ASN and network type. Past incidents
    and assignments refer to it, and old measurements need country and network to be readable.
-6. On request, the rows that carry the node ID are deleted from ClickHouse (`measurements`,
-   `traceroutes`, `node_metrics`, `agg_node_1h`, `throughputs`). Without a request they expire by
-   TTL: 7 days, 30 days, 30 days, 2 years and 400 days. The statements are in `architecture/data-retention.md`.
+6. On request, the rows that carry the node ID are deleted from ClickHouse: `measurements`,
+   `traceroutes`, `throughputs`, `node_metrics`, `agg_node_1h`, `agg_node_target_1m`,
+   `agg_perspective_1m`. Without a request they expire by TTL (`architecture/data-retention.md`).
+   The request is a row in `measurement_erasures`; the procedure is under "Deleting stored
+   measurements".
 7. The aggregates per target stay. They contain no node ID.
 8. Backups made before the deletion still contain the data until they expire.
 
@@ -339,8 +342,10 @@ Implemented for `DELETE /api/v1/me/contributor/nodes/{id}`: steps 1 to 4 run in 
 once, it does not wait for the next scheduler run. The final event is a `status_change` to
 `retired` with `personal_data: deleted`. Deviations and open points:
 
-- Step 6 (ClickHouse) has no route or command. An operator runs the statements in
-  `architecture/data-retention.md` by hand.
+- Step 6 runs when the owner asks for it: the checkbox in the delete dialog
+  (`?erase_measurements=true`), or `POST /api/v1/me/nodes/{id}/erase-measurements` at any time,
+  also for a node that is still measuring. An operator starts it with
+  `POST /api/admin/v1/nodes/{id}/erase-measurements`.
 - Region code and name are cleared with the city. The location code in the node name (for
   example `FRA`) stays, because the name stays.
 
@@ -356,35 +361,98 @@ for 90 days is retired automatically and then treated as above.
 
 ## Deleting an account
 
-Triggered by `DELETE /api/v1/me` (`backend/internal/publicapi/account/delete.go`). It runs in
-one transaction:
+Requested with `DELETE /api/v1/me` (`backend/internal/publicapi/account/delete.go`,
+`backend/internal/datarights`). Only accounts with the role `contributor` can delete
+themselves. Staff accounts are removed by an administrator, so the last super administrator
+cannot delete itself.
 
-1. The user confirms with the current password. An account without a password sets one with
-   the password reset first. Only accounts with the role `contributor` can delete themselves.
-   Staff accounts are removed by an administrator, so the last super administrator cannot
-   delete itself.
-2. Every owned node is detached (`owner_user_id` cleared) and loses the texts the owner set
+### Confirmation
+
+The user confirms with one of: the current password, a passkey (a fresh assertion, as for new
+recovery codes), or a single-use code sent to the account address (`POST /api/v1/me/deletion/code`,
+valid 15 minutes, 3 mails per 10 minutes). An account that signs in with passkeys only has no
+password and uses one of the other two. At most 5 attempts per 10 minutes; failed attempts are
+audited (`account.delete_failed`).
+
+### Grace period
+
+By default the deletion is scheduled, not run:
+
+1. The account is marked (`users.deletion_requested_at`, `deletion_scheduled_at`). The grace
+   period is `NETPULSE_ACCOUNT_DELETION_GRACE_DAYS`, default 14 days, 1 to 90.
+2. Every session of the account ends. API keys of the account stop working. Notifications to
+   its channels stop.
+3. Own nodes that measure are paused with the reason "owner requested account deletion".
+4. A mail names the date and carries a link that cancels the deletion. It works once, until one
+   day after the date. Signing in again also cancels it: the password sign-in without a second
+   factor, the second factor, or a passkey sign-in. Cancelling resumes the nodes that are still
+   paused for this reason, and the user gets a mail.
+5. An administrator sees the scheduled deletions (`GET /api/admin/v1/account-deletions`) and can
+   cancel or run one at once.
+6. When the date has passed, the `datarights` job of the scheduler role deletes the account as
+   below. It checks again under lock that the deletion was not cancelled. No mail is sent at
+   that point.
+
+`immediately: true` skips the grace period. `erase_measurements: true` also deletes the
+stored measurements of the own nodes (see "Deleting stored measurements"). Retired nodes whose
+measurements still exist get an erasure request in any case.
+
+### The deletion
+
+It runs in one transaction:
+
+1. Every owned node is detached (`owner_user_id` cleared) and loses the texts the owner set
    (display name, tags, pause reason). Nodes still in service are retired: their identity is
    revoked and the agent receives `revoked`. The personal fields of the node rows are cleared by
    the cleanup job 30 days later, as for a node retired by an operator. There is no choice to
    keep the nodes running without an owner.
-3. Enrollment tokens of the account are revoked.
-4. In the audit log the email address is replaced by "deleted user", in the actor label and in
+2. Enrollment tokens of the account are revoked.
+3. In the audit log the email address is replaced by "deleted user", in the actor label and in
    the details of entries about the account. The rows stay with the user ID until they expire.
-5. The user row is deleted. Deleted with it (`ON DELETE CASCADE`): sessions, passkeys, tokens,
+4. The user row is deleted. Deleted with it (`ON DELETE CASCADE`): sessions, passkeys, tokens,
    API keys, own notification channels and rules, saved views, the contributor profile, scores,
    daily statistics, awards, pledges, organization memberships.
    Before that, organizations in which the account is the only member are deleted (their nodes
    in service are retired) and open invitations to the address are removed. An account that
-   owns an organization with other members is not deleted (`409`): the owner hands it over or
-   deletes it first. Audit entries of organizations that name the address get "deleted user"
-   instead.
-6. Set to "nobody" (`ON DELETE SET NULL`): authorship of reviews and blocklist entries,
-   `community_events.user_id`, the user of a quarantined handle.
-7. The email address is not kept. A new account with the same address is a new account.
+   owns an organization with other members is not deleted (`409`, already when the deletion is
+   requested): the owner hands it over or deletes it first. Audit entries of organizations that
+   name the address get "deleted user" instead.
+5. Set to "nobody" (`ON DELETE SET NULL`): authorship of reviews and blocklist entries,
+   `community_events.user_id`, the user of a quarantined handle, the requester of erasure
+   requests.
+6. The email address is not kept. A new account with the same address is a new account.
 
-The deletion is immediate. The schema has a `users.deleted_at` column, but no grace period is
-implemented: a mistaken deletion cannot be undone.
+## Deleting stored measurements
+
+Measurements in ClickHouse are deleted on request, for one node or for the targets of a
+network that opted out. The request is a row in `measurement_erasures` (PostgreSQL), so a
+crash or a restart resumes it.
+
+- **One node.** Started by the owner (`POST /api/v1/me/nodes/{id}/erase-measurements`, 10 per
+  hour, or the option when deleting the node), by an administrator
+  (`POST /api/admin/v1/nodes/{id}/erase-measurements`, 30 per hour), or by an account deletion.
+  Tables: `measurements`, `traceroutes`, `throughputs`, `node_metrics`, `agg_node_1h`,
+  `agg_node_target_1m`, `agg_perspective_1m`. For a node that still measures, rows up to the
+  time of the request are deleted (`cutoff`); for a retired or revoked node all rows.
+- **A network.** An administrator starts it for a blocklist entry
+  (`POST /api/admin/v1/blocklist/{id}/erase-measurements`). The targets the entry covers (host,
+  prefix or ASN, as the blocklist matches them) are deleted from every table with a target ID:
+  `measurements`, `traceroutes`, `throughputs`, `agg_1m`, `agg_5m`, `agg_1h`, `agg_1d`,
+  `agg_node_target_1m`. For a prefix entry, measurements whose resolved address lies in the
+  prefix are deleted as well. An entry that matches nothing is refused (`409`).
+
+The `datarights` job (scheduler role) works table by table: it lists the partitions that hold
+matching rows, runs `ALTER TABLE ... DELETE IN PARTITION ... WHERE ...` with
+`mutations_sync = 2`, and checks that no matching row is left before it marks the table done.
+Repeating a step is harmless. A failure is retried with a growing pause (1 minute up to 1 hour),
+after 12 attempts the request is `failed` and shows in the operations center. Requests, results
+and failures are audited (`measurements.erase_requested`, `measurements.erased`,
+`measurements.erase_failed`). A second request for the same node or entry while one is open
+returns the open one. Finished requests are kept 400 days.
+
+What stays: per-target aggregates (`agg_1m` to `agg_1d`) hold no node ID and cannot forget one
+node. Backups keep the data until they expire. An installation without the scheduler role or
+without ClickHouse runs no erasures; the requests wait.
 
 ## Contributor accounts and public profiles
 
@@ -511,8 +579,9 @@ Stated here so that nobody has to find them out.
    narrow down which requests came from nodes.
 5. **Staff can see addresses.** Everyone with the role `analyst` or higher sees node addresses,
    locations and owners. Access is logged for changes, not for reads.
-6. **Deletion of PostgreSQL history depends on the cleanup job.** It runs with the `scheduler`
-   role. An installation without that role running deletes nothing. See "Retention".
+6. **Deletion depends on the scheduler role.** The cleanup job, scheduled account deletions
+   and measurement erasures run there. An installation without that role running deletes
+   nothing after the fact. See "Retention".
 7. **Backups** keep deleted data until they expire.
 8. **The location is an estimate** and can be wrong in both directions: too coarse to be
    useful, or by accident close to the real place.
