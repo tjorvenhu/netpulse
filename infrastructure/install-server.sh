@@ -361,6 +361,21 @@ for img in server web admin; do
 done
 set_env NETPULSE_AGENT_IMAGE "ghcr.io/$OWNER/netpulse-agent:$VERSION"
 
+# ---------------------------------------------------------------------------
+# Built-in measurement node (service agent of compose.yml, see
+# docs/operations/deployment.md). On unless NETPULSE_LOCAL_NODE=0, here or in
+# .env. Its image is NETPULSE_AGENT_IMAGE above, the same version as the
+# server. The enrollment token is generated once and kept like the other
+# secrets; the server stores its hash at start. A missing token is simply
+# generated anew, also on an existing installation: the server then revokes
+# the previous one, and an enrolled node keeps working with its key.
+LOCAL_NODE="${NETPULSE_LOCAL_NODE:-$(get_env NETPULSE_LOCAL_NODE)}"
+case "$LOCAL_NODE" in 0|false|no|off) LOCAL_NODE=0 ;; *) LOCAL_NODE=1 ;; esac
+set_env NETPULSE_LOCAL_NODE "$LOCAL_NODE"
+[ -n "$(get_env NETPULSE_LOCAL_NODE_TOKEN)" ] || set_env NETPULSE_LOCAL_NODE_TOKEN "$(openssl rand -hex 32)"
+# End of the built-in measurement node.
+# ---------------------------------------------------------------------------
+
 # Values with a comment after them are a frequent mistake in hand edited files.
 if grep -Eq '^[A-Z_]+=[^#'"'"'"]*[[:space:]]#' "$ENV_FILE"; then
   warn "Some lines in .env have a comment after the value. Put comments on their own line:" "In .env stehen Kommentare hinter Werten. Kommentare gehören in eine eigene Zeile:"
@@ -516,6 +531,34 @@ if curl -fsS --max-time 10 "http://$http_bind/readyz" >/dev/null 2>&1; then
 else
   warn "http://$http_bind/readyz does not answer yet. Check with: netpulse logs server" "http://$http_bind/readyz antwortet noch nicht. Prüfen mit: netpulse logs server"
 fi
+
+# ---------------------------------------------------------------------------
+# Built-in measurement node: wait until it is enrolled (see the block next to
+# NETPULSE_AGENT_IMAGE above). A node that does not come up is reported; it
+# does not stop the installation.
+step "Built-in measurement node" "Eingebauter Messknoten"
+if [ "$(get_env NETPULSE_LOCAL_NODE)" = 0 ]; then
+  ok "Off (NETPULSE_LOCAL_NODE=0 in $ENV_FILE)" "Aus (NETPULSE_LOCAL_NODE=0 in $ENV_FILE)"
+else
+  local_node_status=
+  for _ in $(seq 1 45); do
+    local_node_status="$(dc exec -T agent /netpulse-agent status --json 2>/dev/null </dev/null || true)"
+    grep -Eq '"enrolled": *true' <<<"$local_node_status" && break
+    case "$(state agent)" in exited*|dead*|restarting*|missing) break ;; esac
+    sleep 2
+  done
+  local_node_name="$(sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' <<<"$local_node_status" | head -n 1)"
+  if grep -Eq '"mode": *"revoked"' <<<"$local_node_status"; then
+    warn "The built-in node $local_node_name was revoked or retired in the operations center and stays idle. See docs/operations/deployment.md, section \"Built-in node\"." "Der eingebaute Knoten $local_node_name wurde im Operations Center gesperrt oder stillgelegt und bleibt untätig. Siehe docs/operations/deployment.md, Abschnitt \"Built-in node\"."
+  elif grep -Eq '"enrolled": *true' <<<"$local_node_status"; then
+    ok "Enrolled as $local_node_name. It measures from this host and talks to the server inside the stack." "Angemeldet als $local_node_name. Er misst von diesem Host aus und spricht innerhalb des Stacks mit dem Server."
+  else
+    warn "The built-in node has not enrolled yet. Check with: netpulse logs agent" "Der eingebaute Knoten ist noch nicht angemeldet. Prüfen mit: netpulse logs agent"
+  fi
+  msg "To switch it off: NETPULSE_LOCAL_NODE=0 in $ENV_FILE, then: netpulse up -d" "Abschalten: NETPULSE_LOCAL_NODE=0 in $ENV_FILE, danach: netpulse up -d"
+fi
+# End of the built-in measurement node.
+# ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
 PUB="$(get_env NETPULSE_PUBLIC_URL)"; ADM="$(get_env NETPULSE_ADMIN_URL)"; AGT="$(get_env NETPULSE_AGENT_URL)"
