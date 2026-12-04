@@ -44,9 +44,11 @@ export interface AdminAPIKey {
 }
 
 export interface AdminAlert {
+  code: string;
   detail: string;
   href: string | null;
   level: string;
+  params: Record<string, unknown>;
   scope: string;
   title: string;
 }
