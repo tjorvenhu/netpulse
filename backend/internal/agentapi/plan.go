@@ -492,6 +492,11 @@ func (b *blocklist) add(kind, value string) {
 		// Trimmed on both sides: a leading dot would make the agent read the
 		// entry as a suffix, and ".." would reach it as ".".
 		value = strings.Trim(value, ".")
+		// A name that reads as a prefix ("::0/0") would reach the agent's
+		// guard as a CIDR. The scheduler's matcher refuses such a row too.
+		if _, err := netip.ParsePrefix(value); err == nil {
+			return
+		}
 		if value != "" {
 			b.hosts[value] = true
 			b.wire = append(b.wire, value)
