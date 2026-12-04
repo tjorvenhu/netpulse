@@ -74,10 +74,13 @@ variables in the service settings and run the command in the terminal of the ser
    `secret_key.rekey` with the counts to the audit log (not for a dry run):
 
    ```
-   COLUMN                               TOTAL TO RESEAL  CURRENT UNREADABLE
+   COLUMN                               TOTAL  RESEALED  CURRENT UNREADABLE
    controller_keys.private_key_enc          2         2        0          0
-   ...
+   notification_channels.config_enc        14        14        0          0
+   users.totp_secret_enc                    5         5        0          0
    ```
+
+   The numbers are an example. The dry run names the third column `TO RESEAL`.
 
    `UNREADABLE` counts values that no configured key opens. The command lists their primary
    keys, leaves them unchanged and exits with status 1. They were sealed with a key that is
