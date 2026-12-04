@@ -140,8 +140,8 @@ Public API only: `POST /auth/verify-email`.
 code is refused) and returns the new ones once. `POST /auth/mfa/disable {password, code}` turns
 the own second factor off; the code may be a recovery code, so that a lost device can be
 replaced. Roles that require a second factor (administrator and above) get `409`. Both routes
-exist in both scopes and end no session except the one making the request (disable ends all
-others).
+exist in both scopes. Renewing the codes ends no session, turning the factor off ends every other
+session of the account.
 
 ### Routes that moved to the community package
 
