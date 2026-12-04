@@ -63,6 +63,7 @@ export { TopBar, type TopBarProps } from './components/TopBar/TopBar';
 export {
   Distinction,
   DistinctionList,
+  type DistinctionCategory,
   type DistinctionListItem,
   type DistinctionListProps,
   type DistinctionProps,

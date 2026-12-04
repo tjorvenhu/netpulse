@@ -4,7 +4,6 @@ import type { AdminNode, MeasurementType, NetworkType, Series } from '../types';
 import type {
   AchievementAward,
   AchievementDefinition,
-  AchievementProgress,
   AdminContributor,
   CommunityEvent,
   CommunityOverview,
@@ -22,12 +21,13 @@ import type {
   NeedLevel,
   PublicContributor,
 } from '../types-community';
+import { achievementProgress, achievementRules, orderAwards, publicContext } from './achievements';
 import { derive } from './aggregates';
 import { AGENT_VERSIONS } from './catalog';
 import {
-  ACHIEVEMENT_CATALOG,
   achievementCatalog,
   contributorMeasurements,
+  currentFacts,
   isListed,
   isOpenNeed,
   nodeUptime,
@@ -39,7 +39,7 @@ import { bodyObject, conflict, invalid, notFound, param, problem, stringField, v
 import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoContributor, World } from './model';
 import { emptyLive, nextId, touch } from './world';
-import { DAY, HOUR, iso, MINUTE, rngFor, round } from './rng';
+import { DAY, iso, MINUTE, rngFor, round } from './rng';
 import { dailySeries } from './timeseries';
 
 // ---------------------------------------------------------------------------
@@ -57,8 +57,16 @@ function isVisible(world: World, contributor: DemoContributor): boolean {
   return contributor.profile.is_public && !contributor.profile.hidden_by_admin;
 }
 
-function topAwards(awards: AchievementAward[], max: number): AchievementAward[] {
-  return [...awards].sort((a, b) => b.grade - a.grade || (a.awarded_at < b.awarded_at ? 1 : -1)).slice(0, max);
+function isHiddenNode(world: World, nodeId: string | undefined): boolean {
+  return nodeId !== undefined && world.community.nodeSettings.get(nodeId)?.public_visibility === 'hidden';
+}
+
+/** The awards of a contributor as others see them: ordered, with the context its owner shows. */
+function publicAwards(world: World, contributor: DemoContributor): AchievementAward[] {
+  return orderAwards(contributor.achievements).map((award) => ({
+    ...award,
+    context: publicContext(award.context, contributor.profile, isHiddenNode(world, contributor.awardNodes.get(award.key))),
+  }));
 }
 
 function withPledge(ctx: Ctx, need: CoverageNeed): CoverageNeed {
@@ -78,6 +86,59 @@ function places(nodes: AdminNode[]): { countries: string[]; asns: number[] } {
 // Public
 // ---------------------------------------------------------------------------
 
+/**
+ * The public feed in the form of the backend (recompute.go, handlers_public.go): firsts in a
+ * country, closed needs, awards of public profiles and milestones of validated community nodes.
+ */
+function communityFeed(world: World, now: number): CommunityEvent[] {
+  const { community } = world;
+  const facts = currentFacts(world);
+  const rng = rngFor(world.seed, 'community-feed');
+  const events: CommunityEvent[] = [];
+  const push = (at: number, kind: CommunityEvent['kind'], params: CommunityEvent['params'], handle: string | null) => {
+    if (at > now) return;
+    events.push({ id: `cev-${rng.hex(10)}`, at: iso(at), kind, message_key: `community.event.${kind}`, params, handle });
+  };
+  // News about the network names its contributor only if the profile is public, shows countries
+  // (and networks, for a need in a network) and the node is not hidden.
+  const named = (owner: DemoContributor | null, nodeId: string, network: boolean): string | null => {
+    if (!owner || !isVisible(world, owner) || isHiddenNode(world, nodeId)) return null;
+    const { profile } = owner;
+    if (!profile.show_countries || (network && !profile.show_networks)) return null;
+    return profile.handle;
+  };
+
+  for (const first of facts.firsts) {
+    if (first.kind !== 'country') continue;
+    push(first.entry.at, 'country_first', { country: first.scope }, named(first.entry.owner, first.entry.node.id, false));
+  }
+  for (const closure of facts.closures) {
+    const { need, entry } = closure;
+    push(
+      closure.at,
+      'need_closed',
+      { reason_code: need.reason_code, scope_type: need.scope_type, country: need.country ?? '' },
+      named(entry.owner, entry.node.id, need.scope_type === 'asn'),
+    );
+  }
+  // Every award of three hundred contributors would fill the feed. The demo keeps the newest
+  // eight, so that firsts, closed needs and milestones stay in view.
+  community.contributors
+    .filter((contributor) => isVisible(world, contributor))
+    .flatMap((contributor) => publicAwards(world, contributor).map((award) => ({ award, handle: contributor.profile.handle })))
+    .filter(({ award }) => Date.parse(award.awarded_at) <= now)
+    .sort((a, b) => (a.award.awarded_at < b.award.awarded_at ? 1 : a.award.awarded_at > b.award.awarded_at ? -1 : 0))
+    .slice(0, 8)
+    .forEach(({ award, handle }) => {
+      push(Date.parse(award.awarded_at), 'achievement', { key: award.key, grade: award.grade, ...award.context }, handle);
+    });
+  for (const milestone of facts.milestones) push(milestone.at, 'network_milestone', { nodes: milestone.nodes }, null);
+
+  return events
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1))
+    .slice(0, 20);
+}
+
 export function communityOverview(ctx: Ctx): Reply<CommunityOverview> {
   const { world, now } = ctx;
   const { community } = world;
@@ -94,7 +155,7 @@ export function communityOverview(ctx: Ctx): Reply<CommunityOverview> {
   const visible = community.contributors.filter((contributor) => isVisible(world, contributor));
   const recent = visible
     .flatMap((contributor) =>
-      contributor.achievements.map((award) => ({
+      publicAwards(world, contributor).map((award) => ({
         handle: contributor.profile.handle,
         display_name: contributor.profile.display_name,
         award,
@@ -102,39 +163,10 @@ export function communityOverview(ctx: Ctx): Reply<CommunityOverview> {
     )
     .filter((entry) => Date.parse(entry.award.awarded_at) <= now)
     .sort((a, b) => (a.award.awarded_at < b.award.awarded_at ? 1 : a.award.awarded_at > b.award.awarded_at ? -1 : 0))
-    .slice(0, 8);
+    .slice(0, 10);
 
   const open = community.needs.filter(isOpenNeed);
-  const rng = rngFor(world.seed, 'community-feed');
-  const feed: CommunityEvent[] = [];
-  // Keys and params follow the dictionary of the web app (namespace "feed").
-  const push = (
-    at: number,
-    kind: CommunityEvent['kind'],
-    messageKey: string,
-    params: CommunityEvent['params'],
-    handle: string | null,
-  ) => {
-    if (at > now) return;
-    feed.push({ id: `cev-${rng.hex(10)}`, at: iso(at), kind, message_key: messageKey, params, handle });
-  };
-  const meVisible = isVisible(world, community.me);
-  push(world.dayStart - 5 * HOUR, 'network_milestone', 'milestone_networks', { count: Math.floor(asns.size / 50) * 50 }, null);
-  push(world.dayStart - 26 * HOUR, 'country_first', 'country_first', { country: 'MN' }, meVisible ? community.me.profile.handle : null);
-  community.needs
-    .filter((need) => !isOpenNeed(need) && need.country !== null && need.country !== 'MN')
-    .slice(0, 4)
-    .forEach((need, index) => {
-      const closer = visible[(index * 13 + 5) % Math.max(1, visible.length)];
-      push(world.dayStart - (index * 31 + 9) * HOUR, 'need_closed', 'need_closed_country', { country: need.country ?? '' }, closer?.profile.handle ?? null);
-    });
-  recent.slice(0, 6).forEach((entry) => {
-    push(Date.parse(entry.award.awarded_at), 'achievement', 'achievement_awarded', { key: entry.award.key, grade: entry.award.grade }, entry.handle);
-  });
-  push(world.dayStart - 4 * DAY, 'network_milestone', 'milestone_nodes', { count: Math.floor(derived.communityOnline / 100) * 100 }, null);
-  push(world.dayStart - 9 * DAY, 'network_milestone', 'milestone_countries', { count: Math.floor(countries.size / 10) * 10 }, null);
-  feed.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-
+  const feed = communityFeed(world, now);
   return {
     data: {
       totals: {
@@ -218,7 +250,7 @@ export function leaderboard(ctx: Ctx): Reply<Leaderboard> {
       perspectives: contributor.score.perspectives,
       countries_count: countries.length,
       networks_count: asns.length,
-      top_achievements: topAwards(contributor.achievements, 3),
+      top_achievements: publicAwards(world, contributor).slice(0, 3),
       member_number: contributor.profile.member_number,
     };
   });
@@ -268,7 +300,7 @@ export function publicContributor(ctx: Ctx): Reply<PublicContributor> {
         : null,
       networks_count: asns.length,
       ipv6: nodes.some((node) => node.has_ipv6),
-      achievements: contributor.achievements,
+      achievements: publicAwards(world, contributor),
       components: ranked ? contributor.score.components : null,
     },
   };
@@ -473,14 +505,6 @@ function nodeHistory(ctx: Ctx, node: AdminNode, perMin: number | null): Series[]
   ];
 }
 
-const GRADED: { key: string; unit: AchievementProgress['unit']; steps: [number, number, number] }[] = [
-  { key: 'reliability', unit: 'percent', steps: [99, 99.5, 99.9] },
-  { key: 'longevity', unit: 'days', steps: [90, 180, 365] },
-  { key: 'ipv6_pioneer', unit: 'nodes', steps: [1, 3, 8] },
-  { key: 'coverage_builder', unit: 'countries', steps: [1, 2, 4] },
-  { key: 'milestone_measurements', unit: 'measurements', steps: [1_000_000, 10_000_000, 100_000_000] },
-];
-
 export function dashboard(ctx: Ctx): Reply<ContributorDashboard> {
   const { world, now } = ctx;
   const { community } = world;
@@ -506,19 +530,7 @@ export function dashboard(ctx: Ctx): Reply<ContributorDashboard> {
     return listed.filter((other) => value(other) > value(me)).length + 1;
   };
   const totalMeasurements = contributorMeasurements(world, me);
-  const current: Record<string, number> = {
-    reliability: round((me.uptime_30d ?? 0) * 100, 2),
-    longevity: Math.min(me.joinedDaysAgo, me.score.components.find((entry) => entry.key === 'longevity') ? me.joinedDaysAgo : 0),
-    ipv6_pioneer: nodes.filter((node) => node.has_ipv6 && node.status === 'online').length,
-    coverage_builder: countries.filter((code) => (derived.perCountry.get(code)?.nodes ?? 0) < 10).length,
-    milestone_measurements: totalMeasurements,
-  };
-  const progress: AchievementProgress[] = GRADED.flatMap(({ key, unit, steps }) => {
-    const held = me.achievements.find((award) => award.key === key)?.grade ?? 0;
-    const target = steps[held];
-    if (target === undefined) return [];
-    return [{ key, next_grade: held + 1, current: current[key] ?? 0, target, unit }];
-  });
+  const progress = achievementProgress(achievementRules(community.settings), me.achievements, me.achievementValues);
 
   const home = nodes.find((node) => node.country === 'DE') ?? nodes[0];
   const open = community.needs.filter(isOpenNeed);
@@ -568,7 +580,7 @@ export function dashboard(ctx: Ctx): Reply<ContributorDashboard> {
           }
         : null,
       nodes: views,
-      achievements: me.achievements,
+      achievements: orderAwards(me.achievements),
       progress,
       impact: {
         only_node_in_countries: countries.filter((code) => {
@@ -798,7 +810,7 @@ function adminContributor(world: World, contributor: DemoContributor): AdminCont
     asns: asns.length,
     score: contributor.score.eligible ? contributor.score.score : null,
     rank_overall: community.rankOverall.get(contributor.user_id) ?? null,
-    achievements: contributor.achievements,
+    achievements: orderAwards(contributor.achievements),
     flags: contributor.flags,
   };
 }
@@ -851,7 +863,7 @@ export function adminAchievementAction(ctx: Ctx): Reply<AchievementAward[]> {
   const contributor = findContributor(ctx);
   const body = bodyObject(ctx);
   const key = stringField(body, 'key');
-  const definition = ACHIEVEMENT_CATALOG.find((entry) => entry.key === key);
+  const definition = achievementRules(ctx.world.community.settings).find((entry) => entry.key === key);
   if (!definition) throw invalid('key', 'There is no distinction with this key.');
   const grade = typeof body.grade === 'number' ? body.grade : 0;
   const maxGrade = definition.grades === 1 ? 0 : definition.grades;
@@ -861,7 +873,7 @@ export function adminAchievementAction(ctx: Ctx): Reply<AchievementAward[]> {
   if (body.action === 'award') {
     if (stringField(body, 'note') === '') throw invalid('note', 'Enter a note for the audit log.');
     contributor.achievements = [
-      { key, grade, awarded_at: iso(ctx.now), context: { awarded_by: 'operator' } },
+      { key, grade, awarded_at: iso(ctx.now), context: {} },
       ...contributor.achievements.filter((award) => award.key !== key),
     ];
   } else if (body.action === 'revoke') {

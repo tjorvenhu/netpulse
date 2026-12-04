@@ -95,7 +95,12 @@ export interface DemoContributor {
   score: ContributionScore;
   uptime_30d: number | null;
   coveragePoints: number;
+  /** The highest grade of each distinction, newest first. */
   achievements: AchievementAward[];
+  /** Node id behind each award, by key. A hidden node keeps the place of the award private. */
+  awardNodes: Map<string, string>;
+  /** Current value of each distinction, for the progress to the next grade. */
+  achievementValues: Map<string, number>;
   flags: { code: string; text: string }[];
   excluded: boolean;
 }
