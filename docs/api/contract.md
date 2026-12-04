@@ -98,7 +98,7 @@ verified second factor. Every mutation writes an audit log entry.
 
 | Area | Routes |
 |---|---|
-| Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/mfa/setup`, `/auth/mfa/enable` |
+| Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/password/change`, `/auth/mfa/setup`, `/auth/mfa/enable`, `/auth/mfa/recovery-codes` (client: `adminApi.auth.passwordChange`, `mfaSetup`, `mfaEnable`, `mfaRecoveryCodes`, same shapes as on the public API) |
 | Overview | GET `/overview` (`AdminOverview`, alert code `instance_silent` for a server process that stopped reporting), GET `/system/health` (`SystemHealth`, with `instances`: one `ServerInstance` per server process that wrote health reports, state `reporting`, `late` or `silent`, its components, last report and `silent_since`), POST `/system/instances/{instance}/retire` (`settings.write`: deletes the reports of a process that does not report any more and ends its problem; 404 unknown, 409 while it reports; returns the `ServerInstance`), GET `/stream` (SSE), GET `/search?q=` (`SearchResponse`, q 2 to 100 characters) |
 | Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/commands` (`NodeCommand[]`: commands queued for the node that it has not fetched yet, oldest first, one page), GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv` |
 | Enrollment | GET/POST/DELETE `/enrollment-tokens` |
@@ -139,6 +139,13 @@ administrator), `docs/api/data-quality.md` (states, thresholds, freshness, query
 - Problem code `password_change_required` (403): the session must change its password before
   anything else (first login of the bootstrap administrator). `SessionInfo` carries the optional
   field `password_change_required: true` in that state. It is absent otherwise.
+- `SessionInfo.mfa_setup_required: true` (optional, additive): admin scope only, the role
+  requires a second factor (administrator and up) and the account has none yet. Every admin
+  route except the session routes answers `mfa_required` (401) until a factor exists. Absent
+  otherwise. The operations center sends such a session, and one with
+  `password_change_required`, to `/setup`: new password first, then TOTP or a passkey, then the
+  recovery codes. The session routes `POST /auth/password/change`, `/auth/mfa/setup` and
+  `/auth/mfa/enable` work in that state.
 - Requests whose result is delivered by mail answer `202` with `{status}`
   (`POST /auth/register`, `POST /auth/password/forgot`) and say the same for known and unknown
   addresses. Requests that only change state answer `204` (`POST /auth/logout`,

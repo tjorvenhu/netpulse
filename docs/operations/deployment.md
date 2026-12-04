@@ -688,8 +688,14 @@ the server container. Find it on the host with `docker network ls` and
    docker compose --env-file .env -f infrastructure/docker/compose.yml logs server | grep "first administrator"
    ```
 
-3. Sign in at the admin URL with that address and password. The account must set a new
-   password and a second factor before the admin API opens. Store the recovery codes.
+3. Sign in at the admin URL with that address and password. The operations center opens the
+   page `/setup` and leads through the two steps the account needs before the admin API opens:
+   a new password (the one-time password is the current one), then a second factor. The second
+   factor is an authenticator app (key and setup link are shown as text, the first code turns it
+   on) or a passkey (needs a browser that supports passkeys and `NETPULSE_ADMIN_URL` set, so the
+   server knows its site). Then the recovery codes are shown once: download or copy them and
+   store them away from the device with the second factor. After that the console opens. Until
+   both steps are done, every page of the console sends back to `/setup`.
 
 4. Create a second super administrator for another person. One lost device must not lock the
    installation.
