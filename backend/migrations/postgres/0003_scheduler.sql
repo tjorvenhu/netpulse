@@ -8,6 +8,14 @@ ALTER TABLE measurement_assignments ADD COLUMN port integer NOT NULL DEFAULT 0;
 
 CREATE INDEX measurement_assignments_plan_idx ON measurement_assignments (plan_id) WHERE active;
 
+-- The same for one-off jobs: the agent API copies it into
+-- protocol.Target.Port of the job.
+ALTER TABLE measurement_jobs ADD COLUMN port integer NOT NULL DEFAULT 0;
+
+-- Diagnostics count the open jobs of a target before they add more.
+CREATE INDEX measurement_jobs_target_open_idx ON measurement_jobs (target_id)
+  WHERE status IN ('queued','leased');
+
 -- Bookkeeping of the built-in catalog (providers, entities, targets, plans).
 -- `applied` is the catalog entry as it was last written to the row. The
 -- loader compares it field by field with the row: a field the administrator

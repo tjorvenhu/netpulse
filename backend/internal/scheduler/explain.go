@@ -144,6 +144,8 @@ func ExplainPair(in Input, nodeID, targetID string) Explanation {
 			return general(VerdictTargetNotMeasurable, fmt.Sprintf("The target is not approved (status %s).", ti.t.Status))
 		case !ti.t.Enabled:
 			return general(VerdictTargetNotMeasurable, "The target is disabled.")
+		case ti.t.Blocked:
+			return general(VerdictTargetNotMeasurable, "The target is on the blocklist.")
 		default:
 			return general(VerdictTargetNotMeasurable, "The target fails validation and is not measured until that is fixed.")
 		}

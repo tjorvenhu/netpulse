@@ -233,12 +233,16 @@ type Target struct {
 	Enabled          bool     `json:"enabled"`
 	ValidationStatus string   `json:"validation_status"`
 	Tags             []string `json:"tags"`
+	// Blocked is set by the store when an entry of target_blocklist covers the
+	// target. The registry disables such targets itself; this is the second
+	// line of defence.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // Measurable reports whether a target may appear in any plan: approved,
-// enabled, and not failing validation.
+// enabled, not failing validation and not on the blocklist.
 func (t *Target) Measurable() bool {
-	return t.Status == "approved" && t.Enabled && t.ValidationStatus != "failing"
+	return t.Status == "approved" && t.Enabled && t.ValidationStatus != "failing" && !t.Blocked
 }
 
 // TargetSelector is measurement_plans.target_selector. Fields are combined
