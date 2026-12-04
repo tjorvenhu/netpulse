@@ -9,7 +9,7 @@
  * backend/api/openapi.yaml and docs/api/contract.md for the values.
  */
 
-import type { ChannelConfig, IncidentAnalysis, IncidentEntity, IncidentExternalStatus } from "./types-public";
+import type { ChannelConfig, IDName, IncidentAnalysis, IncidentEntity, IncidentExternalStatus } from "./types-public";
 import type { AdminNode, Freshness, LocalizedText, Point, Series } from "./types";
 
 export interface APIKeyCreate {
@@ -162,6 +162,70 @@ export interface AdminNodeLive {
   queue_results: number | null;
   traffic_bytes_day: number | null;
   uptime_sec: number | null;
+}
+
+export interface AdminOrganization {
+  active_nodes: number;
+  active_tokens: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  name: string;
+  open_invitations: number;
+  owner: IDName | null;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+  updated_at: string;
+}
+
+export interface AdminOrganizationDelete {
+  reason: string;
+}
+
+export interface AdminOrganizationDetail {
+  active_nodes: number;
+  active_tokens: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  members_list: AdminOrganizationMember[];
+  name: string;
+  nodes: AdminOrganizationNode[];
+  open_invitations: number;
+  owner: IDName | null;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+  updated_at: string;
+}
+
+export interface AdminOrganizationMember {
+  display_name: string;
+  email: string;
+  joined_at: string;
+  role: string;
+  user_id: string;
+}
+
+export interface AdminOrganizationNode {
+  country: string | null;
+  id: string;
+  name: string;
+  status: string;
+  trust_level: string;
+}
+
+export interface AdminOrganizationPatch {
+  is_public: boolean | null;
+  kind: string | null;
+  name: string | null;
+  status: string | null;
+  suspended_reason: string | null;
 }
 
 export interface AdminPipelineSummary {
@@ -644,11 +708,6 @@ export interface HealthComponent {
 export interface IDLabel {
   id: string;
   label: string;
-}
-
-export interface IDName {
-  id: string;
-  name: string;
 }
 
 export interface IncidentCreate {

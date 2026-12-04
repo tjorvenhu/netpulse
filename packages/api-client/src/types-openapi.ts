@@ -295,6 +295,70 @@ export interface AdminNodeLive {
   uptime_sec: number | null;
 }
 
+export interface AdminOrganization {
+  active_nodes: number;
+  active_tokens: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  name: string;
+  open_invitations: number;
+  owner: IDName | null;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+  updated_at: string;
+}
+
+export interface AdminOrganizationDelete {
+  reason: string;
+}
+
+export interface AdminOrganizationDetail {
+  active_nodes: number;
+  active_tokens: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  members_list: AdminOrganizationMember[];
+  name: string;
+  nodes: AdminOrganizationNode[];
+  open_invitations: number;
+  owner: IDName | null;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+  updated_at: string;
+}
+
+export interface AdminOrganizationMember {
+  display_name: string;
+  email: string;
+  joined_at: string;
+  role: string;
+  user_id: string;
+}
+
+export interface AdminOrganizationNode {
+  country: string | null;
+  id: string;
+  name: string;
+  status: string;
+  trust_level: string;
+}
+
+export interface AdminOrganizationPatch {
+  is_public: boolean | null;
+  kind: string | null;
+  name: string | null;
+  status: string | null;
+  suspended_reason: string | null;
+}
+
 export interface AdminOverview {
   agent_versions: AgentVersionCount[];
   alerts: AdminAlert[];
@@ -1384,6 +1448,11 @@ export interface IncidentSummary {
   updated_at: string;
 }
 
+export interface InvitationCreate {
+  email: string;
+  role: string;
+}
+
 export interface Job {
   campaign: IDName | null;
   completed_at: string | null;
@@ -1565,6 +1634,10 @@ export interface MeasurementRow {
   type: string;
 }
 
+export interface MemberRole {
+  role: string;
+}
+
 export interface Meta {
   coverage?: CoverageSummary | null;
   demo?: boolean;
@@ -1576,6 +1649,15 @@ export interface Meta {
 export interface MissingNetworkType {
   country: string;
   network_type: string;
+}
+
+export interface MyInvitation {
+  created_at: string;
+  expires_at: string;
+  id: string;
+  invited_by: string | null;
+  organization: IDName;
+  role: string;
 }
 
 export interface NetworkDetail {
@@ -1856,6 +1938,112 @@ export interface ObservedReporting {
   window_min: number;
 }
 
+export interface Organization {
+  active_nodes: number;
+  created_at: string;
+  id: string;
+  is_public: boolean;
+  kind: string;
+  members: number;
+  name: string;
+  role: string;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+}
+
+export interface OrganizationCreate {
+  is_public: boolean;
+  name: string;
+  slug: string;
+}
+
+export interface OrganizationDetail {
+  active_nodes: number;
+  created_at: string;
+  id: string;
+  invitations: OrganizationInvitation[];
+  is_public: boolean;
+  kind: string;
+  members: number;
+  members_list: OrganizationMember[];
+  name: string;
+  role: string;
+  slug: string;
+  status: string;
+  suspended_reason: string;
+}
+
+export interface OrganizationInvitation {
+  created_at: string;
+  email: string;
+  expires_at: string;
+  id: string;
+  invited_by: string | null;
+  role: string;
+}
+
+export interface OrganizationMember {
+  display_name: string;
+  email: string;
+  joined_at: string;
+  role: string;
+  user_id: string;
+  you: boolean;
+}
+
+export interface OrganizationNode {
+  agent_version: string;
+  as_name: string;
+  asn: number | null;
+  city: string;
+  country: string | null;
+  display_name: string;
+  id: string;
+  last_heartbeat_at: string | null;
+  name: string;
+  network_type: string;
+  registered_at: string;
+  status: string;
+  trust_level: string;
+}
+
+export interface OrganizationPatch {
+  is_public: boolean | null;
+  name: string | null;
+}
+
+export interface OrganizationToken {
+  created_at: string;
+  created_by: string | null;
+  expires_at: string | null;
+  id: string;
+  label: string;
+  max_uses: number | null;
+  revoked_at: string | null;
+  state: string;
+  uses: number;
+}
+
+export interface OrganizationTokenCreate {
+  expires_at: string | null;
+  label: string;
+  max_uses: number | null;
+}
+
+export interface OrganizationTokenCreated {
+  created_at: string;
+  created_by: string | null;
+  expires_at: string | null;
+  id: string;
+  label: string;
+  max_uses: number | null;
+  revoked_at: string | null;
+  state: string;
+  token: string;
+  uses: number;
+}
+
 export interface OverrepresentedASN {
   asn: number;
   name: string;
@@ -1900,6 +2088,11 @@ export interface OverviewStats {
   nodes_total: number;
   observed_availability: number | null;
   targets_monitored: number;
+}
+
+export interface OwnershipTransfer {
+  password: string;
+  user_id: string;
 }
 
 export interface Page {
@@ -1958,6 +2151,10 @@ export interface PasskeyRename {
 export interface PasswordChangeRequest {
   current_password: string;
   new_password: string;
+}
+
+export interface PasswordConfirm {
+  password: string;
 }
 
 export interface PasswordResetRequest {
@@ -2140,6 +2337,14 @@ export interface ProviderInput {
   status_api_url?: string;
   status_page_url?: string;
   website?: string;
+}
+
+export interface PublicOrganization {
+  active_nodes: number;
+  kind: string;
+  name: string;
+  since: string;
+  slug: string;
 }
 
 export interface QueueInfo {
@@ -3023,6 +3228,10 @@ export interface OperationResponses {
   "POST /api/admin/v1/notifications/rules": ManageRule;
   "DELETE /api/admin/v1/notifications/rules/{id}": void;
   "PATCH /api/admin/v1/notifications/rules/{id}": ManageRule;
+  "GET /api/admin/v1/organizations": AdminOrganization[];
+  "DELETE /api/admin/v1/organizations/{id}": void;
+  "GET /api/admin/v1/organizations/{id}": AdminOrganizationDetail;
+  "PATCH /api/admin/v1/organizations/{id}": AdminOrganization;
   "GET /api/admin/v1/overview": AdminOverview;
   "GET /api/admin/v1/pipeline": Pipeline;
   "GET /api/admin/v1/plans": MeasurementPlan[];
@@ -3156,11 +3365,32 @@ export interface OperationResponses {
   "POST /api/v1/me/notifications/rules": Rule;
   "DELETE /api/v1/me/notifications/rules/{id}": void;
   "PATCH /api/v1/me/notifications/rules/{id}": Rule;
+  "GET /api/v1/me/organization-invitations": MyInvitation[];
+  "POST /api/v1/me/organization-invitations/{id}/accept": Organization;
+  "POST /api/v1/me/organization-invitations/{id}/decline": void;
+  "GET /api/v1/me/organizations": Organization[];
+  "POST /api/v1/me/organizations": Organization;
+  "DELETE /api/v1/me/organizations/{id}": void;
+  "GET /api/v1/me/organizations/{id}": OrganizationDetail;
+  "PATCH /api/v1/me/organizations/{id}": Organization;
+  "GET /api/v1/me/organizations/{id}/enrollment-tokens": OrganizationToken[];
+  "POST /api/v1/me/organizations/{id}/enrollment-tokens": OrganizationTokenCreated;
+  "DELETE /api/v1/me/organizations/{id}/enrollment-tokens/{token_id}": void;
+  "POST /api/v1/me/organizations/{id}/invitations": OrganizationInvitation;
+  "DELETE /api/v1/me/organizations/{id}/invitations/{invitation_id}": void;
+  "POST /api/v1/me/organizations/{id}/leave": void;
+  "DELETE /api/v1/me/organizations/{id}/members/{user_id}": void;
+  "PATCH /api/v1/me/organizations/{id}/members/{user_id}": OrganizationMember;
+  "GET /api/v1/me/organizations/{id}/nodes": OrganizationNode[];
+  "DELETE /api/v1/me/organizations/{id}/nodes/{node_id}": void;
+  "POST /api/v1/me/organizations/{id}/transfer": Organization;
   "GET /api/v1/measurements": ExploreResult;
   "GET /api/v1/meta": SiteMeta;
   "GET /api/v1/networks": NetworkSummary[];
   "GET /api/v1/networks/{asn}": NetworkDetail;
   "GET /api/v1/openapi.json": unknown;
+  "GET /api/v1/organizations": PublicOrganization[];
+  "GET /api/v1/organizations/{slug}": PublicOrganization;
   "GET /api/v1/overview": Overview;
   "GET /api/v1/probes": ProbeCell[];
   "GET /api/v1/replay": Replay;
@@ -3207,6 +3437,8 @@ export interface OperationBodies {
   "PATCH /api/admin/v1/notifications/channels/{id}": ChannelPatch;
   "POST /api/admin/v1/notifications/rules": RuleCreate;
   "PATCH /api/admin/v1/notifications/rules/{id}": RulePatch;
+  "DELETE /api/admin/v1/organizations/{id}": AdminOrganizationDelete;
+  "PATCH /api/admin/v1/organizations/{id}": AdminOrganizationPatch;
   "POST /api/admin/v1/plans": PlanInput;
   "POST /api/admin/v1/plans/simulate": PlanInput;
   "PATCH /api/admin/v1/plans/{id}": PlanInput;
@@ -3256,6 +3488,13 @@ export interface OperationBodies {
   "POST /api/v1/me/notifications/channels/{id}/confirm": ConfirmChannelRequest;
   "POST /api/v1/me/notifications/rules": CreateRuleRequest;
   "PATCH /api/v1/me/notifications/rules/{id}": UpdateRuleRequest;
+  "POST /api/v1/me/organizations": OrganizationCreate;
+  "DELETE /api/v1/me/organizations/{id}": PasswordConfirm;
+  "PATCH /api/v1/me/organizations/{id}": OrganizationPatch;
+  "POST /api/v1/me/organizations/{id}/enrollment-tokens": OrganizationTokenCreate;
+  "POST /api/v1/me/organizations/{id}/invitations": InvitationCreate;
+  "PATCH /api/v1/me/organizations/{id}/members/{user_id}": MemberRole;
+  "POST /api/v1/me/organizations/{id}/transfer": OwnershipTransfer;
   "POST /api/v1/reports": ReportRequest;
 }
 
@@ -3348,6 +3587,10 @@ export interface OperationQueries {
   "POST /api/admin/v1/notifications/rules": never;
   "DELETE /api/admin/v1/notifications/rules/{id}": never;
   "PATCH /api/admin/v1/notifications/rules/{id}": never;
+  "GET /api/admin/v1/organizations": "cursor" | "kind" | "limit" | "q" | "status";
+  "DELETE /api/admin/v1/organizations/{id}": never;
+  "GET /api/admin/v1/organizations/{id}": never;
+  "PATCH /api/admin/v1/organizations/{id}": never;
   "GET /api/admin/v1/overview": never;
   "GET /api/admin/v1/pipeline": never;
   "GET /api/admin/v1/plans": "bucket" | "built_in" | "cursor" | "limit" | "q" | "status" | "type";
@@ -3481,11 +3724,32 @@ export interface OperationQueries {
   "POST /api/v1/me/notifications/rules": never;
   "DELETE /api/v1/me/notifications/rules/{id}": never;
   "PATCH /api/v1/me/notifications/rules/{id}": never;
+  "GET /api/v1/me/organization-invitations": never;
+  "POST /api/v1/me/organization-invitations/{id}/accept": never;
+  "POST /api/v1/me/organization-invitations/{id}/decline": never;
+  "GET /api/v1/me/organizations": never;
+  "POST /api/v1/me/organizations": never;
+  "DELETE /api/v1/me/organizations/{id}": never;
+  "GET /api/v1/me/organizations/{id}": never;
+  "PATCH /api/v1/me/organizations/{id}": never;
+  "GET /api/v1/me/organizations/{id}/enrollment-tokens": never;
+  "POST /api/v1/me/organizations/{id}/enrollment-tokens": never;
+  "DELETE /api/v1/me/organizations/{id}/enrollment-tokens/{token_id}": never;
+  "POST /api/v1/me/organizations/{id}/invitations": never;
+  "DELETE /api/v1/me/organizations/{id}/invitations/{invitation_id}": never;
+  "POST /api/v1/me/organizations/{id}/leave": never;
+  "DELETE /api/v1/me/organizations/{id}/members/{user_id}": never;
+  "PATCH /api/v1/me/organizations/{id}/members/{user_id}": never;
+  "GET /api/v1/me/organizations/{id}/nodes": never;
+  "DELETE /api/v1/me/organizations/{id}/nodes/{node_id}": never;
+  "POST /api/v1/me/organizations/{id}/transfer": never;
   "GET /api/v1/measurements": "asn" | "category" | "country" | "from" | "group_by" | "ip_version" | "limit" | "metric" | "range" | "sort" | "target" | "to" | "type";
   "GET /api/v1/meta": never;
   "GET /api/v1/networks": "cursor" | "limit" | "q";
   "GET /api/v1/networks/{asn}": never;
   "GET /api/v1/openapi.json": never;
+  "GET /api/v1/organizations": never;
+  "GET /api/v1/organizations/{slug}": never;
   "GET /api/v1/overview": never;
   "GET /api/v1/probes": never;
   "GET /api/v1/replay": "at";

@@ -1001,6 +1001,193 @@ components:
         - traffic_bytes_day
         - uptime_sec
       type: object
+    AdminOrganization:
+      properties:
+        active_nodes:
+          type: integer
+        active_tokens:
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        is_public:
+          type: boolean
+        kind:
+          type: string
+        members:
+          type: integer
+        name:
+          type: string
+        open_invitations:
+          type: integer
+        owner:
+          anyOf:
+            - $ref: '#/components/schemas/IDName'
+            - type: "null"
+        slug:
+          type: string
+        status:
+          type: string
+        suspended_reason:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - active_nodes
+        - active_tokens
+        - created_at
+        - id
+        - is_public
+        - kind
+        - members
+        - name
+        - open_invitations
+        - owner
+        - slug
+        - status
+        - suspended_reason
+        - updated_at
+      type: object
+    AdminOrganizationDelete:
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
+      type: object
+    AdminOrganizationDetail:
+      properties:
+        active_nodes:
+          type: integer
+        active_tokens:
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        is_public:
+          type: boolean
+        kind:
+          type: string
+        members:
+          type: integer
+        members_list:
+          items:
+            $ref: '#/components/schemas/AdminOrganizationMember'
+          type: array
+        name:
+          type: string
+        nodes:
+          items:
+            $ref: '#/components/schemas/AdminOrganizationNode'
+          type: array
+        open_invitations:
+          type: integer
+        owner:
+          anyOf:
+            - $ref: '#/components/schemas/IDName'
+            - type: "null"
+        slug:
+          type: string
+        status:
+          type: string
+        suspended_reason:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - active_nodes
+        - active_tokens
+        - created_at
+        - id
+        - is_public
+        - kind
+        - members
+        - members_list
+        - name
+        - nodes
+        - open_invitations
+        - owner
+        - slug
+        - status
+        - suspended_reason
+        - updated_at
+      type: object
+    AdminOrganizationMember:
+      properties:
+        display_name:
+          type: string
+        email:
+          type: string
+        joined_at:
+          format: date-time
+          type: string
+        role:
+          type: string
+        user_id:
+          type: string
+      required:
+        - display_name
+        - email
+        - joined_at
+        - role
+        - user_id
+      type: object
+    AdminOrganizationNode:
+      properties:
+        country:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        trust_level:
+          type: string
+      required:
+        - country
+        - id
+        - name
+        - status
+        - trust_level
+      type: object
+    AdminOrganizationPatch:
+      properties:
+        is_public:
+          type:
+            - boolean
+            - "null"
+        kind:
+          type:
+            - string
+            - "null"
+        name:
+          type:
+            - string
+            - "null"
+        status:
+          type:
+            - string
+            - "null"
+        suspended_reason:
+          type:
+            - string
+            - "null"
+      required:
+        - is_public
+        - kind
+        - name
+        - status
+        - suspended_reason
+      type: object
     AdminOverview:
       properties:
         agent_versions:
@@ -4405,6 +4592,16 @@ components:
         - title
         - updated_at
       type: object
+    InvitationCreate:
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+      required:
+        - email
+        - role
+      type: object
     Job:
       properties:
         campaign:
@@ -4933,6 +5130,13 @@ components:
         - target
         - type
       type: object
+    MemberRole:
+      properties:
+        role:
+          type: string
+      required:
+        - role
+      type: object
     Meta:
       properties:
         coverage:
@@ -4964,6 +5168,32 @@ components:
       required:
         - country
         - network_type
+      type: object
+    MyInvitation:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        invited_by:
+          type:
+            - string
+            - "null"
+        organization:
+          $ref: '#/components/schemas/IDName'
+        role:
+          type: string
+      required:
+        - created_at
+        - expires_at
+        - id
+        - invited_by
+        - organization
+        - role
       type: object
     NetworkDetail:
       properties:
@@ -5750,6 +5980,324 @@ components:
         - nodes
         - window_min
       type: object
+    Organization:
+      properties:
+        active_nodes:
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        is_public:
+          type: boolean
+        kind:
+          type: string
+        members:
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+        suspended_reason:
+          type: string
+      required:
+        - active_nodes
+        - created_at
+        - id
+        - is_public
+        - kind
+        - members
+        - name
+        - role
+        - slug
+        - status
+        - suspended_reason
+      type: object
+    OrganizationCreate:
+      properties:
+        is_public:
+          type: boolean
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - is_public
+        - name
+        - slug
+      type: object
+    OrganizationDetail:
+      properties:
+        active_nodes:
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        invitations:
+          items:
+            $ref: '#/components/schemas/OrganizationInvitation'
+          type: array
+        is_public:
+          type: boolean
+        kind:
+          type: string
+        members:
+          type: integer
+        members_list:
+          items:
+            $ref: '#/components/schemas/OrganizationMember'
+          type: array
+        name:
+          type: string
+        role:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+        suspended_reason:
+          type: string
+      required:
+        - active_nodes
+        - created_at
+        - id
+        - invitations
+        - is_public
+        - kind
+        - members
+        - members_list
+        - name
+        - role
+        - slug
+        - status
+        - suspended_reason
+      type: object
+    OrganizationInvitation:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        email:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        invited_by:
+          type:
+            - string
+            - "null"
+        role:
+          type: string
+      required:
+        - created_at
+        - email
+        - expires_at
+        - id
+        - invited_by
+        - role
+      type: object
+    OrganizationMember:
+      properties:
+        display_name:
+          type: string
+        email:
+          type: string
+        joined_at:
+          format: date-time
+          type: string
+        role:
+          type: string
+        user_id:
+          type: string
+        you:
+          type: boolean
+      required:
+        - display_name
+        - email
+        - joined_at
+        - role
+        - user_id
+        - you
+      type: object
+    OrganizationNode:
+      properties:
+        agent_version:
+          type: string
+        as_name:
+          type: string
+        asn:
+          type:
+            - integer
+            - "null"
+        city:
+          type: string
+        country:
+          type:
+            - string
+            - "null"
+        display_name:
+          type: string
+        id:
+          type: string
+        last_heartbeat_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        network_type:
+          type: string
+        registered_at:
+          format: date-time
+          type: string
+        status:
+          type: string
+        trust_level:
+          type: string
+      required:
+        - agent_version
+        - as_name
+        - asn
+        - city
+        - country
+        - display_name
+        - id
+        - last_heartbeat_at
+        - name
+        - network_type
+        - registered_at
+        - status
+        - trust_level
+      type: object
+    OrganizationPatch:
+      properties:
+        is_public:
+          type:
+            - boolean
+            - "null"
+        name:
+          type:
+            - string
+            - "null"
+      required:
+        - is_public
+        - name
+      type: object
+    OrganizationToken:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type:
+            - string
+            - "null"
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        label:
+          type: string
+        max_uses:
+          type:
+            - integer
+            - "null"
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        state:
+          type: string
+        uses:
+          type: integer
+      required:
+        - created_at
+        - created_by
+        - expires_at
+        - id
+        - label
+        - max_uses
+        - revoked_at
+        - state
+        - uses
+      type: object
+    OrganizationTokenCreate:
+      properties:
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        label:
+          type: string
+        max_uses:
+          type:
+            - integer
+            - "null"
+      required:
+        - expires_at
+        - label
+        - max_uses
+      type: object
+    OrganizationTokenCreated:
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type:
+            - string
+            - "null"
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        label:
+          type: string
+        max_uses:
+          type:
+            - integer
+            - "null"
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        state:
+          type: string
+        token:
+          type: string
+        uses:
+          type: integer
+      required:
+        - created_at
+        - created_by
+        - expires_at
+        - id
+        - label
+        - max_uses
+        - revoked_at
+        - state
+        - token
+        - uses
+      type: object
     OverrepresentedASN:
       properties:
         asn:
@@ -5877,6 +6425,16 @@ components:
         - nodes_total
         - observed_availability
         - targets_monitored
+      type: object
+    OwnershipTransfer:
+      properties:
+        password:
+          type: string
+        user_id:
+          type: string
+      required:
+        - password
+        - user_id
       type: object
     Page:
       properties:
@@ -6014,6 +6572,13 @@ components:
       required:
         - current_password
         - new_password
+      type: object
+    PasswordConfirm:
+      properties:
+        password:
+          type: string
+      required:
+        - password
       type: object
     PasswordResetRequest:
       properties:
@@ -6512,6 +7077,26 @@ components:
           type: string
       required:
         - name
+      type: object
+    PublicOrganization:
+      properties:
+        active_nodes:
+          type: integer
+        kind:
+          type: string
+        name:
+          type: string
+        since:
+          format: date-time
+          type: string
+        slug:
+          type: string
+      required:
+        - active_nodes
+        - kind
+        - name
+        - since
+        - slug
       type: object
     QueueInfo:
       properties:
@@ -13965,6 +14550,228 @@ paths:
         - Notifications
       x-auth: permission
       x-permission: notifications.write
+  /api/admin/v1/organizations:
+    get:
+      operationId: get_api_admin_v1_organizations
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: kind
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/AdminOrganization'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Organizations of contributors
+      tags:
+        - Organizations
+      x-auth: permission
+      x-permission: community.read
+  /api/admin/v1/organizations/{id}:
+    delete:
+      operationId: delete_api_admin_v1_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminOrganizationDelete'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an organization with a reason; its nodes in service are retired
+      tags:
+        - Organizations
+      x-auth: permission
+      x-permission: community.write
+    get:
+      operationId: get_api_admin_v1_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminOrganizationDetail'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: One organization with members and nodes
+      tags:
+        - Organizations
+      x-auth: permission
+      x-permission: community.read
+    patch:
+      operationId: patch_api_admin_v1_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminOrganizationPatch'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminOrganization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Rename, change the kind or the public flag, suspend or reinstate an organization
+      tags:
+        - Organizations
+      x-auth: permission
+      x-permission: community.write
   /api/admin/v1/overview:
     get:
       operationId: get_api_admin_v1_overview
@@ -20614,6 +21421,910 @@ paths:
       tags:
         - Account
       x-auth: user
+  /api/v1/me/organization-invitations:
+    get:
+      operationId: get_api_v1_me_organization_invitations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/MyInvitation'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Open invitations to the signed-in user's address
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organization-invitations/{id}/accept:
+    post:
+      operationId: post_api_v1_me_organization_invitations_by_id_accept
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Organization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Accept an invitation to the own address
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organization-invitations/{id}/decline:
+    post:
+      operationId: post_api_v1_me_organization_invitations_by_id_decline
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Decline an invitation to the own address
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations:
+    get:
+      operationId: get_api_v1_me_organizations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Organization'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Organizations of the signed-in user
+      tags:
+        - Organizations
+      x-auth: user
+    post:
+      operationId: post_api_v1_me_organizations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationCreate'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Organization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Create an organization; the creator is its owner
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}:
+    delete:
+      operationId: delete_api_v1_me_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordConfirm'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Delete an organization after the password (owner); its nodes are retired
+      tags:
+        - Organizations
+      x-auth: user
+    get:
+      operationId: get_api_v1_me_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationDetail'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: One organization with members and, for owner and admins, open invitations
+      tags:
+        - Organizations
+      x-auth: user
+    patch:
+      operationId: patch_api_v1_me_organizations_by_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationPatch'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Organization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Rename an organization or change whether its name is public (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/enrollment-tokens:
+    get:
+      operationId: get_api_v1_me_organizations_by_id_enrollment_tokens
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/OrganizationToken'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Enrollment tokens of an organization (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+    post:
+      operationId: post_api_v1_me_organizations_by_id_enrollment_tokens
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationTokenCreate'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationTokenCreated'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Create an enrollment token for the organization; the secret is part of this answer only (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/enrollment-tokens/{token_id}:
+    delete:
+      operationId: delete_api_v1_me_organizations_by_id_enrollment_tokens_by_token_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: token_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Revoke an enrollment token of the organization (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/invitations:
+    post:
+      operationId: post_api_v1_me_organizations_by_id_invitations
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCreate'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationInvitation'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Invite an email address; the mail asks to sign in and accept (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/invitations/{invitation_id}:
+    delete:
+      operationId: delete_api_v1_me_organizations_by_id_invitations_by_invitation_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: invitation_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Withdraw an open invitation (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/leave:
+    post:
+      operationId: post_api_v1_me_organizations_by_id_leave
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Leave an organization (not the owner)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/members/{user_id}:
+    delete:
+      operationId: delete_api_v1_me_organizations_by_id_members_by_user_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: 'Remove a member (owner: anyone else, admin: members)'
+      tags:
+        - Organizations
+      x-auth: user
+    patch:
+      operationId: patch_api_v1_me_organizations_by_id_members_by_user_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRole'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrganizationMember'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Make a member an admin or back (owner)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/nodes:
+    get:
+      operationId: get_api_v1_me_organizations_by_id_nodes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/OrganizationNode'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Nodes of an organization
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/nodes/{node_id}:
+    delete:
+      operationId: delete_api_v1_me_organizations_by_id_nodes_by_node_id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: node_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Retire a node of the organization (owner, admin)
+      tags:
+        - Organizations
+      x-auth: user
+  /api/v1/me/organizations/{id}/transfer:
+    post:
+      operationId: post_api_v1_me_organizations_by_id_transfer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnershipTransfer'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Organization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: Hand the ownership to another member after the password; the old owner becomes admin
+      tags:
+        - Organizations
+      x-auth: user
   /api/v1/measurements:
     get:
       operationId: get_api_v1_measurements
@@ -20854,6 +22565,78 @@ paths:
       summary: OpenAPI document of the public and the admin API
       tags:
         - Platform
+  /api/v1/organizations:
+    get:
+      operationId: get_api_v1_organizations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/PublicOrganization'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - {}
+        - apiKey: []
+      summary: Organizations that chose to show their name
+      tags:
+        - Organizations
+  /api/v1/organizations/{slug}:
+    get:
+      operationId: get_api_v1_organizations_by_slug
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicOrganization'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - {}
+        - apiKey: []
+      summary: One public organization
+      tags:
+        - Organizations
   /api/v1/overview:
     get:
       operationId: get_api_v1_overview
@@ -21369,6 +23152,7 @@ tags:
   - name: Node policies
   - name: Nodes
   - name: Notifications
+  - name: Organizations
   - name: Overview
   - name: Pipeline
   - name: Platform
