@@ -104,7 +104,6 @@ type Engine struct {
 	started time.Time
 	info    protocol.AgentInfo
 	env     atomic.Pointer[measure.Env]
-	first   bool // the identity was created by this process
 
 	saveMu sync.Mutex
 
@@ -174,7 +173,7 @@ func New(o Options) (*Engine, error) {
 	if err != nil {
 		return fail(err)
 	}
-	e.id, e.first = id, created
+	e.id = id
 	if created {
 		e.log.Info("node key created", "fingerprint", id.Fingerprint(), "state_dir", cfg.StateDir)
 	}
@@ -443,9 +442,10 @@ func (e *Engine) Run(ctx context.Context) error {
 			"cidrs", e.guard.PolicyOverrides())
 	}
 	e.mu.Lock()
-	if !e.first {
+	if e.st.HasRun {
 		e.st.RestartCount++
 	}
+	e.st.HasRun = true
 	revoked, reason := e.st.Revoked, e.st.RevokedReason
 	e.mu.Unlock()
 	e.save()

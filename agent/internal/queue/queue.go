@@ -400,6 +400,26 @@ func (q *Queue) Ack(b *Batch) {
 	}
 }
 
+// DiskUsage counts what lies in a queue directory without opening the queue,
+// for commands that report on an agent that may be running.
+func DiskUsage(dir string) (segments, results int, rawBytes int64, err error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("queue: %w", err)
+	}
+	for _, e := range entries {
+		if seg, ok := parseSegmentName(e.Name()); ok {
+			segments++
+			results += seg.count
+			rawBytes += seg.bytes
+		}
+	}
+	return segments, results, rawBytes, nil
+}
+
 // Flush writes everything that is in memory to disk, so that it survives a
 // restart. Called when an upload fails and at shutdown.
 func (q *Queue) Flush() error {

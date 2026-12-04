@@ -88,8 +88,11 @@ type State struct {
 	ClockOffsetMs    int64 `json:"clock_offset_ms"`
 	ClockOffsetKnown bool  `json:"clock_offset_known"`
 
-	Traffic      Traffic `json:"traffic"`
-	RestartCount int     `json:"restart_count"`
+	Traffic Traffic `json:"traffic"`
+	// HasRun is set by the first "run". RestartCount counts every later one,
+	// so that "enroll" followed by the first "run" is not a restart.
+	HasRun       bool `json:"has_run,omitempty"`
+	RestartCount int  `json:"restart_count"`
 
 	Revoked       bool      `json:"revoked,omitempty"`
 	RevokedReason string    `json:"revoked_reason,omitempty"`
