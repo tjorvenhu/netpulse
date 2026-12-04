@@ -111,6 +111,11 @@ func main() {
 			fmt.Fprintf(os.Stderr, "unexpected code or continent: %q\n", line)
 			os.Exit(1)
 		}
+		// GeoNames keeps two states that no longer exist. Their people are
+		// counted in the successor states.
+		if code == "CS" || code == "AN" {
+			continue
+		}
 		areaKm, err := strconv.ParseFloat(area, 64)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: area %q\n", code, area)

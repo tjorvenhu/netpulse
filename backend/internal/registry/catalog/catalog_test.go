@@ -21,6 +21,18 @@ func TestEmbeddedCatalogIsValid(t *testing.T) {
 	}
 	t.Logf("catalog: %d providers, %d entities, %d targets, %d plans, %d documented exclusions",
 		len(cat.Providers), len(cat.Entities), len(cat.Targets), len(cat.Plans), len(cat.Excluded))
+	// The numbers quoted in docs/targets.md.
+	byCategory, byBasis, byFile, byFamily := map[string]int{}, map[string]int{}, map[string]int{}, map[int]int{}
+	for _, target := range cat.Targets {
+		byCategory[target.Category]++
+		byBasis[target.ApprovalBasis]++
+		byFile[cat.TargetFile[target.Slug]]++
+		byFamily[target.IPVersion]++
+	}
+	t.Logf("targets by category: %v", byCategory)
+	t.Logf("targets by approval basis: %v", byBasis)
+	t.Logf("targets by file: %v", byFile)
+	t.Logf("targets by ip_version: %v", byFamily)
 }
 
 func TestHashIsStable(t *testing.T) {
