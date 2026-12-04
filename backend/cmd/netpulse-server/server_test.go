@@ -391,8 +391,12 @@ func TestServerRoles(t *testing.T) {
 // API in the same process, an enrolled node then gets a plan from the
 // catalog with the ports the scheduler chose.
 func TestServerSchedulerRole(t *testing.T) {
-	s := startServer(t, map[string]string{"NETPULSE_ROLES": "api,scheduler"})
+	// This process also shares replay protection and rate limits through NATS.
+	s := startServer(t, map[string]string{"NETPULSE_ROLES": "api,scheduler", "NETPULSE_SHARED_STATE": "nats"})
 	ctx := context.Background()
+	if !strings.Contains(s.logs.String(), "shared through NATS") {
+		t.Errorf("shared state not wired:\n%s", s.logs.String())
+	}
 	pool, err := platform.OpenPostgres(ctx, s.cfg.DatabaseURL, 2)
 	if err != nil {
 		t.Fatal(err)

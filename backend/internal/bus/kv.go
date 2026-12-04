@@ -182,7 +182,11 @@ func (b *Bus) Counters(ctx context.Context, o StoreOptions) (*Counters, error) {
 	return &Counters{stream: st, bus: b}, nil
 }
 
-func (c *Counters) subject(key string) string { return c.bus.Subject(SubjectLimits + "." + key) }
+// subject maps any key to a subject: keys hold addresses with dots and
+// colons, which are not valid subject tokens.
+func (c *Counters) subject(key string) string {
+	return c.bus.Subject(SubjectLimits + "." + StoreKey(key))
+}
 
 func (c *Counters) incr(ctx context.Context, key string, n int) (int, error) {
 	ack, err := c.bus.js.PublishMsg(ctx, &nats.Msg{Subject: c.subject(key), Header: nats.Header{"Nats-Incr": []string{strconv.Itoa(n)}}})
@@ -198,8 +202,7 @@ func (c *Counters) incr(ctx context.Context, key string, n int) (int, error) {
 
 // Add adds n to the counter under key unless the sum would exceed limit. It
 // returns the counter after the call and whether n was added. n = 0 reads
-// the counter. key must be a valid subject token (see StoreKey). A counter
-// expires TTL after its last change.
+// the counter. key is any text. A counter expires TTL after its last change.
 //
 // A request that does not fit is counted and taken back at once. In between,
 // a concurrent request of the same key can see the higher value and be

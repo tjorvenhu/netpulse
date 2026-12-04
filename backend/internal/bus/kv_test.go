@@ -112,7 +112,7 @@ func TestStoreCounterAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := bus.StoreKey("public", "198.51.100.7", "0")
+	key := "public|2001:db8::7|60000|29000000" // any text: the store hashes it
 	if n, ok, err := s1.Add(ctx, key, 0, 10); err != nil || !ok || n != 0 {
 		t.Fatalf("peek on a new key: %d %v %v", n, ok, err)
 	}
@@ -147,7 +147,7 @@ func TestStoreCounterAcrossProcesses(t *testing.T) {
 		t.Fatalf("counter = %d, granted %d, %v", n, granted.Load(), err)
 	}
 	// Sequential requests fill the budget exactly.
-	seq := bus.StoreKey("sequential")
+	seq := "sequential"
 	for i := 1; i <= 5; i++ {
 		s := s1
 		if i%2 == 0 {

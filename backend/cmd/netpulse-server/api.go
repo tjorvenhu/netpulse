@@ -59,8 +59,17 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		logger.Warn("NETPULSE_SMTP_ADDR is not set: verification and password reset mails are written to the log, not sent")
 	}
 
+	// One limiter for accounts, the public and the admin API. Shared between
+	// the API processes with NETPULSE_SHARED_STATE=nats.
+	limiter, err := a.limiter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if limiter.Shared() {
+		logger.Info("replay protection and rate limits are shared through NATS")
+	}
 	svc, err := auth.New(auth.Deps{
-		Pool: a.pool, Logger: a.logger.With("module", "auth"), Clock: a.clock.Now, Mailer: mailer,
+		Pool: a.pool, Logger: a.logger.With("module", "auth"), Clock: a.clock.Now, Mailer: mailer, Limiter: limiter,
 		Options: auth.Options{
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, SecretKey: a.cfg.SecretKey,
 			PublicRegistration: registration, BootstrapEmail: strings.TrimSpace(getenv("NETPULSE_BOOTSTRAP_EMAIL")),
@@ -130,6 +139,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 			return community.User{ID: id.UserID.String(), Email: id.Email, Role: string(id.Role), Locale: id.Locale}, true
 		},
 		RequirePermission: auth.RequireHandler,
+		RateLimit:         communityRateLimit(limiter),
 		Events:            a.bus,
 	})
 	a.health.Register("community", comm.Health)
@@ -170,6 +180,28 @@ func (a *app) attachStreams(ctx context.Context, broker *sse.Broker) {
 	}
 	if err != nil {
 		a.logger.Warn("live streams poll the databases: the bus is not attached", "error", err)
+	}
+}
+
+// communityRateLimit counts the limited community routes (claim codes among
+// them) in the limiter of the other APIs, so that NETPULSE_SHARED_STATE=nats
+// shares them too. Like community's own fallback it counts per account, per
+// address before sign-in.
+func communityRateLimit(l *httpx.Limiter) func(key string, perMinute int, next http.Handler) http.Handler {
+	return func(key string, perMinute int, next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			who := httpx.RateKey(r)
+			if id, ok := auth.Ready(r); ok {
+				who = id.UserID.String()
+			}
+			d := l.Allow("community-"+key+"|"+who, perMinute, time.Minute)
+			d.SetHeaders(w.Header())
+			if !d.Allowed {
+				httpx.WriteProblem(w, r, httpx.RateLimited(d.ResetSec()))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 

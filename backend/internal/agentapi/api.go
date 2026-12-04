@@ -105,7 +105,10 @@ type Deps struct {
 	// Releases offers agent releases and follows rollouts. Optional: without
 	// it no release is offered.
 	Releases *releases.Service
-	Config   Config
+	// Nonces shares replay protection between API processes. Optional:
+	// without it each process remembers the nonces it accepted.
+	Nonces NonceStore
+	Config Config
 }
 
 // API serves /agent/v1.
@@ -185,7 +188,7 @@ func New(ctx context.Context, d Deps) (*API, error) {
 	a := &API{
 		d: d, cfg: cfg, clock: d.Clock, logger: d.Logger, keys: keys, asns: newASNExpander(d.ClickHouse, d.Logger),
 		tracker:      &nodes.Tracker{LocationCode: d.Location, RenameDebounce: cfg.RenameDebounce},
-		nonces:       newNonceCache(2*protocol.MaxClockSkew+10*time.Second, 4096, 2_000_000),
+		nonces:       newNonceCache(NonceTTL, 4096, 2_000_000),
 		enrollIP:     newKeyedLimiter(),
 		enrollWindow: newWindowCounter(time.Hour),
 		resultRate:   newKeyedLimiter(),

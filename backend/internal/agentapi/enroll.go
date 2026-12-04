@@ -98,7 +98,7 @@ func (a *API) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, http.StatusUnauthorized, CodeBadSignature, "proof of possession does not verify for this controller", 0)
 		return
 	}
-	switch err := a.nonces.add("enroll:"+req.PublicKey, req.Nonce, now); {
+	switch err := a.addNonce(r.Context(), "enroll:"+req.PublicKey, req.Nonce, now); {
 	case errors.Is(err, errReplay):
 		a.writeError(w, http.StatusUnauthorized, CodeReplay, "this enrollment request was already received", 0)
 		return
