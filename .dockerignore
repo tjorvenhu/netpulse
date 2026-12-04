@@ -4,9 +4,16 @@
 **/node_modules
 **/.next
 **/dist
-**/coverage
+# Test coverage reports only. "**/coverage" would also drop the Go package
+# backend/internal/coverage and the /coverage routes of both apps.
+coverage
+apps/*/coverage
+packages/*/coverage
 **/*.log
 **/.env
 **/.env.*
 !**/.env.example
 tests/e2e/artifacts
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo

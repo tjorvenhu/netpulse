@@ -51,6 +51,12 @@ body:has([data-demo-banner]) {
   gap: var(--np-space-3);
 }
 
+/* Wide tables scroll inside their own box instead of widening the page. */
+.site-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .site-table {
   width: 100%;
   border-collapse: collapse;

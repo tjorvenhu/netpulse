@@ -45,6 +45,20 @@ export async function SiteFooter({ brandName, docsUrl, repositoryUrl, attributio
             ) : null}
           </nav>
         </div>
+        <nav className={`${styles.links} ${styles.dataLinks}`} aria-label={t('footer.dataLabel')}>
+          <Link href="/countries" variant="quiet">
+            {t('nav.countries')}
+          </Link>
+          <Link href="/services" variant="quiet">
+            {t('footer.services')}
+          </Link>
+          <Link href="/ixps" variant="quiet">
+            {t('footer.ixps')}
+          </Link>
+          <Link href="/explore?view=matrix" variant="quiet">
+            {t('footer.matrix')}
+          </Link>
+        </nav>
         <div className={styles.attributions}>
           {attributions === null ? (
             <p>{t('footer.noAttributions')}</p>
@@ -63,6 +77,12 @@ export async function SiteFooter({ brandName, docsUrl, repositoryUrl, attributio
               </ul>
             </>
           ) : null}
+          <p className={styles.imagery}>
+            {t('footer.imagery')}{' '}
+            <Link href="/data-sources#imagery" variant="quiet">
+              {t('footer.imageryMore')}
+            </Link>
+          </p>
         </div>
       </div>
     </footer>

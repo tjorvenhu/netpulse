@@ -4,6 +4,7 @@
 //	netpulse-server              run the server
 //	netpulse-server healthcheck  ask the local server's /healthz (container health check)
 //	netpulse-server version      print the build version
+//	netpulse-server controller-key list|create|retire|deactivate  rotate the plan signing key
 package main
 
 import (
@@ -32,8 +33,10 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "controller-key":
+			os.Exit(runControllerKey(os.Args[2:]))
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version, controller-key)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}

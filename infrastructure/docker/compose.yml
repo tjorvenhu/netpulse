@@ -1,12 +1,14 @@
-# NetPulse on one machine: PostgreSQL, ClickHouse, NATS and the server.
+# NetPulse on one machine: PostgreSQL, ClickHouse, NATS, the server, the
+# website (web) and the operations center (admin).
 #
 # Run from the repository root, with a .env made from .env.example:
 #   docker compose --env-file .env -f infrastructure/docker/compose.yml up -d --build
 #
-# Only the server is published, on NETPULSE_HTTP_BIND (default 127.0.0.1:8080).
-# The stores are reachable inside the compose network only. Put a reverse
-# proxy with TLS in front of the server and name its network in
-# NETPULSE_TRUSTED_PROXIES.
+# Published on loopback only: the server on NETPULSE_HTTP_BIND (default
+# 127.0.0.1:8080), web on NETPULSE_WEB_BIND (127.0.0.1:3000) and admin on
+# NETPULSE_ADMIN_BIND (127.0.0.1:3001). The stores are reachable inside the
+# compose network only. Put a reverse proxy with TLS in front and name its
+# network in NETPULSE_TRUSTED_PROXIES.
 #
 # For development use compose.dev.yml instead: it starts the stores alone, on
 # fixed host ports, and the tests use those.
@@ -93,6 +95,64 @@ services:
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 30s
+
+  # The applications get only the variables they read, not the .env file: the
+  # secrets of the server stay out of them.
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_NETPULSE_DEMO: ${NEXT_PUBLIC_NETPULSE_DEMO:-}
+    image: ${NETPULSE_WEB_IMAGE:-netpulse-web:local}
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      NETPULSE_API_INTERNAL_URL: ${NETPULSE_API_INTERNAL_URL:-http://server:8080}
+      NETPULSE_PUBLIC_URL: ${NETPULSE_PUBLIC_URL:?set NETPULSE_PUBLIC_URL in .env}
+      NETPULSE_ADMIN_URL: ${NETPULSE_ADMIN_URL:-}
+      NETPULSE_API_URL: ${NETPULSE_API_URL:-${NETPULSE_PUBLIC_URL}}
+      NETPULSE_BRAND_NAME: ${NETPULSE_BRAND_NAME:-NetPulse}
+      NETPULSE_DEFAULT_LOCALE: ${NETPULSE_DEFAULT_LOCALE:-en}
+    ports:
+      - "${NETPULSE_WEB_BIND:-127.0.0.1:3000}:3000"
+    read_only: true
+    tmpfs:
+      - /app/apps/web/.next/cache:uid=65532,gid=65532,mode=0755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  admin:
+    build:
+      context: ../..
+      dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_NETPULSE_DEMO: ${NEXT_PUBLIC_NETPULSE_DEMO:-}
+    image: ${NETPULSE_ADMIN_IMAGE:-netpulse-admin:local}
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      NETPULSE_API_INTERNAL_URL: ${NETPULSE_API_INTERNAL_URL:-http://server:8080}
+      NETPULSE_PUBLIC_URL: ${NETPULSE_PUBLIC_URL:?set NETPULSE_PUBLIC_URL in .env}
+      NETPULSE_ADMIN_URL: ${NETPULSE_ADMIN_URL:-}
+      NETPULSE_API_URL: ${NETPULSE_API_URL:-${NETPULSE_PUBLIC_URL}}
+      NETPULSE_BRAND_NAME: ${NETPULSE_BRAND_NAME:-NetPulse}
+      NETPULSE_DEFAULT_LOCALE: ${NETPULSE_DEFAULT_LOCALE:-en}
+    ports:
+      - "${NETPULSE_ADMIN_BIND:-127.0.0.1:3001}:3001"
+    read_only: true
+    tmpfs:
+      - /app/apps/admin/.next/cache:uid=65532,gid=65532,mode=0755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   pgdata:

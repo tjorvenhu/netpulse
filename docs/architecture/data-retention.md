@@ -60,7 +60,8 @@ Only `retention.audit_log_days` can be changed. The other values are constants i
 | `node_networks` (address history) | 90 days | cleanup job | personal data. Needed for Sybil analysis and abuse handling, not longer |
 | `node_locations` | 400 days, the newest row of each node is always kept | cleanup job | relocation history explains renames |
 | `node_name_history` | as long as the node row exists | by design | old names must stay resolvable in incidents and logs |
-| `node_trust_scores` | 90 days, level changes 400 days | trust engine, not the cleanup job | the current value is in `nodes`. History is for the operator's chart |
+| `node_trust_scores` | 90 days, level changes 400 days | trust engine: deletes in every run (`trust.history_days`, `trust.level_change_days`), not the cleanup job | the current value is in `nodes`. History is for the operator's chart |
+| `node_trust_state` | as long as the node row exists | by design | one row per node, overwritten in every run of the trust engine |
 | `node_claims` | 30 days after expiry or use | cleanup job | only a hash, but no purpose after that |
 | `sessions` | 30 days after expiry or revocation | cleanup job | holds address and user agent |
 | `user_tokens` | 7 days after expiry or use | cleanup job | |

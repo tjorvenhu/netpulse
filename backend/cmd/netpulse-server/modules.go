@@ -31,6 +31,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/registry"
 	"github.com/tjorvenhu/netpulse/backend/internal/routing"
 	"github.com/tjorvenhu/netpulse/backend/internal/scheduler"
+	"github.com/tjorvenhu/netpulse/backend/internal/trust"
 )
 
 // modules builds the parts of the server this process runs, by role. It is
@@ -42,7 +43,7 @@ import (
 // in api.go):
 //
 //	scheduler     registry, scheduler, coverage
-//	intelligence  stats, intelligence, incidents
+//	intelligence  stats, intelligence, incidents, trust
 //	routing       routing
 //	discovery     discovery
 //	notify        notifications
@@ -160,11 +161,19 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "incidents"),
 			Now: a.clock.Now, Events: a.bus, Instance: instance, Diagnostics: incidentDiagnostics{sched},
 		})
+		// Trust scores and levels of the nodes (docs/trust.md), every
+		// trust.interval_sec, single-flight like the detectors.
+		tr := trust.New(trust.Deps{
+			Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "trust"),
+			Now: a.clock.Now, Events: a.bus, Instance: instance,
+		})
 		a.intelligence, a.incidents = det, eng
 		a.health.Register("intelligence", loopHealth(a.clock.Now, det.Status, func() time.Duration { return det.Config().Interval }, a.storedLoop("intelligence.detector")))
 		a.health.Register("incidents", loopHealth(a.clock.Now, eng.Status, func() time.Duration { return eng.Config().Interval }, a.storedLoop("incidents")))
-		a.metrics.MustRegister(loopCollector{det.Status, det.BaselineStatus, eng.Status})
-		mods = append(mods, module{name: "intelligence", run: det.Run}, module{name: "incidents", run: eng.Run})
+		a.health.Register("trust", trustHealth(a.clock.Now, tr, a.storedLoop(trust.LoopName)))
+		a.metrics.MustRegister(loopCollector{det.Status, det.BaselineStatus, eng.Status, tr.Status})
+		mods = append(mods, module{name: "intelligence", run: det.Run}, module{name: "incidents", run: eng.Run},
+			module{name: "trust", run: tr.Run})
 	}
 
 	var (
@@ -404,6 +413,25 @@ func loopHealth(now func() time.Time, status func() loop.Status, interval func()
 // storedLoop reads the state of a loop from intelligence_loop_state.
 func (a *app) storedLoop(name string) func(context.Context) (loop.Stored, bool, error) {
 	return func(ctx context.Context) (loop.Stored, bool, error) { return loop.ReadState(ctx, a.pool, name) }
+}
+
+// trustHealth reports the trust engine. A held-back mass quarantine waits
+// for an operator, so it degrades the component until a run passes without.
+// Like the loop itself, it reads the run of whichever process holds the lock.
+func trustHealth(now func() time.Time, tr *trust.Engine, stored func(context.Context) (loop.Stored, bool, error)) health.Check {
+	base := loopHealth(now, tr.Status, func() time.Duration { return tr.Config().Interval }, stored)
+	return func(ctx context.Context) health.Status {
+		st := base(ctx)
+		details := tr.Status().Details
+		if s, found, err := stored(ctx); err == nil && found {
+			details = s.Details
+		}
+		if stop, _ := details["mass_quarantine_stop"].(bool); stop && st.State == health.StateOK {
+			st.State = health.StateDegraded
+			st.Detail = "automatic quarantines held back by the mass demotion stop, an operator should check the reference targets"
+		}
+		return st
+	}
 }
 
 var (

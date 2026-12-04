@@ -27,7 +27,8 @@ import type {
   TargetStats,
   TimeseriesResponse,
 } from '../types';
-import type { CloudProviderStats, LatencyMatrix, PlatformStatus } from '../types-additions';
+import type { CloudProviderStats, PlatformStatus } from '../types-additions';
+import type { LatencyMatrix, MatrixCell, RegistryEntity, Replay } from '../types-public';
 import { coverageLevel, derive, probeCells } from './aggregates';
 import { AGENT_VERSIONS } from './catalog';
 import { CONTINENT_NAMES, CONTINENTS, countryByCode, countryName, distanceKm } from './geo';
@@ -41,6 +42,7 @@ import {
   currentAvailability,
   parseRange,
   readFilters,
+  RANGES,
   routingStats as buildRoutingStats,
   TIMESERIES_METRICS,
   type Metric,
@@ -321,7 +323,7 @@ export function globe(ctx: Ctx): Reply<GlobeData> {
   return { data: globeData(ctx.world, ctx.now, openIncidents(ctx.world), layers), meta: aggregateMeta(ctx) };
 }
 
-export function replay(ctx: Ctx): Reply<GlobeData & { stats: Overview['stats'] }> {
+export function replay(ctx: Ctx): Reply<Replay> {
   const at = ctx.query.time('at');
   if (at === null) throw invalid('at', 'A timestamp is required.');
   if (at > ctx.now) throw invalid('at', 'The timestamp is in the future.');
@@ -331,8 +333,15 @@ export function replay(ctx: Ctx): Reply<GlobeData & { stats: Overview['stats'] }
       incident.summary.status !== 'false_positive' && incident.startMs <= at && (incident.endMs ?? Number.POSITIVE_INFINITY) > at,
   );
   const lag = Math.round((ctx.now - at) / 1000);
+  // The fleet snapshot of the server is written every five minutes.
+  const snapshot = Math.floor(at / 300_000) * 300_000;
   return {
-    data: { ...globeData(ctx.world, at, active, null), stats: overviewStats(ctx.world, at) },
+    data: {
+      at: iso(at),
+      snapshot_at: iso(snapshot),
+      globe: globeData(ctx.world, at, active, null),
+      stats: overviewStats(ctx.world, at),
+    },
     meta: {
       freshness: { newest_data_at: iso(at), lag_sec: lag, state: lag > 300 ? 'stale' : 'live' },
       coverage: derive(ctx.world).coverage,
@@ -487,7 +496,43 @@ const DNS_CATEGORIES: TargetCategory[] = ['dns_resolver', 'dns_root', 'dns_tld',
 
 export const dnsList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, DNS_CATEGORIES);
 export const serviceList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, ['service', 'cdn', 'ntp']);
-export const ixpList = (ctx: Ctx): Reply<TargetStats[]> => targetList(ctx, ['ixp']);
+/** IXPs as registry entities with the statistics of their targets, as GET /ixps returns them. */
+function registryEntity(target: DemoTarget): RegistryEntity {
+  const { admin } = target;
+  const geo = countryByCode(admin.country ?? '');
+  return {
+    id: admin.entity?.id ?? admin.id,
+    kind: 'ixp',
+    slug: admin.slug,
+    name: admin.name,
+    provider: admin.provider?.name ?? null,
+    asn: admin.asn,
+    country: admin.country,
+    continent: geo?.continent ?? null,
+    city: admin.city,
+    lat: admin.latitude,
+    lon: admin.longitude,
+    website: '',
+    state: target.state,
+    source: admin.source,
+    observations: [targetStats(target)],
+  };
+}
+
+export function ixpList(ctx: Ctx): Reply<RegistryEntity[]> {
+  const targets = publicTargets(ctx.world).filter((target) => target.admin.category === 'ixp');
+  return {
+    ...listReply(targets.map(registryEntity), ctx.query, { search: (item) => [item.name, item.slug, item.city] }),
+    meta: targetCoverage(ctx, targets),
+  };
+}
+
+export function ixpDetail(ctx: Ctx): Reply<RegistryEntity> {
+  const target = ctx.world.targetBySlug.get(param(ctx, 'slug'));
+  const visible = target && target.admin.status === 'approved' && target.admin.enabled && target.admin.category === 'ixp';
+  if (!target || !visible) throw notFound('There is no Internet exchange point with this name.');
+  return { data: registryEntity(target), meta: targetCoverage(ctx, [target]) };
+}
 
 export function cloudList(ctx: Ctx): Reply<CloudProviderStats[]> {
   const targets = publicTargets(ctx.world).filter((target) => target.admin.category === 'cloud');
@@ -572,7 +617,6 @@ function targetReply(ctx: Ctx, categories: TargetCategory[] | null): Reply<Targe
 }
 
 export const dnsDetail = (ctx: Ctx): Reply<TargetDetail> => targetReply(ctx, DNS_CATEGORIES);
-export const ixpDetail = (ctx: Ctx): Reply<TargetDetail> => targetReply(ctx, ['ixp']);
 export const publicTarget = (ctx: Ctx): Reply<TargetDetail> => targetReply(ctx, null);
 
 // ---------------------------------------------------------------------------
@@ -855,8 +899,15 @@ export const ROUTING_LIST: ListSpec<RoutingEventSummary> = {
 };
 
 export function routingEventList(ctx: Ctx): Reply<RoutingEventSummary[]> {
+  const range = ctx.query.text('range');
+  const from = ctx.query.time('from') ?? (range === null ? null : ctx.now - RANGES[parseRange(ctx.query)].ms);
+  const to = ctx.query.time('to');
+  const events = routingEvents(ctx.world, ctx.now, 60).filter((event) => {
+    const at = Date.parse(event.at);
+    return (from === null || at >= from) && (to === null || at <= to);
+  });
   return {
-    ...listReply(routingEvents(ctx.world, ctx.now, 60), ctx.query, ROUTING_LIST),
+    ...listReply(events, ctx.query, ROUTING_LIST),
     meta: { freshness: freshness(ctx) },
   };
 }
@@ -872,21 +923,59 @@ const MATRIX_BASE: number[][] = [
   [ 284, 172, 314, 124, 352,  38],
 ];
 
+/**
+ * Latency from the nodes of one continent to the targets located in another. Like the server it
+ * lists only pairs with measurements, and a pair with too few nodes or networks has a state but
+ * no numbers.
+ */
 export function latencyMatrix(ctx: Ctx): Reply<LatencyMatrix> {
   const { world } = ctx;
+  const range = parseRange(ctx.query);
   const hour = Math.floor(ctx.now / 3_600_000);
-  const cells = MATRIX_BASE.map((row, from) =>
-    row.map((base, to) => {
-      // Too few node pairs between these regions to state a median.
-      if ((from === 4 && to === 5) || (from === 5 && to === 4) || (from === 2 && to === 4)) return null;
-      return round(base * (0.95 + noise(world.seed, `matrix:${from}:${to}`, hour) * 0.1), 1);
-    }),
-  );
+  const derived = derive(world);
+  const perContinent = new Map<string, { nodes: number; asns: number }>();
+  for (const country of derived.countries) {
+    const entry = perContinent.get(country.continent) ?? { nodes: 0, asns: 0 };
+    entry.nodes += country.nodes_online;
+    entry.asns += country.asns;
+    perContinent.set(country.continent, entry);
+  }
+  const ipv6 = ctx.query.text('ip_version') === '6';
+  const cells: MatrixCell[] = [];
+  MATRIX_BASE.forEach((row, fromIndex) => {
+    row.forEach((base, toIndex) => {
+      const from = CONTINENTS[fromIndex];
+      const to = CONTINENTS[toIndex];
+      if (!from || !to) return;
+      // No target of the registry sits in this region pair.
+      if (from === 'AF' && to === 'OC') return;
+      const source = perContinent.get(from) ?? { nodes: 0, asns: 0 };
+      const share = 0.35 + noise(world.seed, `matrix-share:${from}:${to}`, 0) * 0.5;
+      const nodes = Math.round(source.nodes * share * (ipv6 ? 0.38 : 1));
+      const asns = Math.min(source.asns, Math.max(nodes > 0 ? 1 : 0, Math.round(nodes / 3)));
+      const level = coverageLevel(nodes, asns);
+      const measured = level !== 'insufficient';
+      const median = round(base * (ipv6 ? 1.05 : 1) * (0.95 + noise(world.seed, `matrix:${fromIndex}:${toIndex}`, hour) * 0.1), 1);
+      const success = round(0.985 + noise(world.seed, `matrix-ok:${from}:${to}`, hour) * 0.014, 4);
+      cells.push({
+        from,
+        to,
+        state: !measured ? 'insufficient_data' : success < 0.99 ? 'degraded' : 'operational',
+        median_latency_ms: measured ? median : null,
+        p95_latency_ms: measured ? round(median * 1.9, 1) : null,
+        success_rate: measured ? success : null,
+        nodes,
+        asns,
+        measurements: nodes * Math.round(RANGES[range].ms / 60_000),
+      });
+    });
+  });
   return {
     data: {
-      regions: CONTINENTS.map((code) => ({ code, name: CONTINENT_NAMES[code] })),
+      range,
+      resolution: RANGES[range].resolution,
+      regions: [...CONTINENTS].sort().map((code) => ({ code, name: CONTINENT_NAMES[code] })),
       cells,
-      resolution: '1h',
     },
     meta: aggregateMeta(ctx),
   };

@@ -224,8 +224,14 @@ func (a *API) applyHeartbeat(ctx context.Context, n *authNode, req *protocol.Hea
 	return resp, row, nil
 }
 
-func (a *API) handleControllerKeys(w http.ResponseWriter, _ *http.Request, _ *authNode, _ []byte) {
-	a.writeJSON(w, http.StatusOK, map[string]any{"controller_keys": a.keys.Public(), "server_time": a.clock.Now()})
+func (a *API) handleControllerKeys(w http.ResponseWriter, r *http.Request, n *authNode, _ []byte) {
+	now := a.clock.Now()
+	signed, err := a.keys.SignKeyList(n.ID.String(), now)
+	if err != nil {
+		a.internalError(w, r, "sign key list", err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, protocol.ControllerKeysResponse{ControllerKeys: a.keys.Public(), ServerTime: now, Signed: signed})
 }
 
 // handleRelease answers until the release system exists: there is never an

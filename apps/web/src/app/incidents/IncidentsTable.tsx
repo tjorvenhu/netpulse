@@ -16,6 +16,7 @@ import {
   FilterBar,
   Link,
   NoData,
+  SegmentedControl,
   SeverityTag,
   TimeAgo,
   Value,
@@ -57,20 +58,37 @@ const CATEGORIES: IncidentCategory[] = [
 type Filters = Record<string, string[]>;
 const NO_FILTERS: Filters = {};
 
+const PERIODS = ['all', '24h', '7d', '30d'] as const;
+type Period = (typeof PERIODS)[number];
+const PERIOD_MS: Record<Exclude<Period, 'all'>, number> = { '24h': 86_400_000, '7d': 604_800_000, '30d': 2_592_000_000 };
+
+/** Start of the period, rounded to the minute so the query key stays stable while it loads. */
+function periodStart(period: Period): string | undefined {
+  if (period === 'all') return undefined;
+  return new Date(Math.floor((Date.now() - PERIOD_MS[period]) / 60_000) * 60_000).toISOString();
+}
+
 export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[]> | undefined }) {
   const t = useT();
   const fmt = useFormatters();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [period, setPeriod] = useState<Period>('all');
+  const [from, setFrom] = useState<string | undefined>(undefined);
+  const changePeriod = (next: Period) => {
+    setPeriod(next);
+    setFrom(periodStart(next));
+  };
 
   const params = useMemo(
     () => ({
       status: (filters.status ?? []) as IncidentStatus[],
       severity: (filters.severity ?? []) as Severity[],
       category: (filters.category ?? []) as IncidentCategory[],
+      from,
     }),
-    [filters],
+    [filters, from],
   );
-  const filtered = params.status.length + params.severity.length + params.category.length > 0;
+  const filtered = params.status.length + params.severity.length + params.category.length > 0 || from !== undefined;
 
   const { table } = useListTable(
     'public/incidents',
@@ -178,7 +196,17 @@ export function IncidentsTable({ initial }: { initial: Envelope<IncidentSummary[
       columns={columns}
       getRowId={(row) => row.id}
       storageKey="web.incidents"
-      toolbar={<FilterBar filters={filterDefinitions} value={filters} onChange={setFilters} />}
+      toolbar={
+        <FilterBar filters={filterDefinitions} value={filters} onChange={setFilters}>
+          <SegmentedControl<Period>
+            aria-label={t('incidents.period')}
+            size="sm"
+            value={period}
+            onChange={changePeriod}
+            options={PERIODS.map((id) => ({ id, label: t(`incidents.periods.${id}`) }))}
+          />
+        </FilterBar>
+      }
       emptyTitle={t('incidents.emptyTitle')}
       emptyDescription={filtered ? t('incidents.emptyFiltered') : t('incidents.emptyText')}
     />

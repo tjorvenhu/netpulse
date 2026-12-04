@@ -122,7 +122,7 @@ control characters.
 | Country, region, city, coordinates with accuracy radius, time zone | GeoIP lookup of the address | `nodes`, history in `node_locations` |
 | Autonomous system, provider name, network type (data center, residential, mobile, enterprise, education) | GeoIP and registry data | `nodes`, `node_networks` |
 | Node name such as `DE-FRA-RES-014` | country, location code, network type, running number | `nodes.name`, `node_name_history` |
-| Trust score and level | the node's results compared with others, uptime, clock (`trust.md`) | `nodes`, `node_trust_scores` |
+| Trust score and level | the node's results compared with others, uptime, clock (`trust.md`) | `nodes`, `node_trust_scores`, `node_trust_state` |
 | Lifecycle events | status changes, address changes, renames, actions by operators | `node_events` |
 | Hourly statistics per node | results | ClickHouse `agg_node_1h` |
 
@@ -311,7 +311,7 @@ or by an operator for an unclaimed node whose operator proved control.
 3. The personal fields of the `nodes` row are cleared: both addresses, both prefixes,
    coordinates, city, region, display name, tags, last metrics, capabilities, local limits.
 4. The history rows are deleted: `node_networks`, `node_locations`, `node_trust_scores`,
-   `node_claims`, `node_contributions`. `node_events` rows are deleted except the final
+   `node_trust_state`, `node_claims`, `node_contributions`. `node_events` rows are deleted except the final
    "retired" entry.
 5. The row itself stays with its ID, former name, country, ASN and network type. Past incidents
    and assignments refer to it, and old measurements need country and network to be readable.

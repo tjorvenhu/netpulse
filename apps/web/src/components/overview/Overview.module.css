@@ -124,6 +124,61 @@
   margin-top: var(--np-space-3);
 }
 
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-1);
+  font-size: var(--np-text-xs);
+  color: var(--np-text-2);
+}
+
+.live[data-state="open"] {
+  color: var(--np-text);
+}
+
+.globeError {
+  position: absolute;
+  left: var(--np-space-4);
+  right: var(--np-space-4);
+  bottom: var(--np-space-12);
+  z-index: 3;
+  background: var(--np-surface);
+}
+
+/* Countries to watch: name and state on the first line, count and highlight on the second. */
+
+.watch {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.watchItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--np-space-1) var(--np-space-3);
+  padding: var(--np-space-2) 0;
+  border-bottom: 1px solid var(--np-line-faint);
+  font-size: var(--np-text-sm);
+}
+
+.watchItem:last-child {
+  border-bottom: 0;
+}
+
+.watchName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watchMeta {
+  color: var(--np-text-3);
+}
+
 /* Below the field: availability and resolvers as two panels. */
 
 .below {

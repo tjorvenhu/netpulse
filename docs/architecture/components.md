@@ -27,8 +27,8 @@ code is authoritative for the final names.
 |---|---|---|
 | `api` | agent API, public API, admin API, SSE | yes, behind a load balancer |
 | `ingest` | consumer of `NP_RESULTS`, enrichment, ClickHouse writer | yes, the consumer is a work queue |
-| `scheduler` | assignment planning, plan version bumps, job leases | one active instance (see `scalability.md`) |
-| `intelligence` | baselines, anomaly detection, incident correlation, trust scoring, coverage | one active instance |
+| `scheduler` | assignment planning, plan version bumps, job leases, coverage | one active instance (see `scalability.md`) |
+| `intelligence` | baselines, anomaly detection, incident correlation, trust scoring | one active instance |
 | `routing` | RIS Live client, routing event detection | one active instance |
 | `discovery` | source connectors, target validation, status page polling | one active instance |
 | `notify` | notification rules and delivery | one active instance |
@@ -185,16 +185,19 @@ size. Then it publishes to JetStream and acknowledges the batch. The worker enri
 
 | | |
 |---|---|
-| Code | `backend/internal/intelligence` |
+| Code | `backend/internal/intelligence` (baselines and detectors), `backend/internal/trust` (trust engine) |
 | Role | `intelligence` |
-| Owns (PostgreSQL) | `anomalies`, `node_trust_scores`, the columns `nodes.trust_level`, `nodes.trust_score`, `nodes.health` |
-| Owns (ClickHouse) | `coverage_snapshots` |
-| Reads | the rollups, `node_metrics`, `agg_node_1h`, `routing_notable`, `external_status_events` |
-| NATS | publishes `np.events.anomaly` |
+| Owns (PostgreSQL) | detectors: `anomalies`, `intelligence_baselines`, `intelligence_loop_state`. Trust engine: `node_trust_scores`, `node_trust_state`, the columns `nodes.trust_level`, `nodes.trust_score`, and the value `suspicious` of `nodes.health` |
+| Reads (detectors) | ClickHouse `agg_1m`, `agg_perspective_1m`, `agg_global_1m`, `traceroutes`, `routing_notable`, and `agg_1h`, `agg_5m` for the baselines. PostgreSQL `external_status_events`, `nodes`, `targets`, `providers`, `autonomous_systems`, `routing_watchlist`, `incidents`, `anomalies`, `system_settings` (`intelligence.*`) |
+| Reads (trust engine) | ClickHouse `measurements` (raw rows, 7 days), `node_metrics`. PostgreSQL `nodes`, `node_networks`, `targets`, `measurement_assignments` (bucket `global_reference`), `agent_releases`, `audit_logs` (operator decisions), `incidents` (open `measurement_infrastructure`), `system_settings` (`trust.*`) |
+| Writes elsewhere | trust engine: `nodes.status = 'quarantined'` and `nodes.plan_version` on a level change, `node_events`, `audit_logs` |
+| NATS | publishes `np.events.anomaly`; the trust engine publishes level changes on `np.events.node.status` |
 
-It computes baselines per series, detects deviations with robust statistics, computes the trust
-score of every node (`../trust.md`) and the coverage of the network (`../coverage-score.md`).
-Details: `intelligence.md`.
+The detectors compute baselines per series and detect deviations with robust statistics
+(`intelligence.md`). The trust engine scores every node and changes trust levels
+(`../trust.md`); it runs as its own loop in the same role, single-flight through an advisory
+lock like the detectors. The coverage of the network (`../coverage-score.md`) is computed by
+`backend/internal/coverage` in the `scheduler` role, which owns ClickHouse `coverage_snapshots`.
 
 ### 8. Incident Correlation Engine
 
@@ -339,7 +342,7 @@ writing.
 | Stream | Subjects | Kind | Retention | Publisher | Consumer |
 |---|---|---|---|---|---|
 | `NP_RESULTS` | `np.results.<node_id>` | work queue, one message per result, message ID is the result ID | 72 h, size limit, new messages are refused when full | agent API | durable consumer `ingest` |
-| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results) | fan-out | 24 h | controller, intelligence, routing, ingest | SSE in the `api` role (live subscription), `notify` and others (durable consumers) |
+| `NP_EVENTS` | `np.events.node.<kind>`, `np.events.incident.<kind>`, `np.events.anomaly`, `np.events.routing`, `np.events.measurement` (sampled live results) | fan-out | 24 h | controller, intelligence, routing, ingest | `notify` and others (durable consumers). The SSE streams of the `api` role do not subscribe yet: they poll PostgreSQL and ClickHouse every few seconds while a client is connected (`backend/internal/sse`, `AddPoller`), which also works when the roles run in separate processes. `sse.Broker.Attach` takes a bus source when one is added |
 | `NP_DLQ` | `np.dlq.results` | dead letters of the ingest worker | 14 days | ingest | operators |
 
 `NP_RESULTS` refuses new messages when it is full. The agent API then answers `unavailable` or
