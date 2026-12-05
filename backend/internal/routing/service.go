@@ -48,6 +48,11 @@ type Deps struct {
 	// FetchPolicy guards the downloads of RouteViews archive files. The
 	// zero value allows https to public addresses only; tests relax it.
 	FetchPolicy safedial.Policy
+	// RouteViewsCollectors is asked before every poll of the RouteViews
+	// archive and replaces Options.RouteViewsCollectors (the operations
+	// center can set the list). Optional: without it the list of the
+	// options applies for the life of the process.
+	RouteViewsCollectors CollectorSource
 }
 
 type controlFunc func(g *engine, now time.Time) []Notable
@@ -85,7 +90,7 @@ type Service struct {
 	client *risClient  // nil if RIS Live is switched off
 	stat   *ripestat   // nil if RIPEstat is switched off
 	vrps   *vrpSource  // nil if RPKI is switched off
-	rv     *routeViews // nil if no RouteViews collector is configured
+	rv     *routeViews // nil if no RouteViews collector is configured and none can be set at run time
 	orgs   *orgCache
 
 	watch     atomic.Pointer[watchSet]
@@ -203,12 +208,13 @@ func New(deps Deps) (*Service, error) {
 			backoffMin: opt.RISBackoffMin, backoffMax: opt.RISBackoffMax, backoffReset: opt.RISBackoffReset,
 		}, log, risCallbacks{onMessage: s.onMessage, onConnect: s.onConnect})
 	}
-	if !isOff(opt.RouteViewsURL) && len(opt.RouteViewsCollectors) > 0 {
+	if !isOff(opt.RouteViewsURL) && (len(opt.RouteViewsCollectors) > 0 || deps.RouteViewsCollectors != nil) {
 		var positions routeViewsPositions
 		if deps.Postgres != nil {
 			positions = pgRouteViewsPositions{pool: deps.Postgres}
 		}
 		s.rv = newRouteViews(opt, deps.FetchPolicy, positions, userAgent, log, clock)
+		s.rv.source = deps.RouteViewsCollectors
 	}
 	if !isOff(opt.RIPEstatURL) {
 		s.stat = newRIPEstat(opt.RIPEstatURL, opt.RISClient, userAgent, httpClient)

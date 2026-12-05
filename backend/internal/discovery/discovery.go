@@ -64,8 +64,10 @@ type SourceInfo struct {
 	Implemented bool
 	// MinRequestInterval is the pause between two requests to this source.
 	MinRequestInterval time.Duration
-	// SecretEnv names the environment variables the connector reads. Secrets
-	// never go to the database.
+	// SecretEnv names the environment variables the connector reads. The
+	// server resolves them through sourcecreds: a value stored (encrypted) in
+	// the operations center wins, the variable is the fallback. Secrets are
+	// never written to external_sources or to a run.
 	SecretEnv []string
 	// RequiresSecret is true when the connector cannot run without them.
 	RequiresSecret bool
@@ -130,7 +132,8 @@ type SyncContext struct {
 	Store    *Store
 	// Config is external_sources.config: non-secret settings.
 	Config json.RawMessage
-	// Secret reads an environment variable.
+	// Secret reads a secret by its environment variable name, at the moment
+	// it is needed (Options.Getenv; in the server the stored value first).
 	Secret func(name string) string
 	State  *State
 	Log    *slog.Logger

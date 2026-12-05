@@ -99,8 +99,11 @@ func (f routeViewsFile) url(base string) string {
 // routeViews polls the archive and hands the events of each new UPDATES file
 // to the processor. It never drops: when the processor is busy it waits.
 type routeViews struct {
-	base       string
+	base string
+	// collectors is guarded by mu: the poll goroutine replaces it when
+	// source answers with another list, status reads it.
 	collectors []string
+	source     CollectorSource // nil: collectors stays as configured at start
 	scope      string
 	interval   time.Duration
 	settle     time.Duration
@@ -184,7 +187,7 @@ func (rv *routeViews) run(ctx context.Context, ingest func(context.Context, *MRT
 // reports whether a collector has more files waiting.
 func (rv *routeViews) poll(ctx context.Context, ingest func(context.Context, *MRTRecord) error) (more bool) {
 	failed := false
-	for _, c := range rv.collectors {
+	for _, c := range rv.currentCollectors(ctx) {
 		if ctx.Err() != nil {
 			return false
 		}
@@ -549,12 +552,13 @@ func (c *capReader) Read(p []byte) (int, error) {
 
 func (rv *routeViews) status(now time.Time) RouteViewsStatus {
 	st := RouteViewsStatus{
-		Collectors: append([]string(nil), rv.collectors...), Scope: rv.scope,
+		Scope: rv.scope,
 		Files: rv.files.Load(), FilesFailed: rv.filesFailed.Load(), FilesSkipped: rv.filesSkipped.Load(),
 		Bytes: rv.bytes.Load(), Records: rv.records.Load(), Events: rv.events.Load(), EventsDiscarded: rv.discarded.Load(),
 		PeerStates: rv.peerStates.Load(), Malformed: rv.malformed.Load(), Unsupported: rv.unsupported.Load(),
 	}
 	rv.mu.Lock()
+	st.Collectors = append([]string(nil), rv.collectors...)
 	st.LastPollAt, st.LastFile, st.LastFileAt, st.LastFileTime = rv.lastPoll, rv.lastFile, rv.lastFileAt, rv.lastFileTime
 	st.LastError, st.LastErrorAt = rv.lastError, rv.lastErrorAt
 	pollErr := rv.lastPollErr
@@ -563,6 +567,9 @@ func (rv *routeViews) status(now time.Time) RouteViewsStatus {
 	// is more than a slow archive.
 	stale := 2*rv.interval + time.Hour
 	switch {
+	case len(st.Collectors) == 0:
+		// Configured at run time (CollectorSource) and switched off there.
+		st.State = "disabled"
 	case st.LastPollAt.IsZero():
 		st.State = "waiting"
 	case st.LastFileAt.IsZero() && pollErr, !st.LastFileAt.IsZero() && now.Sub(st.LastFileAt) > stale:
