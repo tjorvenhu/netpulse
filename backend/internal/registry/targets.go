@@ -410,6 +410,8 @@ func toInt32s(v []int) []int32 {
 //
 //   - OriginCatalog: approved at once. The input must carry a documented
 //     approval basis, a note and a source URL.
+//   - OriginAnchor: approved at once, the target of a platform anchor node
+//     (SyncAnchors).
 //   - OriginAdmin, OriginDiscovery: pending_review.
 //   - OriginCommunity: pending_review with the basis community_submitted. A
 //     reviewer has to replace the basis when approving.
@@ -435,7 +437,7 @@ func (s *Service) createTarget(ctx context.Context, tx pgx.Tx, in TargetInput, o
 	NormalizeTarget(&in)
 	status := StatusPendingReview
 	switch origin {
-	case OriginCatalog:
+	case OriginCatalog, OriginAnchor:
 		status = StatusApproved
 	case OriginCommunity:
 		in.ApprovalBasis = "community_submitted"
@@ -482,8 +484,11 @@ VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6::uuid, $7, $8, $9, $10, $11, $12, $13
 	changes := diffInputs(nil, &in)
 	changes["status"] = change{To: status}
 	action, note := ActionSubmitted, "Submitted ("+origin+")."
-	if status == StatusApproved {
+	switch origin {
+	case OriginCatalog:
 		action, note = ActionApproved, "Built-in catalog entry. Basis: "+in.ApprovalBasis+". "+in.ApprovalNote
+	case OriginAnchor:
+		action, note = ActionApproved, "Platform anchor. Basis: "+in.ApprovalBasis+". "+in.ApprovalNote
 	}
 	if err := addReview(ctx, tx, now, id, actor, action, note, changes); err != nil {
 		return Target{}, err

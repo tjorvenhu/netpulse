@@ -131,6 +131,30 @@ An entry can have an expiry. Expired entries stop blocking and are removed by `P
 
 A suffix needs at least two labels. A whole top-level domain is refused as a probable typo.
 
+## Anchor targets
+
+A node with `ownership = 'platform'` and `role = 'anchor'` becomes a target by itself. The
+Prepare step of every scheduler run calls `registry.SyncAnchors` (`backend/internal/registry/anchors.go`):
+
+- One target per anchor and address family the node has (`nodes.ipv4`, `nodes.ipv6`): category
+  `anchor`, `is_anchor`, `anchor_node_id`, protocol `ping`, slug `anchor-<public id>-v4` or `-v6`,
+  `source_ref` `anchor-node:<node id>:v4`. Created approved (origin `anchor`) with the basis
+  `own_infrastructure`.
+- The host, network and location follow the node. A change of the host keeps the approval: the
+  endpoint is the same platform machine.
+- The target is measured while the node is `online`, `degraded` or `updating`. Otherwise, when the
+  node stops being a platform anchor or loses the address, `enabled` is switched off and the
+  assignments end; the status stays `approved`, so the target resumes without a new review.
+- A target that cannot be created or moved (blocklisted address, another target with the same
+  host) is skipped and logged. One that cannot follow a new address is paused, never left on the
+  old one.
+- Rows are recognised by `source_ref` only. An anchor target an operator created by hand is never
+  touched, and a status an operator set (disabled, rejected, pending review) stands.
+
+Anchor targets are measured by the plan `anchors-ping` in the bucket `node_to_node`. A node takes
+part only when its operator sets `NETPULSE_ALLOW_NODE_TO_NODE=1`; without that the anchors have
+targets but no observers.
+
 ## Throughput endpoints
 
 Throughput tests move megabytes, so their far end is never a third party. A throughput endpoint is
