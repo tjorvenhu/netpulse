@@ -15,6 +15,7 @@ import {
   CodeBlock,
   Combobox,
   CountryLabel,
+  countryItems,
   DefinitionList,
   Dialog,
   EmptyState,
@@ -37,7 +38,6 @@ import { TimeSeriesChart } from '@netpulse/ui/charts';
 import { useT } from '@/i18n/client';
 
 import styles from './account.module.css';
-import { countryItems } from './countries';
 import { ErasureStatus } from './ErasureStatus';
 import { erasureOpen, erasureProgress, latestErasure } from './deletion';
 import { TrustExplanation, TrustLevelText } from './TrustLevel';
