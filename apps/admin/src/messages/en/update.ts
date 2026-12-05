@@ -108,6 +108,8 @@ export const update = {
     health: 'The new version did not become healthy.',
     interrupted: 'The host updater stopped reporting during the update.',
     busy: 'Another update was running.',
+    internal: 'The host updater stopped with an error.',
+    verify: 'The release check failed. The installed server image may be too old for the host updater.',
     unknown: 'The host updater gave no reason.',
   },
 

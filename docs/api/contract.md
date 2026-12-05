@@ -347,7 +347,7 @@ administrator asks for it (`../operations/deployment.md`, "Updates";
   `verifying`, `backup`, `pulling`, `restarting`, `health_check`, `done`, `failed`. `reason`
   (failed only) is a stable code: `invalid_request`, `not_published`, `prerelease`,
   `downgrade`, `installed_unknown`, `no_key`, `signature`, `network`, `fetch`,
-  `commit_mismatch`, `backup`, `configure`, `pull`, `health`, `interrupted` (no status change for
+  `commit_mismatch`, `verify`, `backup`, `configure`, `pull`, `health`, `interrupted` (no status change for
   3 hours), `internal`. `message` is English. `rolled_back`, `backup` (name of the backup taken
   before), `log_tail` (failed only, at most 60 lines, secrets removed).
 - `AdminAlertCode` gains `update_available` (`info`, params `version`, `installed`) and

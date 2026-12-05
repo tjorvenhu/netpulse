@@ -110,6 +110,8 @@ export const update: typeof en = {
     health: 'Die neue Version wurde nicht gesund.',
     interrupted: 'Der Host-Updater hat sich während der Aktualisierung nicht mehr gemeldet.',
     busy: 'Eine andere Aktualisierung lief.',
+    internal: 'Der Host-Updater brach mit einem Fehler ab.',
+    verify: 'Die Prüfung des Releases schlug fehl. Das installierte Server-Image ist vielleicht zu alt für den Host-Updater.',
     unknown: 'Der Host-Updater hat keinen Grund genannt.',
   },
 
