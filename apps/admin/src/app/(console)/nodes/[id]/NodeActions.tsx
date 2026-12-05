@@ -10,9 +10,12 @@ import { Button, Combobox, Input, Menu, Select, useToast, type MenuEntry, type S
 import { useEraseMeasurements } from '@/components/accounts/useEraseMeasurements';
 import { ActionDialog } from '@/components/ops/ActionDialog';
 import { FormCheck, FormDialog, type FieldErrors } from '@/components/ops/FormDialog';
-import { numberOrNull, splitList } from '@/components/ops/form';
+import { splitList } from '@/components/ops/form';
 import styles from '@/components/ops/ops.module.css';
 import { useT } from '@/i18n/client';
+
+import { initialLocation, locationAction, type LocationValue } from './location';
+import { LocationFields } from './LocationFields';
 
 type ConfirmKind =
   | 'pause'
@@ -108,10 +111,7 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
 
   const [displayName, setDisplayName] = useState('');
   const [tags, setTags] = useState('');
-  const [country, setCountry] = useState('');
-  const [city, setCity] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
+  const [location, setLocation] = useState<LocationValue>(() => initialLocation(node));
   const [type, setType] = useState<MeasurementType>('ping');
   const [targetId, setTargetId] = useState<string | null>(null);
 
@@ -125,12 +125,7 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
     setErrors({});
     if (kind === 'rename') setDisplayName(node.display_name);
     if (kind === 'setTags') setTags(node.tags.join(', '));
-    if (kind === 'setLocation') {
-      setCountry(node.country ?? '');
-      setCity(node.city);
-      setLatitude(node.latitude === null ? '' : String(node.latitude));
-      setLongitude(node.longitude === null ? '' : String(node.longitude));
-    }
+    if (kind === 'setLocation') setLocation(initialLocation(node));
     if (kind === 'diagnostic') {
       setType('ping');
       setTargetId(null);
@@ -160,15 +155,13 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
         body = { action: 'set_tags', tags: splitList(tags) };
         break;
       case 'setLocation': {
-        const lat = numberOrNull(latitude);
-        const lon = numberOrNull(longitude);
-        const code = country.trim().toUpperCase();
-        const check: FieldErrors = {};
-        if (!/^[A-Z]{2}$/.test(code)) check.country = t('opsNodes.actions.invalidCountry');
-        if (lat === null) check.latitude = t('opsNodes.actions.invalidNumber');
-        if (lon === null) check.longitude = t('opsNodes.actions.invalidNumber');
-        if (Object.keys(check).length > 0 || lat === null || lon === null) throw new FormCheck(check);
-        body = { action: 'set_location', country: code, city: city.trim(), latitude: lat, longitude: lon };
+        const check = locationAction(location, {
+          countryRequired: t('opsNodes.actions.countryRequired'),
+          cityRequired: t('opsNodes.actions.cityRequired'),
+          invalidNumber: t('opsNodes.actions.invalidNumber'),
+        });
+        if (!check.ok) throw new FormCheck(check.errors);
+        body = check.action;
         break;
       }
       case 'diagnostic':
@@ -336,37 +329,7 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
           />
         ) : null}
         {form === 'setLocation' ? (
-          <div className={styles.grid}>
-            <Input
-              label={t('opsNodes.actions.country')}
-              description={t('opsNodes.actions.countryHint')}
-              value={country}
-              onChange={setCountry}
-              maxLength={2}
-              mono
-              isRequired
-              errorMessage={errors.country}
-            />
-            <Input label={t('opsNodes.actions.city')} value={city} onChange={setCity} maxLength={100} errorMessage={errors.city} />
-            <Input
-              label={t('opsNodes.actions.latitude')}
-              value={latitude}
-              onChange={setLatitude}
-              inputMode="decimal"
-              mono
-              isRequired
-              errorMessage={errors.latitude}
-            />
-            <Input
-              label={t('opsNodes.actions.longitude')}
-              value={longitude}
-              onChange={setLongitude}
-              inputMode="decimal"
-              mono
-              isRequired
-              errorMessage={errors.longitude}
-            />
-          </div>
+          <LocationFields value={location} onChange={setLocation} errors={errors} />
         ) : null}
         {form === 'diagnostic' ? (
           <>

@@ -9,6 +9,7 @@ import type {
   CountrySummary,
   CoverageReport,
   Envelope,
+  GeoCity,
   GlobeData,
   GlobePoint,
   IncidentCategory,
@@ -329,6 +330,16 @@ export interface ExploreParams {
 
 export type GlobeLayer =
   'nodes' | 'anchors' | 'incidents' | 'links' | 'facilities' | 'countries' | 'bgp';
+
+/** GET /api/admin/v1/geo/cities. */
+export interface GeoCityParams {
+  /** Name, ASCII name or German or English name, without case and accents. Empty: the largest places. */
+  q?: string | undefined;
+  /** One ISO 3166-1 alpha-2 code. */
+  country?: string | undefined;
+  /** 1 to 50, default 20. */
+  limit?: number | undefined;
+}
 
 export interface AdminNodeListParams extends SortableListParams {
   q?: string | undefined;
@@ -1028,6 +1039,12 @@ export function createApiClient(transport: Transport) {
     },
 
     coverage: (o?: RequestOptions) => get<CoverageReport>(`${ADMIN}/coverage`, undefined, o),
+
+    geo: {
+      /** The GeoNames gazetteer behind the city_id of set_location (nodes.write). */
+      cities: (params?: GeoCityParams, o?: RequestOptions) =>
+        get<GeoCity[]>(`${ADMIN}/geo/cities`, params, o),
+    },
 
     measurements: {
       list: (params?: AdminMeasurementListParams, o?: RequestOptions) =>

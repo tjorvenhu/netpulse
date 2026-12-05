@@ -169,6 +169,7 @@ route('GET', `${ADMIN}/nodes/:id/assignments`, admin.nodeAssignments);
 route('GET', `${ADMIN}/nodes/:id/measurements`, admin.nodeMeasurementList);
 route('GET', `${ADMIN}/nodes/:id/metrics`, admin.nodeMetricSeries);
 route('GET', `${ADMIN}/coverage`, admin.coverage);
+route('GET', `${ADMIN}/geo/cities`, admin.geoCities);
 route('GET', `${ADMIN}/measurements`, admin.measurements);
 route('GET', `${ADMIN}/plans`, admin.plans);
 route('POST', `${ADMIN}/plans/simulate`, admin.simulatePlan);

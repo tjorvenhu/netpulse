@@ -68,6 +68,10 @@ func TestNodeActions(t *testing.T) {
 		{"set_location", 9, map[string]any{"action": "set_location", "country": "us", "city": "Chicago", "latitude": 41.8781, "longitude": -87.6298}, true, "",
 			`n.country = 'US' AND n.continent = 'NA' AND n.city = 'Chicago' AND n.latitude = 41.8781 AND n.longitude = -87.6298 AND n.location_override
 				AND n.geo_source = 'operator' AND EXISTS (SELECT 1 FROM node_locations l WHERE l.node_id = n.id AND l.source = 'operator' AND l.city = 'Chicago')`},
+		// The gazetteer entry wins over the location fields sent with it.
+		{"set_location", 0, map[string]any{"action": "set_location", "city_id": 2867714, "country": "US", "city": "Elsewhere", "latitude": 0, "longitude": 0}, true, "",
+			`n.country = 'DE' AND n.continent = 'EU' AND n.city = 'Munich' AND n.region_name = 'Bavaria' AND n.latitude = 48.1374 AND n.longitude = 11.5755
+				AND n.location_override AND n.geo_source = 'operator' AND EXISTS (SELECT 1 FROM node_locations l WHERE l.node_id = n.id AND l.source = 'operator' AND l.city = 'Munich')`},
 		{"set_role", 10, map[string]any{"action": "set_role", "role": "anchor"}, true, "", "n.role = 'anchor'"},
 		{"diagnostic", 11, map[string]any{"action": "diagnostic", "measurement_type": "ping", "target_id": cloudflare.ID.String()}, false, "",
 			`EXISTS (SELECT 1 FROM measurement_jobs j WHERE j.node_id = n.id AND j.target_id = '` + cloudflare.ID.String() + `' AND j.measurement_type = 'ping'
@@ -112,6 +116,9 @@ func TestNodeActions(t *testing.T) {
 	}
 	if e.queryInt(`SELECT count(*) FROM audit_logs WHERE action = 'node.rename' AND details::text LIKE '%Rack 12%'`) != 1 {
 		t.Error("the audit row of rename does not carry the new name")
+	}
+	if e.queryInt(`SELECT count(*) FROM audit_logs WHERE action = 'node.set_location' AND details ->> 'city_id' = '2867714'`) != 1 {
+		t.Error("the audit row of set_location does not carry the GeoNames id")
 	}
 	if e.queryInt(`SELECT count(*) FROM audit_logs WHERE action = 'node.revoke' AND details ->> 'reason' = 'Key leaked'`) != 1 {
 		t.Error("the audit row of revoke does not carry the reason")
@@ -181,6 +188,7 @@ func TestNodeActionRefusals(t *testing.T) {
 		{"maintenance without enabled", n[12].ID, map[string]any{"action": "maintenance"}, 400, "validation"},
 		{"location out of range", n[12].ID, map[string]any{"action": "set_location", "country": "DE", "city": "Kiel", "latitude": 91, "longitude": 10}, 400, "validation"},
 		{"location without coordinates", n[12].ID, map[string]any{"action": "set_location", "country": "DE", "city": "Kiel"}, 400, "validation"},
+		{"location with an unknown city", n[12].ID, map[string]any{"action": "set_location", "city_id": 1}, 400, "validation"},
 		{"location with a bad country", n[12].ID, map[string]any{"action": "set_location", "country": "Germany", "city": "Kiel", "latitude": 54, "longitude": 10}, 400, "validation"},
 		{"unknown node", uuid.New(), map[string]any{"action": "pause"}, 404, "not_found"},
 		{"diagnostic of an unknown type", n[12].ID, map[string]any{"action": "diagnostic", "measurement_type": "shell", "target_id": target("cloudflare-dns")}, 400, "validation"},

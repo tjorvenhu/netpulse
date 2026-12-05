@@ -101,7 +101,7 @@ verified second factor. Every mutation writes an audit log entry.
 |---|---|
 | Session | POST `/auth/login`, `/auth/mfa/verify`, `/auth/logout`. GET `/session`. POST `/auth/password/change`, `/auth/mfa/setup`, `/auth/mfa/enable`, `/auth/mfa/recovery-codes` (client: `adminApi.auth.passwordChange`, `mfaSetup`, `mfaEnable`, `mfaRecoveryCodes`, same shapes as on the public API) |
 | Overview | GET `/overview` (`AdminOverview`, alert code `instance_silent` for a server process that stopped reporting), GET `/system/health` (`SystemHealth`, with `instances`: one `ServerInstance` per server process that wrote health reports, state `reporting`, `late` or `silent`, its components, last report and `silent_since`), POST `/system/instances/{instance}/retire` (`settings.write`: deletes the reports of a process that does not report any more and ends its problem; 404 unknown, 409 while it reports; returns the `ServerInstance`), GET `/stream` (SSE), GET `/search?q=` (`SearchResponse`, q 2 to 100 characters) |
-| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/commands` (`NodeCommand[]`: commands queued for the node that it has not fetched yet, oldest first, one page), GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv` |
+| Nodes | GET `/nodes` (filters: `q, status, health, country, asn, network_type, ownership, role, trust_level, tag, version, group, ipv6`), GET `/nodes/{id}` (`AdminNodeDetail`), POST `/nodes/{id}/actions` (`NodeAction`), POST `/nodes/bulk` (`{ids, action}`), GET `/nodes/{id}/events`, `/nodes/{id}/assignments`, `/nodes/{id}/measurements`, `/nodes/{id}/metrics?range=`, GET `/nodes/{id}/commands` (`NodeCommand[]`: commands queued for the node that it has not fetched yet, oldest first, one page), GET `/nodes/{id}/networks` (`NodeNetworkObservation[]`, address history) and `/nodes/{id}/locations` (`NodeLocationObservation[]`), both newest first with cursor, GET `/nodes/{id}/explain?target=` (`NodeExplanation`: why the scheduler gives the node the target or not, planned now without writing), GET `/nodes/export.csv`, GET `/geo/cities?q=&country=&limit=` (`GeoCity[]`, gazetteer for `set_location`) |
 | Enrollment | GET/POST/DELETE `/enrollment-tokens` |
 | Groups and policies | CRUD `/node-groups`, GET `/node-groups/{id}/members`, POST `/node-groups/preview` (evaluate rules), CRUD `/policies` |
 | Coverage | GET `/coverage` (`CoverageReport` with internal detail), GET `/regions`, `/networks` |
@@ -292,6 +292,17 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
   (`OperatorTokenScope`, `read` or `write`), and `PATCH /discovery/sources/{id}`
   (`DiscoverySourceUpdate` `{enabled}`, answers `DiscoverySource`, `settings.write`), used by the MCP
   tool `set_source_enabled`.
+- Admin, nodes (2026-12): `GET /geo/cities?q=&country=&limit=` (`GeoCity[]` in `types.ts`,
+  permission `nodes.write`) searches the bundled GeoNames gazetteer (places with 5000 or more
+  inhabitants, CC BY 4.0, `backend/internal/geo/cities.go`). `q` matches name, ASCII name and the
+  German and English names, without case and accents; exact names first, then prefixes, then
+  substrings, larger places first. `country` takes one code, `limit` 1 to 50 (default 20), an
+  empty `q` lists the largest places. `population` is `null` where GeoNames has no number. Not
+  part of the public API. The `set_location` action takes `city_id` (GeoNames id) as an
+  alternative to `country`, `city`, `latitude` and `longitude`: the server takes country, city,
+  region name and coordinates from the gazetteer and ignores location fields sent with it; an
+  unknown id is `400` with the field `city_id`. The audit row carries the id. The old form with
+  explicit coordinates is unchanged, and the continent now comes from the country table first.
 - Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
   `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
   `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.

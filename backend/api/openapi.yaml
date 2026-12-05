@@ -4074,6 +4074,33 @@ components:
         - newest_data_at
         - state
       type: object
+    GeoCity:
+      properties:
+        admin1:
+          type: string
+        country:
+          type: string
+        id:
+          type: integer
+        latitude:
+          type: number
+        longitude:
+          type: number
+        name:
+          type: string
+        population:
+          type:
+            - integer
+            - "null"
+      required:
+        - admin1
+        - country
+        - id
+        - latitude
+        - longitude
+        - name
+        - population
+      type: object
     GlobeBgpEvent:
       properties:
         at:
@@ -5681,6 +5708,10 @@ components:
           type: string
         city:
           type: string
+        city_id:
+          type:
+            - integer
+            - "null"
         country:
           type: string
         display_name:
@@ -13421,6 +13452,69 @@ paths:
         - Intelligence
       x-auth: permission
       x-permission: incidents.read
+  /api/admin/v1/geo/cities:
+    get:
+      operationId: get_api_admin_v1_geo_cities
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: country
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/GeoCity'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  page:
+                    $ref: '#/components/schemas/Page'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session (unauthenticated), or the second factor is missing (mfa_required)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Not allowed (forbidden), or the password must be changed first (password_change_required)
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Problem (RFC 9457) with a stable code
+      security:
+        - session: []
+      summary: 'Search the GeoNames gazetteer (cities5000: more than 5000 inhabitants or seat of a region) by name, optionally in one country. Exact names first, then names that start with q, then the rest; larger places first.'
+      tags:
+        - Nodes
+      x-auth: permission
+      x-permission: nodes.write
   /api/admin/v1/incidents:
     get:
       operationId: get_api_admin_v1_incidents

@@ -78,6 +78,30 @@ describe('node actions', () => {
     expect(Object.keys(badPlace.fieldErrors).sort()).toEqual(['country', 'latitude']);
   });
 
+  it('finds a city and moves a node to it by its GeoNames id', async () => {
+    const node = await firstNode(client, 'online');
+    const cities = (await client.admin.geo.cities({ country: 'de', q: 'mun' })).data;
+    expect(cities[0]?.name).toBe('Munich');
+    expect(cities.every((city) => city.country === 'DE')).toBe(true);
+    const largest = (await client.admin.geo.cities({ country: 'DE', limit: 2 })).data;
+    expect(largest.map((city) => city.name)).toEqual(['Berlin', 'Hamburg']);
+    expect((await client.admin.geo.cities({ q: 'zzzz' })).data).toEqual([]);
+    expect((await problemOf(client.admin.geo.cities({ limit: 51 }))).fieldErrors).toHaveProperty('limit');
+
+    const munich = cities[0];
+    if (!munich) throw new Error('no city');
+    const moved = (
+      await client.admin.nodes.action(node.id, { action: 'set_location', city_id: munich.id })
+    ).data.node;
+    expect(moved.country).toBe('DE');
+    expect(moved.city).toBe('Munich');
+    expect(moved.region_name).toBe('Bavaria');
+    expect([moved.latitude, moved.longitude]).toEqual([munich.latitude, munich.longitude]);
+
+    const unknown = await problemOf(client.admin.nodes.action(node.id, { action: 'set_location', city_id: 1 }));
+    expect(unknown.fieldErrors).toHaveProperty('city_id');
+  });
+
   it('approves a pending node and takes an offline node out of service', async () => {
     const pending = await firstNode(client, 'pending');
     expect(pending.live.measurements_per_min).toBeNull();

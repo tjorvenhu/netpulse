@@ -9,6 +9,7 @@ func (a *API) mount(rt *httpx.Router) {
 	a.mountOverview(rt)
 	a.mountNodes(rt)
 	a.mountNodeActions(rt)
+	a.mountGeo(rt)
 	a.mountNodeResources(rt)
 	a.mountExplain(rt)
 	a.mountNodeHistory(rt)

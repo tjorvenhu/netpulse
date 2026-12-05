@@ -1,4 +1,4 @@
-import type { SelectItem } from '@netpulse/ui';
+import type { SelectItem } from '../components/Select/Option';
 
 /** ISO 3166-1 alpha-2, officially assigned codes, plus XK (Kosovo), which GeoIP databases use. */
 const CODES =

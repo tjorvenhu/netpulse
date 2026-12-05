@@ -1301,6 +1301,16 @@ export interface Freshness {
   state: string;
 }
 
+export interface GeoCity {
+  admin1: string;
+  country: string;
+  id: number;
+  latitude: number;
+  longitude: number;
+  name: string;
+  population: number | null;
+}
+
 export interface GlobeBgpEvent {
   at: string;
   estimated: boolean;
@@ -1818,6 +1828,7 @@ export interface NetworkSummary {
 export interface NodeActionRequest {
   action: string;
   city?: string;
+  city_id?: number | null;
   country?: string;
   display_name?: string | null;
   enabled?: boolean | null;
@@ -3457,6 +3468,7 @@ export interface OperationResponses {
   "GET /api/admin/v1/erasures": MeasurementErasure[];
   "GET /api/admin/v1/erasures/{id}": MeasurementErasure;
   "GET /api/admin/v1/external-status": ExternalStatusEvent[];
+  "GET /api/admin/v1/geo/cities": GeoCity[];
   "GET /api/admin/v1/incidents": AdminIncident[];
   "POST /api/admin/v1/incidents": AdminIncident;
   "GET /api/admin/v1/incidents/{id}": AdminIncidentDetail;
@@ -3846,6 +3858,7 @@ export interface OperationQueries {
   "GET /api/admin/v1/erasures": "cursor" | "kind" | "limit" | "node" | "status";
   "GET /api/admin/v1/erasures/{id}": never;
   "GET /api/admin/v1/external-status": "cursor" | "from" | "limit" | "provider" | "q" | "resolved" | "sort" | "status" | "to";
+  "GET /api/admin/v1/geo/cities": "country" | "limit" | "q";
   "GET /api/admin/v1/incidents": "asn" | "category" | "country" | "cursor" | "from" | "limit" | "origin" | "public" | "q" | "severity" | "sort" | "status" | "to";
   "POST /api/admin/v1/incidents": never;
   "GET /api/admin/v1/incidents/{id}": never;
