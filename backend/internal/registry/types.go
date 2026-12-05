@@ -109,6 +109,7 @@ const (
 	OriginCatalog   = "catalog"   // built-in catalog: approved, basis documented per entry
 	OriginDiscovery = "discovery" // found by a sync (PeeringDB, anchors): pending_review
 	OriginCommunity = "community" // suggested by a community member: pending_review, basis community_submitted
+	OriginAnchor    = "anchor"    // a platform anchor node (SyncAnchors): approved, basis own_infrastructure
 )
 
 // Target statuses.

@@ -324,15 +324,17 @@ const subjectSchedulerTrigger = "np.events.scheduler.trigger"
 // engine. The registry's changes trigger a scheduler run, and so do node
 // events that change what a node can measure or which dynamic groups it is
 // in. Every run first rewrites the members of the dynamic node groups
-// (refreshGroups). The built-in target catalog is loaded before the first
+// (refreshGroups) and the targets of the platform anchors (SyncAnchors).
+// The built-in target catalog is loaded before the first
 // run; a catalog that fails to load is logged and the scheduler plans with
 // what the database holds.
 func (a *app) schedulerModules(ctx context.Context, mods *[]module) error {
+	var reg *registry.Service
 	sched := scheduler.New(scheduler.Deps{
 		Pool: a.pool, ClickHouse: a.ch, Logger: a.logger.With("module", "scheduler"), Now: a.clock.Now,
-		Prepare: a.refreshGroups,
+		Prepare: a.prepareRun(func() *registry.Service { return reg }),
 	})
-	reg := registry.New(registry.Deps{
+	reg = registry.New(registry.Deps{
 		Pool: a.pool, Logger: a.logger.With("module", "registry"), Now: a.clock.Now,
 		Resolver: net.DefaultResolver, OnPlanChange: sched.Trigger,
 	})
