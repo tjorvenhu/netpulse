@@ -40,6 +40,7 @@ services:
       CLICKHOUSE_DB: netpulse
     volumes:
       - chdata:/var/lib/clickhouse
+      - ./clickhouse/system-logs.xml:/etc/clickhouse-server/config.d/netpulse-system-logs.xml:ro
     ulimits:
       nofile:
         soft: 262144

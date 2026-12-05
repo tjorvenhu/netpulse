@@ -53,7 +53,28 @@ catalog. Treat the table as a starting point and watch the real usage.
 - ClickHouse uses most of the memory and disk. The storage formulas are in
   `../architecture/data-retention.md`.
 - Disk for NATS: the result stream is limited to 2 GiB by default
-  (`NETPULSE_RESULTS_STREAM_MAX_MB`).
+  (`NETPULSE_RESULTS_STREAM_MAX_MB`). NATS gives JetStream 75 % of the disk space that is free
+  when it starts, and the server reserves the full limits of its streams (about 3 GiB together).
+  With less free space the server stops at start with `insufficient storage resources
+  available`. Free disk space (old Docker images and build cache are the usual cause:
+  `docker system df`) or lower `NETPULSE_RESULTS_STREAM_MAX_MB`, 512 is enough for a small
+  network.
+- ClickHouse keeps its own diagnostic tables (`system.*_log`) for a few days only and does not
+  write the profiling ones (`infrastructure/docker/clickhouse/system-logs.xml`). After the
+  first start with this file ClickHouse renames the older tables to `<name>_0`. They are no
+  longer written and can be dropped:
+
+  ```bash
+  netpulse exec clickhouse sh -c 'clickhouse-client --user netpulse --password "$CLICKHOUSE_PASSWORD"'
+  ```
+
+  ```sql
+  SELECT name FROM system.tables WHERE database = 'system' AND (match(name, '_log_[0-9]+$')
+    OR name IN ('trace_log', 'metric_log', 'asynchronous_metric_log', 'processors_profile_log',
+                'query_views_log', 'query_metric_log', 'latency_log'));
+  -- for each name listed:
+  DROP TABLE system.<name>;
+  ```
 - Software: Docker with the Compose plugin, or Coolify. A reverse proxy that terminates TLS.
 - The clock of the server must be synchronized. Agent requests more than 90 seconds off are
   rejected.

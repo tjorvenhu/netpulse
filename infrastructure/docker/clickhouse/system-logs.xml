@@ -1,0 +1,36 @@
+<!--
+  ClickHouse keeps its own diagnostic tables (system.*_log) forever by
+  default. On a small host they outgrow the measurement data within days and
+  their flushes cost memory. NetPulse reads none of them: keep the ones useful
+  for diagnosis for a few days and switch off the profiling ones.
+
+  Changing the TTL of an existing log table makes ClickHouse rename the old
+  one to <name>_0 and start a new one. docs/operations/deployment.md says how
+  to drop the leftovers.
+-->
+<clickhouse>
+  <query_log>
+    <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+  </query_log>
+  <part_log>
+    <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+  </part_log>
+  <text_log>
+    <level>warning</level>
+    <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+  </text_log>
+  <asynchronous_insert_log>
+    <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+  </asynchronous_insert_log>
+  <error_log>
+    <ttl>event_date + INTERVAL 30 DAY DELETE</ttl>
+  </error_log>
+
+  <trace_log remove="1"/>
+  <metric_log remove="1"/>
+  <asynchronous_metric_log remove="1"/>
+  <processors_profile_log remove="1"/>
+  <query_views_log remove="1"/>
+  <query_metric_log remove="1"/>
+  <latency_log remove="1"/>
+</clickhouse>
