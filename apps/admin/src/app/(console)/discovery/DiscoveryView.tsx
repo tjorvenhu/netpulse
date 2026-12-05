@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound, RefreshCw, TriangleAlert } from 'lucide-react';
+import { KeyRound, Power, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
@@ -27,12 +27,14 @@ import {
   type TagTone,
 } from '@netpulse/ui';
 
+import { ActionDialog } from '@/components/ops/ActionDialog';
 import { useAction } from '@/components/ops/useAction';
 import { useCan } from '@/components/shell/session';
 import { useT } from '@/i18n/client';
 
 import local from '../targets/_parts/targets.module.css';
 import { SourceDrawer } from './SourceDrawer';
+import { switchable } from './switchable';
 
 const HEALTH = ['ok', 'degraded', 'failing', 'disabled', 'unknown'] as const;
 const RUN_STATUS = ['running', 'success', 'partial', 'failed'] as const;
@@ -78,6 +80,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
   const canWriteCredentials = useCan('settings.write');
   const { run, pending } = useAction();
   const [shownId, setShownId] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<DiscoverySource | null>(null);
 
   const sources = useQuery(
     'admin/discovery/sources',
@@ -273,7 +276,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
         width: 190,
       });
     }
-    if (canSync) {
+    if (canSync || canWriteCredentials) {
       out.push({
         id: 'actions',
         header: t('opsTargets.discovery.columns.actions'),
@@ -281,7 +284,19 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
         resizable: false,
         width: 150,
         cell: (row) =>
-          row.id === ARCHIVE_SOURCE ? null : row.enabled ? (
+          row.id === ARCHIVE_SOURCE ? null : !row.enabled &&
+            canWriteCredentials &&
+            switchable(row) ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              iconStart={<Power />}
+              aria-label={t('opsTargets.discovery.enableFor', { name: row.name })}
+              onPress={() => setSwitching(row)}
+            >
+              {t('opsTargets.discovery.enable')}
+            </Button>
+          ) : row.enabled && canSync ? (
             <Button
               size="sm"
               variant="secondary"
@@ -298,7 +313,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       });
     }
     return out;
-  }, [t, canSync, canReadCredentials, credentialRows, pending, sync]);
+  }, [t, canSync, canReadCredentials, canWriteCredentials, credentialRows, pending, sync]);
 
   const runColumns = useMemo<DataTableColumn<DiscoveryRun>[]>(
     () => [
@@ -474,12 +489,61 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
         source={shown}
         credentials={credentialRows}
         canWrite={canWriteCredentials}
+        onSwitch={canWriteCredentials ? setSwitching : undefined}
         onClose={() => setShownId(null)}
         onChanged={() => {
           void reloadCredentials();
           void reloadSources();
           reloadRuns();
         }}
+      />
+      <ActionDialog
+        isOpen={switching !== null}
+        onOpenChange={(open) => {
+          if (!open) setSwitching(null);
+        }}
+        title={
+          switching
+            ? t(
+                switching.enabled
+                  ? 'opsTargets.discovery.disableTitle'
+                  : 'opsTargets.discovery.enableTitle',
+                { name: switching.name },
+              )
+            : ''
+        }
+        description={
+          switching
+            ? switching.enabled
+              ? t('opsTargets.discovery.disableText')
+              : t('opsTargets.discovery.enableText', {
+                  license: switching.license || t('opsTargets.discovery.noLicense'),
+                  commercial: oneOf(COMMERCIAL, switching.commercial_use)
+                    ? t(`opsTargets.discovery.commercial.${switching.commercial_use}`)
+                    : switching.commercial_use,
+                })
+            : undefined
+        }
+        confirmLabel={
+          switching?.enabled ? t('opsTargets.discovery.disable') : t('opsTargets.discovery.enable')
+        }
+        tone={switching?.enabled ? 'danger' : 'default'}
+        onConfirm={async () => {
+          if (!switching) return;
+          await api.admin.discovery.update(switching.id, { enabled: !switching.enabled });
+          void reloadSources();
+          reloadRuns();
+        }}
+        successMessage={
+          switching
+            ? t(
+                switching.enabled
+                  ? 'opsTargets.discovery.disabled'
+                  : 'opsTargets.discovery.enabled',
+                { name: switching.name },
+              )
+            : undefined
+        }
       />
     </>
   );

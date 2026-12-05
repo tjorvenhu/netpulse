@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound, Save, Trash2 } from 'lucide-react';
+import { KeyRound, Power, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { toApiError, type DiscoverySource, type SourceCredential } from '@netpulse/api-client';
@@ -24,6 +24,7 @@ import { useOnChange } from '@/components/ops/useOnChange';
 import { useT } from '@/i18n/client';
 
 import styles from './discovery.module.css';
+import { switchable } from './switchable';
 
 const ORIGIN_TONE: Record<string, TagTone> = {
   stored: 'accent',
@@ -70,6 +71,8 @@ export interface SourceDrawerProps {
   source: DiscoverySource | null;
   credentials: SourceCredential[];
   canWrite: boolean;
+  /** Opens the confirmation to switch the source on or off; left out without settings.write. */
+  onSwitch?: (source: DiscoverySource) => void;
   onClose: () => void;
   /** After a credential was saved or removed: reload credentials, sources and runs. */
   onChanged: () => void;
@@ -80,6 +83,7 @@ export function SourceDrawer({
   source,
   credentials,
   canWrite,
+  onSwitch,
   onClose,
   onChanged,
 }: SourceDrawerProps) {
@@ -127,6 +131,20 @@ export function SourceDrawer({
               },
             ]}
           />
+          {onSwitch && switchable(source) ? (
+            <div className={styles.actions}>
+              <Button
+                size="sm"
+                variant="secondary"
+                iconStart={<Power />}
+                onPress={() => onSwitch(source)}
+              >
+                {source.enabled
+                  ? t('opsTargets.discovery.disable')
+                  : t('opsTargets.discovery.enable')}
+              </Button>
+            </div>
+          ) : null}
           {/* "not configured: ..." of the runner is what the credentials below explain. */}
           {source.last_error &&
           !(slots.length > 0 && source.last_error.startsWith(NOT_CONFIGURED)) ? (
