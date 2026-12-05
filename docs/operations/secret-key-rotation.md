@@ -11,13 +11,14 @@ in `../security/security-concept.md`, section Cryptography.
 | private keys that sign agent plans | `controller_keys.private_key_enc` | AES-256-GCM, key derived with HKDF-SHA-256, label `netpulse/seal/v1` | re-sealed by `rekey` |
 | notification channel settings (webhook URLs and secrets, chat tokens, mail recipients) | `notification_channels.config_enc` | same sealer | re-sealed by `rekey` |
 | TOTP secrets of the second factor | `users.totp_secret_enc` | AES-256-GCM, key derived with HMAC-SHA-256, label `netpulse/v1/enc/totp`, bound to the user ID | re-sealed by `rekey` |
+| credentials of external sources saved in the operations center (Cloudflare Radar, PeeringDB, Hetzner, RouteViews collectors) | `source_credentials.value_enc` | AES-256-GCM, key derived with HMAC-SHA-256, label `netpulse/v1/enc/source-credential`, bound to `<source>/<key>` | re-sealed by `rekey` |
 | recovery codes of the second factor | `users.recovery_codes_hash` | HMAC-SHA-256, key derived with label `netpulse/v1/mac/recovery` | cannot be moved, see below |
 
 Not affected: passwords (argon2id), session tokens, API keys, enrollment tokens, claim codes and
 mail tokens (SHA-256 without a key), node identities and request signatures (Ed25519 keys of the
 nodes), CSRF protection (header and origin check). A rotation does not end sessions.
 
-The command `netpulse-server rekey` knows the three sealed columns. A test
+The command `netpulse-server rekey` knows the four sealed columns. A test
 (`TestSealedColumnsCoverSchema` in `backend/cmd/netpulse-server`) fails when a migration adds a
 column ending in `_enc` that the command does not know.
 
@@ -78,6 +79,7 @@ variables in the service settings and run the command in the terminal of the ser
    controller_keys.private_key_enc          2         2        0          0
    notification_channels.config_enc        14        14        0          0
    users.totp_secret_enc                    5         5        0          0
+   source_credentials.value_enc             2         2        0          0
    ```
 
    The numbers are an example. The dry run names the third column `TO RESEAL`.
@@ -141,7 +143,7 @@ with access to the database:
   (batches, dry run, repeated run, unreadable values, against a throwaway database).
 - `backend/internal/auth`: `TestBoxKeyRing` and `TestSecretKeyRotation` (TOTP and recovery codes
   across a rotation, codes without key id, counting).
-- `backend/cmd/netpulse-server`: `TestRekeyCommand` (all three columns, the new key alone opens
+- `backend/cmd/netpulse-server`: `TestRekeyCommand` (all four columns, the new key alone opens
   everything afterwards, audit entry, exit on unreadable values) and
   `TestSealedColumnsCoverSchema`.
 

@@ -645,7 +645,7 @@ seconds. Lists are comma separated. `off` disables a URL or a list. The list bel
 | `NETPULSE_RPKI_MAX_SHRINK` | `0.2` | Largest accepted shrink against the set in use. |
 | `NETPULSE_RPKI_FORCE` | `false` | Accept a shrunken set, skip conditional requests. |
 | `NETPULSE_ROUTING_HEALTH_INTERVAL` | `30s` | Update of `external_sources`. |
-| `NETPULSE_ROUTEVIEWS_COLLECTORS` | empty | RouteViews collectors (archive directory names, for example `route-views2,route-views.linx`). Empty or `off`: the archive reader is off. |
+| `NETPULSE_ROUTEVIEWS_COLLECTORS` | empty | RouteViews collectors (archive directory names, for example `route-views2,route-views.linx`). Empty or `off`: the archive reader is off. A list saved in the operations center (Discovery, Credentials, source `routeviews`) wins over the variable. The reader asks for the list before every poll, so a change needs no restart |
 | `NETPULSE_ROUTEVIEWS_URL` | `https://archive.routeviews.org` | Archive base URL. `off` disables the reader. |
 | `NETPULSE_ROUTEVIEWS_INTERVAL` | `5m` | Listing interval, at least `1m`. |
 | `NETPULSE_ROUTEVIEWS_SETTLE` | `3m` | Wait after the end of a 15-minute period before its file counts as complete. |
