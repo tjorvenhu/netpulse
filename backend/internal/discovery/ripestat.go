@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"sort"
 	"strconv"
@@ -144,14 +145,23 @@ func (c RIPEstat) Sync(ctx context.Context, sc *SyncContext) (SyncStats, error) 
 	}
 
 	failed := 0
-	var rows []ASRow
+	var rows, nameOnly []ASRow
 	var nameASNs []int64
 	var names []string
 	for _, asn := range due {
 		ov, err := ripeCall[ripeASOverview](ctx, sc, cfg, "as-overview", asn, &stats)
 		var rs ripeRoutingStatus
+		countsMissing := false
 		if err == nil {
 			rs, err = ripeCall[ripeRoutingStatus](ctx, sc, cfg, "routing-status", asn, &stats)
+			// RIPEstat cannot compute routing-status for the largest networks
+			// in time (AS13335 takes more than 90 s, a small AS half a
+			// second). The name from as-overview is still worth keeping; the
+			// prefix counts keep their old value.
+			if err != nil && ctx.Err() == nil && slowAnswer(err) {
+				countsMissing, err = true, nil
+				stats.Detail("routing_status_timeouts", append(detailInts(stats.Details["routing_status_timeouts"]), asn))
+			}
 		}
 		if err != nil {
 			if ctx.Err() != nil {
@@ -176,7 +186,11 @@ func (c RIPEstat) Sync(ctx context.Context, sc *SyncContext) (SyncStats, error) 
 		if p := rs.AnnouncedSpace.V6.Prefixes; p != nil {
 			row.PrefixesV6 = strconv.Itoa(*p)
 		}
-		rows = append(rows, row)
+		if countsMissing {
+			nameOnly = append(nameOnly, row)
+		} else {
+			rows = append(rows, row)
+		}
 		// The holder starts with the registered AS name: "RIPE-NCC-AS Reseaux IP Europeens ...".
 		if words := strings.Fields(row.OrgName); len(words) > 0 {
 			nameASNs = append(nameASNs, asn)
@@ -189,6 +203,11 @@ func (c RIPEstat) Sync(ctx context.Context, sc *SyncContext) (SyncStats, error) 
 		return stats, err
 	}
 	stats.Created, stats.Updated = created, updated
+	created, updated, err = sc.Store.UpsertASNs(ctx, sc.SourceID, []string{"org_name"}, nameOnly)
+	if err != nil {
+		return stats, err
+	}
+	stats.Created, stats.Updated = stats.Created+created, stats.Updated+updated
 	filled, err := sc.Store.FillASNames(ctx, nameASNs, names)
 	if err != nil {
 		return stats, err
@@ -197,8 +216,20 @@ func (c RIPEstat) Sync(ctx context.Context, sc *SyncContext) (SyncStats, error) 
 	if err := sc.State.Set(ctx, "enriched", enriched); err != nil {
 		return stats, err
 	}
-	if failed > 0 && len(rows) == 0 {
+	if failed > 0 && len(rows)+len(nameOnly) == 0 {
 		return stats, fmt.Errorf("discovery: ripestat: every request failed: %s", stats.Warnings[0])
 	}
 	return stats, nil
+}
+
+// slowAnswer reports a request that ran into a time limit, as opposed to one
+// the source refused or answered wrongly.
+func slowAnswer(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout()
+}
+
+func detailInts(v any) []int64 {
+	list, _ := v.([]int64)
+	return list
 }

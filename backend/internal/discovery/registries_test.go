@@ -289,6 +289,44 @@ func TestRIPEstatErrors(t *testing.T) {
 	}
 }
 
+// RIPEstat cannot compute routing-status for the largest networks in time.
+// The run keeps their names, leaves the prefix counts alone and does not
+// count as partial.
+func TestRIPEstatKeepsTheNameWhenRoutingStatusTimesOut(t *testing.T) {
+	pool := testdb.Postgres(t)
+	overview, status := fixture(t, "ripestat/as-overview.json"), fixture(t, "ripestat/routing-status.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/as-overview/data.json"):
+			_, _ = w.Write(overview)
+		case r.URL.Query().Get("resource") == "AS13335":
+			<-r.Context().Done() // never answers in time
+		default:
+			_, _ = w.Write(status)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	mustExec(t, pool, `INSERT INTO targets (id, slug, name, category, host, asn) VALUES
+		('018f0000-0000-7000-8000-000000000001','t1','T1','cdn','one.one.one.one',13335), ('018f0000-0000-7000-8000-000000000002','t2','T2','cdn','b.example.org',3333)`)
+	mustExec(t, pool, `INSERT INTO autonomous_systems (asn, name, prefixes_v4) VALUES (13335, 'Cloudflare', 1800)`)
+
+	c := RIPEstat{BaseURL: srv.URL + "/data"}
+	sc, _ := syncContext(t, pool, c, nil, nil)
+	sc.HTTP, _ = testFetcher(t, FetchOptions{Client: &http.Client{Timeout: 200 * time.Millisecond}, Now: sc.Now})
+
+	stats, err := c.Sync(context.Background(), sc)
+	if err != nil || len(stats.Warnings) != 0 || stats.Seen != 2 {
+		t.Fatalf("run: %+v, %v", stats, err)
+	}
+	if got := fmt.Sprint(stats.Details["routing_status_timeouts"]); got != "[13335]" {
+		t.Errorf("routing_status_timeouts = %s", got)
+	}
+	got := queryOne[string](t, pool, `SELECT string_agg(asn||'|'||(org_name <> '')||'|'||coalesce(prefixes_v4::text,'-'), ' ; ' ORDER BY asn) FROM autonomous_systems`)
+	if want := "3333|true|6 ; 13335|true|1800"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // IANA
 // ---------------------------------------------------------------------------
