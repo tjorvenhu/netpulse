@@ -14,6 +14,8 @@ import type {
   DiscoverySyncStarted,
   Entity,
   Provider,
+  SourceCredential,
+  SourceCredentialChange,
   TargetHistoryEntry,
   TargetNode,
 } from '../types-ops';
@@ -23,6 +25,7 @@ import {
   conflict,
   notFound,
   param,
+  problem,
   stringField,
   validation,
   type Ctx,
@@ -33,6 +36,13 @@ import { listReply, oneOf, type ListSpec } from './lists';
 import type { DemoTarget, World } from './model';
 import { DAY, HOUR, iso, MINUTE, rngFor, round, SECOND } from './rng';
 import { APPROVAL_BASES, recordReview, targetReviews } from './routes-admin';
+import {
+  clearCredential,
+  credentialList,
+  missingCredential,
+  routeViewsCollectors,
+  setCredential,
+} from './source-credentials';
 import { isReporting, nextId, touch } from './world';
 
 // ---------------------------------------------------------------------------
@@ -1434,6 +1444,11 @@ interface SourceSeed {
   seen: number;
   /** Runs before now that failed, newest first. */
   failing: number;
+  /**
+   * Not a discovery connector: routing reads the archive and writes only the health of the row.
+   * No sync runs, enabled while a collector is configured.
+   */
+  archive?: boolean;
 }
 
 /** The connectors of backend/internal/discovery. Their runs in the demo are synthetic. */
@@ -1528,6 +1543,36 @@ const SOURCE_SEEDS: SourceSeed[] = [
     failing: 0,
   },
   {
+    id: 'cloudflare_radar',
+    name: 'Cloudflare Radar',
+    kind: 'outage',
+    url: 'https://api.cloudflare.com/client/v4/radar/',
+    license: 'CC BY-NC 4.0',
+    license_url: 'https://developers.cloudflare.com/radar/',
+    attribution: 'Source: Cloudflare Radar (CC BY-NC 4.0)',
+    commercial_use: 'forbidden',
+    interval: HOUR,
+    enabled: true,
+    seen: 38,
+    failing: 0,
+  },
+  {
+    id: 'routeviews',
+    name: 'RouteViews (University of Oregon)',
+    kind: 'archive',
+    url: 'https://archive.routeviews.org',
+    license: 'CC BY 4.0',
+    license_url: 'https://www.routeviews.org/routeviews/licenses/',
+    attribution:
+      'This product utilizes data provided by RouteViews (www.routeviews.org). Use of this data is subject to the CC BY 4.0 license.',
+    commercial_use: 'allowed',
+    interval: 5 * MINUTE,
+    enabled: true,
+    seen: 0,
+    failing: 0,
+    archive: true,
+  },
+  {
     id: 'ioda',
     name: 'IODA (Internet Outage Detection and Analysis)',
     kind: 'outage',
@@ -1552,7 +1597,8 @@ function buildDiscovery(world: World, state: RegistryState): void {
   for (const seed of SOURCE_SEEDS) {
     const rng = rngFor(world.seed, 'discovery', seed.id);
     const runs: DiscoveryRun[] = [];
-    if (seed.enabled) {
+    // A source without its required credential never ran, like on the server.
+    if (seed.enabled && !seed.archive && missingCredential(world, seed.id) === null) {
       // The newest run starts somewhere inside the current interval.
       const step = Math.max(seed.interval, 2 * HOUR);
       const offset = rng.int(5, Math.max(6, Math.floor(step / MINUTE) - 5)) * MINUTE;
@@ -1620,7 +1666,28 @@ function settleRuns(world: World, now: number): RegistryState {
   return state;
 }
 
-function sourceView(state: RegistryState, source: DiscoverySource): DiscoverySource {
+function sourceView(
+  world: World,
+  now: number,
+  state: RegistryState,
+  source: DiscoverySource,
+): DiscoverySource {
+  const seed = SOURCE_SEEDS.find((entry) => entry.id === source.id);
+  if (seed?.archive) {
+    // Health as routing writes it: polled every interval while a collector is configured.
+    const enabled = routeViewsCollectors(world).length > 0;
+    const polled = enabled ? iso(now - 2 * MINUTE) : null;
+    return {
+      ...source,
+      enabled,
+      health: enabled ? 'ok' : 'disabled',
+      last_run: null,
+      last_sync_at: polled,
+      last_success_at: polled,
+      last_error: '',
+    };
+  }
+  const missing = source.enabled ? missingCredential(world, source.id) : null;
   const runs = state.runs
     .filter((run) => run.source_id === source.id)
     .sort((a, b) => b.started_at.localeCompare(a.started_at));
@@ -1629,6 +1696,7 @@ function sourceView(state: RegistryState, source: DiscoverySource): DiscoverySou
   const finished = runs.find((run) => run.status !== 'running');
   let health = 'unknown';
   if (!source.enabled) health = 'disabled';
+  else if (missing && !last) health = 'unknown';
   else if (finished?.status === 'failed') health = 'failing';
   else if (finished?.status === 'partial') health = 'degraded';
   else if (finished) health = 'ok';
@@ -1638,14 +1706,18 @@ function sourceView(state: RegistryState, source: DiscoverySource): DiscoverySou
     last_run: last,
     last_sync_at: last?.started_at ?? null,
     last_success_at: success?.finished_at ?? null,
-    last_error: finished?.status === 'failed' ? finished.error : '',
+    last_error: missing
+      ? `not configured: ${missing} is not set`
+      : finished?.status === 'failed'
+        ? finished.error
+        : '',
   };
 }
 
 /** Every source at once, ordered by id like the server (ORDER BY s.id). Not paginated. */
 function sources(ctx: Ctx): Reply<DiscoverySource[]> {
   const state = settleRuns(ctx.world, ctx.now);
-  const data = state.sources.map((source) => sourceView(state, source));
+  const data = state.sources.map((source) => sourceView(ctx.world, ctx.now, state, source));
   return { data: data.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
@@ -1653,7 +1725,23 @@ function syncSource(ctx: Ctx): Reply<DiscoverySyncStarted> {
   const state = settleRuns(ctx.world, ctx.now);
   const source = state.sources.find((entry) => entry.id === param(ctx, 'id'));
   if (!source) throw notFound('There is no source with this id.');
+  if (SOURCE_SEEDS.find((entry) => entry.id === source.id)?.archive) {
+    throw notFound('There is no source with this id.');
+  }
   if (!source.enabled) throw conflict('The source is disabled.');
+  if (missingCredential(ctx.world, source.id)) {
+    throw problem(
+      503,
+      'unavailable',
+      'Unavailable',
+      'The source is not configured: a required secret is not set on the server.',
+    );
+  }
+  return { data: startRun(ctx, source) };
+}
+
+function startRun(ctx: Ctx, source: DiscoverySource): DiscoverySyncStarted {
+  const state = registry(ctx.world);
   const run: DiscoveryRun = {
     id: rngFor(ctx.world.seed, 'discovery-sync', nextId(ctx.world, 'run')).uuid(),
     source_id: source.id,
@@ -1667,7 +1755,40 @@ function syncSource(ctx: Ctx): Reply<DiscoverySyncStarted> {
     details: { manual: true },
   };
   state.runs.push(run);
-  return { data: { source_id: source.id, run_id: run.id } };
+  return { source_id: source.id, run_id: run.id };
+}
+
+function credentials(ctx: Ctx): Reply<SourceCredential[]> {
+  return { data: credentialList(ctx.world) };
+}
+
+/**
+ * Stores a credential. A source that was enabled and waiting for exactly this value starts a
+ * sync at once, like the server does.
+ */
+function putCredential(ctx: Ctx): Reply<SourceCredentialChange> {
+  const id = param(ctx, 'id');
+  const state = settleRuns(ctx.world, ctx.now);
+  const source = state.sources.find((entry) => entry.id === id);
+  const waiting = source?.enabled === true && missingCredential(ctx.world, id) !== null;
+  const credential = setCredential(
+    ctx.world,
+    ctx.now,
+    id,
+    param(ctx, 'key'),
+    bodyObject(ctx).value,
+  );
+  if (!credential) throw notFound('Credential not found.');
+  const syncStarted = waiting && source !== undefined && missingCredential(ctx.world, id) === null;
+  if (syncStarted) startRun(ctx, source);
+  return { data: { credential, sync_started: syncStarted } };
+}
+
+function deleteCredential(ctx: Ctx): Reply<undefined> {
+  if (!clearCredential(ctx.world, param(ctx, 'id'), param(ctx, 'key'))) {
+    throw notFound('Credential not found.');
+  }
+  return { data: undefined };
 }
 
 const RUN_LIST: ListSpec<DiscoveryRun> = {
@@ -1694,7 +1815,7 @@ function runs(ctx: Ctx): Reply<DiscoveryRun[]> {
 
 /** Routes of this file, registered by index.ts before the generic record lists. Paths below /api/admin/v1. */
 export const OPS_TARGETS_ROUTES: [
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   handler: Handler,
 ][] = [
@@ -1717,4 +1838,7 @@ export const OPS_TARGETS_ROUTES: [
   ['GET', '/discovery/sources', sources],
   ['POST', '/discovery/sources/:id/sync', syncSource],
   ['GET', '/discovery/runs', runs],
+  ['GET', '/discovery/credentials', credentials],
+  ['PUT', '/discovery/sources/:id/credentials/:key', putCredential],
+  ['DELETE', '/discovery/sources/:id/credentials/:key', deleteCredential],
 ];

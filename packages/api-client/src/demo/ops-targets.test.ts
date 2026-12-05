@@ -203,4 +203,55 @@ describe('discovery', () => {
     expect(source?.last_run?.id).toBe(started.run_id);
     expect(source?.health).toBe('ok');
   });
+
+  it('keeps credentials write-only and starts a waiting source once its token is set', async () => {
+    const adm = demoClient(78).admin;
+    const before = (await adm.discovery.credentials.list()).data;
+    expect(before.map((entry) => `${entry.source_id}/${entry.key}`)).toEqual([
+      'cloud_regions/hetzner_api_token',
+      'cloudflare_radar/api_token',
+      'peeringdb/api_key',
+      'routeviews/collectors',
+    ]);
+    const pdb = before.find((entry) => entry.source_id === 'peeringdb');
+    expect(pdb?.origin).toBe('environment');
+    expect(pdb?.value).toBeNull();
+    expect(pdb?.hint).toMatch(/^….{4}$/);
+
+    const radar = (await adm.discovery.sources()).data.find((s) => s.id === 'cloudflare_radar');
+    expect(radar?.last_error).toBe('not configured: NETPULSE_CLOUDFLARE_RADAR_TOKEN is not set');
+    expect((await problemOf(adm.discovery.sync('cloudflare_radar'))).status).toBe(503);
+
+    const bad = await problemOf(
+      adm.discovery.credentials.set('cloudflare_radar', 'api_token', { value: 'has a space' }),
+    );
+    expect(bad.fieldErrors).toHaveProperty('value');
+
+    const token = 'demo-radar-token-0123456789-WXYZ';
+    const changed = (
+      await adm.discovery.credentials.set('cloudflare_radar', 'api_token', { value: token })
+    ).data;
+    expect(JSON.stringify(changed)).not.toContain(token);
+    expect(changed.credential.origin).toBe('stored');
+    expect(changed.credential.hint).toBe('…WXYZ');
+    expect(changed.sync_started).toBe(true);
+    const runs = (await adm.discovery.runs({ source: 'cloudflare_radar' })).data;
+    expect(runs[0]?.status).toBe('running');
+    expect(JSON.stringify((await adm.discovery.credentials.list()).data)).not.toContain(token);
+
+    await adm.discovery.credentials.clear('peeringdb', 'api_key');
+    await adm.discovery.credentials.set('peeringdb', 'api_key', { value: 'gui-key-abcdefgh-1234' });
+    await adm.discovery.credentials.clear('peeringdb', 'api_key');
+    const after = (await adm.discovery.credentials.list()).data;
+    expect(after.find((entry) => entry.source_id === 'peeringdb')?.origin).toBe('environment');
+
+    const off = (await adm.discovery.credentials.set('routeviews', 'collectors', { value: 'off' }))
+      .data;
+    expect(off.credential.value).toBe('off');
+    const routeviews = (await adm.discovery.sources()).data.find((s) => s.id === 'routeviews');
+    expect(routeviews?.enabled).toBe(false);
+    expect(
+      (await problemOf(adm.discovery.credentials.set('nope', 'api_key', { value: token }))).status,
+    ).toBe(404);
+  });
 });

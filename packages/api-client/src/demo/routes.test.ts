@@ -206,6 +206,7 @@ async function walk(client: Client): Promise<void> {
   await adm.blocklist.list();
   await adm.discovery.sources();
   await adm.discovery.runs();
+  await adm.discovery.credentials.list();
   await adm.targets.history(targets.data[0]?.id ?? '');
   await adm.targets.nodes(targets.data[0]?.id ?? '');
   // Like the server, the demo has no message bus behind the queues and answers 503.

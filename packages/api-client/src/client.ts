@@ -1115,7 +1115,7 @@ export function createApiClient(transport: Transport) {
       remove: (id: string, o?: RequestOptions) => del(`${ADMIN}/saved-views/${seg(id)}`, o),
     },
 
-    ...opsAdminApi({ get, post, patch, del }),
+    ...opsAdminApi({ get, post, patch, put, del }),
 
     /** Lists without a typed row shape in the contract. See AdminRecordResource. */
     records: (

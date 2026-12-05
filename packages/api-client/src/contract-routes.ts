@@ -238,6 +238,10 @@ export const OPENAPI_ROUTES = {
   'admin.discovery.sources': 'GET /api/admin/v1/discovery/sources',
   'admin.discovery.sync': 'POST /api/admin/v1/discovery/sources/{id}/sync',
   'admin.discovery.runs': 'GET /api/admin/v1/discovery/runs',
+  'admin.discovery.credentials.list': 'GET /api/admin/v1/discovery/credentials',
+  'admin.discovery.credentials.set': 'PUT /api/admin/v1/discovery/sources/{id}/credentials/{key}',
+  'admin.discovery.credentials.clear':
+    'DELETE /api/admin/v1/discovery/sources/{id}/credentials/{key}',
   'admin.incidents.list': 'GET /api/admin/v1/incidents',
   'admin.incidents.get': 'GET /api/admin/v1/incidents/{id}',
   'admin.incidents.create': 'POST /api/admin/v1/incidents',

@@ -29,6 +29,9 @@ import type {
   ProviderInput,
   RegionSummary,
   Registrations,
+  SourceCredential,
+  SourceCredentialChange,
+  SourceCredentialInput,
 } from './types-ops';
 import type { AdminNode } from './types';
 
@@ -41,6 +44,7 @@ export interface OpsHelpers {
   get: <T>(path: string, query?: object, options?: RequestOptions) => Promise<Envelope<T>>;
   post: <T>(path: string, body?: unknown, options?: RequestOptions) => Promise<Envelope<T>>;
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) => Promise<Envelope<T>>;
+  put: <T>(path: string, body?: unknown, options?: RequestOptions) => Promise<Envelope<T>>;
   del: (path: string, options?: RequestOptions) => Promise<Envelope<void>>;
 }
 
@@ -230,7 +234,7 @@ function seg(value: string | number): string {
  * Admin endpoints of the operations area that have no typed function in client.ts yet. Spread
  * into `admin` by createApiClient.
  */
-export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
+export function opsAdminApi({ get, post, patch, put, del }: OpsHelpers) {
   return {
     groups: {
       list: (params?: GroupListParams, o?: RequestOptions) =>
@@ -333,6 +337,24 @@ export function opsAdminApi({ get, post, patch, del }: OpsHelpers) {
         post<DiscoverySyncStarted>(`${ADMIN}/discovery/sources/${seg(id)}/sync`, undefined, o),
       runs: (params?: DiscoveryRunListParams, o?: RequestOptions) =>
         get<DiscoveryRun[]>(`${ADMIN}/discovery/runs`, params, o),
+      /**
+       * Credentials and connection settings of the sources. Secret values are write-only: the
+       * answers carry where the active value comes from and a hint, never the value.
+       */
+      credentials: {
+        list: (o?: RequestOptions) =>
+          get<SourceCredential[]>(`${ADMIN}/discovery/credentials`, undefined, o),
+        /** Stored encrypted. Wins over the environment variable from the next run on. */
+        set: (sourceId: string, key: string, body: SourceCredentialInput, o?: RequestOptions) =>
+          put<SourceCredentialChange>(
+            `${ADMIN}/discovery/sources/${seg(sourceId)}/credentials/${seg(key)}`,
+            body,
+            o,
+          ),
+        /** Removes the stored value. The environment variable applies again. */
+        clear: (sourceId: string, key: string, o?: RequestOptions) =>
+          del(`${ADMIN}/discovery/sources/${seg(sourceId)}/credentials/${seg(key)}`, o),
+      },
     },
   };
 }
