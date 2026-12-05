@@ -28,6 +28,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/publicapi/account"
 	"github.com/tjorvenhu/netpulse/backend/internal/sse"
+	"github.com/tjorvenhu/netpulse/backend/internal/updater"
 )
 
 // apiModules builds the HTTP APIs of the role api: accounts and sessions
@@ -144,6 +145,8 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 	if a.discovery != nil {
 		deps.Discovery = discoverySyncer{a.discovery}
 	}
+	deps.Updater = updater.New(updater.Deps{Dir: a.cfg.UpdaterDir, Version: version, Clock: a.clock.Now,
+		Logger: a.logger.With("module", "updater")})
 	// Only a process with the role notify has the engine. Elsewhere the test
 	// route of a channel answers 503.
 	if a.notify != nil {

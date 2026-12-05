@@ -162,7 +162,7 @@ permission has a lowest role that holds it; higher roles inherit. The map is cod
 | analyst | `nodes.read`, `targets.read`, `plans.read`, `measurements.read`, `incidents.read`, `routing.read`, `coverage.read`, `system.read`, `community.read`, `users.read`, `audit.read`, `settings.read`, `releases.read`, `notifications.read`, `apikeys.read`, `enrollment.read`, `views.write` |
 | operator | `nodes.write`, `groups.write`, `targets.write`, `targets.review`, `blocklist.write`, `plans.write`, `scheduler.run`, `scheduler.emergency_stop`, `jobs.write`, `campaigns.write`, `incidents.write`, `routing.write`, `discovery.sync`, `reports.write`, `community.write` |
 | administrator | `users.write`, `settings.write`, `policies.write`, `releases.write`, `enrollment.write`, `apikeys.write`, `notifications.write`, `storage.write` |
-| super_administrator | `roles.write`, `scheduler.emergency_reset`, `keys.rotate` |
+| super_administrator | `roles.write`, `scheduler.emergency_reset`, `keys.rotate`, `system.update` |
 
 - An analyst reads everything in the admin API and changes nothing, with one exception:
   `views.write` covers the analyst's own saved views, which are working state of the user and not a

@@ -72,7 +72,7 @@ const ROLES: [id: string, name: string, permissions: number, description: string
   ['analyst', 'Analyst', 9, 'Reads everything in the operations center. No changes.'],
   ['operator', 'Operator', 15, 'Analyst plus node actions, target review, plans, incidents and campaigns.'],
   ['administrator', 'Administrator', ADMIN_PERMISSIONS.length + 6, 'Operator plus users, settings, releases and enrollment tokens. Second factor required.'],
-  ['super_administrator', 'Super administrator', ADMIN_PERMISSIONS.length + 10, 'Everything, including roles, emergency stop reset and key rotation. Second factor required.'],
+  ['super_administrator', 'Super administrator', ADMIN_PERMISSIONS.length + 11, 'Everything, including roles, emergency stop reset, key rotation and server updates. Second factor required.'],
 ];
 
 const LOG_LINES: [component: string, level: string, message: string][] = [

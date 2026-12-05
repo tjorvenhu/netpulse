@@ -134,6 +134,11 @@ export const overview = {
         title: 'Server process {instance} stopped reporting',
         detail: 'Retire it on the health page if it was removed on purpose.',
       },
+      update_available: {
+        title: 'Version {version} is available',
+        detail: 'Installed: {installed}.',
+      },
+      update_failed: { title: 'The update to {version} failed' },
     },
   },
   nodes: {

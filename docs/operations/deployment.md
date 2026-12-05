@@ -281,7 +281,9 @@ disk, starts the stack, waits until every service is healthy and prints the prox
 one-time password. When a service does not start it prints the end of its log, where the server
 names the wrong variable. Running it again updates the installation and keeps `.env` and its
 secrets; `--reconfigure` asks the questions again. It installs the command `netpulse`
-(`netpulse ps`, `netpulse logs server`), which runs `docker compose` with the right files.
+(`netpulse ps`, `netpulse logs server`), which runs `docker compose` with the right files. On a
+host with systemd it also installs the host updater, which lets the operations center update the
+stack ("Updates"); `--no-updater` leaves it out.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/tjorvenhu/netpulse/build/v1/infrastructure/install-server.sh
@@ -791,7 +793,7 @@ the server container. Find it on the host with `docker network ls` and
 ### Deploys
 
 - The server applies migrations when it starts. A deploy of the server is therefore also a
-  schema upgrade. Take a backup first ("Upgrades").
+  schema upgrade. Take a backup first ("Updates").
 - Start order on the first deploy: stores, then the server, then the applications. The server
   waits and retries while a store is not reachable yet.
 - Coolify can schedule backups of its database resources. Read `backup-restore.md` before
@@ -836,10 +838,76 @@ the server container. Find it on the host with `docker network ls` and
 
 9. Only then consider `NETPULSE_PUBLIC_ENROLLMENT=true`.
 
-## Upgrades
+## Updates
 
 Migrations are forward only (ADR 0012). There is no downgrade. The way back from a failed
-upgrade is the backup.
+update is the backup.
+
+### From the operations center
+
+An installation made with `infrastructure/install-server.sh` on a host with systemd has the host
+updater. The page Update of the operations center (Operations, Update) shows the installed
+version, the newest release with its notes, the progress of an update and the earlier ones. The
+overview shows a note when a newer release is out, and a warning when an update failed in the
+past day. Reading needs `system.read`; the button "Update now" needs `system.update`, which only
+super administrators hold.
+
+What happens after the click:
+
+| Step | What the host updater does |
+|---|---|
+| `requested` | the server wrote `request/request.json`. The path unit starts the updater within seconds |
+| `queued` | the updater took the request (one at a time) |
+| `verifying` | the version is a published release, not a pre-release, not older than the installed one; `release-manifest.json` verifies with `NETPULSE_RELEASE_KEY`; the tag in `/opt/netpulse` points at the signed commit |
+| `backup` | `scripts/backup.sh` into `/var/backups/netpulse/pre-update`, the newest 3 are kept. A failed backup stops here |
+| `pulling` | checkout of the tag, `install-server.sh --update X.Y.Z --no-start` (image lines in `.env`), `docker compose pull` |
+| `restarting` | `docker compose up -d`. Website and operations center are unavailable for a short time; the page keeps polling and shows the result when the server is back |
+| `health_check` | every service must be healthy within 15 minutes (`NETPULSE_UPDATER_HEALTH_TIMEOUT`) |
+| `done` or `failed` | a failed update shows a reason, the backup name and the end of the log |
+
+When the new version does not become healthy and has not migrated the databases, the updater
+puts `.env` and the checkout back and starts the previous images. When it has migrated them, it
+leaves the stack as it is, because the old server must not run against the new schema: fix the
+cause and run `sudo bash /opt/netpulse/infrastructure/install-server.sh --update X.Y.Z`, or
+restore the backup the status names and start the old version.
+
+An existing installation gets the host updater by running the installer once more:
+
+```bash
+sudo bash /opt/netpulse/infrastructure/install-server.sh
+```
+
+It installs `/usr/local/bin/netpulse-updater`, the units `netpulse-updater.path`,
+`netpulse-updater.service`, `netpulse-updater-check.timer` and `netpulse-updater-check.service`,
+creates `/var/lib/netpulse-updater` and adds `infrastructure/docker/compose.updater.yml` to the
+stack, which mounts that directory into the server container. The release check works only with
+a server image that knows `netpulse-server update-check`: the first release that contains the
+host updater, or a later one.
+
+Useful on the host:
+
+```bash
+systemctl list-timers netpulse-updater-check.timer
+journalctl -u netpulse-updater -u netpulse-updater-check
+sudo netpulse-updater check     # ask GitHub now
+sudo netpulse-updater status    # the last update as JSON
+```
+
+Settings in `.env`, all optional: `NETPULSE_UPDATER_BACKUP` (`on` or `off`),
+`NETPULSE_UPDATER_BACKUP_DIR`, `NETPULSE_UPDATER_BACKUP_KEEP`,
+`NETPULSE_UPDATER_HEALTH_TIMEOUT`, `NETPULSE_UPDATER_HOST_DIR`. The page shows that the updater
+is not installed when it has not reported for 13 hours. The security design is in
+`../security/security-concept.md`, section "Server updates from the operations center".
+
+### By hand
+
+With the install script, unattended:
+
+```bash
+sudo bash /opt/netpulse/infrastructure/install-server.sh --update 1.4.0
+```
+
+Without it:
 
 1. Read the release notes for manual steps.
 2. Take a backup: `scripts/backup.sh` (`backup-restore.md`).

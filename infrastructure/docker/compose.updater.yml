@@ -1,0 +1,12 @@
+# Host updater (infrastructure/updater): the directory the server shares with
+# it. state/ is written by the updater on the host and read-only here.
+# request/ belongs to the server user (uid 65532): the server puts an update
+# request there. No Docker socket, no privilege: the server only writes a
+# small JSON file. Added by infrastructure/install-server.sh.
+services:
+  server:
+    environment:
+      NETPULSE_UPDATER_DIR: /updater
+    volumes:
+      - ${NETPULSE_UPDATER_HOST_DIR:-/var/lib/netpulse-updater}/state:/updater/state:ro
+      - ${NETPULSE_UPDATER_HOST_DIR:-/var/lib/netpulse-updater}/request:/updater/request

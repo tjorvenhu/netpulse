@@ -1,0 +1,16 @@
+# NetPulse host updater: looks for a new release and reports that the
+# updater is alive. Started by netpulse-updater-check.timer.
+[Unit]
+Description=NetPulse release check
+After=docker.service network-online.target
+Wants=network-online.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+Environment=NETPULSE_DIR=@NETPULSE_DIR@
+Environment=NETPULSE_UPDATER_HOST_DIR=@UPDATER_HOST_DIR@
+Environment=NETPULSE_BIN_DIR=@BIN_DIR@
+ExecStart=@BIN_DIR@/netpulse-updater check
+TimeoutStartSec=10min
+PrivateTmp=yes

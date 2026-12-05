@@ -82,6 +82,7 @@ export type RouteId =
   | 'queues'
   | 'storage'
   | 'health'
+  | 'update'
   | 'logs'
   | 'communityOverview'
   | 'contributors'
@@ -153,6 +154,7 @@ export const ROUTES: readonly AdminRoute[] = [
   { id: 'queues', href: '/queues', group: 'operations', icon: 'Layers', permission: 'system.read', view: { kind: 'custom' } },
   { id: 'storage', href: '/storage', group: 'operations', icon: 'HardDrive', permission: 'system.read', view: { kind: 'custom' } },
   { id: 'health', href: '/health', group: 'operations', icon: 'HeartPulse', permission: 'system.read', view: { kind: 'custom' } },
+  { id: 'update', href: '/update', group: 'operations', icon: 'CloudDownload', permission: 'system.read', view: { kind: 'custom' } },
   { id: 'logs', href: '/logs', group: 'operations', icon: 'ScrollText', permission: 'system.read', view: { kind: 'custom' } },
 
   // Community

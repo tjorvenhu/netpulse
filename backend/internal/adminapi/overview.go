@@ -308,6 +308,7 @@ func (a *API) overview(w http.ResponseWriter, r *http.Request) error {
 				"Server process "+in.Instance+" stopped reporting", "Announced at "+since+". Retire it on the health page if it was removed on purpose.", "/health")
 		}
 	}
+	a.updateAlerts(r, now, &alerts)
 	out.Alerts = alerts.sorted()
 	return httpx.OK(w, out, a.d.Meta())
 }

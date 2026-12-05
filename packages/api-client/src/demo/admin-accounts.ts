@@ -105,6 +105,7 @@ const PERMISSION_MIN_ROLE: Record<string, Role> = {
   'roles.write': 'super_administrator',
   'scheduler.emergency_reset': 'super_administrator',
   'keys.rotate': 'super_administrator',
+  'system.update': 'super_administrator',
 };
 
 const rank = (role: string): number => ROLES.indexOf(role as Role);

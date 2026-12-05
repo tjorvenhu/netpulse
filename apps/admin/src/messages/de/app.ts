@@ -132,6 +132,11 @@ export const overview = {
         title: 'Serverprozess {instance} meldet sich nicht mehr',
         detail: 'Wurde er absichtlich entfernt, auf der Seite Systemzustand stilllegen.',
       },
+      update_available: {
+        title: 'Version {version} ist verfügbar',
+        detail: 'Installiert: {installed}.',
+      },
+      update_failed: { title: 'Die Aktualisierung auf {version} ist fehlgeschlagen' },
     },
   },
   nodes: {

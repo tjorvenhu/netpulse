@@ -1,0 +1,199 @@
+/* Versions on the left, the action on the right. */
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  align-items: start;
+  gap: var(--np-space-8);
+}
+
+.action {
+  display: grid;
+  justify-items: start;
+  gap: var(--np-space-3);
+}
+
+.quiet {
+  margin: 0;
+  font-size: var(--np-text-sm);
+  color: var(--np-text-3);
+}
+
+/* Release notes as the author wrote them, never as HTML. */
+.notes {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-sm);
+  line-height: var(--np-leading-snug);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--np-text-2);
+}
+
+/* Steps of a running update: icon, name and the state in words, so color is never the only sign. */
+
+.steps {
+  display: grid;
+  max-width: 560px;
+  gap: var(--np-space-2);
+  margin: var(--np-space-4) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--np-text-sm);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--np-space-3);
+  color: var(--np-text-3);
+}
+
+.step[data-state='done'] {
+  color: var(--np-text-2);
+}
+
+.step[data-state='done'] .stepIcon {
+  color: var(--np-ok);
+}
+
+.step[data-state='current'] {
+  color: var(--np-text);
+  font-weight: var(--np-weight-medium);
+}
+
+.step[data-state='current'] .stepIcon {
+  color: var(--np-accent);
+  animation: spin 1.2s linear infinite;
+}
+
+.stepState {
+  font-size: var(--np-text-xs);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step[data-state='current'] .stepIcon {
+    animation: none;
+  }
+}
+
+/* Log of a failed update, folded by default. */
+.log {
+  margin-top: var(--np-space-3);
+}
+
+.log summary {
+  cursor: pointer;
+}
+
+.log pre {
+  margin: var(--np-space-2) 0 0;
+  max-height: 320px;
+  overflow: auto;
+  font-family: var(--np-font-mono);
+  font-size: var(--np-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* History table. */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--np-text-sm);
+}
+
+.table th,
+.table td {
+  height: 36px;
+  padding: var(--np-space-2) var(--np-space-4);
+  border-bottom: 1px solid var(--np-line-faint);
+  text-align: left;
+  vertical-align: top;
+  font-weight: var(--np-weight-regular);
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table thead th {
+  height: 32px;
+  padding-block: 0;
+  vertical-align: middle;
+  border-bottom-color: var(--np-line);
+  font-size: var(--np-text-2xs);
+  font-weight: var(--np-weight-medium);
+  letter-spacing: var(--np-tracking-label);
+  text-transform: uppercase;
+  color: var(--np-text-3);
+  white-space: nowrap;
+}
+
+.table .end {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--np-space-2);
+}
+
+.result[data-state='done'] svg {
+  color: var(--np-ok);
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--np-space-6);
+}
+
+@media (max-width: 899.98px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--np-space-4);
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    gap: var(--np-space-1);
+    padding: var(--np-space-3) var(--np-space-4);
+    border-bottom: 1px solid var(--np-line-faint);
+  }
+
+  .table tbody th,
+  .table tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .table tbody td::before {
+    content: attr(data-label) ': ';
+    color: var(--np-text-3);
+  }
+}

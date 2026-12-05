@@ -1,0 +1,17 @@
+# NetPulse host updater: handles one update request. See
+# infrastructure/updater/netpulse-updater.sh. Log: journalctl -u netpulse-updater
+[Unit]
+Description=NetPulse host updater
+After=docker.service network-online.target
+Wants=network-online.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+Environment=NETPULSE_DIR=@NETPULSE_DIR@
+Environment=NETPULSE_UPDATER_HOST_DIR=@UPDATER_HOST_DIR@
+Environment=NETPULSE_BIN_DIR=@BIN_DIR@
+ExecStart=@BIN_DIR@/netpulse-updater run
+# Backup, image download and the restart of a large installation.
+TimeoutStartSec=4h
+PrivateTmp=yes

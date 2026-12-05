@@ -784,7 +784,11 @@ export type AdminAlertCode =
   | "nodes_quarantined" | "nodes_pending" | "nodes_offline"
   | "scheduler_failed" | "scheduler_stale" | "emergency_stop" | "targets_pending_review"
   | "incident" | "feed_failing" | "feed_degraded" | "clickhouse_down"
-  | "results_missing" | "results_late" | "component_down" | "component_degraded" | "instance_silent";
+  | "results_missing" | "results_late" | "component_down" | "component_degraded" | "instance_silent"
+  /** params: version (available), installed. Only with the host updater (GET /system/update). */
+  | "update_available"
+  /** params: version, reason. The last server update failed in the past 24 hours. */
+  | "update_failed";
 
 /** title and detail are English. code and params let a client build the sentence in its own language. */
 export interface AdminAlert {
@@ -828,6 +832,105 @@ export interface ServerInstance {
   components: string[];
   last_report_at: string | null; // null when its reports were deleted after a day
   silent_since: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Admin: server update through the host updater (docs/operations/deployment.md, "Updates")
+// ---------------------------------------------------------------------------
+
+/**
+ * Steps of one server update. requested: the server wrote the request file and the host updater
+ * has not picked it up yet. The host updater writes every other step. done and failed are final.
+ */
+export type ServerUpdateState =
+  | "requested" | "queued" | "verifying" | "backup" | "pulling" | "restarting" | "health_check"
+  | "done" | "failed";
+
+/**
+ * Stable reason of a failed update: invalid_request, not_published, prerelease, downgrade,
+ * installed_unknown, no_key, signature, network, fetch, commit_mismatch, backup, configure, pull,
+ * health, interrupted, busy. Other values may appear; show them as they are.
+ */
+export type ServerUpdateReason = string;
+
+export interface ServerUpdateJob {
+  /** ID of the request (UUIDv7). */
+  id: string;
+  /** Requested version, without a leading v. */
+  version: string;
+  /** Version the host ran before, null when unknown. */
+  from_version: string | null;
+  state: ServerUpdateState;
+  /** null unless failed. */
+  reason: ServerUpdateReason | null;
+  /** Short English sentence of the host updater. */
+  message: string;
+  /** The update failed and the previous images run again. */
+  rolled_back: boolean;
+  /** Name of the backup taken before the update, null when none was taken. */
+  backup: string | null;
+  requested_at: string | null;
+  started_at: string | null;
+  updated_at: string;
+  finished_at: string | null;
+  /** Last lines of the log when the update failed, secrets removed. Empty otherwise. */
+  log_tail: string[];
+}
+
+/** The newest published release of the repository, as the host updater last saw it. */
+export interface ServerUpdateRelease {
+  /** Without a leading v. */
+  version: string;
+  published_at: string | null;
+  /** Page of the release on GitHub. */
+  html_url: string;
+  /** Release notes as written (Markdown source), plain text. Cut at 8000 characters. */
+  notes: string;
+  notes_truncated: boolean;
+  /** The signature of release-manifest.json was checked with the release key of this installation. */
+  verified: boolean;
+}
+
+export type ServerUpdateBlock =
+  /** NETPULSE_UPDATER_DIR is not set or not mounted. */
+  | "disabled"
+  /** No heartbeat of the host updater in the last 13 hours. */
+  | "not_installed"
+  /** An update is requested or running. */
+  | "running"
+  /** No release is known that is newer than the running version. */
+  | "no_release"
+  /** The running server is a development build without a version. */
+  | "not_a_release";
+
+/** GET /api/admin/v1/system/update */
+export interface ServerUpdateStatus {
+  /** false: the host directory is not mounted into the server container. */
+  enabled: boolean;
+  /** The host updater has written a heartbeat in the last 13 hours. */
+  updater_installed: boolean;
+  updater_heartbeat_at: string | null;
+  /** Version of the running server, without a leading v ("dev" for a build without version). */
+  installed_version: string;
+  /** Version of the server image in the .env file of the host, null when unknown. */
+  host_version: string | null;
+  available: ServerUpdateRelease | null;
+  /** available.version is newer than installed_version. */
+  update_available: boolean;
+  /** When the host updater last asked GitHub, and what went wrong then. */
+  checked_at: string | null;
+  check_error: string | null;
+  /** The requested, running or last update. */
+  job: ServerUpdateJob | null;
+  /** Earlier updates, newest first, at most 10. */
+  history: ServerUpdateJob[];
+  can_request: boolean;
+  blocked_reason: ServerUpdateBlock | null;
+}
+
+/** Body of POST /api/admin/v1/system/update: available.version, or installed_version to repair. */
+export interface ServerUpdateRequest {
+  version: string;
 }
 
 // ---------------------------------------------------------------------------

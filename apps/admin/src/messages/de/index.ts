@@ -14,6 +14,7 @@ import { platform } from './platform';
 import { security } from './security';
 import { setup } from './setup';
 import { sourceCredentials } from './source-credentials';
+import { update } from './update';
 import { work } from './work';
 
 export const de = {
@@ -44,4 +45,5 @@ export const de = {
   organizations,
   dataRights,
   sourceCredentials,
+  update,
 };

@@ -533,3 +533,57 @@ type OperatorTokenCreate struct {
 	// Scope is "read" (default when absent) or "write".
 	Scope string `json:"scope,omitempty"`
 }
+
+// ServerUpdateJob is one server update through the host updater. State is
+// requested, queued, verifying, backup, pulling, restarting, health_check,
+// done or failed; Reason is set when it failed.
+type ServerUpdateJob struct {
+	ID          string   `json:"id"`
+	Version     string   `json:"version"`
+	FromVersion *string  `json:"from_version"`
+	State       string   `json:"state"`
+	Reason      *string  `json:"reason"`
+	Message     string   `json:"message"`
+	RolledBack  bool     `json:"rolled_back"`
+	Backup      *string  `json:"backup"`
+	RequestedAt *Time    `json:"requested_at"`
+	StartedAt   *Time    `json:"started_at"`
+	UpdatedAt   Time     `json:"updated_at"`
+	FinishedAt  *Time    `json:"finished_at"`
+	LogTail     []string `json:"log_tail"`
+}
+
+// ServerUpdateRelease is the newest published release as the host updater
+// last saw it.
+type ServerUpdateRelease struct {
+	Version        string `json:"version"`
+	PublishedAt    *Time  `json:"published_at"`
+	HTMLURL        string `json:"html_url"`
+	Notes          string `json:"notes"`
+	NotesTruncated bool   `json:"notes_truncated"`
+	Verified       bool   `json:"verified"`
+}
+
+// ServerUpdateStatus is GET /api/admin/v1/system/update.
+type ServerUpdateStatus struct {
+	Enabled            bool                 `json:"enabled"`
+	UpdaterInstalled   bool                 `json:"updater_installed"`
+	UpdaterHeartbeatAt *Time                `json:"updater_heartbeat_at"`
+	InstalledVersion   string               `json:"installed_version"`
+	HostVersion        *string              `json:"host_version"`
+	Available          *ServerUpdateRelease `json:"available"`
+	UpdateAvailable    bool                 `json:"update_available"`
+	CheckedAt          *Time                `json:"checked_at"`
+	CheckError         *string              `json:"check_error"`
+	Job                *ServerUpdateJob     `json:"job"`
+	History            []ServerUpdateJob    `json:"history"`
+	CanRequest         bool                 `json:"can_request"`
+	// BlockedReason is disabled, not_installed, running, no_release or
+	// not_a_release; nil when CanRequest.
+	BlockedReason *string `json:"blocked_reason"`
+}
+
+// ServerUpdateRequest is the body of POST /api/admin/v1/system/update.
+type ServerUpdateRequest struct {
+	Version string `json:"version"`
+}

@@ -20,9 +20,21 @@
 # Host with a clone:   sudo bash /opt/netpulse/infrastructure/install-server.sh
 #
 # Options:
-#   --reconfigure   ask all questions again (secrets are kept)
-#   --lang de|en    language of the messages (default: from $LANG)
-#   --no-start      write the configuration only
+#   --reconfigure      ask all questions again (secrets are kept)
+#   --lang de|en       language of the messages (default: from $LANG)
+#   --no-start         write the configuration only
+#   --update VERSION   update an existing installation to the release
+#                      vVERSION (1.4.0) without any question. The host
+#                      updater calls it this way.
+#   --no-updater       do not install the host updater (see below)
+#
+# Host updater: on a host with systemd the script installs
+# /usr/local/bin/netpulse-updater with a path unit and a timer
+# (infrastructure/updater). The operations center then shows new releases
+# and updates the stack with one button. The server container gets no Docker
+# socket and no privilege for it, only the directory
+# NETPULSE_UPDATER_HOST_DIR (/var/lib/netpulse-updater), where it may write
+# an update request. docs/operations/deployment.md, section "Updates".
 #
 # Every question can be answered in advance with an environment variable,
 # which also allows an unattended run: NETPULSE_DOMAIN, NETPULSE_ADMIN_EMAIL,
@@ -34,7 +46,9 @@
 # GITHUB_TOKEN (repository), GHCR_TOKEN (images), NETPULSE_IMAGE_OWNER.
 # Paths: NETPULSE_DIR (/opt/netpulse), NETPULSE_BIN_DIR (/usr/local/bin),
 # NETPULSE_REPO_URL, NETPULSE_REF (build/v1), NETPULSE_VERSION (image tag,
-# default: the newest tag of the checked out commit).
+# default: the newest tag of the checked out commit), NETPULSE_UPDATER
+# (auto|on|off, default auto: with systemd), NETPULSE_UPDATER_HOST_DIR,
+# NETPULSE_SYSTEMD_DIR (/etc/systemd/system).
 
 set -euo pipefail
 
@@ -48,6 +62,9 @@ RELEASE_KEY_DEFAULT="3+OVPgQTAJwizt1RSTXaUrNhmNX6uqHmLmkMud49G/c="
 
 RECONFIGURE=0
 START=1
+UPDATE_TO=
+WANT_UPDATER="${NETPULSE_UPDATER:-auto}"
+UPDATER=0
 case "${LANG:-}" in de*) L=de ;; *) L=en ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -55,12 +72,22 @@ while [ $# -gt 0 ]; do
     --no-start) START=0 ;;
     --lang) shift; L="${1:-en}" ;;
     --lang=*) L="${1#--lang=}" ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    --update) shift; UPDATE_TO="${1:-}" ;;
+    --update=*) UPDATE_TO="${1#--update=}" ;;
+    --no-updater) WANT_UPDATER=off ;;
+    -h|--help) sed -n '/^set -euo pipefail$/q;2,$p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 [ "$L" = de ] || L=en
+if [ -n "$UPDATE_TO" ]; then
+  UPDATE_TO="${UPDATE_TO#v}"
+  if ! grep -Eqx '(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})' <<<"$UPDATE_TO"; then
+    echo "--update needs a release version such as 1.4.0" >&2; exit 2
+  fi
+  REF="v$UPDATE_TO"
+fi
 
 # ---------------------------------------------------------------------------
 # Output and questions
@@ -121,7 +148,16 @@ set_env() {
   rm -f "$ENV_FILE.tmp"
 }
 
-dc() { (cd "$DIR" && docker compose --env-file .env -f infrastructure/docker/compose.yml -f infrastructure/docker/compose.backup.yml "$@"); }
+# compose_files: the -f arguments of the stack, relative to $DIR.
+compose_files() {
+  printf '%s\n' -f infrastructure/docker/compose.yml -f infrastructure/docker/compose.backup.yml
+  if [ "$UPDATER" = 1 ]; then printf '%s\n' -f infrastructure/docker/compose.updater.yml; fi
+}
+dc() {
+  local files
+  mapfile -t files < <(compose_files)
+  (cd "$DIR" && docker compose --env-file .env "${files[@]}" "$@")
+}
 
 # ---------------------------------------------------------------------------
 step "Checking the host" "Host prüfen"
@@ -163,6 +199,9 @@ if [ -z "$TOKEN" ] && ! GIT_TERMINAL_PROMPT=0 git ls-remote "$REPO_URL" HEAD >/d
 fi
 g ls-remote "$REPO_URL" HEAD >/dev/null 2>&1 || die "Cannot read $REPO_URL. Check the token (Contents: Read-only for this repository)." "$REPO_URL ist nicht lesbar. Prüfe den Token (Contents: Read-only für dieses Repository)."
 
+if [ -n "$UPDATE_TO" ] && [ ! -d "$DIR/.git" ]; then
+  die "--update needs an existing installation in $DIR." "--update braucht eine bestehende Installation in $DIR."
+fi
 if [ -d "$DIR/.git" ]; then
   g -C "$DIR" fetch -q --tags origin "$REF"
   git -C "$DIR" checkout -q --detach FETCH_HEAD
@@ -174,7 +213,7 @@ else
   g clone -q --branch "$REF" "$REPO_URL" "$DIR"
 fi
 COMMIT="$(git -C "$DIR" rev-parse --short HEAD)"
-VERSION="${NETPULSE_VERSION:-$(git -C "$DIR" describe --tags --abbrev=0 2>/dev/null || true)}"
+VERSION="${UPDATE_TO:-${NETPULSE_VERSION:-$(git -C "$DIR" describe --tags --abbrev=0 2>/dev/null || true)}}"
 VERSION="${VERSION#v}"
 [ -n "$VERSION" ] || die "No release tag found. Set NETPULSE_VERSION." "Kein Release-Tag gefunden. Setze NETPULSE_VERSION."
 OWNER="${NETPULSE_IMAGE_OWNER:-$(printf '%s' "$REPO_URL" | sed -E 's#^.*github\.com[:/]+([^/]+)/.*$#\1#' | tr '[:upper:]' '[:lower:]')}"
@@ -196,6 +235,10 @@ for k in NETPULSE_PUBLIC_URL NETPULSE_AGENT_URL NETPULSE_ADMIN_URL NETPULSE_BOOT
   v="$(get_env "$k")"
   case "$k:$v" in *:|*_URL:*example.org*) need_questions=1 ;; esac
 done
+
+if [ "$need_questions" = 1 ] && [ -n "$UPDATE_TO" ]; then
+  die "The configuration in $ENV_FILE is incomplete. Run the script once without --update." "Die Konfiguration in $ENV_FILE ist unvollständig. Das Skript einmal ohne --update starten."
+fi
 
 valid_domain() { grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' <<<"$1"; }
 # port_taken PORT: another program listens on PORT (NetPulse itself does not count).
@@ -412,13 +455,62 @@ services:
 EOF
 fi
 
+# Host updater (infrastructure/updater). The server may write an update
+# request into request/, owned by its user (65532 in the image); everything
+# the updater reports is in state/, which the server only reads.
+UPDATER_HOST_DIR="${NETPULSE_UPDATER_HOST_DIR:-$(get_env NETPULSE_UPDATER_HOST_DIR)}"
+UPDATER_HOST_DIR="${UPDATER_HOST_DIR:-/var/lib/netpulse-updater}"
+SYSTEMD_DIR="${NETPULSE_SYSTEMD_DIR:-/etc/systemd/system}"
+UPDATER_UNITS="netpulse-updater.service netpulse-updater.path netpulse-updater-check.service netpulse-updater-check.timer"
+have_systemd() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; }
+if [ -f "$DIR/infrastructure/updater/netpulse-updater.sh" ] && [ -f "$DIR/infrastructure/docker/compose.updater.yml" ]; then
+  case "$WANT_UPDATER" in
+    on) UPDATER=1 ;;
+    auto) if have_systemd && command -v flock >/dev/null 2>&1; then UPDATER=1; fi ;;
+  esac
+fi
+if [ "$UPDATER" = 1 ]; then
+  for p in "$DIR" "$UPDATER_HOST_DIR" "$BIN_DIR" "$SYSTEMD_DIR"; do
+    grep -Eqx '/[A-Za-z0-9._/-]*' <<<"$p" || die "Path with unusual characters: $p" "Pfad mit ungewöhnlichen Zeichen: $p"
+  done
+  mkdir -p "$UPDATER_HOST_DIR/state" "$UPDATER_HOST_DIR/request" "$UPDATER_HOST_DIR/work" "$SYSTEMD_DIR" "$BIN_DIR"
+  chown root:root "$UPDATER_HOST_DIR" "$UPDATER_HOST_DIR/state" "$UPDATER_HOST_DIR/work" 2>/dev/null || true
+  chmod 755 "$UPDATER_HOST_DIR" "$UPDATER_HOST_DIR/state"
+  chmod 700 "$UPDATER_HOST_DIR/work" "$UPDATER_HOST_DIR/request"
+  chown 65532:65532 "$UPDATER_HOST_DIR/request"
+  # Through a new file and a rename: the updater may be running this script.
+  tmp="$(mktemp "$BIN_DIR/.netpulse-updater.XXXXXX")"
+  cp "$DIR/infrastructure/updater/netpulse-updater.sh" "$tmp"
+  chmod 755 "$tmp"
+  mv -f "$tmp" "$BIN_DIR/netpulse-updater"
+  for u in $UPDATER_UNITS; do
+    sed -e "s#@NETPULSE_DIR@#$DIR#g" -e "s#@UPDATER_HOST_DIR@#$UPDATER_HOST_DIR#g" -e "s#@BIN_DIR@#$BIN_DIR#g" \
+      "$DIR/infrastructure/updater/$u" >"$SYSTEMD_DIR/.$u.tmp"
+    chmod 644 "$SYSTEMD_DIR/.$u.tmp"
+    mv -f "$SYSTEMD_DIR/.$u.tmp" "$SYSTEMD_DIR/$u"
+  done
+  set_env NETPULSE_UPDATER_HOST_DIR "$UPDATER_HOST_DIR"
+  if have_systemd; then
+    systemctl daemon-reload
+    systemctl enable --now netpulse-updater.path netpulse-updater-check.timer >/dev/null 2>&1 ||
+      warn "systemctl could not enable the host updater." "systemctl konnte den Host-Updater nicht aktivieren."
+  fi
+  ok "Host updater: updates from the operations center (netpulse-updater, $UPDATER_HOST_DIR)" "Host-Updater: Updates aus dem Operations Center (netpulse-updater, $UPDATER_HOST_DIR)"
+elif [ "$WANT_UPDATER" = off ] && [ -f "$SYSTEMD_DIR/netpulse-updater.path" ]; then
+  if have_systemd; then systemctl disable --now netpulse-updater.path netpulse-updater-check.timer >/dev/null 2>&1 || true; fi
+  ok "Host updater switched off" "Host-Updater abgeschaltet"
+elif [ "$WANT_UPDATER" != off ]; then
+  warn "No systemd here: the host updater is not installed. Update with this script." "Kein systemd: Der Host-Updater wird nicht eingerichtet. Updates mit diesem Skript."
+fi
+
 # The command "netpulse" runs docker compose with the right files.
 if [ -w "$BIN_DIR" ]; then
+  compose_line="$(compose_files | tr '\n' ' ')"
   cat >"$BIN_DIR/netpulse" <<EOF
 #!/bin/sh
 # NetPulse: docker compose for $DIR. Examples: netpulse ps, netpulse logs server
 cd "$DIR" || exit 1
-exec docker compose --env-file .env -f infrastructure/docker/compose.yml -f infrastructure/docker/compose.backup.yml "\$@"
+exec docker compose --env-file .env ${compose_line}"\$@"
 EOF
   chmod 755 "$BIN_DIR/netpulse"
   ok "Command: netpulse ps | netpulse logs server | netpulse restart" "Befehl: netpulse ps | netpulse logs server | netpulse restart"
@@ -595,4 +687,9 @@ if [ "${NEW_SECRET:-0}" = 1 ]; then
   warn "Copy NETPULSE_SECRET_KEY from $ENV_FILE into your password manager now. Without it no backup can be restored." "Kopiere NETPULSE_SECRET_KEY aus $ENV_FILE jetzt in deinen Passwortmanager. Ohne ihn lässt sich kein Backup wiederherstellen."
 fi
 echo
-msg "Update later: run this script again." "Später aktualisieren: dieses Skript erneut ausführen."
+if [ "$UPDATER" = 1 ]; then
+  if have_systemd; then systemctl start --no-block netpulse-updater-check.service >/dev/null 2>&1 || true; fi
+  msg "Updates: operations center, page Update. Or run this script again." "Updates: im Operations Center auf der Seite Update. Oder dieses Skript erneut ausführen."
+else
+  msg "Update later: run this script again." "Später aktualisieren: dieses Skript erneut ausführen."
+fi

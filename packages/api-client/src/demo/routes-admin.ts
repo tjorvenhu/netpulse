@@ -61,6 +61,7 @@ import {
 } from './routes-public';
 import { nodeMetrics, parseRange } from './timeseries';
 import { queueDiagnosticJob } from './ops-planning';
+import { demoAvailableUpdate, demoInstalledVersion } from './server-update';
 import { buildLive, emptyLive, isReporting, nextId, touch } from './world';
 
 const MEASUREMENT_TYPES: readonly MeasurementType[] = [
@@ -1794,6 +1795,19 @@ function alerts(world: World, now: number): AdminOverview['alerts'] {
       href: '/nodes?status=quarantined',
     });
   }
+  // Before the pending nodes: the list keeps 7 alerts, and a newer server release is rarer news.
+  const update = demoAvailableUpdate(world, now);
+  if (update) {
+    out.push({
+      level: 'info',
+      scope: 'platform',
+      code: 'update_available',
+      params: { version: update.version, installed: update.installed },
+      title: `Version ${update.version} is available`,
+      detail: `Installed: ${update.installed}.`,
+      href: '/update',
+    });
+  }
   if (pending > 0) {
     out.push({
       level: 'info',
@@ -2045,7 +2059,7 @@ export function health(ctx: Ctx): Reply<SystemHealth> {
     data: {
       state: silent || components.some((component) => component.state !== ok) ? 'degraded' : ok,
       components,
-      version: '0.9.0',
+      version: demoInstalledVersion(world, now),
       commit: rngFor(world.seed, 'commit').hex(10),
       started_at: iso(world.dayStart - 6 * DAY - 3 * HOUR - 12 * MINUTE),
       instances,

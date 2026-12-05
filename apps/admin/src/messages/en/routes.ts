@@ -43,6 +43,7 @@ export const routes = {
   pipeline: { title: 'Data Pipeline', description: 'Rows written per minute, ingest lag and freshness of the results.' },
   queues: { title: 'Queues', description: 'Depth and age of the internal queues.' },
   health: { title: 'System Health', description: 'State of every component of the platform.' },
+  update: { title: 'Server Update', description: 'Installed and available version of the server, and updates through the host updater.' },
   storage: { title: 'Storage', description: 'Size, growth and retention of both databases.' },
   logs: { title: 'Logs', description: 'Audit entries and node events, newest first.' },
   communityOverview: { title: 'Community', description: 'Totals, growth and scores of the community, the recompute and reserved handles.' },

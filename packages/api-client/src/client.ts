@@ -35,6 +35,9 @@ import type {
   RoutingEventSummary,
   SchedulerStatus,
   ServerInstance,
+  ServerUpdateJob,
+  ServerUpdateRequest,
+  ServerUpdateStatus,
   Series,
   SessionInfo,
   Severity,
@@ -979,6 +982,17 @@ export function createApiClient(transport: Transport) {
     /** A server process that stopped reporting for good: its reports go, its platform problem ends. Needs settings.write. */
     retireInstance: (instance: string, o?: RequestOptions) =>
       post<ServerInstance>(`${ADMIN}/system/instances/${seg(instance)}/retire`, undefined, o),
+    /** The server update through the host updater (docs/operations/deployment.md, "Updates"). */
+    update: {
+      /** Installed and available version, the state of the host updater and the running or last update. */
+      status: (o?: RequestOptions) => get<ServerUpdateStatus>(`${ADMIN}/system/update`, undefined, o),
+      /**
+       * Asks the host updater to update the stack to `version` (the available one, or the installed one
+       * to repair). Needs system.update. Answers 202 with the job in state requested; 409 while one runs.
+       */
+      request: (body: ServerUpdateRequest, o?: RequestOptions) =>
+        post<ServerUpdateJob>(`${ADMIN}/system/update`, body, o),
+    },
     /** `q` needs 2 to 100 characters. Results per kind, only kinds the role may read. */
     search: (q: string, params?: { limit?: number | undefined }, o?: RequestOptions) =>
       get<SearchResponse>(`${ADMIN}/search`, { q, ...params }, o),

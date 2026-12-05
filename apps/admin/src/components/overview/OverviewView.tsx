@@ -153,6 +153,14 @@ function useAlertText(): (alert: Alert) => { title: string; detail: string } {
       params.status = t.dynamic(`state.incident.${String(params.status)}`, undefined, String(params.status));
       params.severity = t.dynamic(`state.severity.${String(params.severity)}`, undefined, String(params.severity));
     }
+    if (alert.code === 'update_failed') {
+      // The detail of the API is the message of the host updater. The reason code says it in this language.
+      const reason = `update.reason.${String(params.reason)}`;
+      return {
+        title: t.dynamic(`${base}.title`, params, alert.title),
+        detail: t.has(reason) ? t.dynamic(reason) : alert.detail,
+      };
+    }
     return {
       title: t.dynamic(`${base}.title`, params, alert.title),
       detail: t.has(`${base}.detail`) ? t.dynamic(`${base}.detail`, params) : alert.detail,
