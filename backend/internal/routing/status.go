@@ -377,7 +377,7 @@ func (s *Service) routeViewsHealth(st *Status) sourceHealth {
 		license:       "CC BY 4.0",
 		licenseURL:    "https://www.routeviews.org/routeviews/licenses/",
 		attribution:   "This product utilizes data provided by RouteViews (www.routeviews.org). Use of this data is subject to the CC BY 4.0 license.",
-		commercialUse: "allowed", enabled: s.rv != nil, intervalSec: int(s.opt.RouteViewsInterval.Seconds()),
+		commercialUse: "allowed", enabled: s.rv != nil && s.rv.active(), intervalSec: int(s.opt.RouteViewsInterval.Seconds()),
 		lastSync: rv.LastPollAt, lastSuccess: rv.LastFileAt, lastError: rv.LastError,
 	}
 	switch rv.State {

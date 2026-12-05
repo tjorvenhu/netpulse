@@ -13,6 +13,7 @@ import { organizations } from './organizations';
 import { platform } from './platform';
 import { security } from './security';
 import { setup } from './setup';
+import { sourceCredentials } from './source-credentials';
 import { work } from './work';
 
 export const de = {
@@ -42,4 +43,5 @@ export const de = {
   setup,
   organizations,
   dataRights,
+  sourceCredentials,
 };

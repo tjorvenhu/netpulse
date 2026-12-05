@@ -131,7 +131,7 @@ func (a *app) apiModules(ctx context.Context) ([]module, error) {
 		Options: adminapi.Options{
 			PublicURL: publicURL, AdminURL: adminURL, BrandName: a.cfg.BrandName, TrustedProxies: proxies,
 			SecretKey: a.cfg.SecretKey, PreviousSecretKeys: a.cfg.SecretKeyPrevious, DemoMode: a.cfg.DemoMode, Version: version, StartedAt: a.clock.Now(),
-			ReleaseKeys: a.cfg.ReleaseKeys,
+			ReleaseKeys: a.cfg.ReleaseKeys, Getenv: a.cfg.Getenv,
 		},
 		Health:    healthSource{a.board.Components},
 		Instances: instanceSource{a.board},

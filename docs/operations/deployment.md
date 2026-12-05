@@ -213,6 +213,24 @@ Enrollment limits (`NETPULSE_ENROLL_*`), node state (`NETPULSE_NODE_*`) and the 
 (`NETPULSE_INGEST_*`, `NETPULSE_RESULTS_STREAM_MAX_MB`) have working defaults. They are
 explained in `.env.example`. Do not change them before `monitoring.md` gives a reason.
 
+### External sources
+
+These four values can also be set in the operations center (Discovery, column Credentials, needs
+`settings.write`). A value saved there wins over the variable; the variable stays the fallback and
+counts again once the stored value is removed. Stored secrets are sealed with
+`NETPULSE_SECRET_KEY` (table `source_credentials`) and never shown again; the page shows where the
+value comes from and at most its last four characters. Both paths take effect at the next run of
+the source, without a restart.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NETPULSE_CLOUDFLARE_RADAR_TOKEN` | empty | API token for the source `cloudflare_radar` (permission Account, Radar, Read). Without it the source does not run. Setting it in the operations center starts a sync of the enabled source at once |
+| `NETPULSE_PEERINGDB_API_KEY` | empty | optional key for the source `peeringdb`, raises the request limit |
+| `NETPULSE_HETZNER_API_TOKEN` | empty | optional read-only Cloud API token. Enables the Hetzner part of `cloud_regions` |
+| `NETPULSE_ROUTEVIEWS_COLLECTORS` | empty | RouteViews collectors for the routing role, comma separated. Empty or `off`: the archive reader is off. The routing role reads the list again before every poll, so a change needs no restart |
+
+Details per source: `../data-sources.md`.
+
 ### Applications
 
 | Variable | Default | Meaning |

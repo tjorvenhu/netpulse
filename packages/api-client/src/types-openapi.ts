@@ -2959,6 +2959,34 @@ export interface SiteURLs {
   repository: string;
 }
 
+export interface SourceCredential {
+  applies: string;
+  env: string;
+  env_set: boolean;
+  help_url: string;
+  hint: string | null;
+  key: string;
+  label: string;
+  origin: string;
+  required: boolean;
+  secret: boolean;
+  set: boolean;
+  source_id: string;
+  unreadable: boolean;
+  updated_at: string | null;
+  updated_by: IDName | null;
+  value: string | null;
+}
+
+export interface SourceCredentialChange {
+  credential: SourceCredential;
+  sync_started: boolean;
+}
+
+export interface SourceCredentialInput {
+  value: string;
+}
+
 export interface SourceRef {
   id: string;
   license: string;
@@ -3415,9 +3443,12 @@ export interface OperationResponses {
   "PATCH /api/admin/v1/campaigns/{id}": Campaign;
   "GET /api/admin/v1/correlation": Correlation;
   "GET /api/admin/v1/coverage": CoverageReport;
+  "GET /api/admin/v1/discovery/credentials": SourceCredential[];
   "GET /api/admin/v1/discovery/runs": DiscoveryRun[];
   "GET /api/admin/v1/discovery/sources": DiscoverySource[];
   "PATCH /api/admin/v1/discovery/sources/{id}": DiscoverySource;
+  "DELETE /api/admin/v1/discovery/sources/{id}/credentials/{key}": void;
+  "PUT /api/admin/v1/discovery/sources/{id}/credentials/{key}": SourceCredentialChange;
   "POST /api/admin/v1/discovery/sources/{id}/sync": DiscoverySyncStarted;
   "GET /api/admin/v1/enrollment-tokens": EnrollmentToken[];
   "POST /api/admin/v1/enrollment-tokens": EnrollmentTokenCreated;
@@ -3677,6 +3708,7 @@ export interface OperationBodies {
   "POST /api/admin/v1/campaigns": CampaignInput;
   "PATCH /api/admin/v1/campaigns/{id}": CampaignInput;
   "PATCH /api/admin/v1/discovery/sources/{id}": DiscoverySourceUpdate;
+  "PUT /api/admin/v1/discovery/sources/{id}/credentials/{key}": SourceCredentialInput;
   "POST /api/admin/v1/enrollment-tokens": EnrollmentTokenInput;
   "POST /api/admin/v1/incidents": IncidentCreate;
   "PATCH /api/admin/v1/incidents/{id}": IncidentPatch;
@@ -3800,9 +3832,12 @@ export interface OperationQueries {
   "PATCH /api/admin/v1/campaigns/{id}": never;
   "GET /api/admin/v1/correlation": never;
   "GET /api/admin/v1/coverage": never;
+  "GET /api/admin/v1/discovery/credentials": never;
   "GET /api/admin/v1/discovery/runs": "cursor" | "limit" | "sort" | "source" | "status";
   "GET /api/admin/v1/discovery/sources": never;
   "PATCH /api/admin/v1/discovery/sources/{id}": never;
+  "DELETE /api/admin/v1/discovery/sources/{id}/credentials/{key}": never;
+  "PUT /api/admin/v1/discovery/sources/{id}/credentials/{key}": never;
   "POST /api/admin/v1/discovery/sources/{id}/sync": never;
   "GET /api/admin/v1/enrollment-tokens": "cursor" | "limit" | "sort" | "state";
   "POST /api/admin/v1/enrollment-tokens": never;

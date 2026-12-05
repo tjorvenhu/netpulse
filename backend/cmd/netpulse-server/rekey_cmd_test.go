@@ -12,6 +12,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/agentapi"
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/sourcecreds"
 	"github.com/tjorvenhu/netpulse/backend/internal/testdb"
 )
 
@@ -42,6 +43,12 @@ func TestRekeyCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	oldSources, _ := sourcecreds.NewBox(oldKey)
+	tokenEnc, _ := oldSources.Seal([]byte("radar-token-0123456789"), []byte("cloudflare_radar/api_token"))
+	if _, err := pool.Exec(ctx, `INSERT INTO source_credentials (id, source_id, key, value_enc) VALUES ('cloudflare_radar/api_token', 'cloudflare_radar', 'api_token', $1)`, tokenEnc); err != nil {
+		t.Fatal(err)
+	}
+
 	run := func(dryRun bool, previous ...[]byte) (string, error) {
 		var out bytes.Buffer
 		err := rekeyPool(ctx, pool, newKey, previous, 1, dryRun, &out)
@@ -65,7 +72,7 @@ func TestRekeyCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rekey: %v\n%s", err, out)
 	}
-	for _, col := range []string{"controller_keys.private_key_enc", "notification_channels.config_enc", "users.totp_secret_enc"} {
+	for _, col := range []string{"controller_keys.private_key_enc", "notification_channels.config_enc", "users.totp_secret_enc", "source_credentials.value_enc"} {
 		if got := row(out, col); got != "1 1 0 0" {
 			t.Errorf("%s: total resealed current unreadable = %s, want 1 1 0 0", col, got)
 		}
@@ -86,6 +93,12 @@ func TestRekeyCommand(t *testing.T) {
 	pool.QueryRow(ctx, `SELECT totp_secret_enc FROM users WHERE id = $1`, userID).Scan(&enc)
 	if p, err := newBox.Open(enc, userID[:]); err != nil || string(p) != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("TOTP secret after rekey: %v", err)
+	}
+
+	newSources, _ := sourcecreds.NewBox(newKey)
+	pool.QueryRow(ctx, `SELECT value_enc FROM source_credentials WHERE id = 'cloudflare_radar/api_token'`).Scan(&enc)
+	if p, err := newSources.Open(enc, []byte("cloudflare_radar/api_token")); err != nil || string(p) != "radar-token-0123456789" {
+		t.Fatalf("source credential after rekey: %v", err)
 	}
 
 	// Idempotent, and it works without the previous key once all is moved.
@@ -124,7 +137,7 @@ func TestRekeyCommand(t *testing.T) {
 func TestSealedColumnsCoverSchema(t *testing.T) {
 	pool := testdb.Postgres(t)
 	known := map[string]bool{}
-	for _, c := range sealedColumns(nil, nil) {
+	for _, c := range sealedColumns(nil, nil, nil) {
 		known[c.Name()] = true
 	}
 	rows, err := pool.Query(context.Background(), `SELECT table_name || '.' || column_name FROM information_schema.columns

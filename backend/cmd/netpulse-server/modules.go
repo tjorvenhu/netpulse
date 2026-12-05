@@ -93,7 +93,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 			discovery.Deps{Pool: a.pool, Logger: a.logger.With("module", "discovery"), Clock: a.clock},
 			discovery.Options{
 				BrandName: a.cfg.BrandName, SiteURL: a.cfg.PublicURL.String(),
-				CacheDir: filepath.Join(a.cfg.DataDir, "discovery"), Getenv: a.cfg.Getenv,
+				CacheDir: filepath.Join(a.cfg.DataDir, "discovery"), Getenv: a.sourceCredentials().Getenv,
 			},
 			discovery.DefaultConnectors()...)
 		if err != nil {
@@ -117,7 +117,7 @@ func (a *app) modules(ctx context.Context) ([]module, error) {
 		opt.TempDir = filepath.Join(a.cfg.DataDir, "routing-tmp")
 		svc, err := routing.New(routing.Deps{
 			Postgres: a.pool, ClickHouse: a.ch, Log: a.logger.With("module", "routing"),
-			Clock: a.clock, Options: opt, Publisher: a.bus,
+			Clock: a.clock, Options: opt, Publisher: a.bus, RouteViewsCollectors: a.sourceCredentials().RouteViewsCollectors,
 		})
 		if err != nil {
 			return nil, err

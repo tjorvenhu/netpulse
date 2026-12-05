@@ -38,7 +38,9 @@ type Options struct {
 	Jitter float64
 	// Policy guards outbound requests. The zero value is https to public hosts.
 	Policy safedial.Policy
-	// Getenv reads secrets. Default os.Getenv.
+	// Getenv reads secrets by variable name, on every check and run, so a
+	// changed value applies without a restart. Default os.Getenv; the server
+	// passes sourcecreds.Store.Getenv (stored value first).
 	Getenv func(string) string
 	// Sleep is used for pacing and backoff. Tests inject a recorder.
 	Sleep func(ctx context.Context, d time.Duration) error

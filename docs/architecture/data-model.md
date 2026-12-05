@@ -34,6 +34,7 @@ the document of their topic:
 | `postgres/0024_routing_archive_positions.sql` | `routing_archive_positions`, the last RouteViews archive file read per collector | `routing.md` |
 | `postgres/0026_local_node_token.sql` | `enrollment_tokens.purpose`: `local_node` marks the token of the built-in node, accepted on the internal agent listener only | `../security/security-concept.md`, `../operations/deployment.md` |
 | `postgres/0027_operator_token_scope.sql` | `operator_tokens.scope`: `read` (default) or `write`, the MCP tools that change something | `../api/mcp.md`, `../security/security-concept.md` |
+| `postgres/0028_source_credentials.sql` | `source_credentials`, credentials of external sources saved in the operations center, sealed (`value_enc`, bound to `<source>/<key>`). They win over the environment variable | `../data-sources.md`, `../security/security-concept.md` |
 | `clickhouse/0002_core.sql` | `agg_node_target_1m` | this document, section ClickHouse |
 | `clickhouse/0005_intelligence.sql` | `agg_perspective_1m` | this document, `intelligence.md` |
 | `clickhouse/0006_routing.sql` | AS_SET flag, `routing_stats_in` | `routing.md` |

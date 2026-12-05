@@ -15,6 +15,7 @@ import (
 	"github.com/tjorvenhu/netpulse/backend/internal/auth"
 	"github.com/tjorvenhu/netpulse/backend/internal/config"
 	"github.com/tjorvenhu/netpulse/backend/internal/platform"
+	"github.com/tjorvenhu/netpulse/backend/internal/sourcecreds"
 )
 
 const rekeyUsage = `usage:
@@ -27,7 +28,7 @@ they are. -dry-run only counts.`
 
 // sealedColumns lists every column sealed with the server secret. A new
 // *_enc column belongs here, or the rekey command leaves it on the old key.
-func sealedColumns(sealer *platform.Sealer, totp *auth.Box) []platform.SealedColumn {
+func sealedColumns(sealer *platform.Sealer, totp, sources *auth.Box) []platform.SealedColumn {
 	byPlatform := func(_ string, v []byte) ([]byte, bool, error) { return sealer.Reseal(v) }
 	return []platform.SealedColumn{
 		{Table: "controller_keys", Column: "private_key_enc", Key: "key_id", KeyType: "text", Reseal: byPlatform},
@@ -38,6 +39,10 @@ func sealedColumns(sealer *platform.Sealer, totp *auth.Box) []platform.SealedCol
 				return nil, false, err
 			}
 			return totp.Reseal(v, id[:])
+		}},
+		// Bound to the slot id ("peeringdb/api_key"), see sourcecreds.
+		{Table: "source_credentials", Column: "value_enc", Key: "id", KeyType: "text", Reseal: func(key string, v []byte) ([]byte, bool, error) {
+			return sources.Reseal(v, []byte(key))
 		}},
 	}
 }
@@ -73,6 +78,10 @@ func rekeyPool(ctx context.Context, pool *pgxpool.Pool, current []byte, previous
 	if err != nil {
 		return err
 	}
+	sources, err := sourcecreds.NewBox(current, previous...)
+	if err != nil {
+		return err
+	}
 
 	verb := "resealed"
 	if dryRun {
@@ -82,7 +91,7 @@ func rekeyPool(ctx context.Context, pool *pgxpool.Pool, current []byte, previous
 	// Detail keys avoid words the audit log redacts (secret, totp, recovery).
 	var columns []any
 	unreadable := 0
-	for _, col := range sealedColumns(sealer, totp) {
+	for _, col := range sealedColumns(sealer, totp, sources) {
 		res, err := platform.Rekey(ctx, pool, col, batch, dryRun)
 		if err != nil {
 			return err

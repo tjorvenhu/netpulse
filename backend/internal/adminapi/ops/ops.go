@@ -53,6 +53,7 @@ func (a *API) Mount(rt *httpx.Router) {
 	a.mountProviders(rt)
 	a.mountBlocklist(rt)
 	a.mountDiscovery(rt)
+	a.mountSourceCredentials(rt)
 	a.mountPlans(rt)
 	a.mountScheduler(rt)
 	a.mountMeasurements(rt)

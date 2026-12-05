@@ -1488,6 +1488,34 @@ export interface Setting {
   value: unknown;
 }
 
+export interface SourceCredential {
+  applies: string;
+  env: string;
+  env_set: boolean;
+  help_url: string;
+  hint: string | null;
+  key: string;
+  label: string;
+  origin: string;
+  required: boolean;
+  secret: boolean;
+  set: boolean;
+  source_id: string;
+  unreadable: boolean;
+  updated_at: string | null;
+  updated_by: IDName | null;
+  value: string | null;
+}
+
+export interface SourceCredentialChange {
+  credential: SourceCredential;
+  sync_started: boolean;
+}
+
+export interface SourceCredentialInput {
+  value: string;
+}
+
 export interface Storage {
   clickhouse: ClickHouseStorage;
   notes: string[];

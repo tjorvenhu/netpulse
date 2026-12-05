@@ -184,6 +184,14 @@ Notes:
   values, not passwords.
 - `NETPULSE_SECRET_KEY` is 32 random bytes in base64 (`openssl rand -base64 32`). Each use
   derives its own key, so sealing and session handling never share key material.
+- Credentials of external sources (Cloudflare Radar, PeeringDB, Hetzner) come from the
+  environment or from the operations center (`settings.write`). A saved value is sealed under
+  the purpose `source-credential`, with `<source>/<key>` as additional data, so a value copied
+  to another row does not open. The admin API takes it write-only
+  (`PUT /api/admin/v1/discovery/sources/{id}/credentials/{key}`) and returns at most its last
+  four characters, and only when it has at least 16. Set and clear are audited
+  (`discovery.credential.set`, `discovery.credential.clear`) without the value. A saved value
+  wins over the variable; removing it brings the variable back.
 - The server has no key that can sign a release. It distributes manifests it cannot forge.
   Release manifests are signed under their own prefix, `NP1-RELEASE`.
 - The release key is not kept offline. It is a secret of the release workflow, so that a tag
@@ -274,7 +282,8 @@ The server holds a key ring: `NETPULSE_SECRET_KEY` seals, the keys in
 1. Generate a new key. Start every server process with the new key as `NETPULSE_SECRET_KEY`
    and the old one in `NETPULSE_SECRET_KEY_PREVIOUS`.
 2. `netpulse-server rekey` re-seals `controller_keys.private_key_enc`,
-   `notification_channels.config_enc` and `users.totp_secret_enc` with the new key, in
+   `notification_channels.config_enc`, `users.totp_secret_enc` and
+   `source_credentials.value_enc` with the new key, in
    batches inside transactions. It is idempotent, reports counts per column and writes an
    audit entry. Values that no configured key opens are listed by primary key and left alone.
 3. Recovery codes are HMACs and cannot be re-keyed. Each hash names its key, every key of the
@@ -858,8 +867,9 @@ Use when: a release breaks nodes, misreports, or has a security bug.
    exposed. Sealed secrets are not. Node identities cannot be forged. Inform affected people
    (`../privacy.md`), force password resets, revoke all sessions and API keys.
 2. A dump with the key, or the key alone with database access: additionally treat controller
-   keys, TOTP secrets and notification credentials as known. Follow "Controller signing key,
-   after a compromise".
+   keys, TOTP secrets, notification credentials and the source credentials saved in the
+   operations center (Cloudflare Radar, PeeringDB, Hetzner) as known. Revoke those tokens at
+   the provider. Follow "Controller signing key, after a compromise".
 
 ## Secure defaults checklist for a deployment
 
