@@ -744,6 +744,8 @@ export type NodeAction =
   /** A place of GET /geo/cities: the server takes country, city, region and coordinates from it. */
   | { action: "set_location"; city_id: number }
   | { action: "set_role"; role: "probe" | "anchor" }
+  /** platform clears the community owner. Enterprise nodes cannot be moved with this action. */
+  | { action: "set_ownership"; ownership: "platform" | "community" }
   | { action: "diagnostic"; measurement_type: MeasurementType; target_id: string };
 
 /** One place of the gazetteer (GeoNames, CC BY 4.0), GET /api/admin/v1/geo/cities. */

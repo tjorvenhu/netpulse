@@ -1835,6 +1835,7 @@ export interface NodeActionRequest {
   latitude?: number | null;
   longitude?: number | null;
   measurement_type?: string;
+  ownership?: string;
   reason?: string;
   role?: string;
   tags?: string[];

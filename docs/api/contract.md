@@ -303,6 +303,11 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
   region name and coordinates from the gazetteer and ignores location fields sent with it; an
   unknown id is `400` with the field `city_id`. The audit row carries the id. The old form with
   explicit coordinates is unchanged, and the continent now comes from the country table first.
+- Admin, nodes (2026-12): node action `set_ownership` (`{ownership}`, `platform` or `community`,
+  also in `/nodes/bulk`). `platform` clears `owner_user_id`; the previous owner stays in the audit
+  diff. Enterprise nodes are refused (`409`), as is the ownership a node already has. Meant for
+  the operator's own servers that came in through public enrollment: only platform anchors are
+  shown with name and city on public pages.
 - Admin, administration: `GET /users/{id}`, `POST /users/{id}/reset-mfa`,
   `POST /users/{id}/revoke-sessions`, `POST /users/{id}/send-password-reset`,
   `POST /api-keys/{id}/rotate`, `GET /notifications/deliveries`.

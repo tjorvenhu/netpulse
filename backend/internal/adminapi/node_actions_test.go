@@ -73,6 +73,8 @@ func TestNodeActions(t *testing.T) {
 			`n.country = 'DE' AND n.continent = 'EU' AND n.city = 'Munich' AND n.region_name = 'Bavaria' AND n.latitude = 48.1374 AND n.longitude = 11.5755
 				AND n.location_override AND n.geo_source = 'operator' AND EXISTS (SELECT 1 FROM node_locations l WHERE l.node_id = n.id AND l.source = 'operator' AND l.city = 'Munich')`},
 		{"set_role", 10, map[string]any{"action": "set_role", "role": "anchor"}, true, "", "n.role = 'anchor'"},
+		// A platform node has no community owner left.
+		{"set_ownership", 12, map[string]any{"action": "set_ownership", "ownership": "platform"}, true, "", "n.ownership = 'platform' AND n.owner_user_id IS NULL"},
 		{"diagnostic", 11, map[string]any{"action": "diagnostic", "measurement_type": "ping", "target_id": cloudflare.ID.String()}, false, "",
 			`EXISTS (SELECT 1 FROM measurement_jobs j WHERE j.node_id = n.id AND j.target_id = '` + cloudflare.ID.String() + `' AND j.measurement_type = 'ping'
 				AND j.status = 'queued' AND j.campaign_id IS NULL AND j.not_after > now() AND j.not_after <= now() + interval '10 minutes' AND j.created_by IS NOT NULL)`},
@@ -185,6 +187,8 @@ func TestNodeActionRefusals(t *testing.T) {
 		{"rename without a name", n[12].ID, map[string]any{"action": "rename"}, 400, "validation"},
 		{"bad tag", n[12].ID, map[string]any{"action": "set_tags", "tags": []string{"has space"}}, 400, "validation"},
 		{"bad role", n[12].ID, map[string]any{"action": "set_role", "role": "controller"}, 400, "validation"},
+		{"bad ownership", n[12].ID, map[string]any{"action": "set_ownership", "ownership": "enterprise"}, 400, "validation"},
+		{"ownership it already has", n[12].ID, map[string]any{"action": "set_ownership", "ownership": "community"}, 409, "conflict"},
 		{"maintenance without enabled", n[12].ID, map[string]any{"action": "maintenance"}, 400, "validation"},
 		{"location out of range", n[12].ID, map[string]any{"action": "set_location", "country": "DE", "city": "Kiel", "latitude": 91, "longitude": 10}, 400, "validation"},
 		{"location without coordinates", n[12].ID, map[string]any{"action": "set_location", "country": "DE", "city": "Kiel"}, 400, "validation"},

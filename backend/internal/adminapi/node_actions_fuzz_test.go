@@ -20,6 +20,7 @@ func FuzzNodeAction(f *testing.F) {
 		`{"action":"quarantine","reason":""}`, `{"action":"revoke","reason":"Key leaked."}`, `{"action":"maintenance","enabled":true}`,
 		`{"action":"set_location","latitude":50.1,"longitude":8.7,"country":" de ","city":"Frankfurt"}`,
 		`{"action":"set_location","latitude":91,"longitude":0,"country":"DE"}`, `{"action":"set_role","role":"anchor"}`,
+		`{"action":"set_ownership","ownership":"platform"}`, `{"action":"set_ownership","ownership":"enterprise"}`,
 		`{"action":"diagnostic","measurement_type":"dns","target_id":"0193a2b4-0000-7000-8000-000000000000"}`, `{"action":"nope"}`,
 	} {
 		f.Add([]byte(s))
@@ -66,6 +67,10 @@ func FuzzNodeAction(f *testing.F) {
 		case "set_role":
 			if in.Role != "probe" && in.Role != "anchor" {
 				t.Fatalf("role %q accepted", in.Role)
+			}
+		case "set_ownership":
+			if in.Ownership != "platform" && in.Ownership != "community" {
+				t.Fatalf("ownership %q accepted", in.Ownership)
 			}
 		}
 		// The normalized request is a fixed point.

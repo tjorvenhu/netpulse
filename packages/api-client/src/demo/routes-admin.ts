@@ -684,6 +684,23 @@ function applyAction(
       addEvent(world, node, now, 'role_changed', 'info', `Role set to ${body.role}.`);
       break;
     }
+    case 'set_ownership': {
+      if (body.ownership !== 'platform' && body.ownership !== 'community')
+        throw invalid('ownership', 'The ownership is platform or community.');
+      if (node.ownership === 'enterprise') throw conflict('The node belongs to an organization.');
+      if (node.ownership === body.ownership)
+        throw conflict(`The node is already ${body.ownership}.`);
+      node.ownership = body.ownership;
+      addEvent(
+        world,
+        node,
+        now,
+        'ownership_changed',
+        'warning',
+        `Ownership set to ${body.ownership}.`,
+      );
+      break;
+    }
     case 'diagnostic': {
       const type = stringField(body, 'measurement_type') as MeasurementType;
       if (!MEASUREMENT_TYPES.includes(type))

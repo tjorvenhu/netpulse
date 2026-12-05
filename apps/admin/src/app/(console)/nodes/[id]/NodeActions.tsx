@@ -28,6 +28,7 @@ type ConfirmKind =
   | 'refreshPlan'
   | 'makeAnchor'
   | 'makeProbe'
+  | 'adoptPlatform'
   | 'revoke'
   | 'retire';
 
@@ -65,6 +66,8 @@ function confirmBody(kind: ConfirmKind, reason: string): NodeAction {
       return { action: 'set_role', role: 'anchor' };
     case 'makeProbe':
       return { action: 'set_role', role: 'probe' };
+    case 'adoptPlatform':
+      return { action: 'set_ownership', ownership: 'platform' };
     case 'revoke':
       return { action: 'revoke', reason };
     case 'retire':
@@ -88,6 +91,7 @@ function available(node: AdminNodeDetail): Set<ConfirmKind | FormKind> {
   if (!ended) out.add('refreshPlan');
   if (node.role === 'anchor') out.add('makeProbe');
   else if (!ended) out.add('makeAnchor');
+  if (node.ownership === 'community' && !ended) out.add('adoptPlatform');
   if ((node.status === 'online' || node.status === 'degraded') && !node.paused) out.add('diagnostic');
   if (node.status !== 'revoked') out.add('revoke');
   if (node.status !== 'retired') out.add('retire');
@@ -199,6 +203,7 @@ export function NodeActions({ node, onChanged }: NodeActionsProps) {
     'setLocation',
     'makeAnchor',
     'makeProbe',
+    'adoptPlatform',
     'release',
     'quarantine',
     'revoke',

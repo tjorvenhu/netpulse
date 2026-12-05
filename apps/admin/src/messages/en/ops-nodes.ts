@@ -231,7 +231,11 @@ export const opsNodes = {
     makeAnchorTitle: 'Make {name} an anchor?',
     makeAnchorText: 'Anchors take part in every plan as reference points.',
     makeAnchorForeignText:
-      'The node does not belong to the platform. It keeps its ownership, and public pages still show it only inside a grid cell, not as an anchor with a city. Agree on the role with its operator.',
+      'The node does not belong to the platform. It keeps its ownership, and public pages still show it only inside a grid cell, not as an anchor with a city. If it is your own server, adopt it as a platform node first.',
+    adoptPlatform: 'Adopt as platform node',
+    adoptPlatformTitle: 'Adopt {name} as a platform node?',
+    adoptPlatformText:
+      'Only for your own servers that came in through public enrollment. Afterwards the node belongs to the platform: a community account it was assigned to loses it. As an anchor it appears publicly with its display name and city.',
     makeProbe: 'Make probe',
     makeProbeTitle: 'Make {name} a probe?',
     makeProbeText: 'The node no longer serves as a reference point.',

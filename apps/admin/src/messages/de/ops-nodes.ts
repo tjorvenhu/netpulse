@@ -230,7 +230,11 @@ export const opsNodes = {
     makeAnchorTitle: '{name} zum Anker machen?',
     makeAnchorText: 'Anker nehmen als Bezugspunkte an jedem Plan teil.',
     makeAnchorForeignText:
-      'Der Knoten gehört nicht der Plattform. Er bleibt in seinem Betrieb, und öffentlich erscheint er weiter nur in einer Rasterzelle, nicht als Anker mit Stadt. Klären Sie die Rolle mit seinem Betreiber.',
+      'Der Knoten gehört nicht der Plattform. Er bleibt in seinem Betrieb, und öffentlich erscheint er weiter nur in einer Rasterzelle, nicht als Anker mit Stadt. Ist es Ihr eigener Server, übernehmen Sie ihn zuerst als Plattform-Knoten.',
+    adoptPlatform: 'Als Plattform-Knoten übernehmen',
+    adoptPlatformTitle: '{name} als Plattform-Knoten übernehmen?',
+    adoptPlatformText:
+      'Nur für eigene Server, die über die öffentliche Einschreibung hereingekommen sind. Der Knoten gehört danach der Plattform: Ein Community-Konto, dem er zugeordnet war, verliert ihn. Als Anker erscheint er öffentlich mit Anzeigename und Stadt.',
     makeProbe: 'Zur Sonde machen',
     makeProbeTitle: '{name} zur Sonde machen?',
     makeProbeText: 'Der Knoten dient nicht mehr als Bezugspunkt.',

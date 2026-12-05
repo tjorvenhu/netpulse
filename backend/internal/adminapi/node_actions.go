@@ -50,8 +50,12 @@ type NodeActionRequest struct {
 	// CityID is a GeoNames id from GET /geo/cities. With it, set_location
 	// takes country, city, region and coordinates from the gazetteer and
 	// ignores the other location fields.
-	CityID          *int64 `json:"city_id,omitempty"`
-	Role            string `json:"role,omitempty"`
+	CityID *int64 `json:"city_id,omitempty"`
+	Role   string `json:"role,omitempty"`
+	// Ownership is the new ownership of set_ownership: platform or
+	// community. Enterprise nodes belong to an organization and are moved
+	// by their token, not by this action.
+	Ownership       string `json:"ownership,omitempty"`
 	MeasurementType string `json:"measurement_type,omitempty"`
 	TargetID        string `json:"target_id,omitempty"`
 
@@ -177,6 +181,16 @@ var nodeActions = map[string]actionDef{
 	"refresh_plan": {bulk: true, bump: true, severity: "info", allowed: always, message: withReason("Plan refresh requested by an operator")},
 	"set_location": {bump: true, regroup: true, severity: "info", allowed: always, message: func(*NodeActionRequest) string { return "Location corrected by an operator." }},
 	"set_role":     {bulk: true, bump: true, regroup: true, severity: "info", allowed: always, message: func(in *NodeActionRequest) string { return "Role set to " + in.Role + " by an operator." }},
+	"set_ownership": {bulk: true, bump: true, regroup: true, severity: "warning", message: func(in *NodeActionRequest) string { return "Ownership set to " + in.Ownership + " by an operator." },
+		allowed: func(n *nodeState, in *NodeActionRequest) string {
+			switch {
+			case n.Ownership == "enterprise":
+				return "belongs to an organization, its ownership is not changed here"
+			case n.Ownership == in.Ownership:
+				return "is already " + in.Ownership
+			}
+			return ""
+		}},
 	"diagnostic": {severity: "info", message: func(in *NodeActionRequest) string {
 		return "Diagnostic " + in.MeasurementType + " measurement queued by an operator."
 	},
@@ -272,6 +286,10 @@ func (in *NodeActionRequest) normalize() error {
 		if in.Role != "probe" && in.Role != "anchor" {
 			return httpx.Validation("The role is not valid.", httpx.Field("role", "must be probe or anchor"))
 		}
+	case "set_ownership":
+		if in.Ownership != "platform" && in.Ownership != "community" {
+			return httpx.Validation("The ownership is not valid.", httpx.Field("ownership", "must be platform or community"))
+		}
 	case "diagnostic":
 		known := false
 		for _, t := range protocol.AllTypes {
@@ -298,6 +316,8 @@ type nodeState struct {
 	PausedReason string    `json:"paused_reason"`
 	Tags         []string  `json:"tags"`
 	Role         string    `json:"role"`
+	Ownership    string    `json:"ownership"`
+	OwnerUserID  *string   `json:"owner_user_id"`
 	TrustLevel   string    `json:"trust_level"`
 	Country      *string   `json:"country"`
 	City         string    `json:"city"`
@@ -318,7 +338,7 @@ func (n *nodeState) fields() map[string]any {
 // loadNodeStates reads the nodes in ID order, locking them when lock is set.
 // The fixed order keeps two bulk actions from deadlocking.
 func loadNodeStates(ctx context.Context, q auth.Querier, ids []uuid.UUID, lock bool) (map[uuid.UUID]*nodeState, error) {
-	sql := `SELECT id, name, display_name, status, status_reason, paused, paused_reason, tags, role, trust_level, country::text, city,
+	sql := `SELECT id, name, display_name, status, status_reason, paused, paused_reason, tags, role, ownership, owner_user_id::text, trust_level, country::text, city,
 		latitude, longitude, capabilities, local_limits, COALESCE(last_heartbeat_at > now() - make_interval(secs => $2), false)
 		FROM nodes WHERE id = ANY($1) ORDER BY id`
 	if lock {
@@ -332,7 +352,7 @@ func loadNodeStates(ctx context.Context, q auth.Querier, ids []uuid.UUID, lock b
 	out := make(map[uuid.UUID]*nodeState, len(ids))
 	for rows.Next() {
 		n := &nodeState{}
-		if err := rows.Scan(&n.ID, &n.Name, &n.DisplayName, &n.Status, &n.StatusReason, &n.Paused, &n.PausedReason, &n.Tags, &n.Role, &n.TrustLevel,
+		if err := rows.Scan(&n.ID, &n.Name, &n.DisplayName, &n.Status, &n.StatusReason, &n.Paused, &n.PausedReason, &n.Tags, &n.Role, &n.Ownership, &n.OwnerUserID, &n.TrustLevel,
 			&n.Country, &n.City, &n.Latitude, &n.Longitude, &n.capabilities, &n.localLimits, &n.heartbeatFresh); err != nil {
 			return nil, err
 		}
@@ -446,6 +466,12 @@ func (a *API) runNodeAction(ctx context.Context, tx pgx.Tx, r *http.Request, in 
 		err = setNodeLocation(ctx, tx, in, ids)
 	case "set_role":
 		_, err = tx.Exec(ctx, `UPDATE nodes SET role = $2, updated_at = now() WHERE id = ANY($1)`, ids, in.Role)
+	case "set_ownership":
+		// A platform node has no community owner: the owner would otherwise
+		// keep seeing it under "my nodes" and could rename or remove it. The
+		// previous owner stays in the audit diff.
+		_, err = tx.Exec(ctx, `UPDATE nodes SET ownership = $2,
+			owner_user_id = CASE WHEN $2 = 'platform' THEN NULL ELSE owner_user_id END, updated_at = now() WHERE id = ANY($1)`, ids, in.Ownership)
 	case "diagnostic":
 		var id uuid.UUID
 		if id, err = a.queueDiagnostic(ctx, tx, in, before[ids[0]], actor); err == nil {
@@ -459,7 +485,7 @@ func (a *API) runNodeAction(ctx context.Context, tx pgx.Tx, r *http.Request, in 
 	// The nodectl helpers bump the plan version themselves; the plain
 	// updates above do not.
 	switch in.Action {
-	case "set_tags", "set_location", "set_role":
+	case "set_tags", "set_location", "set_role", "set_ownership":
 		if _, err := nodectl.BumpPlan(ctx, tx, ids...); err != nil {
 			return nil, err
 		}
