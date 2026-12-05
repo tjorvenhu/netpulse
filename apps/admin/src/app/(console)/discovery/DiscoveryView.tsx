@@ -1,6 +1,6 @@
 'use client';
 
-import { RefreshCw } from 'lucide-react';
+import { KeyRound, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
@@ -8,6 +8,7 @@ import type {
   DiscoveryRunListParams,
   DiscoverySource,
   Envelope,
+  SourceCredential,
 } from '@netpulse/api-client';
 import { useApiClient, useListTable, useQuery } from '@netpulse/api-client/react';
 import {
@@ -31,6 +32,7 @@ import { useCan } from '@/components/shell/session';
 import { useT } from '@/i18n/client';
 
 import local from '../targets/_parts/targets.module.css';
+import { SourceDrawer } from './SourceDrawer';
 
 const HEALTH = ['ok', 'degraded', 'failing', 'disabled', 'unknown'] as const;
 const RUN_STATUS = ['running', 'success', 'partial', 'failed'] as const;
@@ -51,6 +53,11 @@ const RUN_TONE: Record<(typeof RUN_STATUS)[number], TagTone> = {
   failed: 'crit',
 };
 
+/** Read by routing, not by a discovery connector: it has no "sync now". */
+const ARCHIVE_SOURCE = 'routeviews';
+
+const NO_CREDENTIALS: SourceCredential[] = [];
+
 /** While a run is in progress the page asks again this often. */
 const POLL_MS = 5000;
 
@@ -67,7 +74,10 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
   const t = useT();
   const api = useApiClient();
   const canSync = useCan('discovery.sync');
+  const canReadCredentials = useCan('settings.read');
+  const canWriteCredentials = useCan('settings.write');
   const { run, pending } = useAction();
+  const [shownId, setShownId] = useState<string | null>(null);
 
   const sources = useQuery(
     'admin/discovery/sources',
@@ -77,6 +87,12 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
     },
   );
   const sourceRows = sources.data ?? initialSources.data;
+  const credentials = useQuery(
+    canReadCredentials ? 'admin/discovery/credentials' : null,
+    (client, signal) => client.admin.discovery.credentials.list({ signal }),
+  );
+  const credentialRows = credentials.data ?? NO_CREDENTIALS;
+  const shown = sourceRows.find((source) => source.id === shownId) ?? null;
   const sourceName = useMemo(
     () => new Map(sourceRows.map((source) => [source.id, source.name])),
     [sourceRows],
@@ -103,6 +119,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
   );
   const { reload: reloadRuns } = runs.list;
   const { reload: reloadSources } = sources;
+  const { reload: reloadCredentials } = credentials;
 
   const running =
     sourceRows.some((source) => source.last_run?.status === 'running') ||
@@ -220,6 +237,42 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
         width: 240,
       },
     ];
+    if (canReadCredentials) {
+      // Next to the health: a source that waits for its token is "unknown" there.
+      out.splice(3, 0, {
+        id: 'credentials',
+        header: t('sourceCredentials.column'),
+        accessor: (row) =>
+          credentialRows
+            .filter((entry) => entry.source_id === row.id)
+            .map((entry) => entry.origin)
+            .join(',') || null,
+        cell: (row) => {
+          const slots = credentialRows.filter((entry) => entry.source_id === row.id);
+          if (slots.length === 0) return null;
+          const missing = slots.some((entry) => entry.required && !entry.set);
+          const summary = missing
+            ? t('sourceCredentials.notConfigured')
+            : slots
+                .map((entry) =>
+                  t.dynamic(`sourceCredentials.origin.${entry.origin}`, undefined, entry.origin),
+                )
+                .join(', ');
+          return (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconStart={missing ? <TriangleAlert /> : <KeyRound />}
+              aria-label={t('sourceCredentials.openFor', { name: row.name, state: summary })}
+              onPress={() => setShownId(row.id)}
+            >
+              {summary}
+            </Button>
+          );
+        },
+        width: 190,
+      });
+    }
     if (canSync) {
       out.push({
         id: 'actions',
@@ -228,7 +281,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
         resizable: false,
         width: 150,
         cell: (row) =>
-          row.enabled ? (
+          row.id === ARCHIVE_SOURCE ? null : row.enabled ? (
             <Button
               size="sm"
               variant="secondary"
@@ -245,7 +298,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
       });
     }
     return out;
-  }, [t, canSync, pending, sync]);
+  }, [t, canSync, canReadCredentials, credentialRows, pending, sync]);
 
   const runColumns = useMemo<DataTableColumn<DiscoveryRun>[]>(
     () => [
@@ -378,6 +431,7 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
           columns={sourceColumns}
           rows={sourceRows}
           getRowId={(row) => row.id}
+          onRowAction={(row) => setShownId(row.id)}
           storageKey="admin.discovery.sources"
           demo={sources.meta?.demo}
           hideToolbar
@@ -416,6 +470,17 @@ export function DiscoveryView({ sources: initialSources, runs: initialRuns }: Di
           }
         />
       </Section>
+      <SourceDrawer
+        source={shown}
+        credentials={credentialRows}
+        canWrite={canWriteCredentials}
+        onClose={() => setShownId(null)}
+        onChanged={() => {
+          void reloadCredentials();
+          void reloadSources();
+          reloadRuns();
+        }}
+      />
     </>
   );
 }
