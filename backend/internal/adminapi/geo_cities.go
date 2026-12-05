@@ -13,7 +13,7 @@ import (
 // the action that stores the result. It is not part of the public API.
 func (a *API) mountGeo(rt *httpx.Router) {
 	route(rt, "GET", "/geo/cities", auth.PermNodesWrite, a.geoCities, httpx.Doc{
-		Summary: "Search the GeoNames gazetteer (places with 5000 or more inhabitants) by name, optionally in one country. " +
+		Summary: "Search the GeoNames gazetteer (cities5000: more than 5000 inhabitants or seat of a region) by name, optionally in one country. " +
 			"Exact names first, then names that start with q, then the rest; larger places first.",
 		Tag: tagNodes, Query: []string{"q", "country", "limit"}, Response: []contract.GeoCity{}})
 }

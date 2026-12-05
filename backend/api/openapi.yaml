@@ -13208,7 +13208,7 @@ paths:
           description: Problem (RFC 9457) with a stable code
       security:
         - session: []
-      summary: Search the GeoNames gazetteer (places with 5000 or more inhabitants) by name, optionally in one country. Exact names first, then names that start with q, then the rest; larger places first.
+      summary: 'Search the GeoNames gazetteer (cities5000: more than 5000 inhabitants or seat of a region) by name, optionally in one country. Exact names first, then names that start with q, then the rest; larger places first.'
       tags:
         - Nodes
       x-auth: permission

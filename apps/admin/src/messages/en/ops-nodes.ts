@@ -243,7 +243,7 @@ export const opsNodes = {
     countryRequired: 'Choose a country.',
     city: 'Place',
     citySearch: 'Search places',
-    cityHint: 'Places with 5000 or more inhabitants, source GeoNames.',
+    cityHint: 'Places with 5000 or more inhabitants and regional capitals, source GeoNames.',
     cityRequired: 'Choose a place from the list.',
     cityPopulation: '{count} inhabitants',
     cityPopulationUnknown: 'Inhabitants: no data',

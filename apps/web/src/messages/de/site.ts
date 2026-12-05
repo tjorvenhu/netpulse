@@ -96,4 +96,16 @@ export const sources = {
     },
     endorsement: 'Die Nutzung der NASA-Bilder bedeutet nicht, dass die NASA diese Seite unterstützt.',
   },
+  reference: {
+    title: 'Referenzdaten',
+    note: 'Tabellen, die der Server mitbringt. Sie wurden für NetPulse gekürzt und ändern sich nur mit einer neuen Version.',
+    uses: {
+      countries: 'Ländernamen, Kontinente und Flächen für die Abdeckung',
+      places: 'Orte und Koordinaten, wenn das Operations Center den Standort eines Knotens korrigiert',
+      population: 'Bevölkerung und Anteil der Internetnutzer für die Abdeckung',
+    },
+    licenses: {
+      ccby: 'CC BY 4.0, gekürzt',
+    },
+  },
 };

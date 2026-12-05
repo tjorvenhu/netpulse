@@ -13,7 +13,8 @@ import (
 	"unicode"
 )
 
-// cities.tsv.gz holds the GeoNames places with at least 5000 inhabitants.
+// cities.tsv.gz holds the GeoNames places with more than 5000 inhabitants
+// and the seats of first-level divisions (cities5000).
 // See gen_cities.go for the source, the licence and how to rebuild it.
 //
 //go:embed cities.tsv.gz

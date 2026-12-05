@@ -97,4 +97,16 @@ export const sources = {
     },
     endorsement: 'The use of NASA imagery does not mean that NASA endorses this site.',
   },
+  reference: {
+    title: 'Reference data',
+    note: 'Tables that ship with the server. They were shortened for NetPulse and change only with a new release.',
+    uses: {
+      countries: 'Country names, continents and areas for the coverage',
+      places: 'Places and coordinates when the Operations Center corrects the location of a node',
+      population: 'Population and share of Internet users for the coverage',
+    },
+    licenses: {
+      ccby: 'CC BY 4.0, shortened',
+    },
+  },
 };

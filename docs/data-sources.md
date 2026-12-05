@@ -502,6 +502,25 @@ Limits: the grouping relies on the words and links a feed uses; an update whose 
   - All schema fields are typed TEXT. `asn` has the form `AS13335`.
   - Sample files without token: `https://ipinfo.io/data/sample/ipinfo_lite.csv`, `.json`, `.mmdb`.
 
+## GeoNames
+
+- **Provides:** A gazetteer of more than eleven million place names with coordinates, population, administrative divisions and alternate names in many languages, plus country information.
+- **API or download URL:** Daily dump files at https://download.geonames.org/export/dump/ (layout in `readme.txt` there). NetPulse uses `countryInfo.txt`, `cities5000.zip` ("all cities with a population > 5000 or PPLA (ca 50.000)"), `admin1CodesASCII.txt` ("names in English for admin divisions") and `alternateNamesV2.zip` (alternate names with language codes, 205 MB zipped). Web services at `api.geonames.org` need an account and are not used.
+- **Authentication:** None for the dump files.
+- **Documented rate limits:** None for the dump files.
+- **License and terms:** `readme.txt` of the dump, verbatim: "This work is licensed under a Creative Commons Attribution 4.0 License, see https://creativecommons.org/licenses/by/4.0/ The Data is provided "as is" without warranty or any representation of accuracy, timeliness or completeness."
+- **Required attribution:** CC BY 4.0: name GeoNames as the source with a link to https://www.geonames.org and the licence, and say that the data was changed. NetPulse states it in the header of each generated file, in `backend/internal/geo/NOTICE.md` and in this document.
+- **Commercial use:** `allowed` under CC BY 4.0 with attribution.
+- **Automated access:** Not needed. The files are downloaded by hand once per update of the bundled tables.
+- **Update cadence:** The dump is rebuilt daily. The bundled tables change only when someone runs the generators again.
+- **How NetPulse uses it:** Two tables compiled into the server, neither fetched at runtime.
+  - `backend/internal/geo/countries.csv` (`gen_countries.go`): country name, continent and area for the coverage score, see `coverage-score.md`.
+  - `backend/internal/geo/cities.tsv.gz` (`gen_cities.go`, downloaded 2026-12-04, 70156 places, 1.5 MB): GeoNames id, name, ASCII name, country, name of the first-level division, coordinates rounded to four decimals, population, and the German and English alternate names that differ from the name (no historic or colloquial names). It backs `GET /api/admin/v1/geo/cities` and the `city_id` of the node action `set_location` in the Operations Center. The public API does not offer the search. cities5000 instead of cities15000 (34258 places, 0.8 MB): many data center towns, such as Falkenstein (Vogtland) and Gravelines, have fewer than 15000 inhabitants.
+- **Checked:** 2026-12-05
+- **Notes:**
+  - Changes made by the generators: columns dropped, coordinates rounded, alternate names filtered by language, admin1 codes replaced by their names, rows sorted by country and id. These are the changes the CC BY attribution has to mention.
+  - The `name` column is the name GeoNames prefers, often the English one (Munich, Vienna) and sometimes the local one (Köln). The search also matches the German and English alternate names, the stored node city is always `name`.
+
 ## Natural Earth
 
 - **Provides:** Public domain vector and raster map data at 1:10m, 1:50m and 1:110m: countries, boundaries, coastlines, land, ocean, lakes, rivers, populated places and more.
@@ -951,6 +970,7 @@ Default is the state of the `external_sources` row that the controller creates a
 | DB-IP Lite | CC BY 4.0 | `allowed` | none | operator-installed file for `internal/geoip` | n/a |
 | MaxMind GeoLite2 | GeoLite EULA | `restricted` | account and license key | operator-installed file, not bundled | n/a |
 | IPinfo Lite | CC BY-SA 4.0 | `allowed` | token | alternative file for `internal/geoip` | n/a |
+| GeoNames (countries, cities5000, admin1 names, alternate names) | CC BY 4.0 | `allowed` | none | bundled tables in `internal/geo`: coverage score, gazetteer of the location form | n/a |
 | Natural Earth | public domain | `allowed` | none | not fetched by the controller | n/a |
 | NASA Blue Marble, Black Marble | NASA media guidelines | `allowed` | none | not fetched by the controller | n/a |
 | AWS `ip-ranges.json`, botocore `endpoints.json` | none stated, Apache-2.0 | `unknown` | none | connector `cloud_regions` | enabled |

@@ -242,7 +242,7 @@ export const opsNodes = {
     countryRequired: 'Wählen Sie ein Land.',
     city: 'Ort',
     citySearch: 'Ort suchen',
-    cityHint: 'Orte ab 5000 Einwohnern, Quelle GeoNames.',
+    cityHint: 'Orte ab 5000 Einwohnern und Hauptorte der Regionen, Quelle GeoNames.',
     cityRequired: 'Wählen Sie einen Ort aus der Liste.',
     cityPopulation: '{count} Einwohner',
     cityPopulationUnknown: 'Einwohner: keine Daten',

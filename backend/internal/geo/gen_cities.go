@@ -13,7 +13,8 @@
 // Source and licence: GeoNames (https://www.geonames.org), CC BY 4.0. Keep
 // the downloads outside the repository.
 //
-// cities5000 (places with at least 5000 inhabitants) and not cities15000:
+// cities5000 (more than 5000 inhabitants or seat of a first-level division)
+// and not cities15000:
 // many data center towns (Falkenstein, Gravelines, Beauharnois) are smaller
 // than 15000, and the file stays near 2 MB compressed.
 //

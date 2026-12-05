@@ -55,6 +55,28 @@ const IMAGERY = [
   },
 ] as const;
 
+/** Tables compiled into the server, as listed in backend/internal/geo/NOTICE.md. */
+const REFERENCE = [
+  {
+    id: 'geonames-countries',
+    name: 'GeoNames, country info',
+    use: 'countries',
+    url: 'https://www.geonames.org',
+  },
+  {
+    id: 'geonames-cities',
+    name: 'GeoNames, cities5000 with admin1 names and German and English alternate names',
+    use: 'places',
+    url: 'https://www.geonames.org',
+  },
+  {
+    id: 'worldbank',
+    name: 'World Bank Open Data, SP.POP.TOTL and IT.NET.USER.ZS',
+    use: 'population',
+    url: 'https://data.worldbank.org',
+  },
+] as const;
+
 /** External data with license and origin: SiteMeta.attributions as a table. */
 export default async function DataSourcesPage() {
   const { t } = await getI18n();
@@ -123,6 +145,31 @@ export default async function DataSourcesPage() {
             </tbody>
           </table>
           <p className="site-prose">{t('sources.imagery.endorsement')}</p>
+        </div>
+      </Section>
+
+      <Section title={t('sources.reference.title')} description={t('sources.reference.note')}>
+        <div id="reference" className="site-table-scroll">
+          <table className="site-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('sources.name')}</th>
+                <th scope="col">{t('sources.imagery.use')}</th>
+                <th scope="col">{t('sources.license')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {REFERENCE.map((source) => (
+                <tr key={source.id}>
+                  <td>
+                    <Link href={source.url}>{source.name}</Link>
+                  </td>
+                  <td>{t(`sources.reference.uses.${source.use}`)}</td>
+                  <td>{t('sources.reference.licenses.ccby')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Section>
     </div>
