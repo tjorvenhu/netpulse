@@ -47,6 +47,10 @@ type Options struct {
 	// artifacts must verify with one of them; without keys only their form
 	// is checked and signature_status is no_key.
 	ReleaseKeys []ed25519.PublicKey
+	// Getenv reads the environment variables that source credentials fall
+	// back to (GET /discovery/credentials shows where a value comes from).
+	// Default os.Getenv.
+	Getenv func(string) string
 }
 
 // Deps are the dependencies of the admin API. Pool, CH and Auth are needed
