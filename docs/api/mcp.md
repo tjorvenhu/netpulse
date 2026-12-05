@@ -9,7 +9,7 @@ something, each the equivalent of one button in the Operations Center
 ([Tools that change something](#tools-that-change-something)).
 
 Code: `backend/internal/adminapi/mcp`. Tokens: `backend/internal/auth/operatortokens.go`,
-table `operator_tokens` (migrations `0025_operator_tokens.sql`, `0026_operator_token_scope.sql`).
+table `operator_tokens` (migrations `0025_operator_tokens.sql`, `0027_operator_token_scope.sql`).
 
 ## Connecting Claude Code
 
