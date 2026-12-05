@@ -108,7 +108,7 @@ verified second factor. Every mutation writes an audit log entry.
 | Measurements | GET `/measurements` (live results, filters), CRUD `/plans`, POST `/plans/simulate` (`PlanSimulation`), POST `/plans/{id}/activate`, `/plans/{id}/pause`, GET `/scheduler` (`SchedulerStatus`), POST `/scheduler/run`, POST `/scheduler/emergency-stop`, `/scheduler/resume`, GET `/assignments` (filters `node, target, plan`), GET/POST `/jobs`, POST `/jobs/{id}/cancel`, CRUD `/campaigns` |
 | Targets | CRUD `/targets`, GET `/targets/pending`, POST `/targets/{id}/review` (`{action, note}`), POST `/targets/{id}/validate`, POST `/targets/merge`, GET `/targets/{id}/history`, `/targets/{id}/nodes`, CRUD `/providers`, GET `/entities`, CRUD `/blocklist`, GET `/discovery/sources`, POST `/discovery/sources/{id}/sync`, GET `/discovery/runs` |
 | Intelligence | GET `/incidents`, GET `/incidents/{id}`, POST `/incidents` (manual), PATCH `/incidents/{id}`, POST `/incidents/{id}/events` (note, status change), GET `/anomalies`, GET `/correlation` (engine state and rules), GET `/routing/events`, `/routing/watchlist` CRUD, GET `/external-status` |
-| Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs` |
+| Operations | CRUD `/releases`, CRUD `/rollouts`, GET `/pipeline`, `/queues`, `/storage` (retention, sizes, growth), PATCH `/storage/retention`, GET `/logs`, GET/POST `/system/update` (server update through the host updater, see "Server updates" below) |
 | Community | GET `/contributors`, `/registrations`, GET/PATCH `/reports`, GET `/trust` (score distribution, suspicious clusters, `sybil_groups`: the groups the trust engine flagged in its last run with members and evidence per indicator, `SybilGroup` in `types-admin.ts`) |
 | Organizations | GET `/organizations` (`q, status, kind`), GET `/organizations/{id}`, PATCH `/organizations/{id}` (name, kind, public flag, suspend with reason, reinstate), DELETE `/organizations/{id}` (`{reason}`). Read `community.read`, change `community.write` |
 | Data rights | GET `/account-deletions` (`PendingDeletion[]`), POST `/account-deletions/{id}/cancel`, `/account-deletions/{id}/execute` (`AccountDeletionExecuted`), GET `/erasures` (`kind, status, node`, cursor), GET `/erasures/{id}` (`MeasurementErasure`), POST `/nodes/{id}/erase-measurements`, POST `/blocklist/{id}/erase-measurements` |
@@ -124,7 +124,7 @@ verified second factor. Every mutation writes an audit log entry.
 | analyst | read everything in the admin API, no mutations |
 | operator | analyst plus node actions, target review, plans, incidents, campaigns |
 | administrator | operator plus users (below administrator), settings, releases, enrollment tokens. MFA required |
-| super_administrator | everything including roles, emergency stop reset, key rotation. MFA required |
+| super_administrator | everything including roles, emergency stop reset, key rotation, server update. MFA required |
 
 ## Additions made while implementing the APIs
 
@@ -319,6 +319,42 @@ contributors under `/api/admin/v1/community/*` (`docs/api/contract-community.md`
 - `PATCH /settings` takes an object of key to value and stores all keys or none.
   `scheduler.emergency_stop` and `retention.*` are read only there: they are changed with
   `POST /scheduler/emergency-stop`, `POST /scheduler/resume` and `PATCH /storage/retention`.
+
+### Server updates (2026-12)
+
+Additive. The host updater on the Docker host updates the Compose stack when a super
+administrator asks for it (`../operations/deployment.md`, "Updates";
+`../security/security-concept.md`, "Server updates from the operations center").
+
+- `GET /system/update` (`system.read`) answers `ServerUpdateStatus`: `enabled` (the shared
+  directory `NETPULSE_UPDATER_DIR` is mounted), `updater_installed` (heartbeat in the last 13
+  hours) and `updater_heartbeat_at`, `installed_version` (build version of the answering server
+  without `v`, `dev` for a build without version), `host_version` (image tag in `.env` of the
+  host), `available` (`ServerUpdateRelease`: version, `published_at`, `html_url`, `notes` as
+  plain text cut at 8000 characters, `notes_truncated`, `verified`), `update_available`,
+  `checked_at` and `check_error` of the last release check, `job` (`ServerUpdateJob`, the
+  requested, running or last update) and `history` (earlier ones, newest first, at most 10),
+  `can_request` and `blocked_reason` (`disabled`, `not_installed`, `running`, `no_release`,
+  `not_a_release`). Without the directory the route answers `enabled: false`, never an error.
+- `POST /system/update` (`system.update`, super administrators only) with
+  `ServerUpdateRequest` `{version}` answers `202` with the `ServerUpdateJob` in state
+  `requested`. The version must be `X.Y.Z` without `v` and either `available.version` (when it
+  is newer) or the installed version (repair), else `400` on the field `version`. `409` when
+  the feature is off, the updater has not reported for 13 hours, or an update is requested or
+  running. Audit action `system.update_request`, entity `server_update`, details `version` and
+  `from_version`.
+- `ServerUpdateJob.state`: `requested` (written by the server, not picked up yet), `queued`,
+  `verifying`, `backup`, `pulling`, `restarting`, `health_check`, `done`, `failed`. `reason`
+  (failed only) is a stable code: `invalid_request`, `not_published`, `prerelease`,
+  `downgrade`, `installed_unknown`, `no_key`, `signature`, `network`, `fetch`,
+  `commit_mismatch`, `backup`, `configure`, `pull`, `health`, `interrupted` (no status change for
+  3 hours), `internal`. `message` is English. `rolled_back`, `backup` (name of the backup taken
+  before), `log_tail` (failed only, at most 60 lines, secrets removed).
+- `AdminAlertCode` gains `update_available` (`info`, params `version`, `installed`) and
+  `update_failed` (`warning`, params `version`, `reason`, for 24 hours). Both link to `/update`.
+- New permission `system.update` (super administrator).
+- `netpulse-server update-latest` and `update-check` are the release checks the host updater runs
+  in a throwaway container of the installed image. They are commands, not routes.
 
 ### Data rights
 

@@ -109,6 +109,7 @@ each permission has a lowest role, and every higher role inherits it.
 | `roles.write` (change any role) | no | no | no | no | yes |
 | `scheduler.emergency_reset` (lift the emergency stop) | no | no | no | no | yes |
 | `keys.rotate` (defined, no route uses it: controller keys are rotated with the command `netpulse-server controller-key`) | no | no | no | no | yes |
+| `system.update` (ask the host updater to update the server stack, `POST /system/update`) | no | no | no | no | yes |
 | Second factor required | no | no | no | yes | yes |
 
 Rules:
@@ -707,9 +708,10 @@ Limits:
 
 - Dependabot does not update the digest in `# syntax=` lines. Update it by hand with
   `docker buildx imagetools inspect docker/dockerfile:1`.
-- The image used only by tests in Go code (`buildpack-deps:bookworm-curl` in
-  `backend/internal/installer/container_test.go`) is pinned by digest in the code. Dependabot
-  does not see it; update it by hand like the `# syntax=` lines.
+- The images used only by tests in Go code (`buildpack-deps:bookworm-curl` in
+  `backend/internal/installer/container_test.go`, `buildpack-deps:bookworm-scm` in
+  `backend/internal/updater/container_test.go`) are pinned by digest in the code. Dependabot
+  does not see them; update them by hand like the `# syntax=` lines.
 - The images of agent and server are built twice per check and compared byte for byte
   (`.github/scripts/reproducible-images.sh`, time stamps from `SOURCE_DATE_EPOCH` with
   `rewrite-timestamp`, without attestations). The release workflow uses the same time stamps; its
@@ -724,6 +726,63 @@ Limits:
 To rebuild a published agent and compare it: check out the tag, use the Go version that
 `go version -m` shows, and run the build line of `release.yml` with the same version, commit,
 release keys and update hosts.
+
+## Server updates from the operations center
+
+A super administrator can update a Compose installation from the page Update of the operations
+center. The work is done by the host updater (`infrastructure/updater/netpulse-updater.sh`), a
+root program on the Docker host that `infrastructure/install-server.sh` installs with systemd:
+a path unit that starts it when an update request appears, and a timer that asks GitHub for the
+newest release every 6 hours. Operation: `../operations/deployment.md`, section "Updates".
+Threats: `threat-model.md`, B9.
+
+The design keeps the server as unprivileged as before:
+
+- The server container gets no Docker socket, no host PID namespace, no capability and no
+  writable root file system. It stays `read_only` with `cap_drop: ALL`.
+- Server and host updater share one directory and nothing else
+  (`NETPULSE_UPDATER_HOST_DIR`, default `/var/lib/netpulse-updater`). `state/` belongs to root
+  and is mounted read-only into the container: heartbeat, newest release, status and history.
+  `request/` belongs to the server user (uid 65532, mode 0700): the server writes
+  `request.json` there. `work/` is root only (lock, a copy of `.env` during an update, the log
+  of the running update).
+- The request is untrusted. The updater moves it into `work/` before it reads it, refuses a
+  symbolic link, a directory, a file with more than one link and anything over 4 KiB, and takes
+  exactly two values from it: an ID that must be a UUID and a version that must match
+  `X.Y.Z` (digits only). Nothing from the request reaches a shell unquoted, and nothing else
+  in it changes what runs.
+- The version must be a published GitHub release of the repository in
+  `NETPULSE_REPOSITORY_URL`: not a draft, not a pre-release, not older than the version of the
+  server image in `.env` (the same version repairs). Its `release-manifest.json` must verify with
+  `NETPULSE_RELEASE_KEY`, and every build in it must name the same source commit. The git tag
+  `vX.Y.Z` in the checkout must point at that commit, before and after
+  `install-server.sh --update` ran. A request that fails a check changes nothing.
+- These checks run in a throwaway container of the installed server image
+  (`netpulse-server update-check`): read-only, without capabilities, as uid 65532, without the
+  data volume and without the databases. The code that checks is the code already trusted on
+  this host, not code from the new release.
+- Before the update the updater runs `scripts/backup.sh` (on by default,
+  `NETPULSE_UPDATER_BACKUP`). A failed backup stops the update. The newest 3 of these backups are
+  kept (`NETPULSE_UPDATER_BACKUP_KEEP`), so repeated requests cannot fill the disk with backups.
+- When the new version does not become healthy and has not changed the database schema, the
+  updater restores `.env` and the checkout and starts the old images again. When the schema
+  changed, it does not: an old server must not run against a newer schema (ADR 0012). The status
+  then names the backup to restore.
+- One update at a time (`flock`). The admin API refuses a request while one is requested or
+  running, and writes an audit row (`system.update_request`) in the transaction of the request.
+- The status the updater writes carries the last 60 log lines only of a failed update, after
+  passwords, tokens, keys and credentials in URLs were removed by pattern.
+
+Limits:
+
+- The release key signs the agent builds and, through the commit they name, the source of the
+  release. The container images are pulled by tag from the registry and are not bound to that
+  signature. The images carry keyless Sigstore signatures, which the updater does not check.
+- Whoever holds the release key can now also make servers that use the updater install a
+  release (B7-1).
+- Draft and pre-release flags come from GitHub. The signature does not cover them.
+- A compromised server process can request an update or a repair of a signed release at any time.
+  That restarts the stack: it costs availability, not integrity.
 
 ## Emergency procedures
 
